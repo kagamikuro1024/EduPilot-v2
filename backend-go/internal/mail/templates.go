@@ -133,7 +133,7 @@ func specs() map[string]spec {
 			},
 		},
 		"thread_reply": {
-			subject: "Câu hỏi của bạn trên Threads có trả lời mới", vars: []string{"Event", "ThreadTitle", "ThreadURL"},
+			subject: "Câu hỏi của bạn có trả lời mới", vars: []string{"Event", "ThreadTitle", "ThreadURL"},
 			paras: []string{
 				"{{.Event}} trong câu hỏi «{{.ThreadTitle}}».",
 				"Xem: {{.ThreadURL}}",

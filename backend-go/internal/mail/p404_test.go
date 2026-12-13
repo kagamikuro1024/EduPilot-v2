@@ -54,7 +54,7 @@ func TestTemplateTicketNew(t *testing.T) {
 }
 
 func TestTemplateThreadReply(t *testing.T) {
-	testTemplate(t, "thread_reply", "Câu hỏi của bạn trên Threads có trả lời mới", "Có bình luận mới", "«Cảnh báo học vụ»", "https://app.test/threads/t")
+	testTemplate(t, "thread_reply", "Câu hỏi của bạn có trả lời mới", "Có bình luận mới", "«Cảnh báo học vụ»", "https://app.test/threads/t")
 }
 
 func TestTemplateEscalationAnswered(t *testing.T) {

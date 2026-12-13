@@ -180,7 +180,7 @@ func Phrase(r Reason) string {
 	case ReasonStudyLow:
 		return fmt.Sprintf("học trên EduPilot khoảng %d phút mỗi tuần", r.Values["minutes"])
 	case ReasonActivityLow:
-		return fmt.Sprintf("không hỏi AI hay đăng bài ở Threads trong %d tuần", r.Values["weeks"])
+		return fmt.Sprintf("không hỏi Trợ lý AI hay đăng câu hỏi trong %d tuần", r.Values["weeks"])
 	}
 	return ""
 }

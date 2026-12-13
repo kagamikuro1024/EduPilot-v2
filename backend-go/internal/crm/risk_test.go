@@ -100,7 +100,7 @@ func TestRiskSentenceFromData(t *testing.T) {
 	require.Equal(t, "Cần chú ý: vắng 3/4 buổi trong 2 tuần gần nhất; học trên EduPilot khoảng 20 phút mỗi tuần.", crm.Sentence(r.Level, r.Reasons))
 	// hoạt động thấp + chuyên cần thấp, không đo thời gian
 	r = crm.Evaluate([]crm.Week{wk(.5, 0, -1), wk(.5, 0, -1)}, crm.DefaultThresholds())
-	require.Equal(t, "Cần chú ý: vắng 4/8 buổi trong 2 tuần gần nhất; không hỏi AI hay đăng bài ở Threads trong 2 tuần.", crm.Sentence(r.Level, r.Reasons))
+	require.Equal(t, "Cần chú ý: vắng 4/8 buổi trong 2 tuần gần nhất; không hỏi Trợ lý AI hay đăng câu hỏi trong 2 tuần.", crm.Sentence(r.Level, r.Reasons))
 	require.Empty(t, crm.Sentence(crm.LevelNone, nil))
 }
 
@@ -109,7 +109,7 @@ func TestRiskSentenceWatchPrefix(t *testing.T) {
 	t.Parallel()
 	r := crm.Evaluate([]crm.Week{wk(.5, 0, 30), wk(1, 3, 100)}, crm.DefaultThresholds())
 	require.Equal(t, crm.LevelWatch, r.Level)
-	require.Equal(t, "Đang theo dõi: vắng 2/4 buổi trong 1 tuần gần nhất; học trên EduPilot khoảng 30 phút mỗi tuần; không hỏi AI hay đăng bài ở Threads trong 1 tuần.", crm.Sentence(r.Level, r.Reasons))
+	require.Equal(t, "Đang theo dõi: vắng 2/4 buổi trong 1 tuần gần nhất; học trên EduPilot khoảng 30 phút mỗi tuần; không hỏi Trợ lý AI hay đăng câu hỏi trong 1 tuần.", crm.Sentence(r.Level, r.Reasons))
 }
 
 // TestRiskSentenceConsistentWithCounts: số trong câu = số của tuần yếu (danh sách / tab dùng cùng Weeks).

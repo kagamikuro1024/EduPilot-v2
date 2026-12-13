@@ -208,7 +208,7 @@ func TestProviderCourseSetupSteps(t *testing.T) {
 	}
 	m := setup()
 	require.Equal(t, "Thiết lập lớp mới · 761988", m["title"])
-	require.Equal(t, "0/4 bước xong: chia sẻ mã lớp → tải quy chế môn học → tạo lịch buổi học → tải tài liệu.", m["reason"])
+	require.Equal(t, "Xong 0/4 bước.", m["reason"])
 	require.Equal(t, "/class/settings?course="+c.sid(), m["href"])
 	require.Equal(t, map[string]bool{"share_code": false, "policy": false, "sessions": false, "documents": false}, done(m))
 	u, _ := r.person(store.UserRoleSTUDENT, true)
