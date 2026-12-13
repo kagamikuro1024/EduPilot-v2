@@ -18,6 +18,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
@@ -381,6 +382,18 @@ func TestAISkippedNoContext(t *testing.T) { t.Parallel(); newRig(t).skipped(nil,
 func TestAISkippedLowScore(t *testing.T) {
 	t.Parallel()
 	newRig(t).skipped([]rag.Hit{hit(0.1)}, thread.SkipLowScore)
+}
+
+// TestAISkipFollowsConfiguredFloor: sàn đọc từ cấu hình và so với max(cosine), không phải cosine của đoạn đứng đầu RRF.
+func TestAISkipFollowsConfiguredFloor(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.svc.Sim = agent.Sim{Floor: 0.41, Ceil: 0.65}
+	r.skipped([]rag.Hit{hit(0.40)}, thread.SkipLowScore)
+	r.rag.hits = []rag.Hit{hit(0.30), hit(0.45)}
+	id := r.mustCreate(r.sv, "Hỏi lần nữa", clean)
+	require.NoError(t, r.answer(id))
+	require.Equal(t, 1, r.count(`select count(*) from forum_threads where id=$1 and ai_state='ANSWERED'`, id))
 }
 
 // TestAISkippedOnLastAttempt — AC10: lỗi truy xuất ở lần thử cuối cũng tự ghi SKIPPED (thread không kẹt PENDING).

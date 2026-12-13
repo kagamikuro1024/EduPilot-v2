@@ -342,6 +342,7 @@ Toàn cục: chuông thông báo; bộ chọn lớp; banner nhắc công thức 
 | `DOCLING_URL` | Địa chỉ `docling-serve` cho `internal/ingest` (dev → `http://docling:5001`) |
 | `GUIDANCE_ENABLED` (`true`), `GUIDANCE_MIN_RESULTS` (`5`), `GUIDANCE_MIN_EDITS` (`3`), `GUIDANCE_MIN_DELTA` (`0.5`), `GUIDANCE_MIN_SUPPORT` (`2`), `GUIDANCE_MAX_ITEMS` (`8`), `GUIDANCE_MAX_CASES` (`60`), `GUIDANCE_TEXT_MAX` (`400`), `REFLECT_MAX_PER_HOUR` (`3`), `REGRADE_MAX_BATCH` (`200`) | Lưu ý chấm (D62, SRS FEAT-grading-guidance 4.1). `GUIDANCE_ENABLED=false` là công tắc cứng: API ghi trả `409 GUIDANCE_DISABLED`, grader ghim `0`. Sai kiểu → tiến trình không khởi động, nêu tên biến |
 | `REGRESSION_MIN_DELTA` (`1.0`), `REGRESSION_MAX_REL` (`0.10`), `REGRESSION_EXPORT_ALLOWED` (`false`) | Ca hồi quy + `cmd/regress` (D61 (6)): ngưỡng ghi ca, ngưỡng "Có lùi", cho phép xuất văn bản (mặc định cấm) |
+| `RAG_SIM_FLOOR` (`0.25`), `RAG_SIM_CEIL` (`0.65`) | Sàn / trần cosine của truy xuất cho chat riêng và Threads; dưới sàn không gọi model sinh chữ |
 | `THREAD_SUGGEST_MIN` (`0.80`), `THREAD_SUGGEST_RPM` (`30`), `QUESTION_HINTS_MIN_REJECTS` (`5`), `QUESTION_HINTS_WINDOW_DAYS` (`90`) | M4 câu tương tự đã xác nhận (cosine, giới hạn mỗi người); M6 khối "Tránh" khi sinh câu hỏi |
 | `GRADING_WORKERS`, `INGEST_WORKERS` | Số consumer đồng thời |
 | `APP_PUBLIC_URL` | Deep link mail, ICS |

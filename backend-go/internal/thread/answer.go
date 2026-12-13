@@ -98,7 +98,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		switch {
 		case len(hits) == 0:
 			return s.skip(ctx, jobID, threadID, SkipNoContext)
-		case hits[0].Cosine < agent.RagSimFloor:
+		case s.Sim.Below(hits): // max(cosine) như chat (SRS 4.8), không phải cosine của đoạn đứng đầu RRF
 			return s.skip(ctx, jobID, threadID, SkipLowScore)
 		}
 	}
@@ -118,7 +118,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		cites = []agent.Citation{agent.CitationOf(1, hits[0])}
 	}
 	craw, _ := json.Marshal(cites)
-	conf := agent.Score(agent.Retrieval(agent.BestCosine(hits)), agent.Groundedness(body, hits)) // cùng công thức với chat (SRS 4.8), không LLM
+	conf := agent.Score(s.Sim.Retrieval(agent.BestCosine(hits)), agent.Groundedness(body, hits)) // cùng công thức với chat (SRS 4.8), không LLM
 
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {

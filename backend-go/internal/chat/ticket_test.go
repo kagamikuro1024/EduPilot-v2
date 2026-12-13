@@ -23,13 +23,16 @@ func (r *rig) withTickets() {
 	r.svc.Tickets = &escalation.Service{Pool: r.pool, Members: course.Resolver{Pool: r.pool}, Lock: r.lock, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
 }
 
-// answer: tác tử trả lời `text` với intent + cờ NoContext (→ low_confidence) / NoFormula / Canned.
-func (r *rig) answer(intent agent.Intent, noCtx, noFormula, canned bool, text string) {
+// answer: tác tử trả lời `text`. low: câu sinh chữ có đoạn truy xuất trên sàn nhưng không dẫn nguồn → low_confidence; với câu mẫu (canned) là cờ NoContext.
+func (r *rig) answer(intent agent.Intent, low, noFormula, canned bool, text string) {
 	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
-		o := agent.Outcome{Plan: intent, NoContext: noCtx, NoFormula: noFormula}
+		o := agent.Outcome{Plan: intent, NoFormula: noFormula}
 		if canned {
-			o.Canned = text
+			o.Canned, o.NoContext = text, low
 		} else {
+			if low {
+				o.Hits = []rag.Hit{{Title: "Quy chế", Text: "Điều 5: cảnh báo học vụ.", Cosine: 0.5}}
+			}
 			o.Stream = r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, text)
 		}
 		return o, nil
@@ -65,6 +68,20 @@ func TestAutoTicketSameTx(t *testing.T) {
 		}
 	}
 	require.True(t, seen)
+}
+
+// TestNoContextNoAutoTicket: câu dưới sàn truy xuất trả câu mẫu, vẫn low_confidence (nút nhờ giảng viên hiện) nhưng không tự mở ticket (P-11-156).
+func TestNoContextNoAutoTicket(t *testing.T) {
+	r := newRig(t)
+	r.withTickets()
+	r.answer(agent.IntentCourseQA, true, false, true, agent.ReplyNoContext)
+	c, _, err := r.send(r.student, r.sess, "Viết giúp em bài thơ")
+	require.NoError(t, err)
+	require.Equal(t, chat.EvDone, c.last().Ev)
+	require.Equal(t, true, c.last().D["low_confidence"])
+	require.Nil(t, c.last().D["ticket"])
+	require.Equal(t, 0, r.count(`select count(*) from escalation_tickets`))
+	require.Equal(t, 0, r.count(`select count(*) from outbox where topic = 'escalation.created'`))
 }
 
 func TestAutoTicketRollsBackWithAnswer(t *testing.T) {

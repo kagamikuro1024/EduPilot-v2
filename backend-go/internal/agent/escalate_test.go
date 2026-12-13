@@ -23,7 +23,7 @@ func TestShouldEscalateTable(t *testing.T) {
 		{"COURSE_QA tin cậy cao", IntentCourseQA, high, false, ""},
 		{"COURSE_QA tin cậy thấp", IntentCourseQA, low, true, OriginAutoLowConfidence},
 		{"COURSE_QA degraded", IntentCourseQA, degraded, false, ""},
-		{"COURSE_QA no_context", IntentCourseQA, noCtx, true, OriginAutoLowConfidence},
+		{"COURSE_QA dưới sàn (no_context) không tự mở", IntentCourseQA, noCtx, false, ""},
 		{"LIBRARY_SEARCH thấp", IntentLibrary, low, true, OriginAutoLowConfidence},
 		{"PERSONAL_GRADE thấp", IntentGrade, low, true, OriginAutoLowConfidence},
 		{"PERSONAL_ATTENDANCE cao", IntentAttendance, high, false, ""},

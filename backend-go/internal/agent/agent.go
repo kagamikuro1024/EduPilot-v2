@@ -19,9 +19,6 @@ import (
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
-// RagSimFloor là RAG_SIM_FLOOR: cos_top1 dưới sàn = không có ngữ cảnh (bản tạm, hiệu chỉnh ở E2).
-const RagSimFloor = 0.25
-
 // Retriever là rag.Service (SearchStudent): tìm trong tài liệu sinh viên được thấy, audience ALL.
 type Retriever interface {
 	SearchStudent(ctx context.Context, q rag.Query) ([]rag.Hit, error)
@@ -45,6 +42,7 @@ type Agent struct {
 	// SupportResources là SUPPORT_RESOURCES_VI; rỗng → DefaultSupport.
 	SupportResources string
 	TopK             int
+	Sim              Sim // RAG_SIM_FLOOR / RAG_SIM_CEIL; giá trị không = mặc định
 }
 
 // Input là một tin nhắn cần trả lời. History là các lượt gần nhất (còn nguyên chữ — hook che ở internal/llm sẽ che lại).
@@ -72,6 +70,7 @@ type Outcome struct {
 	// CacheKey khác rỗng: chat ghi câu trả lời vào cache sau khi sinh xong (COURSE_QA / LIBRARY_SEARCH không PII).
 	CacheKey string
 	Request  llm.Request
+	Sim      Sim // sàn / trần đã dùng để định tuyến; Metadata chuẩn hoá điểm truy xuất bằng đúng cặp này
 }
 
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
@@ -80,7 +79,7 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	if err != nil {
 		return Outcome{}, err
 	}
-	out := Outcome{Class: cl, Plan: cl.Intent}
+	out := Outcome{Class: cl, Plan: cl.Intent, Sim: a.Sim}
 	switch cl.Intent {
 	case IntentCrisis:
 		out.Canned = a.crisisReply()
@@ -215,7 +214,8 @@ func (a *Agent) personal(ctx context.Context, tc TrustedContext, in Input, out O
 }
 
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome) (Outcome, error) {
-	cacheable := a.Cache != nil && !out.Class.HasPII && !out.Class.Intent.Personal()
+	prev := followUpOf(in) // "" = câu tự đứng được; câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi)
+	cacheable := a.Cache != nil && !out.Class.HasPII && !out.Class.Intent.Personal() && prev == ""
 	if cacheable {
 		out.CacheKey = a.Cache.Key(ctx, tc.CourseID, in)
 		if c, ok := a.Cache.Get(ctx, out.CacheKey); ok {
@@ -241,12 +241,17 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 	if err != nil {
 		return out, fmt.Errorf("agent: truy xuất: %w", err)
 	}
-	out.Hits = hits
-	best := 0.0
-	for _, h := range hits {
-		best = max(best, h.Cosine)
+	if prev != "" && a.Sim.Below(hits) && a.An.Embed != nil { // câu nối tiếp dưới sàn: tìm lại MỘT lần kèm câu hỏi trước
+		q.Text = prev + "\n" + in.Text
+		if q.Vec, err = a.An.Embed(ctx, q.Text); err != nil {
+			return out, fmt.Errorf("agent: nhúng câu nối tiếp: %w", err)
+		}
+		if hits, err = a.Rag.SearchStudent(ctx, q); err != nil {
+			return out, fmt.Errorf("agent: truy xuất câu nối tiếp: %w", err)
+		}
 	}
-	if len(hits) == 0 || best < RagSimFloor {
+	out.Hits = hits
+	if a.Sim.Below(hits) {
 		out.NoContext, out.Canned, out.CacheKey = true, ReplyNoContext, ""
 		return out, nil
 	}

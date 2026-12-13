@@ -69,6 +69,7 @@ type Service struct {
 	Log   *slog.Logger
 	// Limits: ngưỡng kiểm duyệt (REPORT_RATE_PER_HOUR, REPORT_AUTOHIDE_THRESHOLD, THREAD_PIN_MAX); không đặt = mặc định.
 	Limits Limits
+	Sim    agent.Sim // RAG_SIM_FLOOR / RAG_SIM_CEIL; giá trị không = mặc định
 	// Support là SUPPORT_RESOURCES_VI (rỗng → câu mặc định) — lời hỗ trợ khi bài đăng có tín hiệu khủng hoảng.
 	Support string
 	// Notify: một cửa tạo thông báo — thread ghi dòng trong giao dịch của mình (notify.SendTx) rồi Announce sau commit; nil → chỉ ghi, chuông làm mới 30 s.

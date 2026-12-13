@@ -13,10 +13,26 @@ import (
 
 // Hằng số độ tin cậy (SRS 4.8, bản tạm — hiệu chỉnh ở E2, Q9). Không có lời gọi LLM nào trong tính toán.
 const (
-	RagSimCeil      = 0.65 // RAG_SIM_CEIL
+	RagSimFloor     = 0.25 // mặc định của RAG_SIM_FLOOR
+	RagSimCeil      = 0.65 // mặc định của RAG_SIM_CEIL
 	groundMinWords  = 4    // câu cần ≥ 4 từ nội dung mới được tính là một "nhận định"
 	groundSupported = 0.4  // ≥ 40 % từ nội dung của câu phải có trong ngữ cảnh
 )
+
+// Sim là cặp sàn / trần cosine của truy xuất (RAG_SIM_FLOOR / RAG_SIM_CEIL). Giá trị không = mặc định; config đã kiểm sàn < trần.
+type Sim struct{ Floor, Ceil float64 }
+
+func (s Sim) orDefault() Sim {
+	if s == (Sim{}) {
+		return Sim{Floor: RagSimFloor, Ceil: RagSimCeil}
+	}
+	return s
+}
+
+// Below cho biết truy xuất không đủ làm ngữ cảnh: không có đoạn nào, hoặc max(cosine) dưới sàn.
+func (s Sim) Below(hits []rag.Hit) bool {
+	return len(hits) == 0 || BestCosine(hits) < s.orDefault().Floor
+}
 
 // ResponseMetadata là siêu dữ liệu của một câu trả lời. Chỉ `LowConfidence` (và Degraded, MaskedCount) đi tới sinh viên; số còn lại chỉ Staff đọc được ở Threads.
 type ResponseMetadata struct {
@@ -42,6 +58,8 @@ func (m ResponseMetadata) ShouldEscalate(intent Intent) (bool, string) {
 	case intent == IntentCrisis || intent == IntentOtherPerson || intent == IntentSmalltalk:
 		return false, ""
 	case m.Degraded: // nút vẫn hiện: sinh viên tự nhờ
+		return false, ""
+	case m.NoContext: // dưới sàn: phần lớn là câu lạc đề, không tự đẩy sang giảng viên; nút vẫn hiện
 		return false, ""
 	case intent == IntentGradeFormula && m.NoFormula:
 		return true, OriginAutoNoFormula
@@ -97,9 +115,13 @@ func contentWords(s string) []string {
 	return out
 }
 
+// Retrieval là Sim.Retrieval với sàn / trần mặc định.
+func Retrieval(cosTop1 float64) decimal.Decimal { return Sim{}.Retrieval(cosTop1) }
+
 // Retrieval chuẩn hoá cos_top1 giữa sàn và trần: clamp((cos − floor) / (ceil − floor), 0, 1), 3 chữ số.
-func Retrieval(cosTop1 float64) decimal.Decimal {
-	floor, ceil := decimal.NewFromFloat(RagSimFloor), decimal.NewFromFloat(RagSimCeil)
+func (s Sim) Retrieval(cosTop1 float64) decimal.Decimal {
+	s = s.orDefault()
+	floor, ceil := decimal.NewFromFloat(s.Floor), decimal.NewFromFloat(s.Ceil)
 	r := decimal.NewFromFloat(cosTop1).Sub(floor).Div(ceil.Sub(floor))
 	return decimal.Min(decimal.NewFromInt(1), decimal.Max(decimal.Zero, r)).Round(3)
 }
@@ -252,7 +274,7 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 	one := decimal.NewFromInt(1)
 	switch {
 	case o.NoContext:
-		m.RetrievalScore, m.Groundedness = Retrieval(BestCosine(o.Hits)), decimal.Zero
+		m.RetrievalScore, m.Groundedness = o.Sim.Retrieval(BestCosine(o.Hits)), decimal.Zero
 		m.Confidence = decimal.NullDecimal{Decimal: Score(m.RetrievalScore, m.Groundedness), Valid: true}
 		m.LowConfidence = true
 		return m
@@ -263,7 +285,7 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 		m.Confidence = decimal.NullDecimal{Decimal: one.Round(3), Valid: true}
 	case o.Plan == IntentCourseQA && len(o.Hits) > 0:
 		refused := IsRefusal(answer)
-		m.RetrievalScore, m.Groundedness = Retrieval(BestCosine(o.Hits)), Groundedness(answer, o.Hits)
+		m.RetrievalScore, m.Groundedness = o.Sim.Retrieval(BestCosine(o.Hits)), Groundedness(answer, o.Hits)
 		if refused || !hasCitation(answer, len(o.Hits)) { // không dẫn nguồn nào = không có căn cứ (P-11-18 d); từ chối = chưa trả lời được (b)
 			m.Groundedness = decimal.Zero
 		}
