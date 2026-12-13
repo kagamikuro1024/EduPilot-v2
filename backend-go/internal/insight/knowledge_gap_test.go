@@ -383,6 +383,51 @@ func TestKnowledgeGapOldPayloadIgnored(t *testing.T) {
 	require.NotContains(t, rep.Report.Payload.Topics[0].Name, "cũ")
 }
 
+func TestKnowledgeGapSchema2NotServed(t *testing.T) {
+	r := newRig(t, 13)
+	ctx := t.Context()
+	r.seed()
+	_, err := r.svc.RunNow(ctx, r.teacher, r.course, 30)
+	require.NoError(t, err)
+	first, err := r.svc.Latest(ctx, r.course)
+	require.NoError(t, err)
+
+	var oldID uuid.UUID
+	require.NoError(t, r.pool.QueryRow(ctx, `insert into insight_reports (course_id, kind, period_from, period_to, payload, data_watermark, generated_by, created_at)
+		values ($1,'KNOWLEDGE_GAP',current_date-14,current_date,'{"schema":2,"period_days":14,"topics":[{"rank":9,"name":"Chữ cũ","keywords":["canary"]}]}'::jsonb,
+		now()+interval '1 hour',$2,now()+interval '1 minute') returning id`, r.course, r.teacher).Scan(&oldID))
+
+	after, err := r.svc.Latest(ctx, r.course)
+	require.NoError(t, err)
+	require.Equal(t, first.Report.ID, after.Report.ID, "bản v2 mới hơn vẫn bị bỏ qua")
+	require.Nil(t, after.Previous)
+	_, err = r.svc.Export(ctx, r.course, oldID)
+	var ae *apierr.Error
+	require.ErrorAs(t, err, &ae)
+	require.Equal(t, http.StatusNotFound, ae.Status)
+	queued, err := r.svc.Generate(ctx, r.teacher, r.course, 14)
+	require.NoError(t, err)
+	require.False(t, queued.Reused)
+	require.NotNil(t, queued.JobID)
+	result, err := r.svc.RunNow(ctx, r.teacher, r.course, 14)
+	require.NoError(t, err)
+	id := result.(map[string]any)["report_id"].(uuid.UUID)
+	require.NotEqual(t, oldID, id, "worker không dùng lại báo cáo cũ dù còn watermark")
+	newReport, err := r.svc.Latest(ctx, r.course)
+	require.NoError(t, err)
+	require.Equal(t, id, newReport.Report.ID)
+	require.Equal(t, 14, newReport.Report.Payload.PeriodDays)
+	require.NotNil(t, newReport.Previous)
+	require.Equal(t, first.Report.ID, newReport.Previous.ID)
+	md, err := r.svc.Export(ctx, r.course, id)
+	require.NoError(t, err)
+	require.Contains(t, md, "14 ngày gần nhất")
+	require.NotContains(t, md, "canary")
+	var kept bool
+	require.NoError(t, r.pool.QueryRow(ctx, `select exists (select 1 from insight_reports where course_id=$1 and id=$2)`, r.course, oldID).Scan(&kept))
+	require.True(t, kept, "chỉ ngừng phục vụ, không xoá bản đã lưu")
+}
+
 // TestKnowledgeGap — US-P10-04: A, B đứng đầu; chủ đề < 3 sinh viên không có câu mẫu; ngoài tài liệu có mục riêng; không danh tính trong payload.
 func TestKnowledgeGap(t *testing.T) {
 	r := newRig(t, 13)
