@@ -148,7 +148,7 @@ test("landing video đầy đủ: không tải khi chưa bấm; `Xem video` mở
   await open.click();
   await expect(video.locator("source")).toHaveCount(2);
   await page.keyboard.press("Escape");
-  await expect(page.locator("#video-loi")).toContainText("AI không tự công bố");
+  await expect(page.locator("#video-loi")).toContainText("chỉ giảng viên mới công bố điểm");
 });
 
 test("landing đoạn sản phẩm: chạy khi có chuyển động, Tạm dừng / Phát dừng hẳn và nhớ trong phiên; reduce thì đứng ở hình đã xong, không m-on, không nút", async ({ page, browser }) => {

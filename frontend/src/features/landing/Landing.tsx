@@ -6,15 +6,19 @@ import { LandingMotion } from "./LandingMotion";
 
 // Trang giới thiệu v2 theo mẫu `docs/sprints/10.7/mau/landing.html` (P-107-12, DESIGN.md §11.1): HTML tĩnh từ máy chủ, không gọi API. Số liệu khớp từng chữ với báo cáo sprint 6, 8, 9
 // (docs/sprints/6/report.md dòng 34–35; 8/report.md dòng 24; 9/report.md dòng 25). Chuyển động bằng CSS + một client component (`LandingMotion`: con trỏ đoạn chạy, tab vai, khung ghim, hiện theo cuộn, hộp video).
-// Lời thay cho video không tiếng (WCAG 1.2.1); phải khớp phụ đề in trong video (scripts/landing-video/record.mjs, mảng CAPTIONS).
+// Lời thay cho video (WCAG 1.2.1; video chỉ có nhạc nền, không lời thoại): mỗi dòng ứng với một cảnh, theo thứ tự, khớp chữ in trong video 30 s
+// `public/landing/gioi-thieu-v1.{mp4,webm}` (bản dựng đồ hoạ, không quay bằng scripts/landing-video/record.mjs).
 const VIDEO_CAPTIONS = [
-  "Sinh viên hỏi riêng về điểm và chuyên cần của chính mình.",
-  "Họ tên và MSSV được che trước khi gửi cho AI; câu trả lời kèm nguồn trong tài liệu của lớp.",
-  "Câu hỏi AI chưa chắc được chuyển tới hộp thư của giảng viên, kèm lý do.",
-  "Giảng viên thấy hàng chờ chấm, AI chấm nháp theo rubric kèm đoạn trích từ bài làm.",
-  "Giảng viên sửa điểm, duyệt rồi mới công bố. AI không tự công bố.",
-  "Sổ điểm: điểm học phần do mã tính từ quy chế, mỗi điểm có giải trình từng dòng.",
-  "Hôm nay: việc cần giảng viên quyết, xếp theo mức khẩn.",
+  "EduPilot: nền tảng vận hành lớp học có AI. Đồ án tốt nghiệp.",
+  "Một học phần có 1.000 sinh viên, 20 lớp và khoảng 3.000 câu hỏi mỗi tuần, chỉ với 5 trợ giảng.",
+  "Tường lửa dữ liệu cá nhân: tên và MSSV được thay bằng [SV_1], [MSSV_1] trước mọi lời gọi LLM; recall phát hiện 0,96, 0 lần chặn nhầm, 0 MSSV thật trong payload LLM.",
+  "Hỏi đáp hai kênh: chat riêng và Threads công khai, AI đỡ trước; câu cần người được chuyển cho giảng viên, ticket có SLA.",
+  "Chấm tự luận: AI chấm nháp hai lượt kèm bằng chứng trích từ bài, gắn cờ khi kém chắc; chỉ giảng viên mới công bố điểm.",
+  "Điểm cuối kỳ không do LLM tính: AI trích công thức từ quy chế, giảng viên xác nhận, mã tính bằng decimal; khớp tuyệt đối 30/30 với bảng điểm tính tay.",
+  "Trắc nghiệm và lập trình C/C++ chấm tự động trong sandbox go-judge.",
+  "Điểm danh và CRM sinh viên, lỗ hổng kiến thức của lớp, màn Hôm nay của giảng viên.",
+  "Số đo: sự kiện SSE đầu tiên 85 ms (p95), 1.000 bài chấm trong 1,68 giờ, điểm danh 200 sinh viên p95 9,6 ms, hơn 550 ca kiểm thử tự động.",
+  "Lớp học vận hành bằng AI, giảng viên luôn là người quyết định.",
 ] as const;
 
 // tên lớp theo mô-đun; `is-*` là lớp trạng thái toàn cục (CSS viết bằng :global, script bật / tắt) — giữ nguyên để hình mặc định HIỆN (mẫu gắn sẵn `is-on`)
@@ -186,7 +190,7 @@ export function Landing() {
 </footer>
 
 <dialog className={cx("dlg")} data-video-dialog aria-label="Video giới thiệu EduPilot">
-        <video controls preload="none" playsInline data-poster="/landing/gioi-thieu-v1.webp" width={1280} height={800} aria-describedby="video-loi">
+        <video controls preload="none" playsInline data-poster="/landing/gioi-thieu-v1.webp" width={1280} height={720} aria-describedby="video-loi">
           <source src="/landing/gioi-thieu-v1.mp4" type="video/mp4" />
           <source src="/landing/gioi-thieu-v1.webm" type="video/webm" />
         </video>
