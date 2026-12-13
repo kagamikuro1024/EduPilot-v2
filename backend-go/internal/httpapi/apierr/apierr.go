@@ -97,6 +97,8 @@ const (
 	MessageNotRetryable = "MESSAGE_NOT_RETRYABLE"
 	PIIDetected         = "PII_DETECTED"
 	PostStateConflict   = "POST_STATE_CONFLICT"
+	// PostCheckUnavailable: cổng kiểm bài công khai không kết luận được (decision và model dự phòng đều lỗi). Không lưu, không coi là bài riêng tư.
+	PostCheckUnavailable = "POST_CHECK_UNAVAILABLE"
 
 	// Escalation, kiểm duyệt Threads (FEAT-escalation-notify SRS 6.5).
 	TicketAlreadyClaimed  = "TICKET_ALREADY_CLAIMED"
@@ -364,6 +366,8 @@ func DefaultMessage(code string) string {
 		return "Chat tạm thời không khả dụng. Hãy thử lại sau."
 	case PIIDetected:
 		return "Bài viết có thông tin cá nhân. Chuyển sang chat riêng hoặc ẩn thông tin rồi đăng."
+	case PostCheckUnavailable:
+		return "Chưa đăng được, thử lại sau."
 	case PostStateConflict:
 		return "Câu trả lời đã được xử lý theo cách khác. Hãy tải lại."
 	case MessageNotRetryable:

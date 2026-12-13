@@ -38,3 +38,40 @@ func TestSearchWorksOnRuntimePool(t *testing.T) {
 		}
 	}
 }
+
+// TestVisibleToStudents (L23): câu đã cache chỉ phát lại khi mọi tài liệu nguồn còn truy xuất được cho sinh viên CỦA LỚP NÀY; chạy trên pool đúng cấu hình runtime.
+func TestVisibleToStudents(t *testing.T) {
+	t.Parallel()
+	testutil.RequireContainers(t)
+	pool := testutil.RuntimePool(t)
+	var teacher uuid.UUID
+	require.NoError(t, pool.QueryRow(t.Context(), `insert into users (email, full_name, role) values ($1, 'GV', 'TEACHER') returning id`, uuid.NewString()+"@example.test").Scan(&teacher))
+	newCourse := func(join string) (c uuid.UUID) {
+		require.NoError(t, pool.QueryRow(t.Context(), `insert into courses (subject_code, class_code, name, semester, join_code, created_by) values ('INT1006', $1, 'Lớp', '2026-2027-HK1', $2, $3) returning id`, "VS"+uuid.NewString()[:8], join, teacher).Scan(&c))
+		return c
+	}
+	here, other := newCourse("VSABCDE"), newCourse("VSFGHJK")
+	newDoc := func(course uuid.UUID) (d uuid.UUID) {
+		require.NoError(t, pool.QueryRow(t.Context(), `insert into documents (course_id, title, status, visible_to_students, use_for_rag) values ($1, 'T', 'READY', true, true) returning id`, course).Scan(&d))
+		_, err := pool.Exec(t.Context(), `insert into content_chunks (document_id, course_ids, audience, ord, text) values ($1, array[$2::uuid], 'ALL', 0, 'x'), ($1, array[$2::uuid], 'ALL', 1, 'y')`, d, course)
+		require.NoError(t, err)
+		return d
+	}
+	a, b := newDoc(here), newDoc(here)
+	svc := &rag.Service{DB: pool}
+	check := func(want bool, msg string, docs ...uuid.UUID) {
+		t.Helper()
+		ok, err := svc.VisibleToStudents(t.Context(), here, docs)
+		require.NoError(t, err, msg)
+		require.Equal(t, want, ok, msg)
+	}
+	check(true, "cả hai còn hiện", a, b)
+	check(false, "tài liệu của lớp khác", a, newDoc(other))
+	check(false, "tài liệu đã xoá", a, uuid.New())
+	for _, set := range []string{`visible_to_students = false`, `use_for_rag = false`, `status = 'FAILED'`, `type = 'ANSWER_KEY', visible_to_students = false`} {
+		d := newDoc(here)
+		_, err := pool.Exec(t.Context(), `update documents set `+set+` where id = $1`, d)
+		require.NoError(t, err, set)
+		check(false, set, a, d)
+	}
+}

@@ -32,10 +32,9 @@ async function open(page: Page, m: Mock = {}) {
   await page.route(`${base}/declining**`, (r) => ok(r, { items: DECL, next_cursor: null }));
   await page.route("**/api/v1/analytics/exams/compare", (r) => ok(r, { items: m.compare ?? [] }));
   await page.goto("/analytics");
-  await page.getByRole("tab", { name: "Điểm thi" }).click();
 }
 
-test("tab Điểm thi: bài mới nhất, một dòng chữ, phân bố, xu hướng, câu sai, điểm đang giảm (AC1, AC5)", async ({ page }) => {
+test("Điểm thi: bài mới nhất, một dòng chữ, phân bố, xu hướng, câu sai, điểm đang giảm (AC1, AC5)", async ({ page }) => {
   await open(page);
   await expect(page.getByText("Trung bình 7,5 · trung vị 7 · đạt 75% · 4 bài nộp")).toBeVisible();
   await expect(page.getByRole("figure", { name: "Phân bố điểm" })).toBeVisible();

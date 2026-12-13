@@ -9236,6 +9236,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /api/v1/courses/{id}/threads/precheck:
     post:
       operationId: precheckThread
@@ -9343,6 +9345,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteThread
       tags: [threads]
@@ -9466,6 +9470,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /api/v1/courses/{id}/posts/{pid}/verify:
     post:
       operationId: verifyThreadPost
@@ -10917,6 +10923,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteThreadPost
       tags: [threads]
@@ -11627,7 +11635,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Unavailable:
-      description: Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`)
+      description: "Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`); chưa kiểm được bài công khai nên không lưu (`POST_CHECK_UNAVAILABLE`)"
       content:
         application/json:
           schema:
@@ -14426,6 +14434,7 @@ components:
             - MESSAGE_NOT_RETRYABLE
             - PII_DETECTED
             - POST_STATE_CONFLICT
+            - POST_CHECK_UNAVAILABLE
             - TICKET_ALREADY_CLAIMED
             - TICKET_STATE_INVALID
             - TICKET_LIMIT_REACHED

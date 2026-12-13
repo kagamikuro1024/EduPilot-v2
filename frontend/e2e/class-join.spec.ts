@@ -180,22 +180,22 @@ test("no course: giảng viên thật 0 lớp cũng không có băng mô phỏng
   await expect(page.getByText("Bản mô phỏng · dữ liệu giả")).toHaveCount(0);
 });
 
-test("mock course mapping: giảng viên chọn 761988 → màn mô phỏng dùng lớp int1006-2, không gọi API lớp", async ({ page }) => {
+test("mock course mapping: giảng viên chọn 761988 → màn số liệu đọc đúng lớp thật vừa chọn (P-11-165)", async ({ page }) => {
   const courseCalls = await login(page, "TEACHER", [item(C1, "761987", "TEACHER"), item(C2, "761988", "TEACHER")]);
-  await page.goto("/analytics"); // #14 / #21: màn mẫu còn mô phỏng (`/students` thật ở US-P5-04, `/gradebook` thật ở US-P6-06)
+  await page.goto("/analytics");
   await expect(picker(page)).toContainText("761987"); // lớp ở thanh trên (header không còn lặp lớp, 10.7 H3)
   const panel = await options(page);
   await panel.getByRole("menuitem", { name: /761988 · An ninh mạng/ }).click();
   await expect(picker(page)).toContainText("761988");
   await expect(page.getByText(/An ninh mạng – 761987/)).toHaveCount(0);
-  expect(courseCalls).toEqual([]);
+  await expect.poll(() => courseCalls.some((u) => u.includes(C2))).toBe(true);
 });
 
 test("mock course mapping: lớp có class_code lạ giữ mã / tên THẬT, không mượn lớp mô phỏng 761987 (10.7 lô 1)", async ({ page }) => {
   await login(page, "TEACHER", [item(C1, "999999", "TEACHER")]);
-  await page.goto("/analytics"); // #14 / #21: màn mẫu còn mô phỏng (`/students` thật ở US-P5-04, `/gradebook` thật ở US-P6-06)
+  await page.goto("/analytics");
   await expect(picker(page)).toContainText("999999");
-  await expect(page.getByText("Chưa có số liệu")).toBeVisible(); // không mượn số liệu 761987
+  await expect(page.getByText(/câu hỏi trong \d+ ngày/)).toHaveCount(0); // không mượn số liệu 761987
   await expect(page.getByText(/An ninh mạng – 761987/)).toHaveCount(0);
 });
 

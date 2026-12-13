@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"net/http"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -75,20 +76,20 @@ func TestThreadsDecisionFlow(t *testing.T) {
 		rec        *float64 // noul trong bản phát lại; nil = đầu vào lạ (0,25 → lưỡng lự)
 		mode       string
 		answer     func(context.Context) (json.RawMessage, error)
-		wantBlock  bool
+		want       string // "" = đăng được
 		wantDec    int64
 		wantStruct int32
 	}{
-		{"decision có → chặn FAST", true, &one, "", yes(false), true, 1, 0},
-		{"decision không → cho qua FAST", true, &no, "", yes(true), false, 1, 0},
-		{"lưỡng lự → Structured không → qua", true, nil, "", yes(false), false, 1, 1},
-		{"lưỡng lự → Structured có → chặn", true, nil, "", yes(true), true, 1, 1},
-		{"decision lỗi → Structured không → qua", true, nil, "error", yes(false), false, 1, 1},
-		{"decision lỗi → Structured có → chặn", true, nil, "error", yes(true), true, 1, 1},
-		{"decision lỗi + Structured lỗi → FAIL_CLOSED chặn", true, nil, "error", func(context.Context) (json.RawMessage, error) { return nil, errors.New("hết hạn mức") }, true, 1, 1},
-		{"decision treo + Structured quá hạn → chặn", true, nil, "timeout", func(ctx context.Context) (json.RawMessage, error) { <-ctx.Done(); return nil, ctx.Err() }, true, 1, 1},
-		{"Structured trả sai định dạng → chặn", true, nil, "error", func(context.Context) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }, true, 1, 1},
-		{"cổng tắt ở lớp → không gọi gì, qua", false, &one, "", yes(true), false, 0, 0},
+		{"decision có → chặn FAST", true, &one, "", yes(false), apierr.PIIDetected, 1, 0},
+		{"decision không → cho qua FAST", true, &no, "", yes(true), "", 1, 0},
+		{"lưỡng lự → Structured không → qua", true, nil, "", yes(false), "", 1, 1},
+		{"lưỡng lự → Structured có → chặn", true, nil, "", yes(true), apierr.PIIDetected, 1, 1},
+		{"decision lỗi → Structured không → qua", true, nil, "error", yes(false), "", 1, 1},
+		{"decision lỗi → Structured có → chặn", true, nil, "error", yes(true), apierr.PIIDetected, 1, 1},
+		{"decision lỗi + Structured lỗi → chưa kiểm được, không kết luận riêng tư", true, nil, "error", func(context.Context) (json.RawMessage, error) { return nil, errors.New("hết hạn mức") }, apierr.PostCheckUnavailable, 1, 1},
+		{"decision treo + Structured quá hạn → chưa kiểm được", true, nil, "timeout", func(ctx context.Context) (json.RawMessage, error) { <-ctx.Done(); return nil, ctx.Err() }, apierr.PostCheckUnavailable, 1, 1},
+		{"Structured trả sai định dạng → chưa kiểm được", true, nil, "error", func(context.Context) (json.RawMessage, error) { return json.RawMessage(`{}`), nil }, apierr.PostCheckUnavailable, 1, 1},
+		{"cổng tắt ở lớp → không gọi gì, qua", false, &one, "", yes(true), "", 0, 0},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -99,12 +100,16 @@ func TestThreadsDecisionFlow(t *testing.T) {
 				d.ctl.AddDecision("Hỏi\n"+askBody, "private_or_named", fake.DecisionRecord{Noul: tc.rec})
 			}
 			_, err := r.create(r.sv, "Hỏi", askBody, false)
-			if tc.wantBlock {
-				require.Equal(t, apierr.PIIDetected, code(err))
-				var ae *apierr.Error
-				require.ErrorAs(t, err, &ae)
-				require.Equal(t, true, ae.Details.(map[string]any)["personal_question"])
+			if tc.want != "" {
+				require.Equal(t, tc.want, code(err))
 				require.Zero(t, r.count(`select count(*) from forum_threads`))
+				if tc.want == apierr.PIIDetected {
+					var ae *apierr.Error
+					require.ErrorAs(t, err, &ae)
+					require.Equal(t, true, ae.Details.(map[string]any)["personal_question"])
+				} else {
+					require.Zero(t, r.count(`select count(*) from pii_events`), "chưa kiểm được: không ghi là bị chặn vì riêng tư")
+				}
 			} else {
 				require.NoError(t, err)
 			}
@@ -166,4 +171,52 @@ func TestPlaceholderOnlyBlockedByRules(t *testing.T) {
 		require.Equal(t, apierr.PIIDetected, code(err), "%s: %v", body, err)
 	}
 	require.Zero(t, d.ctl.Decisions())
+}
+
+// TestThreadsCheckUnavailable (P-11-166): decision và model dự phòng cùng lỗi → 503 mã riêng trên cả bốn đường ghi; không lưu, không ghi pii_events, không trừ hạn mức
+// đăng; cổng hồi phục thì gửi lại đăng được và chỉ có một bài.
+func TestThreadsCheckUnavailable(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.svc.Limits.PostPerMin, r.svc.Limits.CommentPerMin = 3, 3
+	id := r.mustCreate(r.sv, "Hỏi", clean)
+	post, err := r.svc.Comment(t.Context(), r.sv, r.course, id, thread.CommentIn{Body: clean})
+	require.NoError(t, err)
+	d := r.withDecision(true, fake.Settings{DecisionMode: "error"})
+	down := func(context.Context) (json.RawMessage, error) { return nil, errors.New("hết hạn mức") }
+	d.answer = down
+	create := func() error { _, err := r.create(r.sv, "Hỏi lại", askBody, false); return err }
+	comment := func() error {
+		_, err := r.svc.Comment(t.Context(), r.sv, r.course, id, thread.CommentIn{Body: askBody})
+		return err
+	}
+	editThread := func() error {
+		_, err := r.svc.EditThread(t.Context(), r.sv, r.course, id, thread.EditThreadIn{Title: "Hỏi", Body: askBody, Version: 1})
+		return err
+	}
+	editPost := func() error {
+		_, err := r.svc.EditPost(t.Context(), r.sv, r.course, post.ID, thread.EditPostIn{Body: askBody, Version: 1})
+		return err
+	}
+	for range 4 { // nhiều hơn hạn mức phút: lượt hỏng không được tính
+		for name, do := range map[string]func() error{"đăng": create, "bình luận": comment, "sửa câu hỏi": editThread, "sửa bình luận": editPost} {
+			err := do()
+			require.Equal(t, apierr.PostCheckUnavailable, code(err), name)
+			var ae *apierr.Error
+			require.ErrorAs(t, err, &ae)
+			require.Equal(t, http.StatusServiceUnavailable, ae.Status)
+			require.Nil(t, ae.Details, "không kèm dấu hiệu bài riêng tư")
+		}
+	}
+	require.Equal(t, 1, r.count(`select count(*) from forum_threads`))
+	require.Equal(t, 1, r.count(`select count(*) from forum_posts`))
+	require.Zero(t, r.count(`select count(*) from forum_threads where body = $1`, askBody))
+	require.Zero(t, r.count(`select count(*) from forum_posts where body = $1`, askBody))
+	require.Zero(t, r.count(`select count(*) from pii_events`))
+
+	d.answer = yes(false) // decision vẫn lỗi, model dự phòng trả lời được
+	require.NoError(t, create())
+	require.NoError(t, comment())
+	require.Equal(t, 2, r.count(`select count(*) from forum_threads`))
+	require.Equal(t, 2, r.count(`select count(*) from forum_posts`))
 }

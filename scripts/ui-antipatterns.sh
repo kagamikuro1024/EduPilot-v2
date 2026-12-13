@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Kiểm phản mẫu giao diện: docs/design/DESIGN.md §21, docs/design/INTEGRATION.md mục 5, docs/specs/FEAT-ui-foundation/SRS.md 4.1 + 4.3, docs/specs/FEAT-ui-panels/SRS.md 4.3.
-# 34 phép (D59: 20–22 là luật của Panel; 23 = luật chữ UI: không câu giải thích dưới tiêu đề; 24–31 = hợp đồng khung trang DESIGN.md §23, sprint 10.7; 32 = token màn chiếu chỉ ở /attendance/display; 33 = chữ «Threads» hiển thị; 34 = :hover ngoài @media hover, P-108-8); mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
+# 35 phép (D59: 20–22 là luật của Panel; 23 = luật chữ UI: không câu giải thích dưới tiêu đề; 24–31 = hợp đồng khung trang DESIGN.md §23, sprint 10.7; 32 = token màn chiếu chỉ ở /attendance/display; 33 = chữ «Threads» hiển thị; 34 = :hover ngoài @media hover, P-108-8; 35 = màn mô phỏng ngoài CourseGate, P-11-165); mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
 # Danh sách trắng: thêm chú thích `ui-allow: <lý do>` trên CÙNG dòng (trần 10 chỗ — QC đếm).
-# `--selftest`: sao frontend/src sang thư mục tạm (UI_SRC), gieo từng vi phạm, mong `✗`, in `N / 34 phép bắt được`.
+# `--selftest`: sao frontend/src sang thư mục tạm (UI_SRC), gieo từng vi phạm, mong `✗`, in `N / 35 phép bắt được`.
 # Chạy ở gốc repo. UI_SRC đổi thư mục nguồn (dùng cho --selftest).
 set -uo pipefail
 export LC_ALL=C
@@ -48,6 +48,8 @@ if [ "${1:-}" = "--selftest" ]; then
     "Token màn chiếu ngoài /attendance/display|features/_selftest/proj.module.css|.p { font-size: var(--ep-text-projector-code); }"
     "Chữ Threads / Insights / Analytics hiển thị|features/_selftest/vocab.tsx|export const V = () => <p>Kiểm duyệt Threads</p>;"
     "Luật :hover ngoài @media (hover: hover)|features/_selftest/hov.module.css|.hov:hover { color: red; }"
+    "Màn mô phỏng ngoài CourseGate|features/_selftest/mo.tsx|export const M = () => (real ? <Real /> : <DemoThing />);"
+    "Màn mô phỏng ngoài CourseGate|features/_selftest/mo2.tsx|import { COURSES } from \"@/mock/core\";"
   )
   miss=0; names=""
   for s in "${seeds[@]}"; do
@@ -216,4 +218,11 @@ report "Chữ Threads / Insights / Analytics hiển thị" "$out"
 # 34: mọi luật :hover nằm trong @media (hover: hover) and (pointer: fine) (FEAT-uiux-91 US-04 AC2) — máy cảm ứng không dính hover; bộ quét CSS có cấu trúc ở scripts/hover-check.mjs
 out=$(node "$(dirname "$0")/hover-check.mjs" "$SRC" 2>&1 || true)
 report "Luật :hover ngoài @media (hover: hover)" "$out"
+
+# 35: phiên đăng nhập thật không bao giờ dựng màn mô phỏng (P-11-165): `<Demo…>` chỉ đứng ở thuộc tính `demo` của CourseGate; giá trị từ @/mock chỉ vào tệp Demo* và các mảnh chỉ Demo* dùng.
+# Danh sách miễn là NỢ: tệp mới không được thêm vào. Nhập kiểu (`import type`, `{ type X }`) không tính.
+MOCK_OK='features/[a-z]+/Demo[A-Za-z]+\.tsx|features/threads/(ThreadParts|ThreadsBackground)\.tsx|features/threads/threadsActions\.ts|features/chat/SessionSheet\.tsx|shared/shell/(DemoShellExtras|AppShell)\.tsx|shared/state/|shared/session/(session\.tsx|myCourses\.ts)|src/mock/|app/dev/'
+out=$( { grep -rnE '<Demo[A-Z]' "$SRC" --include=*.tsx 2>/dev/null | grep -vE 'demo=\{<Demo|shared/shell/AppShell\.tsx|app/dev/' || true
+        grep -rnE 'from "@/mock/|import\("@/mock/' "$SRC" --include=*.ts --include=*.tsx 2>/dev/null | grep -vE "$MOCK_OK" | grep -vE 'import type |import \{ type [A-Za-z]+ \} from' || true; } | grep -v "ui-allow:" || true)
+report "Màn mô phỏng ngoài CourseGate" "$out"
 exit $FAIL

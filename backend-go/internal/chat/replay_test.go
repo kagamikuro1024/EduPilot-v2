@@ -1,0 +1,68 @@
+package chat_test
+
+import (
+	"context"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+
+	"github.com/edupilot/backend-go/internal/agent"
+	"github.com/edupilot/backend-go/internal/chat"
+	"github.com/edupilot/backend-go/internal/llm"
+)
+
+var _ interface {
+	StoreAnswer(ctx context.Context, out agent.Outcome, text string, cites []agent.Citation, m agent.ResponseMetadata)
+} = (*agent.Agent)(nil) // chat tìm hàm này lúc chạy: đổi chữ ký mà quên thì cache tắt im lặng
+
+// cacheAgent là fakeAgent có cache một ô.
+type cacheAgent struct {
+	*fakeAgent
+	mu  sync.Mutex
+	got *agent.CachedAnswer
+}
+
+func (c *cacheAgent) StoreAnswer(_ context.Context, _ agent.Outcome, text string, cites []agent.Citation, m agent.ResponseMetadata) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.got = &agent.CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness}
+}
+
+// TestSecondStudentGetsSameSources (L23): hai sinh viên khác nhau hỏi cùng câu → cùng chữ, cùng nguồn, cùng độ tin cậy được lưu.
+func TestSecondStudentGetsSameSources(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ca := &cacheAgent{fakeAgent: r.ag}
+	r.svc.Agent = ca
+	h := hit("Quy chế học vụ", "Sinh viên được thi lại tối đa một lần đối với mỗi học phần.")
+	h.Cosine = 0.6
+	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+		ca.mu.Lock()
+		defer ca.mu.Unlock()
+		if ca.got != nil {
+			return agent.Outcome{Plan: agent.IntentCourseQA, Canned: ca.got.Text, Cached: true, Replay: *ca.got}, nil
+		}
+		return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []hitT{h}, CacheKey: "k", Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, "Sinh viên được thi lại tối đa một lần đối với mỗi học phần [1].")}, nil
+	}
+	ask := func(a chat.Actor) (map[string]any, string, string) {
+		c, mid, err := r.send(a, r.newSession(a, r.course), "Được thi lại mấy lần")
+		require.NoError(t, err)
+		r.svc.Wait()
+		var conf *string
+		var cites string
+		require.NoError(t, r.pool.QueryRow(t.Context(), `select confidence::text, citations::text from chat_messages where id = $1`, mid).Scan(&conf, &cites))
+		require.NotNil(t, conf)
+		require.Contains(t, c.text(), "[1]")
+		return c.last().D, *conf, cites
+	}
+	d1, conf1, cites1 := ask(r.student)
+	d2, conf2, cites2 := ask(r.other)
+	require.Len(t, d1["citations"], 1)
+	require.Equal(t, d1["citations"], d2["citations"])
+	require.Equal(t, d1["low_confidence"], d2["low_confidence"])
+	require.Nil(t, d2["content"], "chữ phát lại đã đúng, không phải sửa dấu [1]")
+	require.Equal(t, conf1, conf2)
+	require.Equal(t, cites1, cites2)
+}
