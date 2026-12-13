@@ -137,10 +137,31 @@ func scoreEnd(ws []string, i int) bool {
 	return false
 }
 
+func numberedAction(ws []string) bool {
+	for _, w := range ws[max(0, len(ws)-3):] {
+		switch w {
+		case "nop", "lam", "nghi", "chua", "khong", "wscore0":
+			return true
+		}
+	}
+	return false
+}
+
 // Không đi xuyên qua một từ không nằm trong danh sách cho phép để ghép một điểm với thành phần.
 func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Decimal, invalid, ambiguous, brokenUnit bool) {
 	got = map[string]decimal.Decimal{}
-	named := false
+	type scorePair struct {
+		part  string
+		value decimal.Decimal
+	}
+	var pending []scorePair
+	named, ordinal := false, false
+	add := func(part string, value decimal.Decimal) {
+		if old, exists := got[part]; exists && !old.Equal(value) {
+			ambiguous = true
+		}
+		got[part], invalid = value, invalid || scoreOutOfRange(value)
+	}
 	for _, clause := range reScoreClause.Split(s, -1) {
 		ws := strings.Fields(reScoreIntro.ReplaceAllString(clause, ""))
 		start, cue := scoreBridge(ws, 0)
@@ -162,8 +183,12 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 				hasPart = true
 				if hasFirst && end == i {
 					if !numberedScorePart(part) || firstAnchored {
-						got[part], invalid = first, invalid || scoreOutOfRange(first)
+						add(part, first)
+					} else {
+						pending = append(pending, scorePair{part, first})
 					}
+					// Một số khác sau cột đã có điểm là giá trị chưa được giải quyết.
+					ambiguous = ambiguous || (next < len(ws) && whatIfPart(ws, next) == "" && reScoreCandidate.MatchString(ws[next]))
 					i++
 					continue
 				}
@@ -171,17 +196,20 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 			}
 			if numberedScorePart(part) && next+1 < len(ws) && (ws[next] == "so" || ws[next] == "tuan") {
 				if _, err := strconv.Atoi(ws[next+1]); err == nil {
+					ordinal = true
 					next += 2 // «bài tập tuần 3» / «bài tập số 3»: đây là tên bài, không phải điểm
 				}
 			}
 			j, cue := scoreBridge(ws, next)
 			if value, after, ok := scoreAt(ws, j, cue); ok {
 				if scoreEnd(ws, after) {
-					if !numberedScorePart(part) || scoreAnchor(ws, next, j, after) {
-						if old, exists := got[part]; exists && !old.Equal(value) {
-							ambiguous = true
-						}
-						got[part], invalid = value, invalid || scoreOutOfRange(value)
+					switch {
+					case !numberedScorePart(part) || scoreAnchor(ws, next, j, after):
+						add(part, value)
+					case numberedAction(ws[:i]):
+						ordinal = true
+					default:
+						pending = append(pending, scorePair{part, value})
 					}
 					i = after - 1
 					continue
@@ -203,8 +231,27 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 			}
 		}
 	}
+	if len(got) > 0 {
+		// Điểm không có neo chỉ được lấy cùng một cột điểm khác đã đọc chắc.
+		only := ""
+		if len(got) == 1 {
+			for part := range got {
+				only = part
+			}
+		}
+		for _, p := range pending {
+			if p.part == only {
+				ambiguous = true
+				continue
+			}
+			add(p.part, p.value)
+		}
+		ambiguous = ambiguous || ordinal
+	} else if len(pending) > 1 || (ordinal && len(pending) > 0) {
+		ambiguous = true
+	}
 	if named {
-		ambiguous = ambiguous || len(got) == 0 && len(bare) != 0
+		ambiguous = ambiguous || len(bare) != 0
 		bare = nil
 	}
 	return got, bare, invalid, ambiguous, brokenUnit

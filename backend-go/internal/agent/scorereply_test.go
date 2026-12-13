@@ -263,27 +263,29 @@ func TestWhatIfRevisionKeepsOtherAssumptions(t *testing.T) {
 func TestWhatIfReadsScoresFromText(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]map[string]string{
-		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?":                        {"final": "8"},
-		"neu ck dc 8,5 thi tong ket may":                                       {"final": "8.5"},
-		"em 7 giữa kỳ, 8 cuối kỳ thì tổng bao nhiêu":                           {"midterm": "7", "final": "8"},
-		"gk 7 ck 8 thì tổng kết mấy":                                           {"midterm": "7", "final": "8"},
-		"giữa kỳ 6.5, hằng tuần được 7, cuối kỳ 9 thì điểm học phần bao nhiêu": {"midterm": "6.5", "weekly": "7", "final": "9"},
-		"Nếu bài tập bằng 7 thì tổng kết mấy?":                                 {"assignment": "7"},
-		"Nếu bài tập 7 điểm thì tổng kết mấy?":                                 {"assignment": "7"},
-		"Nếu 7 điểm bài tập thì tổng kết mấy?":                                 {"assignment": "7"},
-		"Nếu bài tập 7 điểm rưỡi thì tổng kết mấy?":                            {"assignment": "7.5"},
-		"Nếu cuối kỳ 7 rưỡi thì tổng kết mấy?":                                 {"final": "7.5"},
-		"Nếu cuối kỳ 7 điểm rưỡi thì tổng kết mấy?":                            {"final": "7.5"},
-		"quá trình 7 mà cuối kỳ 5 thì có qua môn không":                        {"process": "7", "final": "5"},
-		"Giả sử thi cuối kỳ em đạt 10 thì sao":                                 {"final": "10"},
-		"Bài cuối tám phẩy năm thì tổng kết được mấy điểm?":                    {"final": "8.5"},
-		"Nếu em đạt bảy giữa kỳ và cuối kỳ được sáu thì sao?":                  {"midterm": "7", "final": "6"},
-		"Nếu cuối kỳ được không điểm thì tổng kết sao?":                        {"final": "0"},
-		"neu ck dc sau diem thi tong ket may":                                  {"final": "6"},
-		"neu gk bay phay nam thi diem hoc phan may":                            {"midterm": "7.5"},
-		"Nếu giữa kỳ được ba điểm thì điểm học phần là mấy?":                   {"midterm": "3"},
-		"Nếu em được sáu cuối kỳ thì tổng kết sao?":                            {"final": "6"},
-		"Nếu cuối kỳ không điểm thì tổng kết sao?":                             {"final": "0"},
+		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?":                   {"final": "8"},
+		"neu ck dc 8,5 thi tong ket may":                                  {"final": "8.5"},
+		"em 7 giữa kỳ, 8 cuối kỳ thì tổng bao nhiêu":                      {"midterm": "7", "final": "8"},
+		"gk 7 ck 8 thì tổng kết mấy":                                      {"midterm": "7", "final": "8"},
+		"giữa kỳ 6.5, hằng tuần 7, cuối kỳ 9 thì điểm học phần bao nhiêu": {"midterm": "6.5", "weekly": "7", "final": "9"},
+		"giữa kỳ 7, bài tập 8, cuối kỳ 9 thì điểm học phần bao nhiêu":     {"midterm": "7", "assignment": "8", "final": "9"},
+		"giữa kỳ 7 bài tập 8 cuối kỳ 9 thì điểm học phần bao nhiêu":       {"midterm": "7", "assignment": "8", "final": "9"},
+		"Nếu bài tập bằng 7 thì tổng kết mấy?":                            {"assignment": "7"},
+		"Nếu bài tập 7 điểm thì tổng kết mấy?":                            {"assignment": "7"},
+		"Nếu 7 điểm bài tập thì tổng kết mấy?":                            {"assignment": "7"},
+		"Nếu bài tập 7 điểm rưỡi thì tổng kết mấy?":                       {"assignment": "7.5"},
+		"Nếu cuối kỳ 7 rưỡi thì tổng kết mấy?":                            {"final": "7.5"},
+		"Nếu cuối kỳ 7 điểm rưỡi thì tổng kết mấy?":                       {"final": "7.5"},
+		"quá trình 7 mà cuối kỳ 5 thì có qua môn không":                   {"process": "7", "final": "5"},
+		"Giả sử thi cuối kỳ em đạt 10 thì sao":                            {"final": "10"},
+		"Bài cuối tám phẩy năm thì tổng kết được mấy điểm?":               {"final": "8.5"},
+		"Nếu em đạt bảy giữa kỳ và cuối kỳ được sáu thì sao?":             {"midterm": "7", "final": "6"},
+		"Nếu cuối kỳ được không điểm thì tổng kết sao?":                   {"final": "0"},
+		"neu ck dc sau diem thi tong ket may":                             {"final": "6"},
+		"neu gk bay phay nam thi diem hoc phan may":                       {"midterm": "7.5"},
+		"Nếu giữa kỳ được ba điểm thì điểm học phần là mấy?":              {"midterm": "3"},
+		"Nếu em được sáu cuối kỳ thì tổng kết sao?":                       {"final": "6"},
+		"Nếu cuối kỳ không điểm thì tổng kết sao?":                        {"final": "0"},
 	} {
 		r, src, g := scoreRig(t)
 		require.Equal(t, IntentWhatIf, DetectIntent(text), text)
@@ -407,6 +409,24 @@ func TestWhatIfDoesNotClarifyOrdinaryQuestionsWithScoreUnits(t *testing.T) {
 			require.NoError(t, err, text)
 			require.NotEqual(t, IntentWhatIf, out.Plan, text)
 			require.Empty(t, src.assumed, text)
+		}
+	}
+}
+
+func TestWhatIfClarifiesMixOfOrdinalAndAssumedScore(t *testing.T) {
+	t.Parallel()
+	for _, typ := range []string{"bài tập", "hằng tuần", "hàng tuần"} {
+		for _, verb := range []string{"chưa nộp", "không làm", "nghỉ"} {
+			for _, pattern := range []string{"Nếu em %s %s 2, cuối kỳ 9 thì tổng kết mấy?", "Nếu cuối kỳ 9 và em %s %s 2 thì tổng kết mấy?"} {
+				q := fmt.Sprintf(pattern, verb, typ)
+				for _, on := range []bool{false, true} {
+					r, src, _ := scoreRig(t)
+					out, err := r.a.Respond(t.Context(), r.tc, Input{Text: q, RoutingReady: on})
+					require.NoError(t, err, q)
+					require.Equal(t, replyWhatIfClarify, out.Canned, q)
+					require.Empty(t, src.assumed, q)
+				}
+			}
 		}
 	}
 }
