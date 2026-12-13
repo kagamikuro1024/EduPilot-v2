@@ -81,8 +81,13 @@ func newSessRig(t *testing.T, opts ...rigOpt) *sessRig {
 		Cfg: cfg, Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		DB: pool, Redis: rdb, Clock: clk, State: httpapi.NewState(),
 	}
-	id := uuid.New()
-	return &sessRig{t: t, h: httpapi.NewRouter(d), pool: pool, rdb: rdb, clk: clk, logs: logs, ip: fmt.Sprintf("203.0.%d.%d", 1+int(id[0])%254, 1+int(id[1])%254)}
+	// Dải benchmark 198.18.0.0/15 dành riêng cho rig auth. Redis cấp số qua mọi tiến trình dùng chung DB thử.
+	seq, err := rdb.Incr(t.Context(), appredis.Key("test", "auth-ip")).Result()
+	require.NoError(t, err)
+	require.Positive(t, seq)
+	require.Less(t, seq, int64(1<<17)-1, "hết địa chỉ IPv4 thử cho auth")
+	ip := fmt.Sprintf("198.%d.%d.%d", 18+(seq>>16), (seq>>8)&255, seq&255)
+	return &sessRig{t: t, h: httpapi.NewRouter(d), pool: pool, rdb: rdb, clk: clk, logs: logs, ip: ip}
 }
 
 // user chèn một người dùng có mật khẩu rigPassword.
