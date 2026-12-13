@@ -153,7 +153,7 @@ Thư viện ngoài bảng ở `ARCHITECTURE.md` §3 không được thêm khi ch
 ├── scripts/
 │   ├── dev.mjs              # pnpm dev: dựng stack, chờ healthy
 │   ├── ui-antipatterns.sh   # chặn phản mẫu giao diện (DESIGN.md §21)
-│   └── team-up.sh           # dựng pane agent trên herdr (đội đã chuyển sang Tern từ 16/11; script giữ cho lịch sử)
+│   └── team-up.sh           # script cũ, giữ để tra lịch sử; đội hiện dùng hc
 ├── deploy/, infra/docling/  # Caddyfile, cấu hình PgBouncer; image docling-serve
 ├── benchmarks/              # k6 (load/), số đo (reports/), đánh giá offline
 ├── docs/                    # PRD, kiến trúc, phase, spec, sprint, quyết định, research
@@ -387,7 +387,7 @@ Tóm tắt; bản đầy đủ và có hiệu lực là [`CLAUDE.md`](../CLAUDE.
 
 ## 9. Quy trình làm việc: đội agent và sprint
 
-Một người (chủ dự án) và các phiên agent, giao tiếp qua file trong repo ([`docs/team/`](team/)); đến sprint 11 có mười một phiên: `pm`, `ba`, `writer`, hai Tech Lead (`techlead-dd` nghiên cứu, `techlead-ui` giao diện) và ba cặp dev / QC. Các phiên chạy trong bộ chia terminal (herdr, từ 16/11 là Tern) và nhắn nhau chỉ để đánh thức; nội dung việc luôn nằm trong tệp. Mọi vai đọc [`docs/team/CONTEXT.md`](team/CONTEXT.md) trước khi làm. Sau mỗi lượt test, agent chạy `docker volume prune -f`; PM dọn sâu Docker khi đóng sprint.
+Đội ghi việc và kết quả trong tệp, dùng `hc` để liên lạc ([quy trình đội](team/README.md)). Trước khi làm, đọc [bối cảnh](team/CONTEXT.md) về CI, quyền áp lên máy thử và quy tắc commit. Không dùng lệnh Docker trong hướng dẫn này trên Mac của đội hay stack web đang chạy. Trên máy thử, chỉ chạy test Go cần Postgres và Redis trong project cách ly `edupilot-thu`, theo `MAY-THU.md` nội bộ. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux.
 
 | Vai | Việc | Sửa được |
 | --- | --- | --- |

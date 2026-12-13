@@ -411,7 +411,7 @@ async function staffToday(page: Page) {
   const body = {
     count: 2,
     actions: [
-      { id: "a1", kind: "COURSE_SETUP", title: "Thiết lập lớp mới · 761987", reason: "1/4 bước xong: chia sẻ mã lớp → tải quy chế → tạo lịch → tải tài liệu.", urgency: "high", href: "/class/settings", course, steps: [] },
+      { id: "a1", kind: "COURSE_SETUP", title: "Thiết lập lớp mới · 761987", reason: "Xong 1/4 bước.", urgency: "high", href: "/class/settings", course, steps: [] },
       { id: "a2", kind: "JOIN_REQUESTS", title: "3 yêu cầu vào lớp", reason: "Sinh viên chờ duyệt.", urgency: "normal", href: "/class/members", course },
     ],
     attention: [],

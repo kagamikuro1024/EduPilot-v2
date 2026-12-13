@@ -19,7 +19,7 @@ Thả toàn bộ gói này vào gốc repo `TA_Agent` (không ghi đè file đan
 | 9 | `docs/DECISIONS.md` | 43 quyết định và lý do |
 | – | `docs/PROGRESS.md` | Đang ở đâu (Claude Code tự cập nhật) |
 | – | `docs/thesis-notes/` | Ghi chú luận văn, `/handoff` hoặc PM tự thêm sau mỗi phiên/sprint |
-| 10 | `docs/team/` | Đội 4 agent trên herdr: `README.md` (vòng sprint), `PM.md` (prompt cho PO/PM), `BA.md`, `DEV.md`, `QC.md`, `TEMPLATES.md` |
+| 10 | [`docs/team/`](team/README.md) | Quy trình đội, liên lạc qua `hc`, hướng dẫn từng vai và mẫu tài liệu |
 | – | `docs/specs/`, `docs/sprints/` | US/SRS theo feature và kế hoạch/báo cáo theo sprint — nguyên liệu viết báo cáo đồ án |
 
 ## Thứ có sẵn để dùng ngay
@@ -27,9 +27,8 @@ Thả toàn bộ gói này vào gốc repo `TA_Agent` (không ghi đè file đan
 | Đường dẫn | Là gì |
 | --- | --- |
 | `CLAUDE.md` | Bộ nhớ dự án: 9 nguyên tắc + 6 luật mở rộng + luật giao diện + luật UX + danh sách cấm |
-| `.claude/skills/phase`, `gate`, `handoff` | Ba lệnh: `/phase PU L1`, `/gate PU`, `/handoff` (dùng khi làm một mình; trong đội herdr, `qc` dùng `/gate`) |
-| `.claude/settings.json` | Danh sách lệnh shell được phép cho các pane dev/qc |
-| `scripts/team-up.sh` | Dựng 4 pane herdr và khởi động 4 Claude Code |
+| `.claude/skills/phase`, `gate`, `handoff` | Ba lệnh: `/phase PU L1`, `/gate PU`, `/handoff` (trong đội, `qc` dùng `/gate`) |
+| `.claude/settings.json` | Danh sách lệnh shell được phép |
 | `scripts/ui-antipatterns.sh` | Kiểm phản mẫu giao diện theo `DESIGN.md` §21 |
 | `frontend/src/shared/styles/tokens.css` | Token `--ep-*` (bản sao của `docs/design/DESIGN_TOKENS.css`) |
 | `frontend/public/brand/` | Logo, mark, favicon |
@@ -44,7 +43,4 @@ claude              # tại gốc repo
 /phase P0 L0
 ```
 
-Đội 4 agent trên herdr (xem `docs/team/README.md`):
-```bash
-herdr && bash scripts/team-up.sh     # rồi dán docs/team/PM.md vào pane pm, gõ: bắt đầu sprint 1
-```
+Làm theo đội: đọc [bối cảnh hiện tại](team/CONTEXT.md) và [cách liên lạc qua `hc`](team/README.md#liên-lạc-trong-đội). Dùng worktree và terminal PM giao.

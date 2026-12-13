@@ -90,7 +90,7 @@ func (a *Alerter) Tick(ctx context.Context) (int, error) {
 func GateLabel(gate string) string {
 	switch gate {
 	case "THREADS_PRECHECK":
-		return "Kiểm duyệt Threads"
+		return "Kiểm duyệt Hỏi đáp công khai"
 	case "INJECTION_FLAG":
 		return "Cờ chèn lệnh khi chấm"
 	case "CHAT_ROUTING":

@@ -253,7 +253,7 @@ test("staff today: 'Thiết lập lớp mới' mở 4 bước tại chỗ, Bỏ 
     { key: "documents", label: "Tải tài liệu", done: false, href: "/documents" },
   ];
   const st = await open(page, "TEACHER", [mine(C1, "761988", "TEACHER")], () =>
-    staff([item("COURSE_SETUP", "Thiết lập lớp mới · 761988", "1/4 bước xong: chia sẻ mã lớp → tải quy chế môn học → tạo lịch buổi học → tải tài liệu.", { course: c1, steps, href: `/class/settings?course=${C1}` })]),
+    staff([item("COURSE_SETUP", "Thiết lập lớp mới · 761988", "Xong 1/4 bước.", { course: c1, steps, href: `/class/settings?course=${C1}` })]),
   );
   const row = main(page).locator('li[data-kind="COURSE_SETUP"]');
   await expect(row).toBeVisible();
@@ -339,7 +339,7 @@ test("today 375 px: giảng viên với bốn bước mở ra", async ({ page },
   await open(page, "TEACHER", [mine(C1, "761988", "TEACHER")], () =>
     staff([
       item("JOIN_REQUEST", "3 yêu cầu vào lớp 761988 đang chờ duyệt", "Cũ nhất đã chờ 2 ngày.", { urgency: "overdue", course: c1, href: `/class/members?course=${C1}&tab=pending` }),
-      item("COURSE_SETUP", "Thiết lập lớp mới · 761988", "0/4 bước xong.", { course: c1, steps: [{ key: "a", label: "Chia sẻ mã lớp", done: false, href: "/class/settings" }, { key: "b", label: "Tải quy chế môn học", done: true, href: "/documents" }] }),
+      item("COURSE_SETUP", "Thiết lập lớp mới · 761988", "Xong 0/4 bước.", { course: c1, steps: [{ key: "a", label: "Chia sẻ mã lớp", done: false, href: "/class/settings" }, { key: "b", label: "Tải quy chế môn học", done: true, href: "/documents" }] }),
     ]),
   );
   await main(page).getByRole("button", { name: /^Xem 2 bước/ }).click();
