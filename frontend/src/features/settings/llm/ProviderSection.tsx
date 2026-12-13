@@ -95,7 +95,7 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
                 {canEdit && (
                   <div className={s.action} data-part="provider-action">
                     <Switch label={p.enabled ? "Đang bật" : "Đang tắt"} checked={p.enabled} onChange={(v) => toggle(p, v)} />
-                    <Button size="sm" variant="secondary" loading={t?.pending} onClick={() => void runTest(p)}>
+                    <Button size="sm" variant="secondary" loading={t?.pending ?? false} onClick={() => void runTest(p)}>
                       {t?.pending ? "Đang kiểm tra…" : "Test kết nối"}
                     </Button>
                     <OverflowMenu

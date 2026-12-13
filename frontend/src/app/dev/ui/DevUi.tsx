@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Check } from "lucide-react";
+import { Check, ChevronDown } from "lucide-react";
 import { ButtonLink, Button, Kbd, PageHeader, PrivateMark, Section, SegmentedControl, Drawer, ActionList, ActionRow, DataTable, type Column } from "@/shared/ui";
 import { TrendChart } from "@/shared/ui/Chart";
 import { VerificationState } from "@/shared/domain";
@@ -15,10 +15,13 @@ import s from "./DevUi.module.css";
 
 const WIDTHS = ["375", "900", "1280", "1440"] as const;
 
-function LoadingButton({ size, useIcon }: { size: "md" | "sm"; useIcon: boolean }) {
+function LoadingButton({ size, icons, variant }: { size: "md" | "sm"; icons: "none" | "start" | "end" | "both"; variant: "secondary" | "text" }) {
   const [loading, setLoading] = useState(false);
-  return <Button size={size} icon={useIcon ? <Check aria-hidden /> : undefined} loading={loading} onClick={() => setLoading(true)}>
-    {`Lưu ${size} ${useIcon ? "có biểu tượng" : "không biểu tượng"}`}
+  return <Button size={size} variant={variant}
+    icon={icons === "start" || icons === "both" ? <Check aria-hidden /> : undefined}
+    iconEnd={icons === "end" || icons === "both" ? <ChevronDown aria-hidden /> : undefined}
+    loading={loading} onClick={() => setLoading(true)}>
+    {`Lưu ${variant} ${size} ${icons}`}
   </Button>;
 }
 
@@ -190,10 +193,15 @@ export default function DevUi() {
           <Button variant="primary" disabledReason="Lý do này không được hiện" data-case="reason-not-disabled">Nút có lý do, không khoá</Button>
         </div>
         <div className={s.bar} data-part="loading-button-geometry">
-          <LoadingButton size="md" useIcon={false} />
-          <LoadingButton size="sm" useIcon={false} />
-          <LoadingButton size="md" useIcon />
-          <LoadingButton size="sm" useIcon />
+          {(["secondary", "text"] as const).flatMap((variant) =>
+            (["md", "sm"] as const).flatMap((size) =>
+              (["none", "start", "end", "both"] as const).map((icons) =>
+                <LoadingButton key={`${variant}-${size}-${icons}`} size={size} icons={icons} variant={variant} />
+              )
+            )
+          )}
+          <Button variant="text" iconEnd={<ChevronDown aria-hidden />}>Không tải</Button>
+          <ButtonLink variant="text" href="/dev/ui" iconEnd={<ChevronDown aria-hidden />}>Không tải</ButtonLink>
         </div>
         <div className={s.long}>
           {[150, -10, Number.NaN, 50].map((v, i) => (

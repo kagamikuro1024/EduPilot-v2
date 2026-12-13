@@ -55,6 +55,27 @@ for (const r of routes) {
       await expect(menu).toBeHidden();
       await expect(trigger).toBeFocused();
 
+      for (const focus of [items.last(), trigger]) {
+        await page.setViewportSize({ width, height: 900 });
+        await trigger.click();
+        await focus.focus();
+        await expect(focus).toBeFocused();
+        await page.setViewportSize({ width, height: Math.floor(anchor.y - 8) });
+        await expect(trigger).not.toBeInViewport();
+        await expect(menu).toHaveCount(0);
+        await expect(trigger).toHaveAttribute("aria-expanded", "false");
+        if (focus !== trigger) await expect(trigger).not.toBeFocused();
+        await page.evaluate(() => {
+          delete document.body.dataset.escapeConsumed;
+          window.addEventListener("keydown", (e) => {
+            if (e.key === "Escape") document.body.dataset.escapeConsumed = String(e.defaultPrevented);
+          }, { once: true });
+        });
+        await page.keyboard.press("Escape");
+        await expect(page.locator("body")).toHaveAttribute("data-escape-consumed", "false");
+      }
+      await page.setViewportSize({ width, height });
+
       await trigger.click();
       const pop = (await menu.boundingBox())!;
       expect(pop.y + pop.height).toBeLessThan((await trigger.boundingBox())!.y);

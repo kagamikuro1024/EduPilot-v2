@@ -14,6 +14,7 @@ function classes(variant: ButtonVariant, size: "md" | "sm", danger?: boolean, ex
  * `disabledReason` (FEAT-uiux-91 US-03): nút `disabled` KÈM lý do thì dùng `aria-disabled` thay thuộc tính gốc — vẫn focus được bằng bàn phím,
  * `onClick` bị chặn, lý do hiện khi rê chuột / focus / chạm (đọc được qua `aria-describedby`). Không có `disabled` thì bỏ qua lý do.
  * `hint` (US-UX91-01 AC5): một câu ≤ 12 từ về hệ quả / cú pháp của một nút đang dùng được; cùng cách hiện với lý do khoá, nút vẫn bấm bình thường.
+ * `loading`: nút có lúc tải phải truyền boolean ngay từ lần dựng đầu để giữ nguyên bề rộng khi đổi trạng thái.
  */
 export function Button({ variant = "secondary", size = "md", icon, iconEnd, danger, loading, className, children, disabledReason, hint, ...rest }: Common & ComponentProps<"button"> & { loading?: boolean; disabledReason?: string; hint?: string }) {
   const reasonId = useId();

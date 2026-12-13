@@ -305,7 +305,7 @@ export function DataTable<T>({
       {!loading && pagination && pagination.nextCursor !== null && (
         <div className={s.more} data-part="load-more">
           {pagination.error && <span role="alert">{pagination.error}</span>}
-          <Button onClick={() => pagination.nextCursor !== null && pagination.onLoadMore(pagination.nextCursor)} loading={pagination.loading}>{pagination.error ? "Thử lại" : "Tải thêm"}</Button>
+          <Button onClick={() => pagination.nextCursor !== null && pagination.onLoadMore(pagination.nextCursor)} loading={pagination.loading ?? false}>{pagination.error ? "Thử lại" : "Tải thêm"}</Button>
         </div>
       )}
     </div>

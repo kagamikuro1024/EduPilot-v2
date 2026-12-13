@@ -143,7 +143,7 @@
     /* Cùng cột với tin nhắn: lề Page mobile 16 px + đệm bên trong cuộc trò chuyện. */
     --chat-composer-inset: calc(var(--ep-space-4) + var(--chat-inset));
     position: fixed; inset: auto 0 var(--ep-bottom-h) 0; z-index: var(--ep-z-topbar);
-    padding: var(--ep-space-2) max(var(--chat-composer-inset), env(safe-area-inset-right, 0px)) var(--ep-space-2) max(var(--chat-composer-inset), env(safe-area-inset-left, 0px));
+    padding: var(--ep-space-2) calc(var(--chat-composer-inset) + env(safe-area-inset-right, 0px)) var(--ep-space-2) calc(var(--chat-composer-inset) + env(safe-area-inset-left, 0px));
     border-top: 1px solid var(--ep-rule);
   }
   .thread { padding-bottom: 9rem; } /* chữ cuối không nằm dưới ô soạn */

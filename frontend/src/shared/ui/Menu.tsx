@@ -50,24 +50,38 @@ export function Popover({
     const doc = document.documentElement;
     const viewport = window.visualViewport;
     const initialHeight = viewport?.height ?? doc.clientHeight;
-
-    const place = () => {
-      if (!trigger.getClientRects().length || getComputedStyle(trigger).visibility === "hidden") {
-        setOpen(false);
-        return;
-      }
-      const anchor = trigger.getBoundingClientRect();
-      const edge = 8;
-      const gap = 6;
+    const insidePanel = (target: EventTarget | null) => target instanceof Node && box.contains(target);
+    const editingWithKeyboard = () => {
+      const active = document.activeElement;
+      return insidePanel(active)
+        && active?.matches("input, textarea, [contenteditable=true]")
+        && (viewport?.height ?? doc.clientHeight) < initialHeight
+        && (viewport?.scale ?? 1) === 1;
+    };
+    const bounds = () => {
       const startX = viewport?.offsetLeft ?? 0;
       const startY = viewport?.offsetTop ?? 0;
-      const endX = startX + (viewport?.width ?? doc.clientWidth);
-      const endY = startY + (viewport?.height ?? doc.clientHeight);
+      return { startX, startY, endX: startX + (viewport?.width ?? doc.clientWidth), endY: startY + (viewport?.height ?? doc.clientHeight) };
+    };
+    const overlaps = (a: DOMRect, { startX, startY, endX, endY }: ReturnType<typeof bounds>) =>
+      a.bottom > startY && a.top < endY && a.right > startX && a.left < endX;
+    const triggerDisplayed = () => trigger.getClientRects().length > 0 && getComputedStyle(trigger).visibility !== "hidden";
+    const dismiss = () => {
+      box.hidden = true;
+      setOpen(false);
+    };
+
+    const place = () => {
+      const anchor = trigger.getBoundingClientRect();
+      const frame = bounds();
+      if (!triggerDisplayed() || (!overlaps(anchor, frame) && !editingWithKeyboard())) {
+        dismiss(); // neo mất: đóng, không chuyển focus về nút khuất
+        return;
+      }
+      const { startX, startY, endX, endY } = frame;
       const active = document.activeElement;
-      const focused = active && box.contains(active);
-      // Không ghim menu của nút ngoài màn vào mép viewport. Ngoại lệ: bàn phím đang đẩy ô nhập lên.
-      const hidden = anchor.bottom <= startY || anchor.top >= endY || anchor.right <= startX || anchor.left >= endX;
-      box.style.visibility = hidden && !focused ? "hidden" : "";
+      const edge = 8;
+      const gap = 6;
       const clampY = (y: number) => Math.max(startY + edge, Math.min(y, endY - edge));
       const top = clampY(anchor.bottom + gap);
       const bottom = clampY(anchor.top - gap);
@@ -81,7 +95,7 @@ export function Popover({
       box.style.setProperty("--popover-room", `${up ? above : below}px`);
       box.style.top = up ? "" : `${top}px`;
       box.style.bottom = up ? `${doc.clientHeight - bottom}px` : "";
-      if (focused) reveal(box, active);
+      if (active && box.contains(active)) reveal(box, active);
     };
 
     place();
@@ -90,27 +104,35 @@ export function Popover({
     for (let el: Element | null = trigger; el; el = el.parentElement) {
       openedAt.set(el, [el.scrollLeft, el.scrollTop]);
     }
-    const insidePanel = (target: EventTarget | null) => target instanceof Node && box.contains(target);
     const onDown = (e: PointerEvent) => {
-      if (!insidePanel(e.target) && !root?.contains(e.target as Node)) setOpen(false);
+      if (!insidePanel(e.target) && !root?.contains(e.target as Node)) dismiss();
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented) return;
+      if (e.key !== "Escape" || e.defaultPrevented || box.hidden) return;
+      if (!insidePanel(e.target) && !root?.contains(e.target as Node)) {
+        if (e.target instanceof Element && e.target.closest(`.${s.panel}, [aria-haspopup][aria-expanded=true]`)) return;
+        const panels = document.querySelectorAll(`.${s.panel}:not([hidden])`);
+        if (panels[panels.length - 1] !== box) return;
+      }
+      if (!triggerDisplayed() || !overlaps(trigger.getBoundingClientRect(), bounds())) {
+        if (!editingWithKeyboard()) { dismiss(); return; }
+        dismiss(); // Esc có thể đóng ô đang nhập, nhưng không giật focus về neo khuất.
+      } else {
+        close();
+      }
       e.preventDefault();
-      close();
     };
     const onScroll = (e: Event) => {
       if (insidePanel(e.target)) return;
       const scroller = e.target instanceof Element ? e.target : document.scrollingElement;
       const start = scroller && openedAt.get(scroller);
       if (scroller && start && scroller.scrollLeft === start[0] && scroller.scrollTop === start[1]) return;
-      const active = document.activeElement;
-      if (insidePanel(active) && active?.matches("input,textarea,[contenteditable=true]") && (viewport?.height ?? doc.clientHeight) < initialHeight) {
+      if (editingWithKeyboard()) {
         place(); // bàn phím có thể vừa co cửa sổ vừa dịch để lộ ô đang nhập
         return;
       }
-      if (insidePanel(active)) close();
-      else setOpen(false);
+      if (insidePanel(document.activeElement) && triggerDisplayed() && overlaps(trigger.getBoundingClientRect(), bounds())) close();
+      else dismiss();
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);

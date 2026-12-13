@@ -105,6 +105,26 @@ for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]] as const) for (const
     }
   });
 
+test("bố cục @375 có tai thỏ hai bên: mép ô soạn khớp mép tin", async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const cdp = await context.newCDPSession(page);
+  await cdp.send("Emulation.setSafeAreaInsetsOverride", { insets: { top: 0, bottom: 34, left: 24, right: 36 } });
+  await open(page, context, {
+    "GET /chat/sessions": json({ items: [session()], next_cursor: null }),
+    [`GET /chat/sessions/${SID}/messages`]: json({ items: SHORT, next_cursor: null }),
+  }, `/chat?session=${SID}`);
+  await thread(page).getByRole("button", { name: "Hữu ích", exact: true }).last().waitFor();
+  const g = await page.evaluate(() => {
+    const message = document.querySelector("[data-part=chat-thread] > :first-child")!.getBoundingClientRect();
+    const form = document.querySelector("[data-part=chat-composer] form")!.getBoundingClientRect();
+    return { left: form.left, right: innerWidth - form.right, dl: form.left - message.left, dr: form.right - message.right };
+  });
+  expect(g.left).toBeGreaterThanOrEqual(52);
+  expect(g.right).toBeGreaterThanOrEqual(64);
+  expect(Math.abs(g.dl)).toBeLessThanOrEqual(1);
+  expect(Math.abs(g.dr)).toBeLessThanOrEqual(1);
+});
+
 test("đang gõ: viền mực đậm, bo góc, không vòng đỏ", async ({ page, context }) => {
   await open(page, context, {});
   const look = () => composer(page).evaluate((e) => {

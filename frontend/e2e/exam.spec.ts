@@ -189,6 +189,21 @@ test("P-11-233: Gắn nhãn giữ ô Chủ đề và con trỏ khi bàn phím co
   await page.keyboard.press("Escape");
   await expect(overlay).toBeHidden();
   await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await field.focus();
+  await field.fill("Mật mã nâng cao");
+  const anchor = (await trigger.boundingBox())!;
+  await page.setViewportSize({ width: 375, height: Math.floor(anchor.y - 40) });
+  await expect(trigger).not.toBeInViewport();
+  await page.evaluate(() => window.scrollBy(0, 12));
+  await expect(trigger).not.toBeInViewport();
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
+  await expect(field).toHaveValue("Mật mã nâng cao");
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
+  await expect(trigger).not.toBeFocused();
 });
 
 test("P-11-233: cuộn menu trong ngăn câu hỏi; Esc đóng từng lớp", async ({ page }, info) => {
@@ -198,11 +213,12 @@ test("P-11-233: cuộn menu trong ngăn câu hỏi; Esc đóng từng lớp", as
   await row(page, "RSA dựa trên bài toán nào?").click();
   const drawer = page.locator("dialog[open]");
   const trigger = drawer.getByRole("button", { name: "Thêm hành động với câu hỏi" });
-  await trigger.click();
+  await page.setViewportSize({ width: 1440, height: 150 });
+  await trigger.click(); // cuộn trong ngăn để neo vẫn trong màn trước khi mở lớp con.
+  await expect(trigger).toBeInViewport();
   const overlay = drawer.getByRole("dialog", { name: "Thêm hành động với câu hỏi" });
   const last = overlay.getByRole("menuitem", { name: "Lưu trữ" });
   await expect(overlay).toBeVisible();
-  await page.setViewportSize({ width: 1440, height: 150 });
   await page.keyboard.press("End");
   await expect(last).toBeFocused();
   await expect(last).toBeInViewport();

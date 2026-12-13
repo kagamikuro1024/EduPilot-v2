@@ -202,7 +202,19 @@ test("nút khoá có lý do: focus / rê / chạm hiện lý do, bấm không k�
 
 test.describe("Button đổi trạng thái tải", () => {
   test.use({ reducedMotion: "reduce" });
-  const labels = ["Lưu md không biểu tượng", "Lưu sm không biểu tượng", "Lưu md có biểu tượng", "Lưu sm có biểu tượng"];
+  const labels = ["secondary", "text"].flatMap((variant) =>
+    ["md", "sm"].flatMap((size) => ["none", "start", "end", "both"].map((icons) => `Lưu ${variant} ${size} ${icons}`))
+  );
+
+  test("nút không có trạng thái tải không dành thêm bề rộng", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const region = page.locator("[data-part=loading-button-geometry]");
+    const button = region.getByRole("button", { name: "Không tải", exact: true });
+    const link = region.getByRole("link", { name: "Không tải", exact: true });
+    await expect(button).toBeVisible();
+    await expect(link).toBeVisible();
+    expect(Math.abs((await button.boundingBox())!.width - (await link.boundingBox())!.width)).toBeLessThanOrEqual(1);
+  });
 
   test("tâm chữ lệch tâm nút không quá 1 px lúc nghỉ", async ({ page }) => {
     await page.goto("/dev/ui");

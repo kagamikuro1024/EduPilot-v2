@@ -57,7 +57,7 @@ function ActionButton({ a, variant }: { a: HeaderAction; variant: ButtonVariant 
         label={a.label}
         width={240}
         trigger={(p) => (
-          <Button variant={variant} icon={a.icon} iconEnd={<ChevronDown aria-hidden />} disabled={a.disabled} disabledReason={a.reason} loading={a.busy} onClick={p.toggle} aria-expanded={p["aria-expanded"]} aria-haspopup="true">
+          <Button variant={variant} icon={a.icon} iconEnd={<ChevronDown aria-hidden />} disabled={a.disabled} disabledReason={a.reason} loading={a.busy ?? false} onClick={p.toggle} aria-expanded={p["aria-expanded"]} aria-haspopup="true">
             {a.label}
           </Button>
         )}
@@ -67,7 +67,7 @@ function ActionButton({ a, variant }: { a: HeaderAction; variant: ButtonVariant 
     );
   }
   return (
-    <Button variant={variant} icon={a.icon} disabled={a.disabled} disabledReason={a.reason} loading={a.busy} onClick={a.onClick} aria-expanded={a.expanded}>
+    <Button variant={variant} icon={a.icon} disabled={a.disabled} disabledReason={a.reason} loading={a.busy ?? false} onClick={a.onClick} aria-expanded={a.expanded}>
       {a.label}
     </Button>
   );
