@@ -23,11 +23,28 @@ export const TYPE_LABEL: Record<string, string> = {
 };
 export const TYPES = Object.keys(TYPE_LABEL);
 
-/** Gợi ý mô hình khi thêm nhà cung cấp (người dùng sửa được). */
-export const DEFAULT_MODELS: Record<string, Array<{ model: string; kind: "chat" | "embedding" }>> = {
-  openai: [{ model: "gpt-4o-mini", kind: "chat" }, { model: "gpt-4o", kind: "chat" }, { model: "text-embedding-3-small", kind: "embedding" }],
-  anthropic: [{ model: "claude-haiku-4-5", kind: "chat" }],
-  gemini: [{ model: "gemini-2.0-flash", kind: "chat" }],
+/** [ƯỚC TÍNH] đồng / USD, chốt 2026-12-13. Chỗ duy nhất đổi giá USD của nhà cung cấp ra đồng ở giao diện. */
+const VND_PER_USD = 26_000;
+/** USD / 1 triệu token → chuỗi đồng cho ô giá. */
+const usd = (perMillion: number) => String(Math.round(perMillion * VND_PER_USD));
+
+type SuggestedModel = { model: string; kind: "chat" | "embedding"; priceIn?: string; priceOut?: string };
+
+/**
+ * Gợi ý mô hình + giá khi THÊM nhà cung cấp (người dùng sửa được; không ghi đè giá đã lưu). Giá gốc USD / 1 triệu token, vào rồi ra, tra 2026-12-13:
+ * - OpenAI: developers.openai.com/api/docs/pricing. gpt-4o-mini và gpt-4o tắt 2027-01-14 (…/deprecations).
+ * - Anthropic: platform.claude.com/docs/en/about-claude/pricing. Bậc prompt ≤ 100K token; dài hơn là 0,50 / 2,50.
+ *   Chỉ gợi ý Haiku 5.5: Sonnet 5.5, Opus 5.5, Fable 5.1/5.2 trả 400 với tool bắt buộc mà đầu ra có cấu trúc đang dùng.
+ * - Gemini: aistudio.google.com/docs/pricing. Từ 2027-01-01 thành 1,50 / 7,50.
+ */
+export const DEFAULT_MODELS: Record<string, SuggestedModel[]> = {
+  openai: [
+    { model: "gpt-4o-mini", kind: "chat", priceIn: usd(0.15), priceOut: usd(0.6) },
+    { model: "gpt-4o", kind: "chat", priceIn: usd(2.5), priceOut: usd(10) },
+    { model: "text-embedding-3-small", kind: "embedding", priceIn: usd(0.02) },
+  ],
+  anthropic: [{ model: "claude-haiku-5-5", kind: "chat", priceIn: usd(0.1), priceOut: usd(0.5) }],
+  gemini: [{ model: "gemini-3.6-flash", kind: "chat", priceIn: usd(0.75), priceOut: usd(3.75) }],
   openai_compatible: [{ model: "", kind: "chat" }],
   fake: [{ model: "fake-chat", kind: "chat" }, { model: "fake-embed", kind: "embedding" }],
 };

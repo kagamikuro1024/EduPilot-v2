@@ -14,6 +14,7 @@ export type FormMode = "add" | "edit" | "key";
 
 let seq = 0; // khoá React cho dòng mô hình (không gửi lên máy chủ)
 const newModel = (model = "", kind: "chat" | "embedding" = "chat", priceIn = "0", priceOut = "0"): ModelDraft => ({ key: ++seq, model, kind, priceIn, priceOut });
+const suggested = (type: string) => DEFAULT_MODELS[type].map((m) => newModel(m.model, m.kind, m.priceIn, m.priceOut));
 
 /**
  * Form xổ tại chỗ để thêm / sửa nhà cung cấp hoặc chỉ đổi khoá (US-P1-05 AC2–AC4, AC7).
@@ -26,7 +27,7 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
   const [name, setName] = useState(provider?.name ?? "");
   const [baseUrl, setBaseUrl] = useState(provider?.base_url ?? "");
   const [apiKey, setApiKey] = useState("");
-  const [models, setModels] = useState<ModelDraft[]>(() => (provider ? provider.models.map((m) => newModel(m.model, m.kind, m.price_in, m.price_out)) : DEFAULT_MODELS.openai.map((m) => newModel(m.model, m.kind))));
+  const [models, setModels] = useState<ModelDraft[]>(() => (provider ? provider.models.map((m) => newModel(m.model, m.kind, m.price_in, m.price_out)) : suggested("openai")));
   const [rpm, setRpm] = useState(provider?.rpm_limit?.toString() ?? "");
   const [tpm, setTpm] = useState(provider?.tpm_limit?.toString() ?? "");
   const [advanced, setAdvanced] = useState(false);
@@ -43,7 +44,7 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
 
   function changeType(next: string) {
     setType(next);
-    if (mode === "add") setModels(DEFAULT_MODELS[next].map((m) => newModel(m.model, m.kind)));
+    if (mode === "add") setModels(suggested(next));
   }
 
   function validate(): boolean {

@@ -88,6 +88,12 @@ const openCodeUA = "edupilot/2.0"
 // 2/5 lượt UTILITY bị cắt cụt giữa JSON (đo trên OpenCode Go thật) → BAD_RESPONSE. ponytail: cộng cố định; cấu hình theo mô hình khi cần.
 const openCodeReasoningHeadroom = 4096
 
+// anthropicThinkingHeadroom: Claude Haiku 5.5 bật suy nghĩ mặc định và token suy nghĩ tính vào trần token; lớp tương thích OpenAI bỏ qua `reasoning_effort`
+// nên không hạ được mức. Không cộng thêm thì trần 1024 (chat) hay 400 (giải thích câu luyện đề) có thể cắt cụt câu trả lời. Chỉ áp cho lời gọi chữ tự do:
+// tool bắt buộc (đầu ra có cấu trúc) trả thẳng lời gọi tool, không có khối suy nghĩ. Trị số lấy theo OpenCode Go, CHƯA đo trên Anthropic thật.
+// Nguồn (tra 2026-12-13): platform.claude.com/docs/en/models/haiku-5-5/migration-guide · …/cli-sdks-libraries/libraries/openai-sdk
+const anthropicThinkingHeadroom = 4096
+
 // isOpenCodeGo nhận ra OpenCode Go theo host của base_url (so khớp chính xác, `opencode.ai.evil.example` không khớp).
 func isOpenCodeGo(base string) bool {
 	u, err := url.Parse(base)
@@ -130,16 +136,20 @@ func (p *oaClient) params(o ChatOpts) openai.ChatCompletionNewParams {
 		msgs = append([]openai.ChatCompletionMessageParamUnion{openai.SystemMessage(instr)}, msgs...)
 	}
 	prm := openai.ChatCompletionNewParams{Model: shared.ChatModel(o.Model), Messages: msgs}
-	if o.Temperature != nil {
+	// Anthropic: không gửi temperature — từ Claude 4.7 (gồm claude-haiku-5-5) giá trị < 1 trả 400 (…/libraries/openai-sdk, tra 2026-12-13).
+	if o.Temperature != nil && p.typ != "anthropic" {
 		t := *o.Temperature
-		if p.typ == "anthropic" || p.typ == "gemini" {
-			t = math.Min(t, 1) // 0–1 ở hai nhà này (OpenAI cho tới 2)
+		if p.typ == "gemini" {
+			t = math.Min(t, 1) // 0–1 ở Gemini (OpenAI cho tới 2)
 		}
 		prm.Temperature = openai.Float(t)
 	}
 	if o.MaxTokens > 0 {
 		if p.ocgo {
 			o.MaxTokens += openCodeReasoningHeadroom
+		}
+		if p.typ == "anthropic" && len(o.Schema) == 0 {
+			o.MaxTokens += anthropicThinkingHeadroom
 		}
 		// OpenAI / Anthropic: max_completion_tokens; Gemini và máy chủ tương thích: max_tokens (research mục "Ảnh hưởng").
 		if p.typ == "openai" || p.typ == "anthropic" {
