@@ -528,7 +528,7 @@ func (q *Queries) DecisionObservability(ctx context.Context, createdAt time.Time
 }
 
 const decisionProviderGet = `-- name: DecisionProviderGet :one
-select p.id, p.name, (p.api_key_enc is not null)::boolean as has_key, m.model
+select p.id, p.name, (p.api_key_enc is not null)::boolean as has_key, p.base_url, m.model
   from llm_providers p
   join llm_models m on m.provider_id = p.id and m.kind = 'decision' and m.enabled
  where p.type = 'decision' and p.enabled
@@ -536,10 +536,11 @@ select p.id, p.name, (p.api_key_enc is not null)::boolean as has_key, m.model
 `
 
 type DecisionProviderGetRow struct {
-	ID     uuid.UUID
-	Name   string
-	HasKey bool
-	Model  string
+	ID      uuid.UUID
+	Name    string
+	HasKey  bool
+	BaseUrl *string
+	Model   string
 }
 
 // Provider `decision` đang bật (tối đa một, chỉ mục unique) kèm mô hình đang bật; không có → ErrNoRows.
@@ -550,6 +551,7 @@ func (q *Queries) DecisionProviderGet(ctx context.Context) (DecisionProviderGetR
 		&i.ID,
 		&i.Name,
 		&i.HasKey,
+		&i.BaseUrl,
 		&i.Model,
 	)
 	return i, err

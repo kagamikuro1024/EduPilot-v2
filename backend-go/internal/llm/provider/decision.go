@@ -61,7 +61,7 @@ const DecisionBaseURL = "https://generativelanguage.googleapis.com/v1beta"
 
 // DecisionConfig dựng provider loại `decision`.
 type DecisionConfig struct {
-	BaseURL string // rỗng → DecisionBaseURL
+	BaseURL string // rỗng → địa chỉ chính thức theo mô hình (DecisionBaseURL, JevBaseURL)
 	APIKey  string
 	HTTP    *http.Client // tuỳ chọn (test)
 }
@@ -70,16 +70,30 @@ type decision struct {
 	base string
 	key  string
 	cl   *http.Client
-	ocgo bool // OpenCode Go: System One (`POST {base}/systemone`, Bearer, trường `state`, usage.input_tokens); lỗi 529 đã rơi vào nhánh 5xx → SERVER
+	ocgo bool // OpenCode Go
+}
+
+// JevBaseURL là địa chỉ chính thức của Jev (TypeSafe). Khoá Jev không được gửi đi nơi nào khác khi ADMIN không nhập địa chỉ riêng.
+const JevBaseURL = "https://api.typesafe.ai/v1"
+
+// endpoint chọn địa chỉ và giao thức của một lời gọi. System One (`POST {base}/systemone`, Bearer, trường `state`, usage.input_tokens) dùng cho mô hình `jev-*`
+// và cho OpenCode Go; còn lại là `POST {base}/decisions` của Google. Lỗi 529 rơi vào nhánh 5xx → SERVER.
+func (d *decision) endpoint(model string) (base string, systemOne bool) {
+	jev := strings.HasPrefix(model, "jev-")
+	base = d.base
+	if base == "" {
+		base = DecisionBaseURL
+		if jev {
+			base = JevBaseURL
+		}
+	}
+	return base, jev || d.ocgo
 }
 
 // NewDecision dựng provider `decision`: `POST {base}/decisions` bằng net/http (cấm SDK, D60 (1)), khoá ở header `x-goog-api-key` (không ở URL).
 // Chat / Stream / Embed trả BAD_REQUEST: loại này chỉ dùng qua Decide. Client không theo chuyển hướng (chống SSRF), không Timeout: hạn chót lấy từ ctx.
 func NewDecision(c DecisionConfig) Provider {
 	base := strings.TrimRight(c.BaseURL, "/")
-	if base == "" {
-		base = DecisionBaseURL
-	}
 	cl := c.HTTP
 	if cl == nil {
 		cl = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -108,7 +122,7 @@ type wireQuestion struct {
 type wireRequest struct {
 	Model     string                  `json:"model"`
 	Input     string                  `json:"input,omitempty"` // Google
-	State     string                  `json:"state,omitempty"` // System One (OpenCode Go)
+	State     string                  `json:"state,omitempty"` // System One (Jev, OpenCode Go)
 	Questions map[string]wireQuestion `json:"questions"`
 }
 
@@ -147,7 +161,8 @@ func (d *decision) Decide(ctx context.Context, o DecideOpts) (DecideResult, erro
 		return DecideResult{}, &Error{Kind: KindBadRequest, Detail: "thiếu câu hỏi hoặc đầu vào"}
 	}
 	wr := wireRequest{Model: o.Model, Input: o.Input, Questions: qs}
-	if d.ocgo {
+	base, sysOne := d.endpoint(o.Model)
+	if sysOne {
 		wr.Input, wr.State = "", o.Input
 	}
 	body, err := json.Marshal(wr)
@@ -155,15 +170,15 @@ func (d *decision) Decide(ctx context.Context, o DecideOpts) (DecideResult, erro
 		return DecideResult{}, &Error{Kind: KindBadRequest}
 	}
 	path := "/decisions"
-	if d.ocgo {
+	if sysOne {
 		path = "/systemone"
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, d.base+path, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, base+path, bytes.NewReader(body))
 	if err != nil {
 		return DecideResult{}, &Error{Kind: KindBadRequest}
 	}
 	req.Header.Set("Content-Type", "application/json")
-	if d.ocgo {
+	if sysOne {
 		req.Header.Set("Authorization", "Bearer "+d.key)
 	} else {
 		req.Header.Set("x-goog-api-key", d.key)

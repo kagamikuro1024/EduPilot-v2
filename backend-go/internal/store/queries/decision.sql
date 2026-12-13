@@ -84,7 +84,7 @@ select count(*)::int from llm_audit where task = 'DECIDE' and status = 'budget_b
 
 -- name: DecisionProviderGet :one
 -- Provider `decision` đang bật (tối đa một, chỉ mục unique) kèm mô hình đang bật; không có → ErrNoRows.
-select p.id, p.name, (p.api_key_enc is not null)::boolean as has_key, m.model
+select p.id, p.name, (p.api_key_enc is not null)::boolean as has_key, p.base_url, m.model
   from llm_providers p
   join llm_models m on m.provider_id = p.id and m.kind = 'decision' and m.enabled
  where p.type = 'decision' and p.enabled

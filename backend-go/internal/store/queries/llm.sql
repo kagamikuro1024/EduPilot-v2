@@ -11,10 +11,10 @@ select * from llm_providers where id = $1;
 select count(*) from llm_providers where type <> 'decision';
 
 -- name: InsertLLMProvider :one
-insert into llm_providers (id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error)
+insert into llm_providers (id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, daily_call_limit, last_test_ok, last_test_at, last_test_error)
 values (
     sqlc.arg(id), sqlc.arg(type), sqlc.arg(name), sqlc.narg(base_url), sqlc.narg(api_key_enc), sqlc.arg(enabled),
-    sqlc.narg(rpm_limit), sqlc.narg(tpm_limit), sqlc.narg(last_test_ok), sqlc.narg(last_test_at), sqlc.narg(last_test_error)
+    sqlc.narg(rpm_limit), sqlc.narg(tpm_limit), sqlc.narg(daily_call_limit), sqlc.narg(last_test_ok), sqlc.narg(last_test_at), sqlc.narg(last_test_error)
 )
 returning *;
 
@@ -28,6 +28,7 @@ update llm_providers
        enabled = sqlc.arg(enabled),
        rpm_limit = sqlc.narg(rpm_limit),
        tpm_limit = sqlc.narg(tpm_limit),
+       daily_call_limit = sqlc.narg(daily_call_limit),
        last_test_ok = case when sqlc.arg(reset_test)::boolean then null else last_test_ok end,
        last_test_at = case when sqlc.arg(reset_test)::boolean then null else last_test_at end,
        last_test_error = case when sqlc.arg(reset_test)::boolean then null else last_test_error end,

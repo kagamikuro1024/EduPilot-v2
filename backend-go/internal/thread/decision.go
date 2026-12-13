@@ -22,7 +22,7 @@ const DefaultStructuredTimeout = 6 * time.Second
 const (
 	privateQID = "private_or_named"
 	// Chữ cố định trong mã (SRS 4.3): người dùng không sửa được; cùng câu hỏi cho decision và cho Structured.
-	privateQuestion = "Nội dung có hỏi về thông tin riêng tư của một sinh viên cụ thể (điểm, chuyên cần, hoàn cảnh) hoặc nêu tên một người cụ thể không?"
+	privateQuestion = "Bài sắp đăng công khai cho cả lớp. Bài có để lộ hoặc hỏi chuyện riêng của một sinh viên cụ thể không, kể cả của chính người viết và kể cả khi không nêu tên? Chuyện riêng: điểm và kết quả học, vắng mặt, vi phạm, sức khoẻ, gia đình, tiền bạc, tình cảm. Không tính: câu hỏi chung về quy chế, lịch của cả lớp, kiến thức môn học, nhân vật có trong bài giảng."
 	// answer là chuỗi "no" | "yes" (không phải boolean): giá trị đầu của enum là "no" nên provider giả tất định mặc định "không" (đường fallback không chặn nhầm ở dev / demo).
 	privateSchema = `{"type":"object","properties":{"answer":{"type":"string","enum":["no","yes"]}},"required":["answer"],"additionalProperties":false}`
 )

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/edupilot/backend-go/internal/llm/provider"
@@ -90,5 +91,35 @@ func TestDecisionNonOpenCodeKeepsGoogleWire(t *testing.T) {
 	}
 	if path != "/v1beta/decisions" || auth != "" || goog != canaryKey || got["input"] != "xin chào" || got["state"] != nil || res.TokensIn != 3 {
 		t.Fatalf("path=%q auth=%q goog=%q body=%v tokens=%d", path, auth, goog, got, res.TokensIn)
+	}
+}
+
+// Jev: mô hình `jev-*` đi System One ở địa chỉ chính thức khi không đặt địa chỉ riêng; mô hình Gemini vẫn đi Google.
+func TestDecisionJevSystemOne(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct{ base, model, host, path string }{
+		{"", "jev-1.14.0", "api.typesafe.ai", "/v1/systemone"},
+		{"https://jev.truong.example/v2/", "jev-1.14.0", "jev.truong.example", "/v2/systemone"},
+		{"", "gemini-decision-1", "generativelanguage.googleapis.com", "/v1beta/decisions"},
+	} {
+		var host, path, auth, goog string
+		var got map[string]any
+		cl := &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+			host, path, auth, goog = r.URL.Host, r.URL.Path, r.Header.Get("Authorization"), r.Header.Get("x-goog-api-key")
+			_ = json.NewDecoder(r.Body).Decode(&got)
+			return &http.Response{StatusCode: 200, Header: http.Header{}, Body: io.NopCloser(strings.NewReader(`{"answers":{"personal":{"type":"noul","noul":0.02},"intent":{"type":"choice","choice":"B","probabilities":{"A":0.1,"B":0.9},"confidence":0.9}},"usage":{"input_tokens":12}}`))}, nil
+		})}
+		d := provider.NewDecision(provider.DecisionConfig{BaseURL: c.base, APIKey: canaryKey, HTTP: cl}).(provider.Decider)
+		res, err := d.Decide(t.Context(), provider.DecideOpts{Model: c.model, Input: "xin chào", Questions: both})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if host != c.host || path != c.path || res.Answers["personal"].Noul != 0.02 {
+			t.Fatalf("%+v: host=%q path=%q res=%+v", c, host, path, res)
+		}
+		jev := strings.HasPrefix(c.model, "jev-")
+		if (auth == "Bearer "+canaryKey) != jev || (goog == canaryKey) == jev || (got["state"] == "xin chào") != jev {
+			t.Fatalf("%+v: sai giao thức, thân %v", c, got)
+		}
 	}
 }
