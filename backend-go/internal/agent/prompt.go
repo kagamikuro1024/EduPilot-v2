@@ -37,6 +37,11 @@ func ContextFromHits(hits []rag.Hit) string {
 		if h.PageNo != nil {
 			fmt.Fprintf(&b, ", tr. %d", *h.PageNo)
 		}
+		if h.Heading != nil {
+			if heading := strings.TrimSpace(quote(*h.Heading)); heading != "" {
+				b.WriteString("\n" + heading)
+			}
+		}
 		b.WriteString("\n" + quote(h.Text) + "\n\n")
 	}
 	return strings.TrimSpace(b.String())

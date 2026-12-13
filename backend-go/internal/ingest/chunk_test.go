@@ -99,6 +99,16 @@ func TestChunkKeepsPageAndHeading(t *testing.T) {
 	require.LessOrEqual(t, utf8.RuneCountInString(ChunkMarkdown(Clean(long), ChunkChars, MinChunkChars)[0].Heading), 200)
 }
 
+func TestChunkDoesNotMergeAcrossPages(t *testing.T) {
+	for _, lengths := range [][2]int{{300, 496}, {60, 100}} {
+		first, second := strings.Repeat("a", lengths[0]), strings.Repeat("b", lengths[1])
+		cs := ChunkMarkdown("# Quy chế\n\n"+first+PageMarker+second, ChunkChars, MinChunkChars)
+		require.Len(t, cs, 2)
+		require.Equal(t, Chunk{PageNo: 1, Heading: "Quy chế", Text: first}, cs[0])
+		require.Equal(t, Chunk{Ord: 1, PageNo: 2, Heading: "Quy chế", Text: second}, cs[1])
+	}
+}
+
 func TestChunkVietnameseDiacritics(t *testing.T) {
 	t.Parallel()
 	// 1.000 chữ "ệ" (3 byte): cắt cứng không được rơi giữa một rune; mỗi đoạn là UTF-8 hợp lệ và đếm theo rune
