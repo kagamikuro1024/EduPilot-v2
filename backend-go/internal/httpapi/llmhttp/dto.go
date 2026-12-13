@@ -29,20 +29,28 @@ type lastTestView struct {
 }
 
 type providerView struct {
-	ID        string       `json:"id"`
-	Type      string       `json:"type"`
-	Name      string       `json:"name"`
-	BaseURL   *string      `json:"base_url"`
-	Enabled   bool         `json:"enabled"`
-	HasKey    bool         `json:"has_key"`
-	KeyStatus string       `json:"key_status"`
-	RPMLimit  *int         `json:"rpm_limit"`
-	TPMLimit  *int         `json:"tpm_limit"`
-	LastTest  lastTestView `json:"last_test"`
-	Circuit   string       `json:"circuit"`
-	Models    []modelView  `json:"models"`
-	Version   int          `json:"version"`
+	ID         string       `json:"id"`
+	Type       string       `json:"type"`
+	Name       string       `json:"name"`
+	BaseURL    *string      `json:"base_url"`
+	Enabled    bool         `json:"enabled"`
+	HasKey     bool         `json:"has_key"`
+	KeyStatus  string       `json:"key_status"`
+	KeySource  string       `json:"key_source"` // nơi lấy khoá đang dùng: db | env | none
+	RPMLimit   *int         `json:"rpm_limit"`
+	TPMLimit   *int         `json:"tpm_limit"`
+	DailyCalls *int         `json:"daily_call_limit"`
+	LastTest   lastTestView `json:"last_test"`
+	Circuit    string       `json:"circuit"`
+	Models     []modelView  `json:"models"`
+	Version    int          `json:"version"`
 }
+
+const (
+	keyFromDB  = "db"
+	keyFromEnv = "env"
+	keyNone    = "none"
+)
 
 type envFallbackView struct {
 	Active    bool     `json:"active"`
@@ -60,8 +68,11 @@ func money(d decimal.Decimal) string { return d.StringFixed(4) }
 func toProviderView(p llmconfig.Provider, circuit string) providerView {
 	v := providerView{
 		ID: p.ID.String(), Type: p.Type, Name: p.Name, BaseURL: p.BaseURL, Enabled: p.Enabled, HasKey: p.HasKey,
-		KeyStatus: string(p.KeyStatus), RPMLimit: p.RPMLimit, TPMLimit: p.TPMLimit, Circuit: circuit, Version: p.Version,
+		KeyStatus: string(p.KeyStatus), RPMLimit: p.RPMLimit, TPMLimit: p.TPMLimit, DailyCalls: p.DailyCallLimit, KeySource: keyNone, Circuit: circuit, Version: p.Version,
 		Models: make([]modelView, 0, len(p.Models)),
+	}
+	if p.HasKey {
+		v.KeySource = keyFromDB
 	}
 	if t := p.LastTest; t != nil {
 		ok, at := t.OK, t.At

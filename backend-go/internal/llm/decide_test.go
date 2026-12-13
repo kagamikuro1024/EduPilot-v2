@@ -186,7 +186,7 @@ func TestDecideNotConfigured(t *testing.T) {
 func TestDecideRealGuard(t *testing.T) {
 	t.Parallel()
 	d := &dstub{}
-	g, c, ctx := decideGW(t, d, llm.RealDecisionModel, func(o *llm.Options) { o.RealDailyCap = 2 })
+	g, c, ctx := decideGW(t, d, "jev-1.14.0", func(o *llm.Options) { o.RealDailyCap = 2 })
 	for i := range 3 {
 		_, err := g.Decide(ctx, req(llm.GateThreads, noulQ))
 		var un *llm.ErrUnavailable
@@ -197,6 +197,18 @@ func TestDecideRealGuard(t *testing.T) {
 	rows := decRows(t, g, c)
 	if d.calls.Load() != 2 || len(rows) != 3 || rows[2].Status != "budget_blocked" {
 		t.Fatalf("calls=%d rows=%+v", d.calls.Load(), rows)
+	}
+	// trần đặt trên web thắng env
+	d3 := &dstub{}
+	g3, _, ctx3 := decideGW(t, d3, "jev-1.14.0", func(o *llm.Options) {
+		o.RealDailyCap = 100
+		o.Registry.SetDecide(&llm.Target{ProviderID: "dec", Type: "decision", Model: "jev-1.14.0", RPM: 150, TPM: 100000, DailyCap: 1, P: d3})
+	})
+	for range 3 {
+		_, _ = g3.Decide(ctx3, req(llm.GateThreads, noulQ))
+	}
+	if d3.calls.Load() != 1 {
+		t.Fatalf("trần trên web = 1 nhưng gọi %d lần", d3.calls.Load())
 	}
 	// mô hình giả không bị đếm
 	d2 := &dstub{}

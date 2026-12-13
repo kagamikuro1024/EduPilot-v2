@@ -6,14 +6,16 @@ import { ApiError, ApiErrorNotice, apiClient, fieldErrors, useIdempotentMutation
 import { Button, Field, Input, Select } from "@/shared/ui";
 import { ConflictNotice } from "./ConflictNotice";
 import { DEFAULT_MODELS, TYPES, TYPE_LABEL, testMessage } from "./labels";
-import { KEY, PROBE_TIMEOUT_MS, useSaver, type Provider } from "./api";
+import { KEY, PROBE_TIMEOUT_MS, useSaver, type Provider, type ProviderList } from "./api";
 import s from "./llm.module.css";
 
-type ModelDraft = { key: number; model: string; kind: "chat" | "embedding"; priceIn: string; priceOut: string };
+type ModelDraft = { key: number; model: string; kind: "chat" | "embedding" | "decision"; priceIn: string; priceOut: string };
 export type FormMode = "add" | "edit" | "key";
 
 let seq = 0; // khoá React cho dòng mô hình (không gửi lên máy chủ)
-const newModel = (model = "", kind: "chat" | "embedding" = "chat", priceIn = "0", priceOut = "0"): ModelDraft => ({ key: ++seq, model, kind, priceIn, priceOut });
+const newModel = (model = "", kind: ModelDraft["kind"] = "chat", priceIn = "0", priceOut = "0"): ModelDraft => ({ key: ++seq, model, kind, priceIn, priceOut });
+/** Nhà `decision` chỉ giữ một mô hình: bản đang bật. */
+const stored = (p: Provider) => (p.type === "decision" ? [p.models.find((m) => m.enabled) ?? p.models[0]].filter(Boolean) : p.models).map((m) => newModel(m.model, m.kind, m.price_in, m.price_out));
 const suggested = (type: string) => DEFAULT_MODELS[type].map((m) => newModel(m.model, m.kind, m.priceIn, m.priceOut));
 
 /**
@@ -21,21 +23,24 @@ const suggested = (type: string) => DEFAULT_MODELS[type].map((m) => newModel(m.m
  * Khoá API là ô GHI-CHỈ: type=password, autocomplete=new-password, trống khi mở; sau khi lưu ô tự trống và không lưu nháp.
  * Khoá sai (422 PROVIDER_AUTH_FAILED) ⇒ lỗi dưới ô khoá, không lưu gì, các ô khác giữ chữ.
  */
-export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; provider?: Provider; onClose: () => void }) {
+export function ProviderForm({ mode, provider, initialType = "openai", onClose }: { mode: FormMode; provider?: Provider; initialType?: string; onClose: () => void }) {
   const qc = useQueryClient();
-  const [type, setType] = useState(provider?.type ?? "openai");
+  const [type, setType] = useState(provider?.type ?? initialType);
   const [name, setName] = useState(provider?.name ?? "");
   const [baseUrl, setBaseUrl] = useState(provider?.base_url ?? "");
   const [apiKey, setApiKey] = useState("");
-  const [models, setModels] = useState<ModelDraft[]>(() => (provider ? provider.models.map((m) => newModel(m.model, m.kind, m.price_in, m.price_out)) : suggested("openai")));
+  const [models, setModels] = useState<ModelDraft[]>(() => (provider?.models.length ? stored(provider) : suggested(provider?.type ?? initialType)));
   const [rpm, setRpm] = useState(provider?.rpm_limit?.toString() ?? "");
   const [tpm, setTpm] = useState(provider?.tpm_limit?.toString() ?? "");
+  const [daily, setDaily] = useState(provider?.daily_call_limit?.toString() ?? "");
   const [advanced, setAdvanced] = useState(false);
   const [local, setLocal] = useState<Record<string, string>>({});
-  const edit = useSaver(qc, [KEY.providers, KEY.routes]);
+  const edit = useSaver(qc, [KEY.providers, KEY.routes, KEY.decision]);
   const create = useIdempotentMutation((body: object, idemKey) => apiClient.post<Provider>("/admin/llm/providers", body, { idempotencyKey: idemKey, timeoutMs: PROBE_TIMEOUT_MS }));
 
   const needsUrl = type === "openai_compatible";
+  const isDecision = type === "decision";
+  const noKey = type === "fake" || (isDecision && models[0]?.model.trim() === "decision-fake");
   const err = (mode === "add" ? create.error : edit.error) ?? null;
   const server = err ? fieldErrors(err) : {};
   const pending = mode === "add" ? create.pending : edit.pending;
@@ -54,15 +59,16 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
       if (needsUrl && !baseUrl.trim()) e.base_url = "Máy chủ riêng cần địa chỉ, ví dụ https://llm.truong.edu.vn/v1.";
       if (rpm && !/^[1-9]\d*$/.test(rpm)) e.rpm_limit = "Nhập số nguyên dương.";
       if (tpm && !/^[1-9]\d*$/.test(tpm)) e.tpm_limit = "Nhập số nguyên dương.";
+      if (daily && !/^[1-9]\d*$/.test(daily)) e.daily_call_limit = "Nhập số nguyên dương.";
       models.forEach((m, i) => {
         if (!m.model.trim()) e[`models[${i}].model`] = "Nhập tên mô hình.";
         if (!/^\d+(\.\d+)?$/.test(m.priceIn) || !/^\d+(\.\d+)?$/.test(m.priceOut)) e[`models[${i}].price`] = "Giá là số không âm (đ / 1 triệu token).";
       });
     }
-    if (mode === "add" && !apiKey && type !== "fake") e.api_key = "Nhập khoá API của nhà cung cấp.";
+    if (mode === "add" && !apiKey && !noKey) e.api_key = "Nhập khoá API của nhà cung cấp.";
     if (mode === "key" && !apiKey) e.api_key = "Nhập khoá mới. Muốn giữ khoá cũ thì bấm Hủy.";
     setLocal(e);
-    if (Object.keys(e).length > 0) setAdvanced((a) => a || Object.keys(e).some((k) => k.startsWith("models[") || k === "rpm_limit" || k === "tpm_limit" || (k === "base_url" && !needsUrl)));
+    if (Object.keys(e).length > 0) setAdvanced((a) => a || Object.keys(e).some((k) => (isDecision ? k.endsWith(".price") : k.startsWith("models[")) || k === "rpm_limit" || k === "tpm_limit" || (k === "base_url" && !needsUrl)));
     return Object.keys(e).length === 0;
   }
 
@@ -71,12 +77,17 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
     if (mode === "key") {
       payload.base_url = provider?.base_url ?? null;
       payload.enabled = provider?.enabled;
+      payload.rpm_limit = provider?.rpm_limit ?? null; // PUT thay cả bản ghi: không gửi là xoá giới hạn
+      payload.tpm_limit = provider?.tpm_limit ?? null;
+      payload.daily_call_limit = provider?.daily_call_limit ?? null;
     } else {
       payload.base_url = baseUrl.trim() || null;
       payload.rpm_limit = rpm ? Number(rpm) : null;
       payload.tpm_limit = tpm ? Number(tpm) : null;
       payload.models = models.map((m) => ({ model: m.model.trim(), kind: m.kind, dims: m.kind === "embedding" ? 1536 : null, price_in: m.priceIn, price_out: m.priceOut, enabled: true }));
+      if (isDecision) payload.daily_call_limit = daily ? Number(daily) : null;
       if (provider) payload.enabled = provider.enabled;
+      else if (isDecision) payload.enabled = !qc.getQueryData<ProviderList>(KEY.providers)?.items.some((p) => p.type === "decision" && p.enabled); // chỉ một mô hình quyết định được bật
     }
     if (apiKey) payload.api_key = apiKey; // để trống = giữ khoá cũ (không gửi trường)
     return payload;
@@ -88,7 +99,7 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
       const ok = await create.mutate(body(skipVerify)).then(() => true, () => false);
       if (ok) {
         setApiKey("");
-        await qc.invalidateQueries({ queryKey: KEY.providers });
+        await Promise.all([KEY.providers, KEY.decision].map((queryKey) => qc.invalidateQueries({ queryKey })));
         onClose();
       }
       return;
@@ -135,11 +146,21 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
               {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("base_url"))} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://llm.truong.edu.vn/v1" spellCheck={false} />}
             </Field>
           )}
+          {isDecision && (
+            <div className={s.pair}>
+              <Field label="Phiên bản mô hình" required error={fe("models[0].model")}>
+                {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("models[0].model"))} value={models[0]?.model ?? ""} onChange={(e) => setModels(([m]) => [{ ...m, model: e.target.value }])} placeholder="jev-1.14.0" spellCheck={false} />}
+              </Field>
+              <Field label="Lượt gọi tối đa mỗi ngày" error={fe("daily_call_limit")}>
+                {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("daily_call_limit"))} inputMode="numeric" value={daily} onChange={(e) => setDaily(e.target.value)} placeholder="3000" />}
+              </Field>
+            </div>
+          )}
         </>
       )}
       <Field
         label="Khoá API"
-        required={mode !== "edit" && type !== "fake"}
+        required={mode !== "edit" && !noKey}
         helper={mode === "add" ? "Khoá chỉ ghi được: lưu xong sẽ không đọc lại được." : "Để trống để giữ khoá hiện tại"}
         error={fe("api_key") ?? authMsg}
       >
@@ -167,8 +188,13 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
                 {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("tpm_limit"))} inputMode="numeric" value={tpm} onChange={(e) => setTpm(e.target.value)} />}
               </Field>
             </div>
-            <p className="ep-item-title">Mô hình</p>
-            {models.map((m, i) => (
+            {isDecision && (
+              <Field label="Giá vào (đ / 1 triệu token)" error={fe("models[0].price")}>
+                {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("models[0].price"))} inputMode="decimal" value={models[0]?.priceIn ?? ""} onChange={(e) => setModels(([m]) => [{ ...m, priceIn: e.target.value }])} />}
+              </Field>
+            )}
+            {!isDecision && <p className="ep-item-title">Mô hình</p>}
+            {!isDecision && models.map((m, i) => (
               <div key={m.key} className={s.modelRow} data-part="model-row">
                 <Field label="Tên mô hình" error={fe(`models[${i}].model`)}>
                   {(id, d) => (
@@ -194,9 +220,11 @@ export function ProviderForm({ mode, provider, onClose }: { mode: FormMode; prov
                 </Button>
               </div>
             ))}
-            <Button size="sm" onClick={() => setModels((ms) => [...ms, newModel()])}>
-              Thêm mô hình
-            </Button>
+            {!isDecision && (
+              <Button size="sm" onClick={() => setModels((ms) => [...ms, newModel()])}>
+                Thêm mô hình
+              </Button>
+            )}
           </div>
         </div>
       )}

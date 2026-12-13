@@ -1,9 +1,11 @@
 {
   "base_url": null,
   "circuit": "closed",
+  "daily_call_limit": null,
   "enabled": true,
   "has_key": true,
   "id": "<uuid>",
+  "key_source": "db",
   "key_status": "ok",
   "last_test": {
     "at": "<time>",

@@ -304,6 +304,14 @@ func (a *Admin) testSaved(w http.ResponseWriter, r *http.Request) {
 		}
 		base = in.BaseURL
 	}
+	probe := llmconfig.ProviderInput{Type: p.Type, BaseURL: base, APIKey: in.APIKey}
+	if in.Model != "" {
+		probe.Models = []llmconfig.ModelInput{{Model: in.Model}}
+	}
+	if err := a.RT.Config.CheckKeyDest(p, probe); err != nil { // khoá đã lưu không đi tới địa chỉ khác
+		a.fail(w, r, err)
+		return
+	}
 	key := a.RT.Resolver.KeyForVerify(ctx, id, in.APIKey) // thiếu / không giải mã được → khoá rỗng: nhà cung cấp tự báo AUTH
 	c := pickStored(p.Models)
 	if in.Model != "" {

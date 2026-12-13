@@ -3613,20 +3613,21 @@ type LlmModel struct {
 }
 
 type LlmProvider struct {
-	ID            uuid.UUID
-	Type          string
-	Name          string
-	BaseUrl       *string
-	ApiKeyEnc     []byte
-	Enabled       bool
-	RpmLimit      *int32
-	TpmLimit      *int32
-	LastTestOk    *bool
-	LastTestAt    *time.Time
-	LastTestError *string
-	Version       int32
-	CreatedAt     time.Time
-	UpdatedAt     time.Time
+	ID             uuid.UUID
+	Type           string
+	Name           string
+	BaseUrl        *string
+	ApiKeyEnc      []byte
+	Enabled        bool
+	RpmLimit       *int32
+	TpmLimit       *int32
+	LastTestOk     *bool
+	LastTestAt     *time.Time
+	LastTestError  *string
+	Version        int32
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
+	DailyCallLimit *int32
 }
 
 type LlmRequestPayload struct {

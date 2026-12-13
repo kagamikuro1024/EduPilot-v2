@@ -37,17 +37,14 @@ type EnvConfig struct {
 	OpenAIKey, AnthropicKey, GeminiKey string
 	DefaultRPM, DefaultTPM             int
 	Fake                               fake.Settings
-	// Decision model (SRS FEAT-decision-model 4.5): cho phép gọi `gemini-decision-1` thật, RPM của bucket riêng provider `decision`, base URL (rỗng = Google).
+	// Decision model (SRS FEAT-decision-model 4.5): cho phép gọi mô hình thật, RPM của bucket riêng provider `decision`, base URL (rỗng = Google).
 	DecisionAllowReal bool
 	DecisionRPM       int
 	DecisionBaseURL   string
 }
 
-// RealDecisionModel là mô hình decision THẬT; chỉ chạy khi EnvConfig.DecisionAllowReal (D60 (6)). Mô hình còn lại của provider `decision` là bản giả.
-const RealDecisionModel = "gemini-decision-1"
-
-// FakeDecisionModel là mô hình decision giả, tất định, mặc định của dev / test / CI / seed / demo / eval.
-const FakeDecisionModel = "decision-fake"
+// FakeDecisionModel là mô hình decision giả, tất định, mặc định của dev / test / CI / seed / demo / eval. Mọi tên khác là mô hình THẬT, chỉ chạy khi EnvConfig.DecisionAllowReal (D60 (6)).
+const FakeDecisionModel = llmconfig.FakeDecisionModel
 
 // Target là một mô hình đã dựng sẵn trong chuỗi của tác vụ.
 type Target struct {
@@ -58,6 +55,7 @@ type Target struct {
 	PriceIn      decimal.Decimal
 	PriceOut     decimal.Decimal
 	RPM, TPM     int
+	DailyCap     int // chỉ decision: trần lượt thật mỗi ngày đặt trên web; 0 = Options.RealDailyCap
 	P            provider.Provider
 }
 
@@ -263,17 +261,17 @@ func (r *Registry) EnvActive() bool {
 	return st != nil && st.envOnly
 }
 
-// EnvProviders là tên các nhà cung cấp đang chạy từ env dự phòng (rỗng khi cấu hình đến từ DB), thứ tự ổn định.
+// EnvProviders là loại các nhà cung cấp mà ít nhất một tác vụ đang chạy bằng khoá env dự phòng (kể cả khi DB chỉ phủ một phần tác vụ), thứ tự ổn định.
 func (r *Registry) EnvProviders() []string {
 	st := r.cur.Load()
-	if st == nil || !st.envOnly {
+	if st == nil {
 		return []string{}
 	}
 	seen := map[string]bool{}
 	out := []string{}
 	for _, t := range append(ChatTasks(), TaskEmbedding) {
 		for _, tg := range st.routes[t].Targets {
-			if !seen[tg.Type] {
+			if strings.HasPrefix(tg.ProviderID, "env:") && !seen[tg.Type] {
 				seen[tg.Type] = true
 				out = append(out, tg.Type)
 			}
@@ -488,7 +486,7 @@ func PublishReload(ctx context.Context, rdb *goredis.Client) error {
 }
 
 // buildDecide chọn mô hình decision từ provider `decision` duy nhất đang bật (chỉ mục unique ở 00020): mô hình giả không cần khoá; mô hình thật cần
-// LLM_DECISION_ALLOW_REAL và khoá (bản ghi mã hoá, hoặc GEMINI_API_KEY khi bản ghi trống — không thêm bên xử lý dữ liệu).
+// LLM_DECISION_ALLOW_REAL và khoá (bản ghi mã hoá; GEMINI_API_KEY chỉ theo llmconfig.DecisionEnvKey).
 func (r *Registry) buildDecide(ctx context.Context, snap llmconfig.Snapshot, st *regState) {
 	for _, p := range snap.Providers {
 		if p.Type != "decision" || !p.Enabled {
@@ -507,12 +505,17 @@ func (r *Registry) buildDecide(ctx context.Context, snap llmconfig.Snapshot, st 
 			}
 			var pv provider.Provider
 			switch m.Model {
-			case RealDecisionModel:
+			case FakeDecisionModel:
+				pv = fake.NewNamed(r.ctl, p.ID.String(), "")
+			default:
 				if !r.env.DecisionAllowReal {
 					r.log.WarnContext(ctx, "provider decision chọn mô hình thật nhưng LLM_DECISION_ALLOW_REAL tắt: không gọi", "provider", p.Name)
 					continue
 				}
-				key := r.env.GeminiKey
+				key := ""
+				if llmconfig.DecisionEnvKey(m.Model, p.BaseURL) {
+					key = r.env.GeminiKey
+				}
 				if p.HasKey {
 					k, err := r.res.DecryptKey(ctx, p.ID)
 					if err != nil {
@@ -524,45 +527,57 @@ func (r *Registry) buildDecide(ctx context.Context, snap llmconfig.Snapshot, st 
 				if key == "" {
 					continue // không có khoá: not_configured
 				}
-				base := r.env.DecisionBaseURL
-				if p.BaseURL != nil && *p.BaseURL != "" {
-					base = *p.BaseURL
-				}
-				pv = provider.NewDecision(provider.DecisionConfig{BaseURL: base, APIKey: key})
-			default:
-				pv = fake.NewNamed(r.ctl, p.ID.String(), "")
+				pv = provider.NewDecision(provider.DecisionConfig{BaseURL: provider.DecisionBaseFor(m.Model, deref(p.BaseURL), r.env.DecisionBaseURL), APIKey: key})
 			}
-			st.decide = &Target{ProviderID: p.ID.String(), ProviderName: p.Name, Type: p.Type, Model: m.Model, PriceIn: m.PriceIn, PriceOut: m.PriceOut, RPM: rpm, TPM: tpm, P: pv}
+			daily := 0
+			if p.DailyCallLimit != nil {
+				daily = *p.DailyCallLimit
+			}
+			st.decide = &Target{ProviderID: p.ID.String(), ProviderName: p.Name, Type: p.Type, Model: m.Model, PriceIn: m.PriceIn, PriceOut: m.PriceOut, RPM: rpm, TPM: tpm, DailyCap: daily, P: pv}
 			return
 		}
 	}
 }
 
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
 // ProbeDecision thử kết nối một mô hình decision bằng MỘT câu `noul` vô hại (POST …/providers/{id}/test). Bản giả: cục bộ, không mạng.
-// Bản thật chỉ khi LLM_DECISION_ALLOW_REAL (ngược lại llmconfig.ErrDecisionRealDisabled — không gọi mạng). key / baseURL rỗng → GEMINI_API_KEY / LLM_DECISION_BASE_URL.
+// Bản thật chỉ khi LLM_DECISION_ALLOW_REAL (ngược lại llmconfig.ErrDecisionRealDisabled — không gọi mạng). key / baseURL rỗng → theo cùng luật với buildDecide.
 func (r *Registry) ProbeDecision(ctx context.Context, model, key, baseURL string) error {
-	if model != RealDecisionModel {
+	if model == FakeDecisionModel {
 		return nil
 	}
 	if !r.env.DecisionAllowReal {
 		return llmconfig.ErrDecisionRealDisabled
 	}
-	if key == "" {
+	if key == "" && llmconfig.DecisionEnvKey(model, &baseURL) {
 		key = r.env.GeminiKey
 	}
 	if key == "" {
 		return &provider.Error{Kind: provider.KindAuth}
 	}
-	if baseURL == "" {
-		baseURL = r.env.DecisionBaseURL
-	}
-	d, ok := provider.NewDecision(provider.DecisionConfig{BaseURL: baseURL, APIKey: key}).(provider.Decider)
+	d, ok := provider.NewDecision(provider.DecisionConfig{BaseURL: provider.DecisionBaseFor(model, baseURL, r.env.DecisionBaseURL), APIKey: key}).(provider.Decider)
 	if !ok {
 		return &provider.Error{Kind: provider.KindBadRequest}
 	}
 	_, err := d.Decide(ctx, provider.DecideOpts{Model: model, Input: "Xin chào", Questions: map[string]provider.DecideQuestion{
 		"q": {Type: provider.QuestionNoul, Instructions: "Đây có phải một lời chào không?"}}})
 	return err
+}
+
+// EnvKeys là loại nhà cung cấp có khoá trong biến môi trường (không trả khoá).
+func (r *Registry) EnvKeys() (out []string) {
+	for _, k := range [][2]string{{"openai", r.env.OpenAIKey}, {"anthropic", r.env.AnthropicKey}, {"gemini", r.env.GeminiKey}} {
+		if k[1] != "" {
+			out = append(out, k[0])
+		}
+	}
+	return out
 }
 
 // DecisionAllowReal cho biết bản thật có được phép không (LLM_DECISION_ALLOW_REAL).

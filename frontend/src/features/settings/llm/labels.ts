@@ -20,6 +20,7 @@ export const TYPE_LABEL: Record<string, string> = {
   gemini: "Gemini",
   openai_compatible: "Máy chủ riêng (tương thích OpenAI)",
   fake: "Giả lập để thử",
+  decision: "Mô hình quyết định",
 };
 export const TYPES = Object.keys(TYPE_LABEL);
 
@@ -28,13 +29,14 @@ const VND_PER_USD = 26_000;
 /** USD / 1 triệu token → chuỗi đồng cho ô giá. */
 const usd = (perMillion: number) => String(Math.round(perMillion * VND_PER_USD));
 
-type SuggestedModel = { model: string; kind: "chat" | "embedding"; priceIn?: string; priceOut?: string };
+type SuggestedModel = { model: string; kind: "chat" | "embedding" | "decision"; priceIn?: string; priceOut?: string };
 
 /**
  * Gợi ý mô hình + giá khi THÊM nhà cung cấp (người dùng sửa được; không ghi đè giá đã lưu). Giá gốc USD / 1 triệu token, vào rồi ra, tra 2026-12-13:
  * - OpenAI: developers.openai.com/api/docs/pricing. gpt-4o-mini và gpt-4o tắt 2027-01-14 (…/deprecations).
  * - Anthropic: platform.claude.com/docs/en/about-claude/pricing. Bậc prompt ≤ 100K token; dài hơn là 0,50 / 2,50.
  *   Chỉ gợi ý Haiku 5.5: Sonnet 5.5, Opus 5.5, Fable 5.1/5.2 trả 400 với tool bắt buộc mà đầu ra có cấu trúc đang dùng.
+ * - Jev: 0,042 USD vào, không tính tiền ra.
  * - Gemini: aistudio.google.com/docs/pricing. Từ 2027-01-01 thành 1,50 / 7,50.
  */
 export const DEFAULT_MODELS: Record<string, SuggestedModel[]> = {
@@ -47,6 +49,7 @@ export const DEFAULT_MODELS: Record<string, SuggestedModel[]> = {
   gemini: [{ model: "gemini-3.6-flash", kind: "chat", priceIn: usd(0.75), priceOut: usd(3.75) }],
   openai_compatible: [{ model: "", kind: "chat" }],
   fake: [{ model: "fake-chat", kind: "chat" }, { model: "fake-embed", kind: "embedding" }],
+  decision: [{ model: "jev-1.14.0", kind: "decision", priceIn: usd(0.042) }],
 };
 
 export type Tone = "green" | "amber" | "red" | "neutral";

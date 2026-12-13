@@ -3,7 +3,7 @@ import { acquireFakeApi, releaseFakeApi } from "./support/fake-api-lock";
 import { BASE_URL } from "./support/env";
 import { expect, test, type Page } from "@playwright/test";
 import { loadAudit, runAudit } from "./support/audit";
-import { CHAIN3, IDS, base, budget, err, getLog, openLlm, provider, providers, reset, script, usage } from "./support/llm-fixtures";
+import { CHAIN3, IDS, base, budget, decisionProvider, err, gemini, getLog, openLlm, provider, providers, reset, script, usage } from "./support/llm-fixtures";
 import { asJwt } from "./support/session";
 
 // US-P1-05: màn /settings/llm THẬT, thử với máy chủ giả theo hợp đồng thật (e2e/support/llm-fixtures.ts). Ca @real (gateway thật) không chạy ở CI.
@@ -350,7 +350,7 @@ test("roles: SV / TA bị chặn và 0 request admin/llm; GV chỉ xem; Admin đ
   for (const sel of await page.locator("main select").all()) await expect(sel).toBeDisabled();
   await expect(page.getByRole("table", { name: "Mức dùng theo tác vụ" })).toBeVisible();
 
-  await openLlm(page, "ADMIN");
+  await openLlm(page, "ADMIN", { [`GET ${P}/providers`]: [{ body: providers([provider(), gemini(), decisionProvider()]) }] }); // máy chủ trả cả nhà «Quyết định» cho ADMIN
   await expect(page.getByRole("button", { name: "Test kết nối" })).toHaveCount(3); // 2 nhà cung cấp + hàng «Quyết định» (US-DM-06 AC2)
   await expect(page.locator("main [role=switch], main input[type=checkbox]").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Đổi hạn mức" })).toBeVisible();

@@ -203,9 +203,13 @@ func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Dura
 	if g.gate.BudgetState(ctx, id.CourseID) == BudgetExhausted { // hết ngân sách: không đổi sang mô hình chat (Decide không sinh chữ) → fallback
 		return fail(&ErrUnavailable{Reason: ReasonBudgetExhausted}, "BUDGET")
 	}
-	if target.Model == RealDecisionModel { // trần lời gọi thật mỗi ngày UTC+7 (US-DM-01 AC7)
+	if target.Model != FakeDecisionModel { // trần lời gọi thật mỗi ngày UTC+7 (US-DM-01 AC7); trần đặt trên web thắng env
+		limit := g.o.RealDailyCap
+		if target.DailyCap > 0 {
+			limit = target.DailyCap
+		}
 		n, err := g.o.RealCounter.Incr(ctx, "ep:decision:real:"+vnDay(now), 36*time.Hour)
-		if err == nil && n > int64(g.o.RealDailyCap) {
+		if err == nil && n > int64(limit) {
 			return fail(&ErrUnavailable{Reason: ReasonBudgetExhausted}, "REAL_DAILY_CAP")
 		}
 	}

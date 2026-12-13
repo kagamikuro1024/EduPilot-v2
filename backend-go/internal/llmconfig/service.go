@@ -80,11 +80,13 @@ type Provider struct {
 	KeyStatus KeyStatus
 	RPMLimit  *int
 	TPMLimit  *int
-	LastTest  *TestResult
-	Version   int
-	Models    []Model
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	// DailyCallLimit: trần lượt gọi thật mỗi ngày (UTC+7) của nhà `decision`; nil = LLM_DECISION_REAL_DAILY_CAP.
+	DailyCallLimit *int
+	LastTest       *TestResult
+	Version        int
+	Models         []Model
+	CreatedAt      time.Time
+	UpdatedAt      time.Time
 }
 
 // ModelInput là một mô hình trong yêu cầu tạo / sửa nhà cung cấp.
@@ -107,8 +109,10 @@ type ProviderInput struct {
 	Enabled  *bool
 	RPMLimit *int
 	TPMLimit *int
-	Models   []ModelInput
-	Version  int
+	// DailyCallLimit chỉ dùng cho loại `decision`.
+	DailyCallLimit *int
+	Models         []ModelInput
+	Version        int
 	// SkipVerify: lưu không kiểm tra kết nối (chỉ ghi vào audit_log; việc kiểm do tầng HTTP làm trước khi gọi).
 	SkipVerify bool
 }
@@ -123,6 +127,8 @@ type Service struct {
 	onChange func(context.Context)
 	// allowReal: LLM_DECISION_ALLOW_REAL; tắt thì không cho lưu mô hình decision thật (D60 (6)).
 	allowReal bool
+	// decisionBase: LLM_DECISION_BASE_URL (xem keyDest).
+	decisionBase string
 }
 
 // Option tuỳ chỉnh Service.
@@ -131,8 +137,14 @@ type Option func(*Service)
 // WithDecisionAllowReal đặt LLM_DECISION_ALLOW_REAL.
 func WithDecisionAllowReal(v bool) Option { return func(s *Service) { s.allowReal = v } }
 
-// RealDecisionModel là tên mô hình decision thật (trùng llm.RealDecisionModel; llmconfig không import llm).
-const RealDecisionModel = "gemini-decision-1"
+// FakeDecisionModel là mô hình decision giả (trùng llm.FakeDecisionModel; llmconfig không import llm). Mọi tên khác là mô hình thật.
+const FakeDecisionModel = "decision-fake"
+
+// DecisionEnvKey: được dùng GEMINI_API_KEY của máy chủ cho nhà `decision` chưa có khoá riêng không. Chỉ với mô hình của Gemini và khi bản ghi không đặt địa chỉ riêng:
+// khoá của Google không bao giờ gửi tới máy chủ khác.
+func DecisionEnvKey(model string, baseURL *string) bool {
+	return strings.HasPrefix(model, "gemini-") && (baseURL == nil || strings.TrimSpace(*baseURL) == "")
+}
 
 // checkDecision: mô hình thật chỉ được BẬT khi ALLOW_REAL bật.
 func (s *Service) checkDecision(in ProviderInput) error {
@@ -140,7 +152,7 @@ func (s *Service) checkDecision(in ProviderInput) error {
 		return nil
 	}
 	for _, m := range in.Models {
-		if m.Model == RealDecisionModel && (m.Enabled == nil || *m.Enabled) { // mô hình thật đang TẮT được phép lưu (seed có sẵn, UI «Thêm» gửi cả hai)
+		if m.Model != FakeDecisionModel && (m.Enabled == nil || *m.Enabled) { // mô hình thật đang TẮT được phép lưu (seed có sẵn, UI «Thêm» gửi cả hai)
 			return ErrDecisionRealDisabled
 		}
 	}
@@ -297,7 +309,7 @@ func toProvider(r store.LlmProvider, models []Model, c *crypto.Cipher) Provider 
 	p := Provider{
 		ID: r.ID, Type: r.Type, Name: r.Name, BaseURL: r.BaseUrl, Enabled: r.Enabled,
 		HasKey: len(r.ApiKeyEnc) > 0, KeyStatus: keyStatus(c, r),
-		RPMLimit: intPtr(r.RpmLimit), TPMLimit: intPtr(r.TpmLimit),
+		RPMLimit: intPtr(r.RpmLimit), TPMLimit: intPtr(r.TpmLimit), DailyCallLimit: intPtr(r.DailyCallLimit),
 		Version: int(r.Version), Models: models, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 	}
 	if p.Models == nil {
@@ -347,6 +359,7 @@ type auditProvider struct {
 	SkipVerify bool     `json:"skip_verify,omitempty"`
 	RPMLimit   *int     `json:"rpm_limit,omitempty"`
 	TPMLimit   *int     `json:"tpm_limit,omitempty"`
+	DailyCalls *int     `json:"daily_call_limit,omitempty"`
 	Models     []string `json:"models"`
 }
 
@@ -357,7 +370,7 @@ func snapshot(p Provider, keyChanged, skipVerify bool) auditProvider {
 	}
 	slices.Sort(names)
 	return auditProvider{Type: p.Type, Name: p.Name, BaseHost: BaseHost(p.BaseURL), Enabled: p.Enabled, HasKey: p.HasKey, KeyChanged: keyChanged, SkipVerify: skipVerify,
-		RPMLimit: p.RPMLimit, TPMLimit: p.TPMLimit, Models: names}
+		RPMLimit: p.RPMLimit, TPMLimit: p.TPMLimit, DailyCalls: p.DailyCallLimit, Models: names}
 }
 
 func invalid(field, code, msg string) error {
@@ -384,6 +397,9 @@ func validateProvider(in ProviderInput) error {
 	}
 	if in.TPMLimit != nil && *in.TPMLimit <= 0 {
 		return invalid("tpm_limit", "OUT_OF_RANGE", "giới hạn token/phút phải > 0")
+	}
+	if l := in.DailyCallLimit; l != nil && (in.Type != "decision" || *l < 1 || *l > maxDailyCalls) {
+		return invalid("daily_call_limit", "OUT_OF_RANGE", "Trần mỗi ngày từ 1 đến 1.000.000 lượt, chỉ cho mô hình quyết định.")
 	}
 	if in.APIKey != nil && strings.TrimSpace(in.APIKey.v) == "" {
 		// Không có cách "xoá khoá" ngầm: chuỗi rỗng là lỗi (SRS 6.3).
@@ -423,6 +439,9 @@ func validateProvider(in ProviderInput) error {
 	}
 	return nil
 }
+
+// maxDailyCalls khớp CHECK của `llm_providers.daily_call_limit`.
+const maxDailyCalls = 1_000_000
 
 // maxPrice là giá lớn nhất ghi được vào cột numeric(14,4) (BUG-P104-1).
 func maxPrice() decimal.Decimal { return decimal.RequireFromString("9999999999.9999") }
@@ -494,7 +513,7 @@ func (s *Service) CreateProvider(ctx context.Context, in ProviderInput) (Provide
 		}
 		arg := store.InsertLLMProviderParams{
 			ID: id, Type: in.Type, Name: strings.TrimSpace(in.Name), BaseUrl: trimPtr(in.BaseURL),
-			Enabled: in.Enabled == nil || *in.Enabled, RpmLimit: int32Ptr(in.RPMLimit), TpmLimit: int32Ptr(in.TPMLimit),
+			Enabled: in.Enabled == nil || *in.Enabled, RpmLimit: int32Ptr(in.RPMLimit), TpmLimit: int32Ptr(in.TPMLimit), DailyCallLimit: int32Ptr(in.DailyCallLimit),
 		}
 		if in.APIKey != nil {
 			if arg.ApiKeyEnc, err = s.cipher.Encrypt([]byte(in.APIKey.v), aadFor(id)); err != nil {
@@ -506,7 +525,7 @@ func (s *Service) CreateProvider(ctx context.Context, in ProviderInput) (Provide
 				return ErrDuplicateName
 			}
 			if isUnique(err, "llm_providers_one_decision") {
-				return invalid("enabled", "DECISION_ALREADY_ENABLED", "chỉ một nhà cung cấp decision được bật")
+				return invalid("enabled", "DECISION_ALREADY_ENABLED", "Đang có mô hình quyết định khác được bật. Tắt nó trước.")
 			}
 			return fmt.Errorf("llmconfig: chèn nhà cung cấp: %w", err)
 		}
@@ -569,6 +588,9 @@ func (s *Service) UpdateProvider(ctx context.Context, id uuid.UUID, in ProviderI
 		if before.Version != in.Version {
 			return &ErrVersionConflict{Current: before.Version}
 		}
+		if err := s.CheckKeyDest(before, in); err != nil {
+			return err
+		}
 		enabled := before.Enabled
 		if in.Enabled != nil {
 			enabled = *in.Enabled
@@ -576,7 +598,7 @@ func (s *Service) UpdateProvider(ctx context.Context, id uuid.UUID, in ProviderI
 		arg := store.UpdateLLMProviderParams{
 			ID: id, Version: int32(in.Version), //nolint:gosec // version nhỏ
 			Type: in.Type, Name: strings.TrimSpace(in.Name), BaseUrl: trimPtr(in.BaseURL), Enabled: enabled,
-			RpmLimit: int32Ptr(in.RPMLimit), TpmLimit: int32Ptr(in.TPMLimit),
+			RpmLimit: int32Ptr(in.RPMLimit), TpmLimit: int32Ptr(in.TPMLimit), DailyCallLimit: int32Ptr(in.DailyCallLimit),
 			// kết quả Test cũ hết giá trị khi đổi khoá / địa chỉ / loại
 			ResetTest: in.APIKey != nil || in.Type != before.Type || !samePtr(trimPtr(in.BaseURL), before.BaseURL),
 		}
@@ -596,7 +618,7 @@ func (s *Service) UpdateProvider(ctx context.Context, id uuid.UUID, in ProviderI
 			case isUnique(err, "llm_providers_name_uq"):
 				return ErrDuplicateName
 			case isUnique(err, "llm_providers_one_decision"):
-				return invalid("enabled", "DECISION_ALREADY_ENABLED", "chỉ một nhà cung cấp decision được bật")
+				return invalid("enabled", "DECISION_ALREADY_ENABLED", "Đang có mô hình quyết định khác được bật. Tắt nó trước.")
 			}
 			return fmt.Errorf("llmconfig: sửa nhà cung cấp: %w", err)
 		}

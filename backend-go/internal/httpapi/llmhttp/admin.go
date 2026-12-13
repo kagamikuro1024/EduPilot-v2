@@ -5,6 +5,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -98,7 +99,15 @@ func (a *Admin) circuit(ctx context.Context, id uuid.UUID) string {
 }
 
 func (a *Admin) providerView(ctx context.Context, p llmconfig.Provider) providerView {
-	return toProviderView(p, a.circuit(ctx, p.ID))
+	v := toProviderView(p, a.circuit(ctx, p.ID))
+	if p.Type == "decision" && !p.HasKey && slices.Contains(a.RT.Registry.EnvKeys(), "gemini") {
+		for _, m := range p.Models {
+			if m.Enabled && llmconfig.DecisionEnvKey(m.Model, p.BaseURL) {
+				v.KeySource = keyFromEnv
+			}
+		}
+	}
+	return v
 }
 
 // ---- nhà cung cấp ----
@@ -138,6 +147,7 @@ type providerReq struct {
 	Enabled    *bool             `json:"enabled"`
 	RPMLimit   *int              `json:"rpm_limit"`
 	TPMLimit   *int              `json:"tpm_limit"`
+	DailyCalls *int              `json:"daily_call_limit"`
 	Models     []modelReq        `json:"models" validate:"omitempty,dive"`
 	SkipVerify bool              `json:"skip_verify"`
 	Version    *int              `json:"version" validate:"omitnil,min=1"`
@@ -145,7 +155,7 @@ type providerReq struct {
 
 func (q providerReq) input() llmconfig.ProviderInput {
 	in := llmconfig.ProviderInput{Type: q.Type, Name: q.Name, BaseURL: q.BaseURL, APIKey: q.APIKey, Enabled: q.Enabled,
-		RPMLimit: q.RPMLimit, TPMLimit: q.TPMLimit, SkipVerify: q.SkipVerify}
+		RPMLimit: q.RPMLimit, TPMLimit: q.TPMLimit, DailyCallLimit: q.DailyCalls, SkipVerify: q.SkipVerify}
 	if q.Models != nil {
 		in.Models = make([]llmconfig.ModelInput, 0, len(q.Models))
 		for _, m := range q.Models {
@@ -233,6 +243,10 @@ func (a *Admin) updateProvider(w http.ResponseWriter, r *http.Request) {
 	in := req.input()
 	in.Version = want
 	if err := llmconfig.ValidateInput(in); err != nil {
+		a.fail(w, r, err)
+		return
+	}
+	if err := a.RT.Config.CheckKeyDest(cur, in); err != nil { // trước mọi lời gọi mạng
 		a.fail(w, r, err)
 		return
 	}

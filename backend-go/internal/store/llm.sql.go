@@ -120,7 +120,7 @@ func (q *Queries) GetLLMBudget(ctx context.Context, arg GetLLMBudgetParams) (Llm
 }
 
 const getLLMProvider = `-- name: GetLLMProvider :one
-select id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at from llm_providers where id = $1
+select id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at, daily_call_limit from llm_providers where id = $1
 `
 
 func (q *Queries) GetLLMProvider(ctx context.Context, id uuid.UUID) (LlmProvider, error) {
@@ -141,6 +141,7 @@ func (q *Queries) GetLLMProvider(ctx context.Context, id uuid.UUID) (LlmProvider
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DailyCallLimit,
 	)
 	return i, err
 }
@@ -213,26 +214,27 @@ type InsertLLMPayloadParams struct {
 }
 
 const insertLLMProvider = `-- name: InsertLLMProvider :one
-insert into llm_providers (id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error)
+insert into llm_providers (id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, daily_call_limit, last_test_ok, last_test_at, last_test_error)
 values (
     $1, $2, $3, $4, $5, $6,
-    $7, $8, $9, $10, $11
+    $7, $8, $9, $10, $11, $12
 )
-returning id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at
+returning id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at, daily_call_limit
 `
 
 type InsertLLMProviderParams struct {
-	ID            uuid.UUID
-	Type          string
-	Name          string
-	BaseUrl       *string
-	ApiKeyEnc     []byte
-	Enabled       bool
-	RpmLimit      *int32
-	TpmLimit      *int32
-	LastTestOk    *bool
-	LastTestAt    *time.Time
-	LastTestError *string
+	ID             uuid.UUID
+	Type           string
+	Name           string
+	BaseUrl        *string
+	ApiKeyEnc      []byte
+	Enabled        bool
+	RpmLimit       *int32
+	TpmLimit       *int32
+	DailyCallLimit *int32
+	LastTestOk     *bool
+	LastTestAt     *time.Time
+	LastTestError  *string
 }
 
 func (q *Queries) InsertLLMProvider(ctx context.Context, arg InsertLLMProviderParams) (LlmProvider, error) {
@@ -245,6 +247,7 @@ func (q *Queries) InsertLLMProvider(ctx context.Context, arg InsertLLMProviderPa
 		arg.Enabled,
 		arg.RpmLimit,
 		arg.TpmLimit,
+		arg.DailyCallLimit,
 		arg.LastTestOk,
 		arg.LastTestAt,
 		arg.LastTestError,
@@ -265,6 +268,7 @@ func (q *Queries) InsertLLMProvider(ctx context.Context, arg InsertLLMProviderPa
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DailyCallLimit,
 	)
 	return i, err
 }
@@ -636,7 +640,7 @@ func (q *Queries) ListLLMModelsByProvider(ctx context.Context, providerID uuid.U
 
 const listLLMProviders = `-- name: ListLLMProviders :many
 
-select id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at from llm_providers order by created_at, id
+select id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at, daily_call_limit from llm_providers order by created_at, id
 `
 
 // Cấu hình cổng LLM (FEAT-llm-gateway 5.2). Khoá API chỉ đi vào/ra dưới dạng bytea đã mã hoá.
@@ -664,6 +668,7 @@ func (q *Queries) ListLLMProviders(ctx context.Context) ([]LlmProvider, error) {
 			&i.Version,
 			&i.CreatedAt,
 			&i.UpdatedAt,
+			&i.DailyCallLimit,
 		); err != nil {
 			return nil, err
 		}
@@ -825,25 +830,27 @@ update llm_providers
        enabled = $5,
        rpm_limit = $6,
        tpm_limit = $7,
-       last_test_ok = case when $8::boolean then null else last_test_ok end,
-       last_test_at = case when $8::boolean then null else last_test_at end,
-       last_test_error = case when $8::boolean then null else last_test_error end,
+       daily_call_limit = $8,
+       last_test_ok = case when $9::boolean then null else last_test_ok end,
+       last_test_at = case when $9::boolean then null else last_test_at end,
+       last_test_error = case when $9::boolean then null else last_test_error end,
        version = version + 1
- where id = $9 and version = $10
-returning id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at
+ where id = $10 and version = $11
+returning id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at, daily_call_limit
 `
 
 type UpdateLLMProviderParams struct {
-	Type      string
-	Name      string
-	BaseUrl   *string
-	ApiKeyEnc []byte
-	Enabled   bool
-	RpmLimit  *int32
-	TpmLimit  *int32
-	ResetTest bool
-	ID        uuid.UUID
-	Version   int32
+	Type           string
+	Name           string
+	BaseUrl        *string
+	ApiKeyEnc      []byte
+	Enabled        bool
+	RpmLimit       *int32
+	TpmLimit       *int32
+	DailyCallLimit *int32
+	ResetTest      bool
+	ID             uuid.UUID
+	Version        int32
 }
 
 // Sửa có khoá lạc quan: 0 dòng = sai version hoặc không tồn tại. `api_key_enc` NULL = giữ khoá cũ.
@@ -856,6 +863,7 @@ func (q *Queries) UpdateLLMProvider(ctx context.Context, arg UpdateLLMProviderPa
 		arg.Enabled,
 		arg.RpmLimit,
 		arg.TpmLimit,
+		arg.DailyCallLimit,
 		arg.ResetTest,
 		arg.ID,
 		arg.Version,
@@ -876,6 +884,7 @@ func (q *Queries) UpdateLLMProvider(ctx context.Context, arg UpdateLLMProviderPa
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DailyCallLimit,
 	)
 	return i, err
 }
@@ -884,7 +893,7 @@ const updateLLMProviderTest = `-- name: UpdateLLMProviderTest :one
 update llm_providers
    set last_test_ok = $1, last_test_at = $2, last_test_error = $3
  where id = $4
-returning id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at
+returning id, type, name, base_url, api_key_enc, enabled, rpm_limit, tpm_limit, last_test_ok, last_test_at, last_test_error, version, created_at, updated_at, daily_call_limit
 `
 
 type UpdateLLMProviderTestParams struct {
@@ -918,6 +927,7 @@ func (q *Queries) UpdateLLMProviderTest(ctx context.Context, arg UpdateLLMProvid
 		&i.Version,
 		&i.CreatedAt,
 		&i.UpdatedAt,
+		&i.DailyCallLimit,
 	)
 	return i, err
 }

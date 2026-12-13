@@ -52,7 +52,7 @@ type Service struct {
 	Redis    *goredis.Client
 	// Circuit trả trạng thái cầu dao của provider ("open" | "half_open" | "closed"); nil = coi như đóng.
 	Circuit func(ctx context.Context, providerID string) string
-	// AllowReal = LLM_DECISION_ALLOW_REAL; EnvKey = có GEMINI_API_KEY (khoá dùng khi bản ghi provider không có khoá).
+	// AllowReal = LLM_DECISION_ALLOW_REAL; EnvKey = có GEMINI_API_KEY (dùng theo llmconfig.DecisionEnvKey).
 	AllowReal, EnvKey bool
 	Now               func() time.Time
 }
@@ -157,7 +157,7 @@ func (s *Service) provider(ctx context.Context, q *store.Queries) (*Provider, er
 	switch {
 	case p.Fake:
 		p.Status = StatusFake
-	case !row.HasKey && !s.EnvKey:
+	case !row.HasKey && (!s.EnvKey || !llmconfig.DecisionEnvKey(row.Model, row.BaseUrl)):
 		p.Status = StatusNoKey
 	}
 	paused := s.Circuit != nil && s.Circuit(ctx, row.ID.String()) == "open"
