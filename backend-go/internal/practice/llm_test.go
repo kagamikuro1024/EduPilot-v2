@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -13,6 +14,7 @@ import (
 	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/llm"
+	"github.com/edupilot/backend-go/internal/platform/clock"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 	"github.com/edupilot/backend-go/internal/practice"
 	"github.com/edupilot/backend-go/internal/testutil"
@@ -123,6 +125,7 @@ func TestEssayFeedback(t *testing.T) {
 	r := newRig(t)
 	stub := &stubLLM{structured: `{"overall":"Bài còn thiếu ý B.","criteria":[{"name":"Ý A","comment":"Nêu đúng ý A.","evidence":["ý A là quan trọng","câu không có trong bài"]},{"name":"Ý B","comment":"Chưa có.","evidence":[]}]}`}
 	r.withLLM(t, stub)
+	r.svc.Clock = clock.NewFake(time.Now().UTC()) // đứng yên: 11 lần Feedback cùng một ô giờ, không bị cắt đôi khi qua giờ thật
 	sv := r.student()
 	ctx := t.Context()
 	d, err := r.ex.Create(ctx, r.teacher, r.course, exam.QuestionIn{Type: "ESSAY", Title: "luận", Topic: "Luận", Stem: "Phân tích A và B.", ModelAnswer: new("Nêu A, B."), Rubric: new("Ý A 5đ; Ý B 5đ")})
@@ -189,6 +192,7 @@ func TestExplainRateLimit(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.withLLM(t, &stubLLM{})
+	r.svc.Clock = clock.NewFake(time.Now().UTC()) // đứng yên: mọi lượt giải thích cùng một ô giờ, không bị cắt đôi khi qua giờ thật
 	sv := r.student()
 	ctx := t.Context()
 	r.approved("Mạng", 5)

@@ -302,7 +302,7 @@ func TestRateLimitTable(t *testing.T) {
 			return map[string]string{"kind": "INVITE", "token": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}
 		}, nil},
 		{"refresh", "/auth/refresh", func() any { return nil }, map[string]string{"Origin": rigOrigin}},
-		{"resend-verification", "/auth/resend-verification", func() any { return map[string]string{"email": "cung.mot.email@a.bc"} }, nil},
+		{"resend-verification", "/auth/resend-verification", nil, nil},
 	}
 	require.GreaterOrEqual(t, len(cases), 8)
 	for _, c := range cases {
@@ -313,12 +313,17 @@ func TestRateLimitTable(t *testing.T) {
 				}
 				e["AUTH_RESEND_SECONDS"] = "60"
 			})
+			body := c.body
+			if c.name == "resend-verification" {
+				email := uniq("resend")
+				body = func() any { return map[string]string{"email": email} }
+			}
 			var last resp
 			for i := 1; i <= limit+1; i++ {
-				last = r.do(req{path: c.path, body: c.body(), hdr: c.hdr})
+				last = r.do(req{path: c.path, body: body(), hdr: c.hdr})
 				if c.name == "resend-verification" { // giới hạn theo băm email: lần 2 đã 429
 					if i == 1 {
-						require.Equal(t, http.StatusAccepted, last.code)
+						require.Equal(t, http.StatusAccepted, last.code, "mã %q, Retry-After %q", last.errCode(), last.hdr.Get("Retry-After"))
 						continue
 					}
 					require.Equal(t, http.StatusTooManyRequests, last.code)
@@ -326,7 +331,7 @@ func TestRateLimitTable(t *testing.T) {
 					return
 				}
 				if i <= limit {
-					require.NotEqual(t, http.StatusTooManyRequests, last.code, "lần %d chưa vượt", i)
+					require.NotEqual(t, http.StatusTooManyRequests, last.code, "lần %d chưa vượt: mã %q, Retry-After %q", i, last.errCode(), last.hdr.Get("Retry-After"))
 				}
 			}
 			require.Equal(t, http.StatusTooManyRequests, last.code)
@@ -354,13 +359,36 @@ func TestIPBlockAfter30Failures(t *testing.T) {
 
 func TestRateLimitSharedAcrossInstances(t *testing.T) {
 	opt := func(e map[string]string) { e["AUTH_LOGIN_IP_PER_MIN"] = "3" }
-	a, b := newSessRig(t, opt), newSessRig(t, opt)
-	b.ip = a.ip
-	b.clk.Set(a.clk.Now()) // cùng cửa sổ phút
-	for i, r := range []*sessRig{a, b, a} {
-		require.NotEqual(t, http.StatusTooManyRequests, r.bad(uniq("x")).code, "lần %d", i+1)
+	checkUnblocked := func(t *testing.T, i int, r *sessRig) {
+		t.Helper()
+		res := r.bad(uniq("x"))
+		require.Equal(t, http.StatusUnauthorized, res.code, "lần %d: mã %q, Retry-After %q", i, res.errCode(), res.hdr.Get("Retry-After"))
 	}
-	require.Equal(t, http.StatusTooManyRequests, b.bad(uniq("x")).code, "bộ đếm chia sẻ qua Redis giữa hai bản gateway")
+	checkBlocked := func(t *testing.T, r *sessRig) {
+		t.Helper()
+		res := r.bad(uniq("x"))
+		require.Equal(t, http.StatusTooManyRequests, res.code)
+		require.Equal(t, "RATE_LIMITED", res.errCode())
+		require.Positive(t, retryAfterOf(res))
+	}
+	t.Run("IP riêng", func(t *testing.T) {
+		a, b := newSessRig(t), newSessRig(t, opt)
+		b.clk.Set(a.clk.Now())
+		checkUnblocked(t, 1, a)
+		for i := 1; i <= 3; i++ {
+			checkUnblocked(t, i, b)
+		}
+		checkBlocked(t, b)
+	})
+	t.Run("cùng IP", func(t *testing.T) {
+		a, b := newSessRig(t, opt), newSessRig(t, opt)
+		b.ip = a.ip
+		b.clk.Set(a.clk.Now()) // cùng cửa sổ phút
+		for i, r := range []*sessRig{a, b, a} {
+			checkUnblocked(t, i+1, r)
+		}
+		checkBlocked(t, b)
+	})
 }
 
 // AC11.

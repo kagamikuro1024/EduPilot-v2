@@ -867,7 +867,7 @@ func (presignBlob) PresignGetInline(context.Context, string) (string, error) { r
 // TestImportPresignValidation (AC1): chỉ .xlsx đúng MIME ≤ 2 MiB; ≤ 10 lượt / phút / người; vé của nhập điểm không hoàn tất được thành tài liệu.
 func TestImportPresignValidation(t *testing.T) {
 	r := newImpRig(t, nil)
-	svc := &document.Service{Pool: r.pool, Redis: r.rdb, Blob: presignBlob{}, Clock: clock.Real{}}
+	svc := &document.Service{Pool: r.pool, Redis: r.rdb, Blob: presignBlob{}, Clock: clock.NewFake(time.Now())}
 	const mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 	hash := strings.Repeat("a", 64)
 	in := func(name, mt string, size int64) document.PresignIn {

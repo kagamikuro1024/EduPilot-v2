@@ -24,8 +24,14 @@ func newSrv(t *testing.T) (*server.Server, string) {
 	require.NoError(t, err)
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	require.NoError(t, err)
-	go func() { _ = srv.ServeIMAP(ln) }()
-	t.Cleanup(func() { _ = srv.Close() })
+	done := make(chan error, 1)
+	go func() { done <- srv.ServeIMAP(ln) }()
+	t.Cleanup(func() {
+		// Serve đăng ký listener trước WaitGroup.Add trong go-imap; dừng vòng Accept trước khi Close chờ nhóm.
+		require.NoError(t, ln.Close())
+		require.NoError(t, <-done)
+		require.NoError(t, srv.Close())
+	})
 	return srv, ln.Addr().String()
 }
 

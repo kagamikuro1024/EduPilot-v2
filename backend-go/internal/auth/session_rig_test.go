@@ -54,8 +54,9 @@ type rigOpt func(env map[string]string)
 func newSessRig(t *testing.T, opts ...rigOpt) *sessRig {
 	t.Helper()
 	testutil.RequireContainers(t)
+	testRedisURL := testutil.RedisURL(t)
 	env := map[string]string{
-		"DATABASE_URL": testutil.MigratedPostgresURL(t), "REDIS_URL": testutil.RedisURL(t), "JWT_SECRET_KEY": rigSecret,
+		"DATABASE_URL": testutil.MigratedPostgresURL(t), "REDIS_URL": testRedisURL, "JWT_SECRET_KEY": rigSecret,
 		"BLOB_ENDPOINT": "127.0.0.1:9", "BLOB_BUCKET": "x", "BLOB_ACCESS_KEY": "x", "BLOB_SECRET_KEY": "x",
 		"APP_ENCRYPTION_KEY": "ZWR1cGlsb3QtZGV2LWVuY3J5cHRpb24ta2V5LTMyYnk=", "APP_ENV": "test", "BCRYPT_COST": "4",
 		"AUTH_LOGIN_IP_PER_MIN": "1000000", "AUTH_LOGIN_IP_FAIL_PER_15M": "1000000", "AUTH_REGISTER_IP_PER_HOUR": "1000000",
@@ -81,8 +82,20 @@ func newSessRig(t *testing.T, opts ...rigOpt) *sessRig {
 		Cfg: cfg, Log: slog.New(slog.NewTextHandler(logs, &slog.HandlerOptions{Level: slog.LevelDebug})),
 		DB: pool, Redis: rdb, Clock: clk, State: httpapi.NewState(),
 	}
-	id := uuid.New()
-	return &sessRig{t: t, h: httpapi.NewRouter(d), pool: pool, rdb: rdb, clk: clk, logs: logs, ip: fmt.Sprintf("203.0.%d.%d", 1+int(id[0])%254, 1+int(id[1])%254)}
+	// 198.18.0.0/16 dành cho auth; contract dùng 198.19.0.0/16.
+	// Đếm trên Redis thật kể cả khi test cố ý đưa gateway một địa chỉ Redis hỏng.
+	ipCounter := rdb
+	if cfg.RedisURL != testRedisURL {
+		ipCounter, err = appredis.New(t.Context(), testRedisURL)
+		require.NoError(t, err)
+		defer func() { _ = ipCounter.Close() }()
+	}
+	seq, err := ipCounter.Incr(t.Context(), appredis.Key("test", "auth-ip")).Result()
+	require.NoError(t, err)
+	require.Positive(t, seq)
+	require.Less(t, seq, int64(1<<16)-1, "hết địa chỉ IPv4 thử cho auth")
+	ip := fmt.Sprintf("198.18.%d.%d", seq>>8, seq&255)
+	return &sessRig{t: t, h: httpapi.NewRouter(d), pool: pool, rdb: rdb, clk: clk, logs: logs, ip: ip}
 }
 
 // user chèn một người dùng có mật khẩu rigPassword.

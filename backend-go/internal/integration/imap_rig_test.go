@@ -75,25 +75,25 @@ func (c *countingListener) count() int {
 
 // imapRig: máy chủ IMAP THỬ chạy trong test (imapserver + imapmemserver; Mailpit không có IMAP), Postgres + Redis + MinIO thật, một lớp có hai sinh viên (MSSV 20229001 / 20229002) và bài BT03.
 type imapRig struct {
-	t       *testing.T
-	pool    *pgxpool.Pool
-	rdb     *appredis.Client
-	blob    *blob.Store
-	cipher  *crypto.Cipher
-	course  uuid.UUID
-	teacher uuid.UUID
-	admin   uuid.UUID
-	ta      uuid.UUID
-	asg     uuid.UUID
-	kha, b  uuid.UUID // sinh viên MSSV 20229001 / 20229002
-	mem     *imapmemserver.Server
-	box     *imapmemserver.User
-	addr    string
-	ln      *countingListener
-	srv     *imapserver.Server
-	svc     *mailin.Service
-	sy      *mailin.Syncer
-	now     time.Time
+	t        *testing.T
+	pool     *pgxpool.Pool
+	rdb      *appredis.Client
+	blob     *blob.Store
+	cipher   *crypto.Cipher
+	course   uuid.UUID
+	teacher  uuid.UUID
+	admin    uuid.UUID
+	ta       uuid.UUID
+	asg      uuid.UUID
+	kha, b   uuid.UUID // sinh viên MSSV 20229001 / 20229002
+	mem      *imapmemserver.Server
+	box      *imapmemserver.User
+	addr     string
+	ln       *countingListener
+	stopIMAP func()
+	svc      *mailin.Service
+	sy       *mailin.Syncer
+	now      time.Time
 }
 
 func (r *imapRig) exec(sql string, args ...any) {
@@ -177,18 +177,25 @@ func (r *imapRig) listen(addr string) {
 	r.t.Helper()
 	ln, err := net.Listen("tcp", addr)
 	require.NoError(r.t, err)
-	r.ln = &countingListener{Listener: ln}
-	r.addr = ln.Addr().String()
-	r.srv = imapserver.New(&imapserver.Options{NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
+	listener := &countingListener{Listener: ln}
+	r.ln, r.addr = listener, ln.Addr().String()
+	srv := imapserver.New(&imapserver.Options{NewSession: func(*imapserver.Conn) (imapserver.Session, *imapserver.GreetingData, error) {
 		return r.mem.NewSession(), nil, nil
 	}, InsecureAuth: true})
-	go func() { _ = r.srv.Serve(r.ln) }()
+	done := make(chan error, 1)
+	go func() { done <- srv.Serve(listener) }()
+	r.stopIMAP = func() {
+		// Serve phải rời vòng Accept trước Close để không tranh WaitGroup.Add với Wait.
+		require.NoError(r.t, listener.Close())
+		require.NoError(r.t, <-done)
+		require.NoError(r.t, srv.Close())
+	}
 }
 
 func (r *imapRig) stop() {
-	if r.srv != nil {
-		_ = r.srv.Close()
-		r.srv = nil
+	if r.stopIMAP != nil {
+		r.stopIMAP()
+		r.stopIMAP = nil
 	}
 }
 

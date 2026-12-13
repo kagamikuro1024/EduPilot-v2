@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -339,6 +340,7 @@ func TestJobLimitsPerCourse(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = rdb.Close() })
 	r.svc.Redis = rdb
+	r.svc.Clock = clock.NewFake(time.Now().UTC()) // đứng yên: 6 việc mỗi loại cùng một ô giờ, không bị cắt đôi khi qua giờ thật
 	ctx := t.Context()
 	paperID := r.doc("EXAM_PAPER", "Đề", "Câu 1. a?\nA. x\nB. y\n")
 	lecture := r.doc("LECTURE", "Bài giảng", "Nội dung bài giảng.")
