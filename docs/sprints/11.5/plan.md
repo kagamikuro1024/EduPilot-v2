@@ -1,0 +1,182 @@
+# Sprint 11.5: Sửa giao diện
+
+BA soạn 2026-12-14. **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
+Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.0), `proposals.md`, bản đánh giá `docs/ui-review/README.md`.
+
+**Mục tiêu:** đỏ chỉ ở nút chính và việc khẩn; chữ to hơn; bớt khung; hàng nào bấm được thì nhìn là biết. Không đổi API, migration, nghiệp vụ.
+
+**Mã đối chiếu: `main` @ `49333eca`.**
+
+## 1. Điều kiện bắt đầu
+
+| # | Điều kiện | Chặn |
+| --- | --- | --- |
+| K1 | Chủ dự án cho code | mọi PR |
+| K2 | PM duyệt SRS và 13 tiêu chí cũ phải đổi: **xong** (P-11-167…179) | – |
+| K3 | Soát mã đã đổi (mục 2) | mọi PR |
+| K4 | #47 (N-1, N-3, N-4) rồi #48 (N-2) đã lên `main` | PR-02, 03, 10c |
+| K4b | L28, trang Bài tập trắng (SRS 2.5). Chưa sửa thì PR-11 làm luôn | – |
+| K5 | Việc AI đụng `RealChat.tsx` đã xong: #47 (gộp #42), A3, D2a, 7b | PR-13 |
+| K6 | #43 đã lên `main`: **xong** (`4ea50e8a`) | – |
+| K7 | PR-04…PR-12 đã lên web; chủ dự án xem ảnh trước / sau | PR-15 |
+
+## 2. Soát mã trước khi code
+
+SRS ghi tên tệp, lớp CSS, số dòng theo `49333eca`. Dev chạy một lần khi bắt đầu, và chạy lại cho tệp của mình trước mỗi PR:
+
+```bash
+# 1. tệp giao diện nào đã đổi từ lúc viết đặc tả
+git diff --stat 49333eca..origin/main -- frontend/src frontend/e2e scripts/ui-antipatterns.sh docs/design docs/UX.md
+# 2. các con số SRS dựa vào
+grep -rohE 'var\(--ep-red\)' frontend/src --include='*.css' | wc -l          # 121
+grep -rohE 'surface-subtle' frontend/src --include='*.css' | wc -l           # 79
+grep -rlE 'fmtWhen|fmtClock|fmtLong' frontend/src | wc -l                    # 26 tệp
+bash scripts/ui-antipatterns.sh --selftest                                  # 34 / 34 ở mã đối chiếu; 35 / 35 sau #47
+# 3. chữ do máy chủ sinh (PR-00): phải ra đúng 5 dòng
+grep -rnE '^[^/]*"[^"]*(\bThreads?\b|→)[^"]*"' backend-go/internal/{today,crm,decision,mail} --include='*.go' | grep -v _test
+# 4. mã nhật ký mới chưa có trong bảng dịch (PR-08)
+git diff 49333eca..origin/main -- backend-go | grep -E '^\+.*(Action|audit\()'
+```
+
+| Thấy gì | Làm gì |
+| --- | --- |
+| Chỉ lệch số dòng | làm tiếp |
+| Màn đã đổi bố cục | làm theo ý của dòng trong SRS; không rõ thì hỏi PM, không đoán |
+| Phát hiện đã được sửa | ghi «đã có» trong mô tả PR, bỏ dòng đó |
+| Màn hoặc thành phần mới | áp mục 3–5 của SRS và G1–G8 |
+
+## 3. Các PR
+
+Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. Mỗi PR tự lên web được.
+
+| PR | Story | Cỡ | Bắt đầu được khi | Tệp chính |
+| --- | --- | :---: | --- | --- |
+| 00 | US-UIR-00 | S | K1. **Không chờ PR nào, không chờ việc AI** | 5 tệp Go (SRS 4.3) |
+| 01 | US-UIR-01 | L | K1, K3. **Không chờ PR nào, không chờ việc AI** | `shared/styles/*`, `app/layout.tsx`, `shared/ui/*.css`, `shared/shell/*.css`, và CSS có đỏ ở mọi màn |
+| 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp) |
+| 03 | US-UIR-03 | L | 02 | `shared/ui/DataTable.*`, `ActionList.*`, mọi nơi gọi `DataTable` có `stickyHeight`, `virtual`, `onRowClick` |
+| 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts` |
+| 05 | US-UIR-05 | M | 03 | `features/attendance/*`, `shared/domain/AttendanceGrid.*` |
+| 06 | US-UIR-06 | M | 03 | `features/practice/*` |
+| 07 | US-UIR-07 | M | 02 | `features/members/*Settings*`, `*Section.tsx` |
+| 08 | US-UIR-08 | M | 03 | `features/admin/AdminAudit.tsx`, `auditLabels.ts` |
+| 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx` |
+| 10a | US-UIR-10 | M | 03 | `students`, `grading`, `assignments/AssignmentsTab.tsx`, `questions`, `exam` (phần Staff) |
+| 10b | US-UIR-10 | M | 03 | `gradebook`, `documents`, `calendar` |
+| 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox` |
+| 11 | US-UIR-11 | M | 03, **sau 10a** | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security` |
+| 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx` |
+| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`) |
+| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*` |
+| 15 | US-UIR-15 | M | 04…12, K7 | `features/landing/*`, `app/login/*`, `AuthShell.*`, 8 ảnh |
+
+US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
+
+```
+00                      (độc lập)
+01 → 02 → 03 ─┬─ 04 → Sprint 12
+      │       ├─ 05
+      │       ├─ 06
+      │       ├─ 08
+      │       ├─ 09
+      │       ├─ 10a → 11
+      │       ├─ 10b
+      │       ├─ 10c
+      │       ├─ 12
+      │       ├─ 13  (chờ việc AI)
+      │       └─ 14  (#43 đã xong)
+      └─ 07
+04…12 → 15
+```
+
+## 4. Chạy song song và chỗ đụng tệp
+
+**Với việc AI đang chạy**
+
+| PR | Song song được không |
+| --- | --- |
+| 00 | Được. Chỉ đụng nếu việc AI sửa `decision/alert.go` (D2b): lúc đó xin lại đúng một dòng chữ |
+| 01 | Được, có một chỗ chung: `ChatScreen.module.css`, `RealChat.module.css`, `llm.module.css`. PR-01 **chỉ đổi giá trị màu, độ đậm**, không đổi cấu trúc; ai merge sau thì gộp lại |
+| 02 | Được. Trong `features/chat/` và `settings/llm/` chỉ sửa chỗ **không biên dịch được** vì prop bị xoá |
+| 03…12 | Được, không chạm tệp của việc AI |
+| 13 | **Không.** Chờ K5 |
+| 14 | Được, sau 03 |
+
+**Giữa các PR của sprint**
+
+| Tệp | PR cùng chạm | Thứ tự |
+| --- | --- | --- |
+| `shared/ui/Layout.*` | 01, 02, 05 (dock), 13 (`Split`) | đúng thứ tự này |
+| `shared/ui/DataTable.*`, `ActionList.*` | 01, 02, 03 | đúng thứ tự này |
+| `shared/shell/AppShell.*` | 01 (màu), 09 (bố cục) | 01 trước |
+| `features/exam/ExamsHome.tsx`, `examApi.ts` | 02 (ngày giờ), 10a, 11 | 10a trước 11 |
+| `features/assignments/*` | 02, 03, 10a, 11 | 10a trước 11 |
+| `features/members/*` | 07 và 10c, khác tệp | song song được |
+| `scripts/ui-antipatterns.sh` | 01, 02, 03 | đúng thứ tự này |
+| `e2e/support/frame.ts` | 02, 05, 13 | đúng thứ tự này |
+| `docs/design/DESIGN.md` | gần như mọi PR | mỗi PR chỉ sửa dòng của mình ở SRS 7.2 |
+| `e2e/visual.spec.ts-snapshots/*` | mọi PR | xem mục 5 |
+
+**Xếp người:** một dev làm 01 → 02 → 03 liền mạch, vì cả ba cùng sửa `shared/ui`. Dev thứ hai (nếu có) làm 00 rồi soạn bảng dịch của 08 và bộ dữ liệu test của 05, 07. Sau 03, tối đa **ba nhánh song song**: {04, 05, 06}, {09, 08, 12}, {07, 10a, 10b, 10c, 11}.
+
+## 5. Ảnh mốc
+
+`visual.spec.ts` có 26 ảnh (13 màn × 1440, 390). PR-01 đổi gần như cả 26, nên duyệt theo đợt thay vì duyệt lẻ.
+
+**Lấy ảnh ở đâu:** từ CI, không sinh trên máy dev. CI đỏ ở `visual` thì tải artifact `e2e-reports-<shard>`, trong `frontend/test-results` có ba tệp mỗi ảnh: `expected`, `actual`, `diff`. Duyệt xong, dev chép `actual` thành ảnh mốc, commit riêng: «ảnh mốc: PR-xx, N ảnh, duyệt bởi <ai>».
+
+| Đợt | PR | Ảnh đổi | Ai xem | Xem gì |
+| --- | --- | --- | --- | --- |
+| A | 01 | 26 | dev tự lọc → **PM xem hết 26** | Chỉ được khác: màu, cỡ và độ đậm chữ, bo góc, bóng. Không khối nào đổi chỗ, mất, tràn. Đỏ còn ở đâu: đối chiếu 3.2 |
+| B | 02, 03 | khoảng 20 | dev tự lọc → PM xem | Khung, đệm, bảng: 1440 còn một viền; 390 hết khung, chữ cách mép 16. Không thanh cuộn thứ hai |
+| C | 04…12 | 1–4 mỗi PR | dev → PM | Đúng bảng của màn ở SRS 6 |
+| D | 13, 14 | 4 | PM | như trên; chat so thêm với #33 |
+| E | 15 | không có ảnh mốc; chụp tay 8 ảnh trước / sau | PM → **chủ dự án** | Q-UI-11 |
+
+Luật duyệt:
+
+1. Dev ghi vào PR một bảng: tên ảnh · đổi vì dòng nào của SRS · thấy gì lạ. Ảnh đổi mà không trỏ được về một dòng SRS thì là **lỗi**, không cập nhật.
+2. Hai ảnh phải xem ở cỡ thật, không thu nhỏ: `attendance-390`, `gradebook-1440`.
+3. Trong lúc PR-01 chờ duyệt, không merge PR nào khác đổi giao diện, nếu không 26 ảnh phải lấy lại.
+4. Không nâng `maxDiffPixelRatio` (đang 0,005) hay `threshold` (0,2).
+5. Sau đợt B, thêm ba màn vào `visual.spec.ts` vì sửa nhiều mà chưa có ảnh: `practice`, `class-settings`, `thread-detail`. Từ đó có 32 ảnh.
+
+## 6. Điều kiện merge, mọi PR
+
+| # | Điều kiện |
+| --- | --- |
+| 1 | Tiêu chí của story đạt, G1–G8 đạt |
+| 2 | CI xanh: lint, build, e2e bốn shard, Lighthouse, `ui-antipatterns.sh` và `--selftest` |
+| 3 | Assertion đổi đúng theo SRS 7.5, không hơn |
+| 4 | Ảnh trước và sau ở 1440, 390 trong mô tả PR |
+| 5 | DESIGN.md, UX.md sửa dòng của PR đó (SRS 7.2, 7.3) |
+| 6 | Không chữ mới ngoài bảng 2.4 và bảng 4.1 |
+| 7 | Lên web xong, PM mở màn đó ở 1440 và 375 |
+
+Lùi: mỗi PR là một commit gộp, `revert` được riêng. PR-01 lùi thì phải lùi mọi PR sau nó, nên để PR-01 chạy trên web **ít nhất một ngày** trước khi merge PR-02.
+
+## 7. QC
+
+| Lượt | Sau PR | Việc |
+| --- | --- | --- |
+| 1 | 03 | axe và K1–K10 trên mọi màn × 4 vai × 2 bề rộng; sửa `qc-*-real.spec.ts` theo chữ mới |
+| 2 | 12 | đi trọn F1, F3, F4, F6, F9, F11, F14 ở 1440 và 375; điểm danh 60 giây; rà `ra-man.md` |
+| 3 | 15 | đăng nhập lưu mật khẩu trên Chrome, Safari; LCP trang giới thiệu |
+
+## 8. Rủi ro
+
+| Rủi ro | Cách giữ |
+| --- | --- |
+| Chữ 15 → 16 làm vỡ chỗ chật (thanh đáy, bảng nhiều cột) | đợt A xem riêng `attendance-390`, `gradebook-1440`, `settings-llm-390` |
+| Ảo hoá theo trang làm mất vị trí cuộn khi bấm lùi | US-UIR-03 AC4; thử trên Safari |
+| Tự lưu ở Cài đặt lớp gây `409` với chính mình | S07-3, test gạt ba công tắc liền nhau |
+| Đầu bảng không dính vì cha có `overflow` | chỉ đặt `overflow-x` khi bảng thật sự rộng hơn khung; K6 đo vị trí |
+| Việc AI và sprint cùng đổi màn Chat | K5; PR-13 làm cuối |
+| Mã đổi nhiều trước khi code | mục 2 |
+
+## 9. Xong sprint khi
+
+- 104 phát hiện đều có kết quả: đã sửa, bỏ có lý do, hoặc ghi nợ.
+- `ra-man.md` đủ 16 dòng.
+- `PROGRESS.md` cập nhật; nợ ở US mục 6 được chép sang.
+- Sprint 12 bắt đầu được phần giao diện (cần PR-04).

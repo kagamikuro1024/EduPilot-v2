@@ -506,7 +506,7 @@ Router: đường tĩnh `/admin/llm/providers/test` đặt **trước** `/{id}`.
 
 ### 7.1 Bố cục (đúng `DESIGN.md` §14.23; một cột `reading`/`wide`, các phần ngăn bằng khoảng trắng + đường kẻ 1 px)
 
-1. **Kết nối nhà cung cấp** — hàng mỗi nhà: tên · loại · trạng thái (chữ + chấm) · công tắc · `Test kết nối` (secondary, cục bộ) · `OverflowMenu` (Sửa, Đổi khoá, Xoá); dưới danh sách: `Thêm nhà cung cấp` (text button); form xổ tại chỗ khi thêm / sửa; `Cài đặt nâng cao` (base URL, RPM / TPM, giá mô hình).
+1. **Kết nối nhà cung cấp** — hàng mỗi nhà: tên · loại · trạng thái (chữ + chấm) · công tắc · `Test kết nối` (secondary, cục bộ) · `OverflowMenu` (Sửa, Đổi khoá, Xoá); dưới danh sách: `Thêm nhà cung cấp` (text button); form xổ tại chỗ khi thêm / sửa; `Cài đặt nâng cao` (base URL, RPM / TPM, giá mô hình). (từ Sprint 11.5 nhãn là `Kiểm tra kết nối`, P-11-178)
 2. **Mô hình theo tác vụ** — `LLMRouteTable` 6 hàng chat; chọn mô hình chính; nhãn làn; `Cài đặt nâng cao` mỗi hàng (nhiệt độ, số token tối đa, thời gian chờ, số lần thử).
 3. **Chuỗi dự phòng** — theo tác vụ: danh sách 0–3 mô hình; thêm / bớt; `Lên` / `Xuống`; tác vụ chỉ có một mô hình hiện nhãn ngắn `Chưa có dự phòng` trên hàng đó (không câu giải thích; không lặp một câu trên nhiều dòng — luật chữ UI, `proposals.md` sprint 8 #10); hàng chưa cấu hình hiện `Mặc định máy chủ`.
 4. **Mô hình tìm kiếm tài liệu** — một mô hình + "1536 chiều" cố định; đổi → `ConfirmIrreversible`.

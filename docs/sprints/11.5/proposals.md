@@ -1,0 +1,21 @@
+# Sprint 11.5: góp ý
+
+Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới của dãy này lấy từ **P-11-180**.
+
+**P-11-167…179: CHẤP NHẬN, PM 14/12/2026, áp dụng từ Sprint 11.5.** Người đề xuất: BA. Tiêu chí ở spec gốc đã sửa, kèm câu cũ. Mã đang chạy vẫn theo câu cũ cho tới khi PR tương ứng vào `main`.
+
+| # | Tiêu chí ở spec gốc | Câu cũ | Câu mới | Lý do | PR | Quyết định PM |
+| --- | --- | --- | --- | --- | --- | --- |
+| P-11-167 | US-UX91-10 AC2 | việc còn lại dùng nút `ghost` có mũi tên | cả hàng là liên kết có `›`, không nút; vẫn một nút đỏ | F-45, D4 | 09 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-168 | US-UX91-10 AC4 | chấm xám cho việc thường | không chấm; đỏ và hổ phách chỉ ở nhóm «Gấp» | F-14, F-46 | 09 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-169 | US-UX91-12 AC4, AC5 | ≥ 720: nút lưu và trạng thái trên đầu bảng | thanh đáy ở mọi bề rộng | F-53, D3 | 05 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-170 | US-UX91-13 AC1 | một Panel hội thoại | không khung ngoài; hai ngăn cách bằng kẻ 1 px | F-72, D3 | 13 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-171 | US-UX91-13 AC5 | gợi ý là hàng chữ, không nút bo | chip dưới ô soạn; tối đa 3, chỉ điền, không gửi | F-73 | 13 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-172 | US-UX91-14 AC3, AC8 | liên kết «Duyệt» cuối hàng | `›`; cả hàng bấm được | F-09 | 10a | **CHẤP NHẬN** 14/12/2026 |
+| P-11-173 | US-UX91-15 AC2 | tô đoạn trích nền `red-soft` | nền `yellow-soft`; vẫn giữ ≈ 1 s | D1 | 01 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-174 | US-UX91-17 AC3, US-P10-01 AC2 | số hôm nay là một dòng chữ | lưới nhãn / giá trị; mỗi số vẫn đúng một chỗ, không ô số lớn | F-88, Q-UI-9 | 12 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-175 | US-P10-14 AC10 | cột «Thực thể», «Hành động», «Khoá đổi», mã thô | «Đối tượng», «Việc», «Mục đã đổi», mã dịch sang tiếng Việt; ba bộ lọc giữ | F-95, Q-UI-10 | 08 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-176 | FEAT-course-foundation, story mã tham gia, AC15 | nút «Lưu cài đặt» là hành động chính | tự lưu từng dòng, không nút; `version` giữ | F-67 | 07 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-177 | FEAT-docs-calendar, story lịch, AC14 | nút chính «Thêm sự kiện»; «Thêm vào lịch» là tiện ích phụ | chính «Tạo lịch buổi học», phụ «Thêm sự kiện», «Thêm vào lịch» trong «⋯» | F-63; mã đang chạy đã có nút chính mới | 10b | **CHẤP NHẬN** 14/12/2026 |
+| P-11-178 | FEAT-llm-gateway (nhà cung cấp) AC2, AC10; US-DM-06 AC2; FEAT-assignments (tích hợp) AC2, AC9 | «Test kết nối» | «Kiểm tra kết nối» | bảng từ, SRS 4.1 | 12, 14 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-179 | FEAT-account-security US-P2-04 AC9 | hiện mọi phiên | 4 phiên gần nhất + «Xem tất cả (N)» | S11 | 11 | **CHẤP NHẬN** 14/12/2026 |
