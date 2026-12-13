@@ -18,6 +18,7 @@ set_kv APP_DB_PASSWORD "$(rnd 16)" # mật khẩu vai ứng dụng edupilot_app 
 set_kv PGBOUNCER_STATS_PASSWORD "$STATS"
 set_kv JWT_SECRET_KEY "$(rnd 32)"
 set_kv APP_ENCRYPTION_KEY "$(openssl rand -base64 32)"
+set_kv ATTENDANCE_TOKEN_KEY "$(openssl rand -base64 32)" # khoá gốc của mã điểm danh (32 byte base64); giá trị dev nằm trong repo nên không được dùng ở máy công khai
 set_kv BLOB_ACCESS_KEY "ep$MK"
 set_kv BLOB_SECRET_KEY "$MS"
 set_kv JUDGE_TOKEN "$(rnd 24)"
