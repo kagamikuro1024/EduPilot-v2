@@ -112,7 +112,7 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 | F-45 | Cao | Hôm nay: hành động lẫn lộn, chữ «Mở» không rõ | Đúng | **Làm** | Việc đầu tiên có nút đỏ ghi rõ việc; hàng khác bấm cả hàng | 09 |
 | F-46 | TB | Chín mục cùng trọng lượng, nhãn nhóm 12 px | Một phần: nhãn đã 14 / 600 | **Làm một phần** | Khoảng nhóm 24 → 32; chấm chỉ ở nhóm «Gấp» | 09 |
 | F-47 | TB | Hai cột đều có khung | Đúng | **Làm một phần** | Cột phải bỏ khung, tách bằng khoảng trắng | 09 |
-| F-48 | Thấp | Chuỗi mũi tên, chữ «Thread» | Đúng, chữ do backend sinh | **Cần quyết** | Q-UI-6 | 09 |
+| F-48 | Thấp | Chuỗi mũi tên, chữ «Thread» | Đúng, chữ do backend sinh | **Làm** | Q-UI-6: PR chỉ đổi chữ | 00, 09 |
 | F-49 | TB | Hộp thư: rỗng giữa khung, bộ lọc đen | Đúng | **Làm một phần** | Giữ bộ chọn phân đoạn mới, không đổi sang tab: đây là lọc. Không thêm câu | 02 |
 | F-50 | Cao | Sinh viên: bảng cuộn riêng | Đúng (560 px) | **Làm** | – | 03 |
 | F-51 | TB | Sinh viên: «0 · 0,00», «100 phút · 0 câu hỏi»; cột Rủi ro trống | Đúng với cột số. Rủi ro **sai**: đã chỉ hiện khi có | **Làm một phần** | Tách cột, căn phải | 10 |
@@ -138,7 +138,7 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 | F-61 | TB | Tài liệu: hai khung, nút trùng vùng thả | Đúng | **Làm** | Giữ nút, cho thả vào cả trang | 10 |
 | F-62 | TB | Tài liệu: mỗi hàng một ô chọn và hai công tắc | Đúng | **Làm** | Hiện chữ; sửa trong menu «⋯» | 10 |
 | F-63 | Thấp | Lịch: cột hôm nay hồng, chữ cắt, ba nút | Một phần: sự kiện tuần đã 2 dòng, 14 px | **Làm một phần** | Hôm nay: ngày trong vòng tròn màu mực; gộp hai nút phụ | 10 |
-| F-64 | – | Số liệu lớp học: câu tóm tắt rồi mới tới biểu đồ | Đúng, nhưng số liệu tab này là giả (N-1) | **Cần quyết** | Q-UI-1 | 10 |
+| F-64 | – | Số liệu lớp học: câu tóm tắt rồi mới tới biểu đồ | Đúng, nhưng số liệu tab này là giả (N-1) | **Bỏ** | Q-UI-1: ẩn tab; làm khi có số liệu thật | – |
 | F-65 | Thấp | Số liệu, Lỗ hổng: bỏ khung, đổi màu thanh | Thanh đã là `ink-2` | **Làm một phần** | Bỏ khung thừa | 10 |
 | F-66 | TB | Thành viên: cột «Vào lớp» lặp ở mọi hàng | Đúng | **Làm** | Chỉ hiện khi khác «Danh sách lớp» | 10 |
 | F-67 | Cao | Cài đặt lớp: hai cách lưu | Đúng | **Làm** | Tự lưu hết, báo «Đã lưu»; API hiện có đủ dùng | 07 |
@@ -160,7 +160,7 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 | F-78 | Cao | Luyện đề: 13 nút giống nhau, 5 nút khoá | Đúng | **Làm** | – | 06 |
 | F-79 | Thấp | Luyện đề: «Lượt gần đây» thành bảng | Đúng | **Làm** | Bảng 3 cột | 06 |
 | F-80 | TB | Bài thi: «Bạn không làm bài này» cạnh «Đã có điểm» | Đúng | **Làm một phần** | Ghi «Không làm bài». Không ghi «0 điểm»: API không trả | 11 |
-| F-81 | TB | Điểm danh: lớp không dùng mã vẫn có mục | Đúng, cố ý (P-11-137) | **Cần quyết** | Q-UI-7; thêm một câu ở trạng thái rỗng | 11 |
+| F-81 | TB | Điểm danh: lớp không dùng mã vẫn có mục | Đúng, cố ý (P-11-137) | **Làm một phần** | Q-UI-7: không ẩn mục; thêm một câu ở trạng thái rỗng | 11 |
 | F-82 | TB | Thư viện: tự focus, viền đỏ | Một phần: điện thoại đã không tự focus | **Làm một phần** | Viền hết đỏ ở PR-01 | 01 |
 | F-83 | Thấp | Thư viện: nhãn PDF và nút «Xem» lặp | Đúng | **Làm** | – | 11 |
 | F-84 | Thấp | Kết quả của tôi: khung, dấu chấm thừa, biểu đồ phẳng | Đúng | **Làm** | – | 11 |
@@ -172,16 +172,16 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 | --- | --- | --- | --- | --- | --- | --- |
 | F-86 | TB | Hôm nay: rỗng kép | Đúng | **Làm một phần** | Bỏ khung. Không thêm ô số: cần API | 09 |
 | F-87 | Cao | Quan sát AI: mọi mục bọc Panel | Đúng | **Làm một phần** | Bỏ bóng, gộp mục; giữ tối đa một khung mỗi vùng | 12 |
-| F-88 | Cao | Quan sát AI: «24 giờ qua» là chuỗi chữ | Đúng, là quyết định cũ | **Cần quyết** | Q-UI-9 | 12 |
+| F-88 | Cao | Quan sát AI: «24 giờ qua» là chuỗi chữ | Đúng, là quyết định cũ | **Làm một phần** | Q-UI-9: lưới nhãn / giá trị, không ô số lớn | 12 |
 | F-89 | TB | Quan sát AI: bộ lọc lệch cạnh tiêu đề | Đúng | **Làm** | – | 12 |
 | F-90 | TB | Quan sát AI: đầu bảng hồng, rỗng lớn, «Xem thêm» | Đúng | **Làm một phần** | Màu và rỗng sửa theo token. Giữ nút tải thêm | 01, 12 |
 | F-91 | Thấp | Lớp học: đầu bảng hồng | Đúng | **Làm** | Kèm lỗi N-2 | 01, 03 |
 | F-92 | TB | Người dùng: «Đang dùng» lặp | Đúng | **Làm** | Chỉ hiện trạng thái bất thường | 12 |
 | F-93 | Thấp | Người dùng: nhãn ô tìm lệch | Đúng | **Làm** | – | 12 |
 | F-94 | TB | Người dùng trên điện thoại: tiền tố thừa, menu lệch | Đúng | **Làm** | Hàng hai dòng, menu góc phải | 12 |
-| F-95 | Cao | Nhật ký: mã thô | Đúng | **Cần quyết** | Q-UI-10 | 08 |
+| F-95 | Cao | Nhật ký: mã thô | Đúng | **Làm một phần** | Q-UI-10: dịch mã, không có tên người bị tác động | 08 |
 | F-96 | TB | Nhật ký: giờ có giây, ô lọc gõ mã | Đúng | **Làm** | Ô chọn tên tiếng Việt | 08 |
-| F-97 | TB | Nhật ký: gộp hàng giống nhau | Đúng | **Cần quyết** | Q-UI-10, đề xuất bỏ | – |
+| F-97 | TB | Nhật ký: gộp hàng giống nhau | Đúng | **Bỏ** | Q-UI-10: phân trang làm sai số đếm | – |
 | F-98 | Cao | Cấu hình LLM: thẻ trong thẻ, nút lặp | Đúng | **Làm** | – | 14 |
 | F-99 | TB | Cấu hình LLM: «Mặc định máy chủ» 6 lần | Đúng | **Làm** | – | 14 |
 | F-100 | TB | Cấu hình LLM: hàng Quyết định nhanh lệch | Đúng | **Làm** | `SettingRow` | 14 |
@@ -1057,7 +1057,7 @@ Sprint này đổi vài điều mà spec cũ đã duyệt. **PM cần chấp nh�
 
 ### 7.4 `scripts/ui-antipatterns.sh`
 
-Hiện 34 phép. Sau sprint: **38 phép** (xoá 2, thêm 6). Sửa số trong chú thích đầu tệp và câu của `--selftest`. Mọi phép mới có hạt giống. Trần `ui-allow:` giữ 10 chỗ.
+Ở mã đối chiếu có 34 phép. Sau sprint: **bớt 2, thêm 6**. Các việc làm trước sprint (N-1…N-4) cũng có thể thêm phép, nên số 35–40 dưới đây chỉ để gọi tên trong tài liệu; dev đánh số tiếp theo tệp lúc đó. Sửa số trong chú thích đầu tệp và câu của `--selftest`. Mọi phép mới có hạt giống. Trần `ui-allow:` giữ 10 chỗ.
 
 | Phép | Sửa | PR |
 | --- | --- | --- |

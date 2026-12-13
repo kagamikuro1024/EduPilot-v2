@@ -30,7 +30,7 @@ git diff --stat 49333eca..origin/main -- frontend/src frontend/e2e scripts/ui-an
 grep -rohE 'var\(--ep-red\)' frontend/src --include='*.css' | wc -l          # 121
 grep -rohE 'surface-subtle' frontend/src --include='*.css' | wc -l           # 79
 grep -rlE 'fmtWhen|fmtClock|fmtLong' frontend/src | wc -l                    # 26 tệp
-bash scripts/ui-antipatterns.sh --selftest                                  # 34 / 34
+bash scripts/ui-antipatterns.sh --selftest                                  # 34 / 34 ở mã đối chiếu; N-1…N-4 có thể thêm
 # 3. chữ do máy chủ sinh (PR-00): phải ra đúng 5 dòng
 grep -rnE '^[^/]*"[^"]*(\bThreads?\b|→)[^"]*"' backend-go/internal/{today,crm,decision,mail} --include='*.go' | grep -v _test
 # 4. mã nhật ký mới chưa có trong bảng dịch (PR-08)
