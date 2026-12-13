@@ -2,9 +2,9 @@
 
 BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
 Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `SRS-DOT-0.md`, `QUESTIONS.md`).
-Mã đối chiếu: đợt 0 theo `main` @ `4ea50e8a`; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
+Mã đối chiếu: đợt 0 theo `main` @ `4ea50e8a`, riêng S06 theo D2a `378ea6df`; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
 
-Review 14/12: đã cập nhật S01–S05 và S07–S16, gồm vòng hai của S11/S14/S16. S06 chỉ chờ D2a vào `main`; không lấy hành vi từ PR chưa merge. Xem [sổ quyết định](proposals.md).
+Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S06 dựa trên D2a đã merge; xem [sổ quyết định](proposals.md). K9 đạt, K1 vẫn chờ chủ dự án.
 
 **Mục tiêu:** F4 đi trọn từ đăng câu hỏi, lớp trả lời nhau, tag người, hỏi tiếp `@AI`, tới khi giảng viên chọn câu hay nhất.
 
@@ -20,7 +20,7 @@ Review 14/12: đã cập nhật S01–S05 và S07–S16, gồm vòng hai của S
 | K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
 | K7 | Jev chạy trên máy chủ thật có trần riêng (#43, đã vào `main`); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
-| K9 | D2a đã lên `main`. #47 đã có (`ffd2b16b`), #43 đã có | đợt 0, PR 0a |
+| K9 | **Xong:** D2a đã lên `main` (#70, `378ea6df`); #47 (`ffd2b16b`) và #43 đã có. Không thay cổng bật D2a trên web. | – |
 | K10 | Sprint 11.5 PR-04 đã lên `main` | phần giao diện của đợt 1a trở đi |
 | K11 | PM trả lời Q-TH-18…23: **xong** 14/12 | – |
 
@@ -30,7 +30,7 @@ Review 14/12: đã cập nhật S01–S05 và S07–S16, gồm vòng hai của S
 
 | Đợt | Story | Cỡ | Nội dung | Giao được gì |
 | --- | --- | --- | --- | --- |
-| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt (S03), cảnh báo ADMIN, câu AI đầu qua cổng phạm vi, không sáng tác (L33). Chờ K9; đưa quyết định S06 vào SRS trước khi làm. | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
+| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt (S03), cảnh báo ADMIN, câu AI đầu qua cổng phạm vi, không sáng tác (L33). K9 đã xong; áp S06 ở SRS đợt 0 §2.5 khi K1 cho bắt đầu. | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
 | **0b** | US-TH-09 (C) | L | đếm từng lần thực gửi, giữ nhóm của người đăng ở Threads (S01–S02), câu báo hết lượt | trần cứng, giảng viên vẫn dùng được |
 | **0c** | US-TH-09 (C), AC4, AC9, AC10 | M | hoãn việc ở bốn hàng; hoàn attempt chấm bài; job và outbox dời cùng giao dịch (S04) | hết lượt không làm hỏng việc chấm, nạp tài liệu |
 | 1a | US-TH-01a | L | migration cho **cả** sprint, thứ tự khoá (TLR-1), đọc theo nhánh; sửa B-3, B-4 | đọc được theo nhánh, dữ liệu cũ nguyên vẹn |
@@ -92,7 +92,7 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Nhóm | Ca bắt buộc | Đợt |
 | --- | --- | --- |
 | Hết lượt Jev | bảy dòng của `SRS-DOT-0.md` 2.3 × đăng, sửa, bình luận; mẫu `429` ở phút 0, 10, 59, 61; một mẫu rồi im lặng, có `5xx`, hồi phục; hai mức cảnh báo, không trùng trong ngày (S03) | 0a |
-| Phạm vi câu AI đầu | lạc đề, đúng bài không dấu, câu nhét từ khoá môn; cập nhật phạm vi kiểm khi K9 đạt và S06 vào SRS | 0a |
+| Phạm vi câu AI đầu | lạc đề, đúng bài không dấu, câu nhét từ khoá môn; không kết quả; hai biên cosine 0,36/0,52 và biên `pham_vi` 0,25; tắt/lỗi giữ đường cũ trừ luật sáng tác; đếm riêng lúc đăng và worker có/không có vectơ (S06) | 0a |
 | Sáng tác trên Threads (L33) | thơ, truyện, đóng vai về chủ đề của môn; câu học tập gần giống; câu ghép; so kết quả với chat | 0 |
 | Trần hệ thống | ba nhóm, song song, thử lại, 1 lượt/2 lô, probe decision khi đã đầy; SV/GV dùng cùng worker; Redis hỏng, khủng hoảng, sang ngày, tắt bằng 0 (S01–S02) | 0b |
 | Hoãn việc nền | cả bốn hàng; worker chết giữa hai cập nhật, giao lại; ngày thứ tư; bật trần lúc 00:00 khi cả gateway và worker có 0c (S04–S05) | 0c |

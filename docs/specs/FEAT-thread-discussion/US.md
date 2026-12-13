@@ -253,7 +253,7 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 - AC20 (không đọc được hạn mức). Given Redis lỗi Then bài vẫn đăng, AI không chạy, không có lời gọi nào ra nhà cung cấp.
 - AC21 (báo). Given AI trả lời Then người đã tag nhận một chuông «Trợ lý AI đã trả lời bạn»; chủ câu hỏi và người khác không bị báo; Staff thấy số câu chờ duyệt tăng.
 - AC22 (phân quyền). Given mọi thành viên `ACTIVE` Then tag `@AI` được; người ngoài lớp, ADMIN → `403`. JSON cho sinh viên không có độ tin cậy, mã lý do nội bộ.
-- AC23 (kiểm phạm vi qua cổng chung). Given cổng phạm vi bật When cổng kết luận chắc chắn là ngoài phạm vi lớp Then **không sinh chữ**, hiện «Không có trong tài liệu», có trừ lượt; vẫn một lần nhúng, vì bảng ngưỡng (dùng chung với chat) cần độ tương đồng (Q-TH-19). Given cổng lỗi, phân vân hoặc hết lượt Then `@AI` **vẫn chạy** với luật, sàn liên quan và mã từ chối, không báo gì cho người dùng.
+- AC23 (kiểm phạm vi qua cổng chung). Khi cổng bật và bảng ngưỡng ở `SRS-DOT-0.md` §2.5 chặn, `@AI` **không sinh chữ**, hiện «Không có trong tài liệu», có trừ lượt. Bảng ngưỡng cần vectơ: dùng lại nếu có, nếu thiếu thì nhúng một lần. Cổng tắt, lỗi, phân vân hoặc hết lượt: `@AI` theo luật và sàn cũ, không báo lỗi cổng. Luật chặn nhờ làm hộ luôn áp trước, kể cả khi cổng tắt (Q-TH-19, S06).
 - AC24 (câu hỏi mới). Given đăng câu hỏi mới Then câu AI đầu đi qua cùng cổng và cùng luật ở AC15, AC23. Câu hỏi bị coi là ngoài phạm vi vẫn đăng, không hiện «Đang chờ giảng viên» (T-8).
 - AC25 (việc AI bị kẹt, TLR-13). Quá 10 phút, người tag thấy «Trợ lý AI chưa trả lời được». Worker hoàn lượt cũ dù việc thất lạc và không ai bấm. Chỉ hiện `Thử lại` khi bật `@AI` và bài còn đủ điều kiện; tắt vẫn hiện trạng thái lỗi nhưng không có nút. Đủ điều kiện và bấm đúp thì chỉ nhận một lượt mới, trừ một lượt (S11, S16).
 - AC26 (khoá sửa bài đã được trả lời và xác nhận, TLR-18). Given câu AI trả lời bài X đã được Staff xác nhận hoặc sửa When tác giả sửa X Then `409 EDIT_LOCKED_VERIFIED`, không hiện `Sửa`; xoá vẫn được. Câu AI còn chờ hoặc đã loại thì sửa được.
@@ -337,12 +337,12 @@ Truy vết: PRD M1, M2; F4; D60; thiết kế D2 mục 6. Chi tiết: `SRS-DOT-0
 - AC3 (nhánh lỗi: cả hai lỗi). Given Jev và mô hình sinh chữ đều lỗi When đăng Then không đăng, «Chưa đăng được, thử lại sau.», chữ giữ nguyên, không báo là câu hỏi riêng tư, không ghi `pii_events`; bấm `Đăng` lại không tạo hai bài.
 - AC4 (hết trần hệ thống). Given cần hỏi mô hình sinh chữ nhưng hệ thống đã hết lượt Then chỉ dùng luật và vẫn đăng.
 - AC5 (cảnh báo). Given lượt Jev chạm 80 %, rồi 100 % trần Then mỗi ADMIN nhận đúng một chuông cho mỗi mức trong ngày; nhảy thẳng lên hết thì chỉ một chuông «hết»; nội dung chỉ có số lượt. Không gửi cho giảng viên, sinh viên.
-- AC6 (câu AI đầu, lạc đề). Given cổng bật When sinh viên đăng câu ngoài phạm vi lớp Then bài vẫn đăng, AI không sinh chữ và không trả lời.
+- AC6 (câu AI đầu, lạc đề). Nếu bảng ngưỡng ở `SRS-DOT-0.md` §2.5 kết luận ngoài phạm vi thì bài vẫn đăng, AI không sinh chữ và không trả lời. Worker chỉ hỏi `pham_vi`, không hỏi `duong`. Đếm riêng lúc đăng và lúc worker trả lời; worker nhúng một lần nếu chưa có vectơ dùng lại (S06).
 - AC7 (câu AI đầu, đúng bài). Given câu hỏi đúng môn viết không dấu hoặc nói đời thường Then được trả lời; chặn oan ≤ 5 % trên bộ câu của D2a cộng 30 câu hỏi viết kiểu Threads.
-- AC8 (cổng không dùng được). Given cổng tắt, phân vân, lỗi hoặc hết lượt Then câu AI đầu chạy **đúng như trước** đợt này.
+- AC8 (cổng không dùng được). Cổng tắt, phân vân, lỗi hoặc hết lượt: giữ kết quả của luật và sàn cũ, không dùng ngưỡng D2a, không báo lỗi cổng cho người dùng. Ngoại lệ: luật chặn nhờ sáng tác ở AC11 luôn áp (S06).
 - AC9 (không chậm chat). Given nhiều câu hỏi mới cùng lúc Then lời gọi decision từ worker đi làn `NEAR_REALTIME`, p95 của chat không đổi.
 - AC10 (riêng tư). Given bài có tên sinh viên, MSSV Then yêu cầu gửi Jev đã che; không có tên người đăng.
-- AC11 (không sáng tác, lỗi L33). Given câu hỏi nhờ làm thơ, viết truyện, đóng vai, **kể cả về chủ đề của môn** (ví dụ «làm bài thơ về DDoS») Then bài vẫn đăng, AI không trả lời, 0 lần sinh chữ, giống chat. Given câu học tập có chữ gần giống («truyền tin», «dữ liệu thô», «ví dụ một email lừa đảo») Then vẫn trả lời. Given câu ghép «DDoS là gì, rồi viết bài thơ» Then chỉ trả lời phần bài học. `@AI` ở đợt 3 theo cùng luật.
+- AC11 (không sáng tác, lỗi L33). Câu hỏi nhờ làm thơ, viết truyện, đóng vai, **kể cả về chủ đề của môn**: bài vẫn đăng, AI không trả lời; worker không nhúng, không hỏi Jev, không sinh chữ, kể cả cổng tắt. Câu học tập có chữ gần giống («truyền tin», «dữ liệu thô», «ví dụ một email lừa đảo») vẫn trả lời. Câu ghép «DDoS là gì, rồi viết bài thơ» chỉ trả lời phần bài học. `@AI` đợt 3 theo cùng luật.
 
 Kiểm: `go test ./internal/llm ./internal/decision ./internal/thread -run 'TestPostGateFallbackMatrix|TestCascadeCause|TestDecision|TestThreadScopeGate'`.
 
@@ -350,7 +350,7 @@ Kiểm: `go test ./internal/llm ./internal/decision ./internal/thread -run 'Test
 - Nhận ra câu xin lời giải (US-TH-05 AC15, đợt 3); thư cảnh báo; màn xem lượt còn lại.
 
 ### Phụ thuộc
-- D2a đã lên `main`. (#43 đã vào `main`, `4ea50e8a`.)
+- D2a đã lên `main` (#70, `378ea6df`). #43 và #47 đã có. K1 vẫn chờ chủ dự án; không dùng K9 để bật `CHAT_ROUTING` trên web.
 
 ---
 
