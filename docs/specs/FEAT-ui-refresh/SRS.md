@@ -1044,7 +1044,7 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Kết quả bài thi, phúc khảo (SV) | có điểm, chưa công bố, đã gửi phúc khảo | `exam/results/StudentResult.tsx` | 11 |
 | Soạn đề, xem trước | nháp, đã lên lịch, đang mở | `exam/Exam{Editor,Items,Info,Preview}.tsx` | 10a |
 | Làm bài luyện, kết quả luyện | đúng, sai, câu cuối | `practice/PracticeRun.tsx`, `practice/PracticeResult.tsx` | 06 |
-| Hồ sơ sinh viên | bốn tab, có ghi chú, có cảnh báo | `students/RealProfile.tsx`, `ProfileNotes.tsx`, `ProfileOutreach.tsx` | 10a |
+| Hồ sơ sinh viên | Mở đủ năm tab hiện có: «Tổng quan», «Chuyên cần», «Điểm», «Hoạt động học», «Ghi chú». Chụp ca có ghi chú và ca có cảnh báo; không bỏ tab (P-11-212). | `students/RealProfile.tsx`, `ProfileNotes.tsx`, `ProfileOutreach.tsx` | 10a |
 | Tạo và sửa bài tập | mới, có lỗi ô, có bộ test (nếu màn có phần đó) | `assignments/AssignmentDrawer.tsx`; phần quản lý bộ test câu lập trình ở `questions/CodePanel.tsx` | 10a |
 | Duyệt bài | có cờ chèn lệnh, hai lượt lệch điểm, đã duyệt | `grading/SubmissionReview.tsx` | 10a |
 | Sổ điểm có dữ liệu | thiếu điểm, xung đột ô, đã chốt | `gradebook/*` | 10b |
@@ -1052,7 +1052,9 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Màn chiếu điểm danh | đang mở, hết giờ, mất mạng | `attendance/display/*` (chỉ áp token; ngoài khung trang) | 05 |
 | Điểm danh của sinh viên khi mở | quét, nhập mã, thành công, sai mã, lệch vị trí | `checkin/CheckinScreen.tsx` | 11 |
 | Đăng ký, quên, đặt lại mật khẩu, nhận lời mời, xác minh email | thường, lỗi, xong | `app/*` | 15 |
-| Trang lỗi, không tìm thấy, 403 | – | `app/error.tsx`, `not-found.tsx`, `AppShell` | 09 |
+| Trang lỗi | Bản kiểm thử: tạm cho một màn ném lỗi khi dựng, kể cả lần tự thử lại; không commit phần gây lỗi. Chụp «Trang này gặp sự cố», «Thử lại», «Đặt lại dữ liệu demo» và «Về Hôm nay». Không dùng lỗi API `500` thay cho ca này (P-11-212). | `app/error.tsx` | 09 |
+| Không tìm thấy | Đăng nhập vai giảng viên, mở `/khong-co-trang`. Chụp «Không tìm thấy trang» và «Về Hôm nay» (P-11-212). | `app/(app)/[...slug]/page.tsx`, `app/not-found.tsx` | 09 |
+| Không có quyền | Dùng phiên sinh viên mở thẳng `/settings/llm`. Chụp «Bạn không có quyền xem màn này», «Trang này dành cho giảng viên và quản trị viên.» và «Về Hôm nay» (P-11-212). | `shared/shell/AppShell.tsx`, `shared/shell/nav.ts` | 09 |
 | Đang tải và lỗi của mọi màn | chặn API, trả 500 | – | PR của màn |
 | Hộp thoại, menu, ngăn kéo | đang mở | `/dev/ui` và nơi dùng | 02 |
 
