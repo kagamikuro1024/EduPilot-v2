@@ -15,7 +15,7 @@ Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `QUESTIONS.md`
 | K4 | Sửa B-1, B-2 đã lên `main` (cùng chạm `thread/edit.go`) | đợt 1 |
 | K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |
 | K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
-| K7 | Nhà dự phòng của decision và trần riêng (việc 8b, D2) đã chạy được | bật cổng riêng tư; bật tag trên máy chủ thật |
+| K7 | Jev chạy trên máy chủ thật, có trần riêng (việc 8b, C), và cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A2, A3, trần hệ thống (C), cổng D2 đã lên `main` và đạt số đo | đợt 3 |
 
 Đợt 1 và 2 không chờ K7, K8. Trễ K8 thì đợt 3 lùi, hai đợt đầu vẫn giao được.
@@ -76,7 +76,7 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Bài cha mất | xoá, ẩn, loại × còn trả lời, hết trả lời; bài đích mất khi đang gõ | 1 |
 | Giờ thi | đăng câu hỏi, bình luận, trả lời, sửa câu hỏi, sửa bình luận; thi ở lớp khác; khủng hoảng khi đang thi | 1 |
 | Tường lửa | MSSV, email, họ tên, câu riêng tư, khủng hoảng ở trả lời và ở lần sửa | 1 |
-| Cổng lỗi | đủ bảy dòng của SRS 3.2; lỗi thật **không** báo là câu hỏi riêng tư | 1 |
+| Cổng lỗi | đủ sáu dòng của SRS 3.2; lỗi thật **không** báo là câu hỏi riêng tư | 1 |
 | Thông báo | một người ba vai trong một bài; tự trả lời mình; gửi lại; hai yêu cầu song song; người đã rời lớp; mở tới bài đang gập, bài đã mất | 1 |
 | Mạng xấu | mất mạng khi đăng; hai nháp; tải lại trang; gửi lại không nhân đôi | 1 |
 | Dữ liệu cũ | câu hỏi có từ trước sprint: thứ tự, câu AI, tri thức không đổi | 1 |

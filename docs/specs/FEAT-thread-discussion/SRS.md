@@ -67,19 +67,18 @@ flowchart TD
 
 ### 3.2 Cổng riêng tư khi lỗi hoặc hết lượt (Q-TH-16)
 
-Lời gọi decision có **trần riêng**, không tính vào trần sinh chữ của hệ thống. Hết trần là giới hạn do ta tự đặt nên không được làm lớp ngừng thảo luận; lỗi thật thì vẫn chặn như D60.
+Decision model là **Jev**, một nhà duy nhất, không có nhà dự phòng (chủ dự án chốt 2026-12-13). Lời gọi decision có **trần riêng**, không tính vào trần sinh chữ của hệ thống. Hết trần là giới hạn do ta tự đặt nên không được làm lớp ngừng thảo luận; lỗi thật thì vẫn chặn như D60.
 
 | Tình huống | Xử lý | Kết quả |
 | --- | --- | --- |
 | Cổng tắt cho lớp | chỉ dùng luật | đăng nếu luật cho qua |
-| Nhà chính kết luận chắc chắn | theo kết luận | đăng, hoặc hộp thoại hai lối |
-| Nhà chính phân vân | hỏi model sinh chữ như D60 | đăng, hoặc hộp thoại hai lối |
-| Nhà chính hết lượt hoặc lỗi | hỏi nhà dự phòng, rồi xử lý như ba dòng trên | người dùng không thấy khác |
-| **Cả hai nhà hết lượt** | chỉ dùng luật | **vẫn đăng** |
+| Jev kết luận chắc chắn | theo kết luận | đăng, hoặc hộp thoại hai lối |
+| Jev phân vân | hỏi model sinh chữ như D60 | đăng, hoặc hộp thoại hai lối |
+| **Jev hết lượt** (hết trần riêng, hoặc trả `429`) | chỉ dùng luật | **vẫn đăng** nếu luật cho qua |
+| Jev lỗi thật (quá 800 ms, `5xx`, mất kết nối) | hỏi model sinh chữ; cũng lỗi thì chặn | như dòng «phân vân»; cả hai lỗi thì `503 POST_CHECK_UNAVAILABLE`, «Chưa đăng được, thử lại sau.» |
 | Cần hỏi model sinh chữ nhưng hết trần hệ thống | chỉ dùng luật | vẫn đăng (T-6) |
-| Cả hai không trả lời, có ít nhất một nhà lỗi thật | hỏi model sinh chữ; cũng lỗi thì chặn | `503 POST_CHECK_UNAVAILABLE`, «Chưa đăng được, thử lại sau.» |
 
-Trường hợp cuối **không** mở hộp thoại hai lối, không ghi `pii_events`, vì hệ thống không biết bài có riêng tư hay không. Chữ và tag giữ nguyên; gửi lại dùng cùng `Idempotency-Key` (lớp idempotency không lưu phản hồi 5xx).
+Trường hợp `503` **không** mở hộp thoại hai lối, không ghi `pii_events`, vì hệ thống không biết bài có riêng tư hay không. Chữ và tag giữ nguyên; gửi lại dùng cùng `Idempotency-Key` (lớp idempotency không lưu phản hồi 5xx).
 
 ### 3.3 `@AI` trong nhánh
 
@@ -650,7 +649,7 @@ Mỗi người một thông báo cho một bài; không ai được báo về vi
 | Nhóm | Yêu cầu | Cách kiểm |
 | --- | --- | --- |
 | Đọc | `GET /threads/{tid}` p95 ≤ 300 ms với 200 bài, 40 nhánh; số truy vấn cố định | k6, `EXPLAIN`, đếm truy vấn trong test |
-| Ghi | p95 ≤ 500 ms, **không kể** thời gian của cổng riêng tư (800 ms mỗi nhà; model sinh chữ tối đa 6 giây) | k6, cổng tắt |
+| Ghi | p95 ≤ 500 ms, **không kể** thời gian của cổng riêng tư (Jev tối đa 800 ms; model sinh chữ tối đa 6 giây) | k6, cổng tắt |
 | Gợi ý | p95 ≤ 300 ms với lớp 1.000 người | k6 |
 | Chuông | ≤ 5 giây | test tích hợp |
 | AI | câu trả lời hiện trong 5 giây sau khi lưu | E2E |
@@ -680,7 +679,7 @@ Số đo phải ghi cỡ mẫu và cấu hình. Chưa có số thì ghi «chưa 
 | Tích hợp | `TestMention*`, gồm mã có đuôi 12 chữ số | 04 |
 | Tích hợp | `TestAskAI*`, gồm giao lại, song song, hoàn lượt, Redis lỗi | 05 |
 | Tích hợp | `TestManyAI*`: tri thức, đếm, sửa câu hỏi | 06 |
-| Bảng | `TestPostGateFallbackMatrix`: bảy dòng của bảng 3.2 | 01: 16 |
+| Bảng | `TestPostGateFallbackMatrix`: sáu dòng của bảng 3.2 | 01: 16 |
 | Kiến trúc | `TestForumBodyReadersRender`: mọi truy vấn đọc `body` đi qua hàm 5.7 | 5.7 |
 | Kiến trúc, đã có | `TestAllWritePathsUseFirewall`, `TestNotificationsOnlyViaNotify`, `TestForumQueriesFilterHidden`, `TestDecideCallersAllowlist` | phải còn xanh |
 | Quyền | `TestThreadDiscussionRBAC`: từng đường mới × sáu loại người | 07: 8 |
@@ -720,7 +719,7 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 | `FLOWS.md` F4 bước 4 | «AI trả lời kiểu Socratic kèm nguồn, ghi `Chờ xác nhận`» | «AI trả lời kèm nguồn, ghi `Chờ xác nhận`: câu khái niệm thì đầy đủ, xin lời giải thì chỉ gợi ý hướng làm; ngoài phạm vi lớp thì không trả lời → 4b. cả lớp bình luận, trả lời nhau theo nhánh một cấp, tag người, tag `@AI` để hỏi tiếp» |
 | `FLOWS.md` F4 bước 5 | «→ `Xác nhận` / `Chỉnh sửa` / `Loại`» | thêm «; chọn **câu trả lời hay nhất** (chọn câu AI đang chờ = xác nhận câu đó)» |
 | `FLOWS.md` F4 bước 7 | «**người đăng được báo** khi có câu trả lời và khi câu trả lời được xác nhận» | «người đăng, người được trả lời, người được tag, người đã tag `@AI` và tác giả câu được chọn được báo; mỗi người một lần cho một việc» |
-| `FLOWS.md` F4, đoạn decision | «LLM cũng lỗi → **chặn** (fail-closed) và hiện hộp thoại hai lối» | «nhà chính lỗi hoặc hết lượt → nhà dự phòng; cả hai hết lượt → chỉ dùng luật, vẫn đăng; lỗi thật → **chặn**, báo «Chưa đăng được, thử lại sau», không hiện hộp thoại hai lối» |
+| `FLOWS.md` F4, đoạn decision | «LLM cũng lỗi → **chặn** (fail-closed) và hiện hộp thoại hai lối» | «decision (Jev) hết lượt → chỉ dùng luật, vẫn đăng; decision lỗi → LLM `Structured`, LLM cũng lỗi → **chặn**, báo «Chưa đăng được, thử lại sau», không hiện hộp thoại hai lối» |
 | `FLOWS.md` F4 nhánh | – | thêm: đang thi thì khoá đăng câu hỏi, bình luận, trả lời và sửa; bài cha bị xoá thì giữ chỗ; hết lượt AI thì bài vẫn đăng |
 | `FLOWS.md` F4 E2E | «`threads.spec.ts`» | «`threads.spec.ts`, `threads-discussion.spec.ts`» |
 | `PRD.md` M2 dòng 1 | «Giữ luồng Project III (AI Socratic + citation, …)» | «Giữ luồng Project III (AI + citation, …). AI trả lời đầy đủ câu khái niệm, chỉ gợi ý hướng làm khi được xin lời giải» |
@@ -729,9 +728,9 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 | `PRD.md` mục 2, bảng quyền | «Threads: Verify / Correct / Reject» | «Threads: Verify / Correct / Reject, chọn câu hay nhất» |
 | `ARCHITECTURE.md` §4 | – | thêm dòng `000NN thread_discussion`: cột nhánh và `@AI` ở `forum_posts`, câu hay nhất ở `forum_threads`, bảng `forum_mentions`, thay `forum_posts_one_ai_key`. Ngoại lệ `ALTER` có chủ ý |
 | `ARCHITECTURE.md` §5, dòng «Threads (P3)» | sáu đường hiện có | thêm `GET …/posts/{pid}/replies`, `PUT/DELETE …/threads/{tid}/best-answer`, `POST …/threads/mentionable`, `POST …/posts/{pid}/ask-ai/retry`; `GET …/threads/{tid}` trả theo nhánh |
-| `ARCHITECTURE.md` §6, dòng `THREADS_PRECHECK` | «**chặn** bài (không lưu), cảnh báo `DECISION_FAIL_CLOSED`» | «cả hai nhà hết lượt: chỉ dùng luật; lỗi thật: **chặn**, `503 POST_CHECK_UNAVAILABLE`, cảnh báo `DECISION_FAIL_CLOSED`» |
+| `ARCHITECTURE.md` §6, dòng `THREADS_PRECHECK` | «**chặn** bài (không lưu), cảnh báo `DECISION_FAIL_CLOSED`» | «Jev hết lượt: chỉ dùng luật; Jev và LLM `Structured` đều lỗi: **chặn**, `503 POST_CHECK_UNAVAILABLE`, cảnh báo `DECISION_FAIL_CLOSED`» |
 | `ARCHITECTURE.md` env | – | thêm `THREAD_ASK_AI_ENABLED`, `THREAD_ASK_AI_PER_THREAD_DAILY` |
-| `DECISIONS.md` D60 | «đúng ba cổng»; lỗi cả hai thì chặn | sửa cùng việc D2: cổng D2, nhà dự phòng, trần riêng, phân biệt hết lượt với lỗi thật |
+| `DECISIONS.md` D60 | «đúng ba cổng»; lỗi cả hai thì chặn | sửa cùng việc 8b và D2: provider là Jev thay `gemini-decision-1`, không nhà dự phòng; cổng D2; trần riêng; phân biệt hết lượt với lỗi thật |
 | `DESIGN.md` §14.3 | – | thêm: «Row shows the author role for staff. A chosen answer replaces the AI status with `Đã có câu trả lời`.» |
 | `DESIGN.md` §14.4 | «Primary job: understand one discussion and its verified answer.» | «Primary job: understand one discussion, its best answer, and who replies to whom.» |
 | `DESIGN.md` §14.4 | «Thread content first.» | «Thread content first, then the chosen answer, then the discussion. Replies indent exactly one level; three show by default. One reply box open at a time.» |
