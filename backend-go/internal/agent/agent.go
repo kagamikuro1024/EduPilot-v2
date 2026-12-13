@@ -161,7 +161,7 @@ func (a *Agent) direct(ctx context.Context, tc TrustedContext, in Input, cl Clas
 	case cl.Intent == IntentSmalltalk:
 		return smalltalkReply(in), true, nil
 	case cl.Intent == IntentOffTopic:
-		if asksHomeworkSolution(keyText(in.Text)) {
+		if asksHomeworkSolution(in.Text) {
 			return ReplyHomework + " Bạn đã thử bước nào? Chỉ ra chỗ đang vướng để mình gợi ý bước tiếp theo.", true, nil
 		}
 		return ReplyOffTopic, true, nil
@@ -474,7 +474,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "3"
+const answerRev = "4"
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {

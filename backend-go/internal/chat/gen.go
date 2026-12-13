@@ -128,14 +128,16 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		return
 	}
 	intent := string(out.Plan)
+	out.Lead = agent.StripReplyMarkers(out.Lead)
 	for _, b := range out.Blocks {
 		s.emit(ctx, mid, att, EvBlock, b)
 	}
 	res := result{}
 	switch {
 	case out.Canned != "": // câu mẫu / cache: cùng khuôn SSE — một token đủ câu
-		res.text, res.runes = out.Canned, utf8.RuneCountInString(out.Canned)
-		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": out.Canned})
+		res.text = agent.StripReplyMarkers(out.Canned)
+		res.runes = utf8.RuneCountInString(res.text)
+		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": res.text})
 	case out.Stream != nil:
 		if out.Lead != "" {
 			s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": out.Lead})
@@ -162,7 +164,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	var cites []Citation
 	if res.degraded {
 		text, cites = s.extractive(hits)
-		text = out.Lead + text
+		text = out.Lead + agent.StripReplyMarkers(text)
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
 	} else if reply := agent.RefusalReply(strings.TrimPrefix(text, out.Lead)); reply != "" {
@@ -230,8 +232,7 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 	tick := time.NewTicker(s.c().FlushEvery)
 	defer tick.Stop()
 	dirty := false
-	var prefix string
-	var classified bool
+	var filter agent.ReplyFilter
 	send := func(text string) {
 		s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": text})
 		b.WriteString(text)
@@ -239,9 +240,10 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 		dirty = true
 	}
 	end := func() result {
-		if prefix != "" && res.streamErr == nil {
-			res.streamErr = errors.New("chat: luồng sinh chữ kết thúc giữa mã từ chối")
+		if !res.degraded && (res.resp == nil || !res.resp.Degraded) {
+			res.streamErr = filter.Finish(send)
 		}
+		res.markedRefusal = filter.MarkedRefusal()
 		res.text = b.String()
 		return res
 	}
@@ -268,25 +270,7 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 				res.degraded = true
 				continue
 			}
-			if c.Text != "" && !res.markedRefusal {
-				if classified {
-					send(c.Text)
-				} else {
-					start := prefix + c.Text
-					reply, incomplete := agent.RefusalMarker(start)
-					if incomplete {
-						prefix = strings.TrimLeft(start, " \t\r\n")
-					} else {
-						prefix, classified = "", true
-						if reply != "" {
-							res.markedRefusal = true
-							send(reply)
-						} else {
-							send(start)
-						}
-					}
-				}
-			}
+			filter.Push(c.Text, send)
 			if c.Done {
 				res.resp = c.Response
 				return end()

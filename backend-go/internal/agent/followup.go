@@ -58,7 +58,7 @@ func followShape(text string) bool {
 		return false
 	}
 	k := keyText(text)
-	return !asksChore(k) && !asksHomeworkSolution(k)
+	return !asksChore(k) && !asksHomeworkSolution(text)
 }
 
 func foldWords(s string) []string {

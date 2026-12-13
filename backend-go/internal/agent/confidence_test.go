@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -168,12 +170,15 @@ func TestRefusalReplyRecognizesCurrentAndHistoricalSentences(t *testing.T) {
 	for _, s := range []string{ReplyNoContext, legacyNoContext, ReplyOffTopic, legacyOffTopic, legacyClassOnly, legacyNoChore, ReplyHomework, ReplyOtherPerson, ReplyNoDocument, msgOutside, msgNoEvidence} {
 		require.True(t, IsRefusal(s), s)
 	}
-	for _, s := range []string{
-		"Chưa tìm thấy checksum trong tài liệu của lớp nên dùng giá trị trong tệp SHA256SUMS [1].",
-		"Tài liệu chép câu ví dụ «" + ReplyNoContext + "» để minh hoạ [1].",
-		"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp thứ hai; lớp đang học có phần TLS [1].",
-	} {
-		require.False(t, IsRefusal(s), s)
+	raw, err := os.ReadFile("testdata/refusal.json")
+	require.NoError(t, err)
+	var corpus []struct {
+		Text    string
+		Refusal bool
+	}
+	require.NoError(t, json.Unmarshal(raw, &corpus))
+	for _, c := range corpus {
+		require.Equal(t, c.Refusal, IsRefusal(c.Text), c.Text)
 	}
 }
 

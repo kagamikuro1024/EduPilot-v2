@@ -62,7 +62,45 @@ func TestSecondStudentGetsSameSources(t *testing.T) {
 	require.Len(t, d1["citations"], 1)
 	require.Equal(t, d1["citations"], d2["citations"])
 	require.Equal(t, d1["low_confidence"], d2["low_confidence"])
-	require.Nil(t, d2["content"], "chữ phát lại đã đúng, không phải sửa dấu [1]")
+	if content, ok := d2["content"]; ok { // DONE dựng từ DB luôn gửi chữ cuối
+		require.Contains(t, content, "[1]")
+	}
 	require.Equal(t, conf1, conf2)
 	require.Equal(t, cites1, cites2)
+}
+
+func TestRefusalsNeverReplayToAnotherStudent(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ca := &cacheAgent{fakeAgent: r.ag}
+	r.svc.Agent = ca
+	h := hit("Tài liệu của lớp", "Tìm câu trả lời: bạn hỏi giảng viên trong lớp.")
+	h.Cosine = .9
+	for _, reply := range []string{
+		"Chào bạn, mình chưa tìm thấy nội dung này trong tài liệu của lớp [1].",
+		"Chào bạn! Mình chưa tìm thấy nội dung này trong tài liệu của lớp.",
+		"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé [1].",
+		"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé.",
+	} {
+		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+			ca.mu.Lock()
+			defer ca.mu.Unlock()
+			if ca.got != nil {
+				return agent.Outcome{Plan: agent.IntentCourseQA, Canned: ca.got.Text, Cached: true, Replay: *ca.got}, nil
+			}
+			return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []hitT{h}, CacheKey: "k", Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, reply)}, nil
+		}
+		for _, who := range []chat.Actor{r.student, r.other} {
+			c, mid, err := r.send(who, r.newSession(who, r.course), "Cho biết nội dung tư liệu?")
+			require.NoError(t, err)
+			r.svc.Wait()
+			require.Equal(t, chat.EvDone, c.last().Ev)
+			require.Empty(t, c.last().D["citations"])
+			require.Equal(t, true, c.last().D["low_confidence"])
+			require.Nil(t, c.last().D["ticket"])
+			_, content, _, _ := r.row(mid)
+			require.Equal(t, agent.ReplyNoContext, content)
+			require.Nil(t, ca.got, "lời từ chối không được phát lại cho người khác")
+		}
+	}
 }

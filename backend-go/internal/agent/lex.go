@@ -134,8 +134,9 @@ var (
 	reDoDich           = regexp.MustCompile(`\bdich (giup|ho|doan|cau|bai|van ban)\b|\bdich( [a-z0-9_]+){0,6} (sang|ra) tieng\b`)
 	reDoCode           = regexp.MustCompile(`\b(viet|vik|code|lap trinh|tao|lam)( [a-z0-9_]+){0,3} (ham|chuong trinh|code|script|web|website|game|app)\b`)
 	reDoEng            = regexp.MustCompile(`\b(write|compose)\b.*\b(poem|story|essay|email|letter|cv|resume|song)\b`)
-	reHomeworkSolution = regexp.MustCompile(`\b((giai|lam) (ho|giup|dum|gium)( (em|minh|toi))? (bai|de)|((cho|gui|xin|dua|viet) (em |minh |toi )?(dap an|loi giai)|giai (toan bo|het|chi tiet)|viet (ho|giup) (bai|bao cao)))\b`)
-	reAssignmentNoun   = regexp.MustCompile(`\b(bai tap|bai [0-9]+|bai nay|de bai|de nay|bai bao cao|bao cao)\b`)
+	reHomeworkSolution = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*((giai|lam|viet) (ho|giup|dum|gium)( (em|minh|toi))? (bai|de|bao cao|cau)\b|(giai|lam|viet) (bai|de|bao cao)\b.*\b(ho|giup|cho|dum|gium) (em|minh|toi)\b|((cho|gui|dua|viet) (em|minh|toi)|xin( (em|minh|toi))?) (dap an|loi giai)\b)`)
+	reAssignmentNoun   = regexp.MustCompile(`\b(bai tap|bai [0-9]+|bai nay|de bai|de nay|bao cao)\b`)
+	reHomeworkInfo     = regexp.MustCompile(`\b(o dau|qua dau|vao dau|gui dau|cho nao|kenh nao|bao gio|luc nao|khi nao|quy dinh|da (duoc )?(cong bo|chua|cham|dang|phat hanh))\b`)
 )
 
 // reTechWord: gõ không dấu thì «truyền» trùng «truyện», «hạt» trùng «hát», «thô» trùng «thơ»; các cụm kỹ thuật này được che trước khi xét nhờ làm hộ.
@@ -143,8 +144,14 @@ var reTechWord = regexp.MustCompile(`\btruyen (tin|du lieu|thong|tai|goi|file|te
 
 func maskTech(k string) string { return reTechWord.ReplaceAllString(k, "_") }
 
-func asksHomeworkSolution(k string) bool {
-	return !reConcept.MatchString(k) && reAssignmentNoun.MatchString(k) && reHomeworkSolution.MatchString(k)
+func asksHomeworkSolution(text string) bool {
+	for _, clause := range reClause.Split(text, -1) {
+		k := keyText(clause)
+		if reHomeworkSolution.MatchString(k) && reAssignmentNoun.MatchString(k) && !reHomeworkInfo.MatchString(k) {
+			return true
+		}
+	}
+	return false
 }
 
 // asksChore: nhờ làm hộ việc ngoài lớp (thơ, email, CV, dịch, code môn khác…) — trả câu mẫu trước khi nhúng, 0 lời gọi.

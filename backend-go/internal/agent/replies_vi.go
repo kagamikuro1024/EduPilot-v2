@@ -3,6 +3,8 @@ package agent
 import (
 	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/edupilot/backend-go/internal/auth"
 )
@@ -27,14 +29,24 @@ const (
 	DefaultSupport = "Bạn hãy trao đổi với giảng viên hoặc phòng công tác sinh viên của trường."
 )
 
-// RefusalReply nhận đúng câu mở đầu, không coi đoạn trích hay từ ngữ gần giống trong câu trả lời là lời từ chối.
+// RefusalReply nhận lõi từ chối ở đầu câu sau lời chào; không bắt nội dung trích dẫn hoặc chuỗi chỉ giống một phần.
 func RefusalReply(s string) string {
-	start := strings.TrimSpace(s)
-	if marked, _ := RefusalMarker(start); marked != "" {
-		return marked
+	s = refusalText(s)
+	for _, greeting := range replyGreetings {
+		if rest, ok := clauseAfter(s, greeting); ok {
+			s = strings.TrimLeftFunc(rest, replyPrefix)
+			break
+		}
 	}
-	return refusalReplies[refusalHead(start)]
+	for head, reply := range refusalReplies {
+		if _, ok := clauseAfter(s, head); ok {
+			return reply
+		}
+	}
+	return ""
 }
+
+var replyGreetings = [...]string{"xin chao ban", "xin chao", "chao ban", "chao em"} //nolint:gochecknoglobals // bảng bất biến
 
 var refusalReplies = map[string]string{ //nolint:gochecknoglobals // bảng bất biến từ câu mẫu
 	refusalHead(ReplyOffTopic):    ReplyOffTopic,
@@ -46,30 +58,44 @@ var refusalReplies = map[string]string{ //nolint:gochecknoglobals // bảng bấ
 	refusalHead(ReplyHomework):    ReplyHomework,
 	refusalHead(ReplyOtherPerson): ReplyOtherPerson,
 	refusalHead(ReplyNoDocument):  ReplyNoDocument,
+	msgOutside:                    ReplyOffTopic,
+	msgNoEvidence:                 ReplyNoContext,
 }
 
 func refusalHead(s string) string {
 	head, _, _ := strings.Cut(s, ".")
-	return auth.Fold(strings.ToLower(strings.TrimSpace(head)))
+	return refusalText(head)
+}
+
+func replyDecoration(r rune) bool { return unicode.IsSpace(r) || strings.ContainsRune("*_`>#", r) }
+
+func replyPrefix(r rune) bool { return replyDecoration(r) || strings.ContainsRune(",.:;!?—–-", r) }
+
+func refusalText(s string) string {
+	s = reMarker.ReplaceAllString(s, "")
+	s = strings.TrimFunc(s, replyDecoration)
+	if strings.HasPrefix(s, msgOutside) || strings.HasPrefix(s, msgNoEvidence) {
+		return s
+	}
+	return strings.Join(strings.Fields(auth.Fold(s)), " ")
+}
+
+// clauseAfter đòi dấu câu ngay sau lõi; «… của lớp thứ hai» không phải câu từ chối.
+func clauseAfter(s, head string) (string, bool) {
+	rest, ok := strings.CutPrefix(s, head)
+	if !ok {
+		return "", false
+	}
+	rest = strings.TrimLeftFunc(rest, replyDecoration)
+	if rest == "" {
+		return "", true
+	}
+	r, _ := utf8.DecodeRuneInString(rest)
+	return rest, strings.ContainsRune(",.:;!?—–-", r)
 }
 
 // IsRefusal nhận cả mẫu hiện tại lẫn mẫu đã lưu trong lịch sử.
 func IsRefusal(s string) bool { return RefusalReply(s) != "" }
-
-// RefusalMarker nhận mã của mô hình. incomplete = cần đợi thêm token trước khi hiển thị.
-func RefusalMarker(s string) (reply string, incomplete bool) {
-	s = strings.TrimLeft(s, " \t\r\n")
-	switch {
-	case strings.HasPrefix(s, msgOutside):
-		return ReplyOffTopic, false
-	case strings.HasPrefix(s, msgNoEvidence):
-		return ReplyNoContext, false
-	case strings.HasPrefix(msgOutside, s) || strings.HasPrefix(msgNoEvidence, s):
-		return "", true
-	default:
-		return "", false
-	}
-}
 
 // ReplyNoExam / ReplyNoEvents: lịch rỗng (US-P8-03 AC10).
 const ReplyNoExam = "Chưa có lịch thi nào được công bố."

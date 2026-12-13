@@ -406,6 +406,11 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 		{answer: "[OUTSIDE]", hasHit: true},
 		{answer: "[NO_EVIDENCE]", hasHit: true},
 		{answer: "Mình chưa tìm thấy nội dung này trong tài liệu của lớp.", hasHit: true},
+		{answer: "Chào bạn, mình chưa tìm thấy nội dung này trong tài liệu của lớp [1].", hasHit: true},
+		{answer: "Chào bạn! Mình chưa tìm thấy nội dung này trong tài liệu của lớp.", hasHit: true},
+		{answer: "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé [1].", hasHit: true},
+		{answer: "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé.", hasHit: true},
+		{answer: "\u00a0**[OUTSIDE]**", hasHit: true},
 		{},
 	} {
 		r.rag.hits = nil
@@ -431,6 +436,17 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 		}
 	}
 	require.Zero(t, r.count(`select count(*) from notifications where type='THREAD_ANSWERED'`))
+
+	r.rag.hits = []rag.Hit{hit(0.8)}
+	r.llm.text = "Tài liệu mô tả TCP [NO_EVIDENCE] dùng ba bước [1]."
+	id := r.mustCreate(r.sv, "TCP", clean)
+	require.NoError(t, r.answer(id))
+	got, err := r.svc.Get(t.Context(), r.sv, r.course, id, pg(30))
+	require.NoError(t, err)
+	require.Len(t, got.Posts, 1)
+	require.Contains(t, got.Posts[0].Body, "dùng ba bước")
+	require.NotContains(t, got.Posts[0].Body, "[NO_EVIDENCE]")
+	require.False(t, got.Thread.AIUnanswered)
 }
 
 // TestAISkippedOnLastAttempt — AC10: lỗi truy xuất ở lần thử cuối cũng tự ghi SKIPPED (thread không kẹt PENDING).

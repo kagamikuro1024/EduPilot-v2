@@ -140,7 +140,7 @@ func DetectIntent(text string) Intent {
 		return IntentExamSchedule
 	case asksUpcoming(k):
 		return IntentUpcoming
-	case asksHomeworkSolution(k), asksChore(k):
+	case asksHomeworkSolution(text), asksChore(k):
 		return IntentOffTopic
 	case listsDocuments(k), reLibrary.MatchString(k) && !reInDoc.MatchString(k):
 		return IntentLibrary

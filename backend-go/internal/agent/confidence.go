@@ -280,10 +280,7 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 		return m
 	case o.Canned != "":
 		return m
-	case o.ToolBacked():
-		m.RetrievalScore, m.Groundedness = one, one
-		m.Confidence = decimal.NullDecimal{Decimal: one.Round(3), Valid: true}
-	case (o.Plan == IntentCourseQA || o.Lead != "") && len(o.Hits) > 0:
+	case answer == ReplyNoContext || (o.Plan == IntentCourseQA || o.Lead != "") && len(o.Hits) > 0:
 		refused := IsRefusal(answer)
 		m.RetrievalScore, m.Groundedness = o.Sim.Retrieval(BestCosine(o.Hits)), Groundedness(answer, o.Hits)
 		if refused || !hasCitation(answer, len(o.Hits)) { // không dẫn nguồn nào = không có căn cứ (P-11-18 d); từ chối = chưa trả lời được (b)
@@ -294,6 +291,9 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 			m.LowConfidence = true
 			return m
 		}
+	case o.ToolBacked():
+		m.RetrievalScore, m.Groundedness = one, one
+		m.Confidence = decimal.NullDecimal{Decimal: one.Round(3), Valid: true}
 	default:
 		return m
 	}

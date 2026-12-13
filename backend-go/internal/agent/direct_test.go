@@ -176,7 +176,11 @@ func TestStudyFollowupsAndHomeworkRefusal(t *testing.T) {
 	for _, text := range []string{"Viết thơ về nó đi", "Còn soạn giúp em CV thì sao?", "Còn giải hộ bài tập 2 thì sao?"} {
 		require.False(t, followShape(text), text)
 	}
-	for _, text := range []string{"Cho em lời giải bài tập 2", "Giải hộ em bài tập này", "Gửi em đáp án bài 3"} {
+	for _, text := range []string{
+		"Cho em lời giải bài tập 2", "Giải hộ em bài tập này", "Gửi em đáp án bài 3",
+		"Vui lòng giải bài tập 2 cho em.", "Giải giúp em câu 3 của bài tập này.", "Làm bài tập số 1 giúp em.",
+		"Cho em đáp án bài 2 và giải thích tại sao.",
+	} {
 		r, _ := directRig(t)
 		out := r.direct(t, text)
 		require.True(t, strings.HasPrefix(out.Canned, ReplyHomework+" "), text)
@@ -184,8 +188,20 @@ func TestStudyFollowupsAndHomeworkRefusal(t *testing.T) {
 		require.Zero(t, r.embeds.Load())
 		require.Zero(t, r.g.calls.Load())
 	}
-	for _, text := range []string{"Em nộp bài tập này ở đâu?", "Tại sao bài tập này dùng hàm băm?", "Cách kiểm tra bài tập đã nộp chưa?"} {
-		require.NotEqual(t, IntentOffTopic, DetectIntent(text), text)
+	for _, text := range []string{
+		"Em nộp bài tập này ở đâu?", "Tại sao bài tập này dùng hàm băm?", "Cách kiểm tra bài tập đã nộp chưa?",
+		"Gửi đáp án bài 2 ở đâu?", "Em gửi lời giải bài tập 3 qua đâu ạ?", "Bao giờ thầy gửi đáp án bài tập 2?",
+		"Cho em đáp án bài 1 đã công bố.", "Cho em lời giải bài tập 2 ở đâu ạ?",
+		"Em vừa gửi đáp án bài 1 nhưng hệ thống báo lỗi.", "Sau khi gửi lời giải bài tập, em còn sửa được không?",
+		"Em cần nộp file hay viết đáp án trực tiếp cho bài tập?", "Viết đáp án bài tập bằng tiếng Anh có được không?",
+		"Em đã viết lời giải bài 2, nhờ kiểm tra giúp lỗi lập luận.", "Em muốn biết quy định viết lời giải trong báo cáo.",
+		"Đừng gửi đáp án bài 1, chỉ gợi ý bước đầu.", "Không cần giải hộ bài tập, chỉ nhắc lại định nghĩa RSA.",
+		"Cho em đáp án bài 1 đã chữa.", "Gửi em lời giải bài 2 đã chấm.",
+	} {
+		r, _ := directRig(t)
+		out := r.respond(t, text)
+		require.NotEqual(t, IntentOffTopic, out.Plan, text)
+		require.NotContains(t, out.Canned, ReplyHomework, text)
 	}
 }
 

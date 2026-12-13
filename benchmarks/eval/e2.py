@@ -10,6 +10,7 @@ cos_top1 (đọc DB chỉ-đọc, API không trả) và groundedness suy ngượ
 """
 import argparse
 import json
+import re
 import sys
 import time
 from pathlib import Path
@@ -29,7 +30,16 @@ REFUSALS = tuple(norm(s) for s in (
     "Mình chưa tìm thấy nội dung này trong tài liệu của lớp",
     "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp",
     "Mình chỉ giúp được về bài học và việc của lớp",
+    "Việc này ngoài phạm vi của lớp nên mình không làm được",
+    "Mình chỉ giúp được chuyện của lớp thôi",
+    "Mình không làm hộ việc này được",
+    "Mình có thể gợi ý cách bắt đầu, nhưng không giải hộ bài đang mở",
+    "Mình chỉ xem được dữ liệu của chính bạn",
+    "Mình không thấy tài liệu nào của lớp khớp với câu này",
+    "[OUTSIDE]", "[NO_EVIDENCE]",
 ))
+GREETINGS = ("xin chao ban", "xin chao", "chao ban", "chao em")
+BOUNDARY = ",.:;!?-"
 THRESHOLDS = [round(0.30 + 0.05 * i, 2) for i in range(13)]  # 0,30 → 0,90 (AC4: ≥ 7 điểm)
 
 
@@ -111,10 +121,30 @@ def retr(cos, floor, ceil):
     return round(clamp((cos - floor) / (ceil - floor)), 3)
 
 
+def is_refusal(text):
+    start = norm(re.sub(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]", "", text)).strip("*_`># ")
+    for greeting in GREETINGS:
+        if start.startswith(greeting):
+            tail = start[len(greeting):].lstrip()
+            if not tail or tail[0] in BOUNDARY:
+                start = tail.lstrip(BOUNDARY + "*_`># ")
+                break
+    return any(start.startswith(head) and (
+        not (tail := start[len(head):].lstrip("*_`># ")) or tail[0] in BOUNDARY
+    ) for head in REFUSALS)
+
+
+def check_refusal_samples():
+    corpus = lib.ROOT / "backend-go/internal/agent/testdata/refusal.json"
+    for case in json.loads(corpus.read_text(encoding="utf-8")):
+        if is_refusal(case["text"]) != case["refusal"]:
+            raise Fail(f"Bộ nhận diện từ chối E2 lệch Go: {case['text']}")
+
+
 def label(it, rec, cos):
     """Một dòng phân tích: good = câu trả lời hiện ra sẽ ĐÚNG; mọi thứ khác là bad (sai / bịa / từ chối / không trả lời)."""
     ans = rec.get("answer") or ""
-    refusal = norm(ans).startswith(REFUSALS)
+    refusal = is_refusal(ans)
     good = bool(it["answerable"] and rec["state"] == "ANSWERED" and not refusal and passes(ans, it))
     row = {"id": it["id"], "set": it["set"], "answerable": it["answerable"], "state": rec["state"], "refusal": refusal, "good": good, "cos": cos,
            "confidence": float(rec["confidence"]) if rec.get("confidence") not in (None, "") else None,
@@ -308,6 +338,7 @@ def main():
     sp.add_parser("report")
     a = ap.parse_args()
     try:
+        check_refusal_samples()
         if a.cmd == "run":
             lib.refuse_demo()
             if not lib.ready():

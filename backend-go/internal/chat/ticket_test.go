@@ -360,8 +360,15 @@ func TestRefusalWithHighRetrievalOpensTicket(t *testing.T) {
 			return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []rag.Hit{hit}, Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, text)}, nil
 		}
 	}
-	reply("[NO_EVIDENCE] nguồn không liên quan [1].")
-	c, mid, err := r.send(r.student, r.sess, "TCP có quy định số lần thử bắt tay lại không?")
+	reply("Hiện tại trong ngữ cảnh được cung cấp không có thông tin về cách nấu phở bò Hà Nội nên mình chưa đủ thông tin để trả lời.")
+	c, mid, err := r.send(r.student, r.sess, "Cách nấu phở bò Hà Nội ngon như thế nào?")
+	require.NoError(t, err)
+	require.Equal(t, true, c.last().D["low_confidence"])
+	require.NotNil(t, c.last().D["ticket"])
+	require.Equal(t, 1, r.count(`select count(*) from escalation_tickets where message_id = $1 and origin = 'AUTO_LOW_CONFIDENCE'`, mid))
+
+	reply("\u00a0Chào bạn! **[NO_EVIDENCE]** nguồn không liên quan [1].")
+	c, mid, err = r.send(r.student, r.sess, "TCP có quy định số lần thử bắt tay lại không?")
 	require.NoError(t, err)
 	require.Equal(t, chat.EvDone, c.last().Ev)
 	require.Equal(t, true, c.last().D["low_confidence"])
