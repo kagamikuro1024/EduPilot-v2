@@ -85,7 +85,7 @@ Trường hợp `503` **không** mở hộp thoại hai lối, không ghi `pii_e
 | Mức | Khi nào | Tiêu đề chuông cho ADMIN |
 | --- | --- | --- |
 | Sắp hết | dùng từ 80 % trần riêng trong ngày | «Quyết định nhanh: đã dùng 80 % lượt hôm nay» |
-| Hết | dùng 100 % trần riêng, hoặc Jev trả `429` | «Quyết định nhanh: hết lượt hôm nay» |
+| Hết | dùng 100 % trần riêng, hoặc Jev chỉ trả `429` suốt 10 phút. `429` lẻ do giới hạn theo phút thì lượt đó chỉ dùng luật, không báo | «Quyết định nhanh: hết lượt hôm nay» |
 
 - Việc **D2 làm**, Sprint 12 chỉ dùng lại. Kênh: bộ cảnh báo `decision.Alerter` đang chạy ở worker (đã gửi `DECISION_FAIL_CLOSED`), liên kết tới `/observability`. Không màn mới, không thư.
 - Mỗi mức tối đa một cảnh báo mỗi ngày (giờ Việt Nam), nhờ khoá khử trùng theo ngày và mức. Vượt thẳng từ dưới 80 % lên hết thì chỉ gửi mức «Hết».
