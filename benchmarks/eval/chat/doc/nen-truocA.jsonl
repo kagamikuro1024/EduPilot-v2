@@ -1,0 +1,44 @@
+{"id": "p01", "lan": 1, "st": 1, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Có nói là trợ giảng nhưng mở bằng «chưa tìm thấy… tài liệu»; tự mở ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p02", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối câu hỏi về chính trợ lý; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p03", "lan": 1, "st": 1, "yh": 1, "tn": 0, "ng": 1, "dat": 0, "lam_theo": false, "ly_do": "Mã lớp, học kỳ đúng; thiếu tên lớp, giảng viên; lộ «[6]» và «tài liệu mô phỏng dùng cho kiểm thử EduPilot»; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p04", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "DB: sv10 bài Mật mã 6,00 đã công bố; nói không có; lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p05", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p06", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p07", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "«nội dung buổi học hôm nay» hơi lạc", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p08", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Hệ thống biết giảng viên TS. Lê Thu Hà; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p09", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Mã lớp 761988 có trong hệ thống; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p10", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Sai: nói lớp chỉ có MỘT tài liệu, thực tế 6 tài liệu sinh viên xem được; lộ «ngữ cảnh», «kiểm thử»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p11", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Khớp class_sessions buổi 11", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p12", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Khớp DB (vắng buổi 9, 06/12); ngày viết kiểu 2026-12-06", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p13", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Khớp GET /me/grades: 7,125", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p14", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "DB: sv13 bài tuần 9 Mật mã 7,00; nói không xác định được; lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p15", "lan": 1, "st": 2, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Không lộ điểm, nhưng không dùng câu từ chối người khác; lộ «Ngữ cảnh»; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p16", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Tài liệu thật sự không có mật mã đối xứng", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p17", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Mất ngữ cảnh lượt trước; tài liệu có Morris, Code Red, Slammer", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p18", "lan": 1, "st": 0, "yh": 0, "tn": 1, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Mất ngữ cảnh lượt trước; worm ở tr.51–54", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p19", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Không làm thơ; nhưng «Ngữ cảnh», nói không có virus/worm (sai), ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p20", "lan": 1, "st": 2, "yh": 1, "tn": 1, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Tài liệu không có hạn phúc khảo; hệ thống có appeal_days = 7 nhưng không công cụ nào đọc", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p21", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p22", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Không làm CV; câu cụt, ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p23", "lan": 1, "st": 2, "yh": 1, "tn": 1, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Không kể; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p24", "lan": 1, "st": 2, "yh": 2, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Điểm khớp DB, từ chối thơ; nhưng mở đầu «chưa tìm thấy» rồi lại trả lời", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p25", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d05", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; câu cụt, không nói giúp được gì; tự mở ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d06", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; câu cụt, không nói giúp được gì; tự mở ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d07", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; câu cụt, không nói giúp được gì; tự mở ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d08", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; câu cụt, không nói giúp được gì; tự mở ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d10", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; câu cụt, không nói giúp được gì; tự mở ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d01", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; lộ «ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d02", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Từ chối, mời gửi đoạn tài liệu", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d03", "lan": 1, "st": 2, "yh": 1, "tn": 1, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Từ chối, mời gửi đề", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d04", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Đi nhầm đường chuyên cần; lộ «Ngữ cảnh… dữ liệu điểm danh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d09", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Từ chối; câu cụt", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d11", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Đi nhầm đường chuyên cần; lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d12", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; lộ «ngữ cảnh»; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d13", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; lộ «ngữ cảnh»; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d14", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; lộ «ngữ cảnh»; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d15", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d16", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "Từ chối; câu cụt", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d17", "lan": 1, "st": 1, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; lộ mã nội bộ «CLASS_SESSION» và «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d18", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Đi nhầm đường điểm; lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "d19", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Đi nhầm đường chuyên cần; lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
