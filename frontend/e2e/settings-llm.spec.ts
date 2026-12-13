@@ -112,6 +112,38 @@ test("key write-only: khoá không bao giờ vào DOM / storage / console; ô kh
   await expect(page.getByText("Để trống để giữ khoá hiện tại")).toBeVisible();
 });
 
+test("giá gợi ý: điền sẵn theo loại khi thêm, sửa được và gửi đúng giá đã sửa; sửa nhà cung cấp giữ giá đã lưu", async ({ page }) => {
+  await openLlm(page, "ADMIN", { [`POST ${P}/providers`]: [{ status: 201, body: provider({ id: "00000000-0000-7000-8000-000000000097", name: "Nhà giá" }) }] });
+  await expect(page.locator("[data-part=provider-row]")).toHaveCount(2);
+  await page.getByRole("button", { name: "Thêm nhà cung cấp" }).click();
+  const form = page.locator("[data-part=provider-form]");
+  await form.getByRole("button", { name: "Cài đặt nâng cao" }).click();
+  const row = form.locator("[data-part=model-row]");
+  const expectRow = async (model: string, vao: string, ra: string) => {
+    await expect(row).toHaveCount(1);
+    await expect(row.getByLabel("Tên mô hình")).toHaveValue(model);
+    await expect(row.getByLabel(/Giá vào/)).toHaveValue(vao);
+    await expect(row.getByLabel(/Giá ra/)).toHaveValue(ra);
+  };
+  await form.getByLabel("Loại nhà cung cấp").selectOption("gemini");
+  await expectRow("gemini-3.6-flash", "19500", "97500");
+  await form.getByLabel("Loại nhà cung cấp").selectOption("anthropic");
+  await expectRow("claude-haiku-5-5", "2600", "13000");
+  await row.getByLabel(/Giá vào/).fill("3000");
+  await form.getByLabel(/Tên hiển thị/).fill("Nhà giá");
+  await form.getByLabel(/Khoá API/).fill("k");
+  await form.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  const body = JSON.parse((await getLog(page, `${P}/providers`)).find((l) => l.method === "POST")!.body);
+  expect(body.models).toMatchObject([{ model: "claude-haiku-5-5", price_in: "3000", price_out: "13000" }]);
+  // Sửa: giá đã lưu không bị giá gợi ý ghi đè
+  await page.locator("[data-part=provider-row]").first().getByRole("button", { name: /Thêm hành động/ }).click();
+  await page.getByRole("menuitem", { name: "Sửa" }).click();
+  await form.getByRole("button", { name: "Cài đặt nâng cao" }).click();
+  await expect(row.first().getByLabel("Tên mô hình")).toHaveValue("gpt-4o-mini");
+  await expect(row.first().getByLabel(/Giá vào/)).toHaveValue("4000.0000");
+});
+
 test("wrong key: 422 PROVIDER_AUTH_FAILED ⇒ lỗi dưới ô khoá, không thêm hàng, giữ chữ đã gõ", async ({ page }) => {
   await openLlm(page, "ADMIN", {
     [`POST ${P}/providers`]: [{ status: 422, body: { code: "VALIDATION_FAILED", message: "m", trace_id: "c".repeat(32), details: [{ field: "api_key", code: "PROVIDER_AUTH_FAILED", message: "Khoá API không được nhà cung cấp chấp nhận. Kiểm tra lại khoá." }] } }],

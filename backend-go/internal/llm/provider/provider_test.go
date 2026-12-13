@@ -190,12 +190,12 @@ func TestChatSuccessAndUsage(t *testing.T) {
 		typ        string
 		tokenKey   string
 		otherKey   string
-		wantTemp   float64
+		wantTemp   any // nil = không gửi
 		wantEffort bool
 	}{
 		{"openai", "max_completion_tokens", "max_tokens", 1.7, false},
-		{"anthropic", "max_completion_tokens", "max_tokens", 1, false},
-		{"gemini", "max_tokens", "max_completion_tokens", 1, true},
+		{"anthropic", "max_completion_tokens", "max_tokens", nil, false}, // Claude 4.7+ trả 400 khi temperature < 1
+		{"gemini", "max_tokens", "max_completion_tokens", 1.0, true},
 		{"openai_compatible", "max_tokens", "max_completion_tokens", 1.7, false},
 	} {
 		o := chatOpts()
@@ -213,6 +213,44 @@ func TestChatSuccessAndUsage(t *testing.T) {
 		}
 		if (b["reasoning_effort"] == "low") != tc.wantEffort {
 			t.Errorf("%s: reasoning_effort = %v", tc.typ, b["reasoning_effort"])
+		}
+	}
+}
+
+// Chữ tự do qua Anthropic: suy nghĩ tính vào trần token nên phải cộng thêm chỗ; không gửi temperature (cả Chat lẫn Stream).
+func TestAnthropicFreeTextThinkingHeadroom(t *testing.T) {
+	t.Parallel()
+	temp := 0.3
+	for _, stream := range []bool{false, true} {
+		h := &hop{}
+		resp := okChat
+		if stream {
+			resp = sse(`{"id":"1","object":"chat.completion.chunk","model":"m","choices":[{"index":0,"delta":{"content":"a"}}]}`)
+		}
+		p := provider.NewOpenAI(provider.OpenAIConfig{Type: "anthropic", APIKey: "k", HTTP: h.client(t, resp, stream)})
+		o := chatOpts()
+		o.Temperature, o.MaxTokens = &temp, 400
+		if stream {
+			ch, err := p.Stream(t.Context(), o)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range ch {
+			}
+		} else if _, err := p.Chat(t.Context(), o); err != nil {
+			t.Fatal(err)
+		}
+		var b map[string]any
+		if len(h.bodies) != 1 || json.Unmarshal([]byte(h.bodies[0]), &b) != nil {
+			t.Fatalf("stream=%v: bodies=%v", stream, h.bodies)
+		}
+		if b["max_completion_tokens"] != float64(400+4096) {
+			t.Errorf("stream=%v: max_completion_tokens = %v", stream, b["max_completion_tokens"])
+		}
+		for _, k := range []string{"temperature", "top_p", "max_tokens"} {
+			if _, ok := b[k]; ok {
+				t.Errorf("stream=%v: không được gửi %s: %v", stream, k, b[k])
+			}
 		}
 	}
 }
@@ -253,6 +291,12 @@ func TestStructuredRequestShape(t *testing.T) {
 			if b["response_format"] != nil || b["tools"] == nil {
 				t.Errorf("Anthropic bỏ qua response_format: phải dùng tool: %v", b)
 			}
+			if _, ok := b["temperature"]; ok {
+				t.Errorf("Anthropic: không được gửi temperature: %v", b["temperature"])
+			}
+			if b["max_completion_tokens"] != float64(2048) {
+				t.Errorf("tool bắt buộc không có suy nghĩ: giữ nguyên trần, có %v", b["max_completion_tokens"])
+			}
 			tc := b["tool_choice"].(map[string]any)
 			if tc["type"] != "function" || tc["function"].(map[string]any)["name"] != "emit_result" {
 				t.Errorf("tool_choice = %v", tc)
@@ -283,7 +327,8 @@ func TestStructuredRequestShape(t *testing.T) {
 		t.Run(tc.typ, func(t *testing.T) {
 			srv, calls, bodies := server(t, func(int, string, map[string]any) reply { return reply{200, tc.reply, nil} })
 			o := chatOpts()
-			o.Schema = schema
+			zero := 0.0
+			o.Schema, o.Temperature, o.MaxTokens = schema, &zero, 2048 // như lời gọi chấm bài
 			res, err := newP(tc.typ, srv.URL, "k").Chat(t.Context(), o)
 			if err != nil || res.Text != tc.text {
 				t.Fatalf("res=%+v err=%v", res, err)
