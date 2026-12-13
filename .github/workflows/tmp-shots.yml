@@ -2,6 +2,8 @@ name: tmp landing shots
 on:
   push:
     branches: ["tmp/landing-shots*"]
+permissions:
+  contents: write
 jobs:
   shots:
     runs-on: ubuntu-24.04
@@ -18,8 +20,9 @@ jobs:
           (pnpm exec next start -p 3310 > /tmp/next.log 2>&1 &)
           for i in $(seq 1 30); do curl -sf http://localhost:3310/login >/dev/null && break; sleep 2; done
           node shots.tmp.mjs ../shots
-      - uses: actions/upload-artifact@v5
-        if: always()
-        with:
-          name: shots
-          path: shots
+      - name: đẩy ảnh lên nhánh tạm
+        working-directory: shots
+        run: |
+          tag="${GITHUB_REF_NAME#tmp/landing-shots-}"
+          git init -q && git checkout -q -b out && git add . && git -c user.name=ci -c user.email=ci@example.invalid commit -qm "shots $tag"
+          git push -f "https://x-access-token:${{ github.token }}@github.com/${{ github.repository }}.git" "out:refs/heads/tmp/shots-out-$tag"
