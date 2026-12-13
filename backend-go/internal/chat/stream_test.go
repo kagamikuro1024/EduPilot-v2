@@ -216,6 +216,111 @@ func TestReloadAfterDone(t *testing.T) {
 	require.Equal(t, chat.EvDone, snap.last().Ev)
 }
 
+func TestRefusalReplacementAfterLosingStreamBuffer(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	const lead = "Điểm của bạn là 8.\n\n"
+	const legacy = "Chào bạn, mình chưa tìm thấy nội dung này trong tài liệu của lớp [1]."
+	chunks := make(chan llm.Chunk, 2)
+	chunks <- llm.Chunk{Text: legacy}
+	r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+		return agent.Outcome{Plan: agent.IntentGrade, Lead: lead, Stream: chunks}, nil
+	}
+	m, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "Điểm của em và câu hỏi về TCP")
+	require.NoError(t, err)
+	require.Eventually(t, func() bool {
+		var p *string
+		err := r.pool.QueryRow(t.Context(), `select partial_content from chat_messages where id=$1`, m.ID).Scan(&p)
+		return err == nil && p != nil && *p == lead+legacy
+	}, 3*time.Second, 15*time.Millisecond)
+	key := "ep:chat:buf:" + m.ID.String() + ":1"
+	require.NoError(t, r.rdb.Del(t.Context(), key).Err())
+	reconnected := newCol()
+	done := make(chan error, 1)
+	go func() { done <- r.svc.Tail(t.Context(), reconnected, m, "") }()
+	select {
+	case <-reconnected.ch:
+	case <-time.After(3 * time.Second):
+		t.Fatal("không nhận lại nội dung tạm từ DB")
+	}
+	require.Equal(t, chat.EvSnapshot, reconnected.all()[0].Ev)
+	require.Equal(t, lead+legacy, reconnected.all()[0].D["t"])
+	chunks <- llm.Chunk{Done: true}
+	close(chunks)
+	require.NoError(t, <-done)
+	require.Equal(t, chat.EvDone, reconnected.last().Ev)
+	require.Equal(t, lead+agent.ReplyNoContext, reconnected.last().D["content"])
+	r.svc.Wait()
+
+	require.NoError(t, r.rdb.Del(t.Context(), key).Err())
+	again := newCol()
+	require.NoError(t, r.svc.Tail(t.Context(), again, m, ""))
+	require.Equal(t, lead+agent.ReplyNoContext, again.all()[0].D["t"])
+	require.Equal(t, lead+agent.ReplyNoContext, again.last().D["content"])
+}
+
+func TestRefusalMarkerStreamingKeepsLeadAndRuneOffsets(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	const lead = "Điểm của bạn là 8.\n\n"
+	for _, c := range []struct {
+		pieces []string
+		want   string
+		ev     string
+	}{
+		{[]string{"\u00a0Xin chào em! **[NO_", "EVIDENCE]** [1]"}, lead + agent.ReplyNoContext, chat.EvDone},
+		{[]string{"Khái niệm [OUT", "SIDE]", " TLS [1]."}, lead + "Khái niệm  TLS [1].", chat.EvDone},
+		{[]string{"Khái niệm [1], cụm [OUT", "[NO_EVIDENCE]", "SIDE]."}, lead + "Khái niệm [1], cụm [OUT SIDE].", chat.EvDone},
+		{[]string{"\u00a0 [NO_", "EVID"}, lead, chat.EvError},
+		{[]string{" \t", "\u00a0"}, lead, chat.EvError},
+	} {
+		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+			return agent.Outcome{Plan: agent.IntentGrade, Lead: lead, Hits: []hitT{hit("TLS", "Khái niệm TLS.")},
+				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, c.pieces...)}, nil
+		}
+		frames, _, err := r.send(r.student, r.sess, "Điểm của em và định nghĩa TLS")
+		require.NoError(t, err)
+		r.svc.Wait()
+		require.Equal(t, c.ev, frames.last().Ev)
+		visible := frames.text()
+		require.NotContains(t, visible, "[NO_EVIDENCE]")
+		require.NotContains(t, visible, "[OUTSIDE]")
+		if content, ok := frames.last().D["content"].(string); ok {
+			require.Contains(t, visible, "Xin chào em!")
+			visible = content
+		}
+		require.Equal(t, c.want, visible)
+		off := 0
+		for _, frame := range frames.all() {
+			if frame.Ev == chat.EvToken {
+				require.EqualValues(t, off, frame.D["off"])
+				off += len([]rune(frame.D["t"].(string)))
+			}
+		}
+	}
+}
+
+func TestProviderErrorKeepsShortOpeningWithoutIncompleteMarker(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	chunks := make(chan llm.Chunk, 2)
+	chunks <- llm.Chunk{Text: "Chào bạn! [NO_"}
+	chunks <- llm.Chunk{Err: errors.New("provider chết")}
+	close(chunks)
+	r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+		return agent.Outcome{Plan: agent.IntentCourseQA, Stream: chunks}, nil
+	}
+	c, mid, err := r.send(r.student, r.sess, "Hỏi về TLS")
+	require.NoError(t, err)
+	r.svc.Wait()
+	require.Equal(t, chat.EvError, c.last().Ev)
+	require.Equal(t, "Chào bạn! ", c.text())
+	status, _, partial, _ := r.row(mid)
+	require.Equal(t, "FAILED", status)
+	require.NotNil(t, partial)
+	require.Equal(t, "Chào bạn! ", *partial)
+}
+
 // TestResumeAfterRetryUsesAttempt — AC4: Last-Event-ID của lượt trước không bị hiểu nhầm sau retry.
 func TestResumeAfterRetryUsesAttempt(t *testing.T) {
 	t.Parallel()

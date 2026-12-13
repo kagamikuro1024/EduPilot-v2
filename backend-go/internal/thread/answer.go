@@ -110,7 +110,20 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		}
 		return s.unavailable(ctx, jobID, threadID, err)
 	}
-	body, cites := agent.ExtractCitations(strings.TrimSpace(resp.Text), hits)
+	var filtered strings.Builder
+	var filter agent.ReplyFilter
+	emit := func(s string) { filtered.WriteString(s) }
+	filter.Push(resp.Text, emit)
+	if _, err := filter.Finish(filtered.String()); err != nil {
+		return s.unavailable(ctx, jobID, threadID, err)
+	}
+	if filter.SawMarker() || agent.HasRefusalSignal(filtered.String()) {
+		return s.skip(ctx, jobID, threadID, SkipNoContext)
+	}
+	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)
+	if agent.StripReplyMarkers(body) != body {
+		return s.skip(ctx, jobID, threadID, SkipNoContext)
+	}
 	if body == "" {
 		return s.unavailable(ctx, jobID, threadID, errors.New("câu trả lời rỗng"))
 	}

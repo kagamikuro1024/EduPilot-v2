@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"encoding/json"
+	"os"
 	"testing"
 
 	"github.com/shopspring/decimal"
@@ -102,7 +104,7 @@ func TestNoContextCannedReply(t *testing.T) {
 		r.r.hits = hits
 		out, err := r.a.Respond(context.Background(), r.tc, Input{Text: "Giao thức Dijkstra tối ưu như thế nào trong định tuyến"})
 		require.NoError(t, err, name)
-		require.Equal(t, "Mình chưa tìm thấy nội dung này trong tài liệu của lớp.", out.Canned, name)
+		require.Equal(t, ReplyNoContext, out.Canned, name)
 		require.True(t, out.NoContext, name)
 		require.Zero(t, r.g.calls.Load(), name+": 0 lời gọi LLM")
 		m := out.Metadata(out.Canned, dec("0.80"), false, 0)
@@ -163,7 +165,30 @@ func TestRefusalAndNoCitationAreLowConfidence(t *testing.T) {
 	require.False(t, IsRefusal(supported))
 }
 
-// SystemPrompt phải chứa nguyên văn câu mẫu: IsRefusal chỉ bắt được lời từ chối nếu mô hình được dặn dùng đúng câu đó.
+func TestRefusalReplyRecognizesCurrentAndHistoricalSentences(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{ReplyNoContext, legacyNoContext, ReplyOffTopic, legacyOffTopic, legacyClassOnly, legacyNoChore, ReplyHomework, ReplyOtherPerson, ReplyNoDocument, msgOutside, msgNoEvidence} {
+		require.True(t, IsRefusal(s), s)
+	}
+	raw, err := os.ReadFile("testdata/refusal.json")
+	require.NoError(t, err)
+	var corpus []struct {
+		Text    string
+		Refusal bool
+		Signal  *bool
+	}
+	require.NoError(t, json.Unmarshal(raw, &corpus))
+	for _, c := range corpus {
+		require.Equal(t, c.Refusal, IsRefusal(c.Text), c.Text)
+		want := c.Refusal
+		if c.Signal != nil {
+			want = *c.Signal
+		}
+		require.Equal(t, want, HasRefusalSignal(c.Text), c.Text)
+	}
+}
+
+// Hướng dẫn dùng mã, với đúng câu dự phòng khi không dùng được mã.
 func TestSystemPromptCarriesRefusalSentence(t *testing.T) {
 	t.Parallel()
 	require.Contains(t, SystemPrompt, ReplyNoContext)

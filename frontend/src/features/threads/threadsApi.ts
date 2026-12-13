@@ -19,7 +19,7 @@ export type ThreadPost = {
 };
 export type ThreadDetail = {
   id: string; title: string; body: string; tags: string[]; week_no: number | null; author: Author; reply_count: number; created_at: string; last_activity_at: string;
-  similar_of: string | null; ai_state?: string; ai_skip_reason?: string; version?: number; hidden?: Hidden | null; pinned?: boolean; edited?: boolean;
+  similar_of: string | null; ai_state?: string; ai_skip_reason?: string; ai_unanswered?: boolean; version?: number; hidden?: Hidden | null; pinned?: boolean; edited?: boolean;
 };
 export type ThreadView = { thread: ThreadDetail; posts: ThreadPost[]; next_cursor: string | null };
 export type Reason = { type: string; count: number };

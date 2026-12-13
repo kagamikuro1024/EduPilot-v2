@@ -219,7 +219,7 @@ func finalEvent(m store.ChatMessage) (string, []byte) {
 		if len(cites) == 0 {
 			cites = json.RawMessage("[]")
 		}
-		d, _ := json.Marshal(map[string]any{"message_id": m.ID, "citations": cites, "low_confidence": m.LowConfidence, "degraded": m.Degraded})
+		d, _ := json.Marshal(map[string]any{"message_id": m.ID, "content": m.Content, "citations": cites, "low_confidence": m.LowConfidence, "degraded": m.Degraded})
 		return EvDone, d
 	case store.ChatStreamStatusCANCELLED:
 		return EvError, []byte(`{"code":"CANCELLED","message":"Đã dừng."}`)

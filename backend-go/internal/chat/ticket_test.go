@@ -312,8 +312,69 @@ func TestThresholdTakesEffectNextMessage(t *testing.T) {
 	require.Equal(t, 1, r.count(`select count(*) from escalation_tickets where message_id = $1 and origin = 'AUTO_LOW_CONFIDENCE'`, m2), "ngưỡng mới 0,65 > 0,60: chuyển ngay ở tin kế tiếp")
 }
 
-// P-11-18 (D-R-07): LLM từ chối bằng chữ tự do trong khi truy xuất có hit cao (cos 0,9 ⇒ confidence 0,6·1 + 0,4·ground) vẫn là «chưa chắc» → ticket tự mở
-// và câu không vào cache; câu trả lời thật có dẫn nguồn [1] thì không.
+func TestOffTopicRefusalDoesNotOpenTicket(t *testing.T) {
+	r := newRig(t)
+	r.withTickets()
+	const weather = "Hôm nay thời tiết Hà Nội thế nào?"
+	for _, tc := range []struct {
+		parts           []string
+		marked, noToken bool
+	}{
+		{parts: []string{"[OUT", "SIDE]", " [1]"}, marked: true},
+		{parts: []string{agent.ReplyOffTopic}},
+		{parts: []string{"[OUT", "SIDE]"}, marked: true, noToken: true},
+	} {
+		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+			return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []rag.Hit{{Cosine: 0.9, Text: "Dữ liệu thử."}},
+				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, tc.parts...)}, nil
+		}
+		c, mid, err := r.send(r.student, r.sess, weather)
+		require.NoError(t, err)
+		require.Equal(t, chat.EvDone, c.last().Ev)
+		if tc.marked {
+			require.Equal(t, agent.ReplyOffTopic, c.last().D["content"])
+			require.NotContains(t, c.text(), "[OUTSIDE]", "không lộ mã bị chia qua các token")
+		} else {
+			require.Equal(t, agent.ReplyOffTopic, c.text())
+		}
+		if tc.noToken {
+			require.NotContains(t, c.events(), chat.EvToken)
+			frames := c.all()
+			lastStatus := frames[len(frames)-2]
+			require.NotEmpty(t, lastStatus.ID)
+			m, err := r.svc.Message(t.Context(), r.student, mid)
+			require.NoError(t, err)
+			resumed := newCol()
+			require.NoError(t, r.svc.Tail(t.Context(), resumed, m, lastStatus.ID))
+			require.Equal(t, chat.EvDone, resumed.last().Ev)
+			require.Equal(t, agent.ReplyOffTopic, resumed.last().D["content"])
+		}
+		require.Empty(t, c.last().D["citations"])
+		require.Equal(t, false, c.last().D["low_confidence"])
+		require.Nil(t, c.last().D["ticket"])
+		require.Zero(t, r.count(`select count(*) from escalation_tickets where message_id=$1`, mid))
+		page, err := r.svc.Messages(r.t.Context(), r.student, r.sess, pageOf(10))
+		require.NoError(t, err)
+		require.Equal(t, mid, page.Items[0].ID)
+		require.Equal(t, agent.ReplyOffTopic, page.Items[0].Content)
+		require.True(t, page.Items[0].CanEscalate)
+	}
+}
+
+func TestHistoricalUnmarkedRefusalDoesNotOpenTicket(t *testing.T) {
+	r := newRig(t)
+	r.withTickets()
+	r.answer(agent.IntentCourseQA, true, false, false, "Mình chưa tìm thấy nội dung này trong tài liệu của lớp.")
+	c, mid, err := r.send(r.student, r.sess, "Hôm nay thời tiết Hà Nội thế nào?")
+	require.NoError(t, err)
+	require.Equal(t, chat.EvDone, c.last().Ev)
+	require.Equal(t, agent.ReplyNoContext, c.last().D["content"])
+	require.Empty(t, c.last().D["citations"])
+	require.Nil(t, c.last().D["ticket"])
+	require.Zero(t, r.count(`select count(*) from escalation_tickets where message_id=$1`, mid))
+}
+
+// Từ chối có mã thiếu căn cứ, đã qua sàn: giữ đường chuyển giảng viên; câu trả lời thật có dẫn nguồn [1] thì không.
 func TestRefusalWithHighRetrievalOpensTicket(t *testing.T) {
 	r := newRig(t)
 	r.withTickets()
@@ -326,9 +387,19 @@ func TestRefusalWithHighRetrievalOpensTicket(t *testing.T) {
 	reply("Hiện tại trong ngữ cảnh được cung cấp không có thông tin về cách nấu phở bò Hà Nội nên mình chưa đủ thông tin để trả lời.")
 	c, mid, err := r.send(r.student, r.sess, "Cách nấu phở bò Hà Nội ngon như thế nào?")
 	require.NoError(t, err)
+	require.Equal(t, true, c.last().D["low_confidence"])
+	require.NotNil(t, c.last().D["ticket"])
+	require.Equal(t, 1, r.count(`select count(*) from escalation_tickets where message_id = $1 and origin = 'AUTO_LOW_CONFIDENCE'`, mid))
+
+	reply("\u00a0Xin chào em! **[NO_EVIDENCE]** [1]")
+	c, mid, err = r.send(r.student, r.sess, "TCP có quy định số lần thử bắt tay lại không?")
+	require.NoError(t, err)
 	require.Equal(t, chat.EvDone, c.last().Ev)
 	require.Equal(t, true, c.last().D["low_confidence"])
-	require.NotNil(t, c.last().D["ticket"], "từ chối mà không có ticket = sinh viên không có đường nhờ giảng viên")
+	require.Contains(t, c.text(), "Xin chào em!")
+	require.Equal(t, agent.ReplyNoContext, c.last().D["content"])
+	require.Empty(t, c.last().D["citations"])
+	require.NotNil(t, c.last().D["ticket"], "đúng môn nhưng thiếu căn cứ sau khi qua sàn giữ đường hỗ trợ cũ")
 	require.Equal(t, 1, r.count(`select count(*) from escalation_tickets where message_id = $1 and origin = 'AUTO_LOW_CONFIDENCE'`, mid))
 
 	reply("Giao thức TCP bảo đảm truyền tin cậy bằng bắt tay ba bước [1].")

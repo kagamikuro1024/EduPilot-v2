@@ -105,6 +105,8 @@ type result struct {
 	resp      *llm.Response
 	degraded  bool
 	streamErr error
+	refusal   string
+	sawMarker bool
 }
 
 func (s *Service) generate(ctx context.Context, a Actor, r *run) {
@@ -127,14 +129,17 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		return
 	}
 	intent := string(out.Plan)
+	out.Lead = agent.StripReplyMarkers(out.Lead)
 	for _, b := range out.Blocks {
 		s.emit(ctx, mid, att, EvBlock, b)
 	}
 	res := result{}
 	switch {
 	case out.Canned != "": // câu mẫu / cache: cùng khuôn SSE — một token đủ câu
-		res.text, res.runes = out.Canned, utf8.RuneCountInString(out.Canned)
-		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": out.Canned})
+		res.text = agent.StripReplyMarkers(out.Canned)
+		res.sawMarker = res.text != out.Canned
+		res.runes = utf8.RuneCountInString(res.text)
+		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": res.text})
 	case out.Stream != nil:
 		if out.Lead != "" {
 			s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": out.Lead})
@@ -158,16 +163,41 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		}
 	}
 	text, hits := res.text, out.Hits
+	modelText := strings.TrimPrefix(text, out.Lead)
+	reply := res.refusal
+	if reply == "" {
+		reply = agent.RefusalReply(modelText)
+	}
 	var cites []Citation
 	if res.degraded {
 		text, cites = s.extractive(hits)
-		text = out.Lead + text
+		text = out.Lead + agent.StripReplyMarkers(text)
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
+	} else if reply != "" {
+		out.CacheKey = ""
+		if reply == agent.ReplyOffTopic || reply == agent.ReplyNoContext {
+			text = out.Lead + reply
+		}
+		if reply == agent.ReplyOffTopic {
+			if out.Lead == "" {
+				out.Plan, intent = agent.IntentOffTopic, string(agent.IntentOffTopic)
+			}
+			out.Canned, out.NoContext = reply, false // không nhãn "chưa chắc", nút nhờ vẫn hiện
+		} else if reply == agent.ReplyNoContext && res.refusal == "" {
+			// Câu cũ (p25) không phân biệt ngoài lớp với thiếu tài liệu. Không tự gửi sang giảng viên khi không có mã.
+			out.NoContext = true
+		}
 	} else if out.Cached { // dấu [n] trong chữ đã khớp với nguồn lưu kèm
 		cites = out.Replay.Citations
 	} else {
 		text, cites = citationsFrom(text, hits)
+	}
+	clean := agent.StripReplyMarkers(text)
+	res.sawMarker = res.sawMarker || clean != text
+	text = clean
+	if out.CacheKey != "" && (res.sawMarker || agent.HasRefusalSignal(modelText)) {
+		out.CacheKey = ""
 	}
 	if cites == nil {
 		cites = []Citation{}
@@ -215,6 +245,21 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 	tick := time.NewTicker(s.c().FlushEvery)
 	defer tick.Stop()
 	dirty := false
+	var filter agent.ReplyFilter
+	send := func(text string) {
+		s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": text})
+		b.WriteString(text)
+		res.runes += utf8.RuneCountInString(text)
+		dirty = true
+	}
+	end := func() result {
+		res.text = b.String()
+		if !res.degraded && (res.resp == nil || !res.resp.Degraded) {
+			res.refusal, res.streamErr = filter.Finish(res.text[len(lead):])
+		}
+		res.sawMarker = filter.SawMarker()
+		return res
+	}
 	flush := func() bool {
 		if !dirty {
 			return true
@@ -227,8 +272,7 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 		select {
 		case c, ok := <-ch:
 			if !ok {
-				res.text = b.String()
-				return res
+				return end()
 			}
 			if c.Err != nil {
 				res.streamErr = c.Err
@@ -239,16 +283,10 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 				res.degraded = true
 				continue
 			}
-			if c.Text != "" {
-				s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": c.Text})
-				b.WriteString(c.Text)
-				res.runes += utf8.RuneCountInString(c.Text)
-				dirty = true
-			}
+			filter.Push(c.Text, send)
 			if c.Done {
 				res.resp = c.Response
-				res.text = b.String()
-				return res
+				return end()
 			}
 		case <-tick.C:
 			if !flush() {

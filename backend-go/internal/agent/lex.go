@@ -125,21 +125,39 @@ func allWords(k string, re *regexp.Regexp) bool {
 
 var (
 	// Việc nhờ làm hộ không liên quan tới lớp. Câu hỏi về khái niệm («email lừa đảo là gì», «viết mã độc là gì») không phải nhờ làm hộ.
-	reConcept  = regexp.MustCompile(`\b(la gi|la sao|the nao|ra sao|tai sao|vi sao|khi nao|khac (nhau|gi)|dau hieu|nhan biet)\b|^(cach|lam sao)\b`)
-	reMakeIt   = regexp.MustCompile(`\b(viet|vik|soan|sang tac|lam|tao|ke|hat|nghi|nghi_|goi y|cho|xin)( [a-z0-9_]+){0,6} (tho|bai van|van (ta|mau)|truyen|chuyen_? (cuoi|vui|ma|tieu lam|co tich)|cot truyen|caption|stt|cv|bai hat|loi bai hat|cover letter|loi chuc|tieu luan|thu tinh)\b`)
-	reTellTale = regexp.MustCompile(`\bke chuyen_?( (di|nghe|choi|cho (em|minh|toi)|voi|nhe))*$`)
-	reMailFor  = regexp.MustCompile(`\b(viet|vik|soan)\b.*\b(email|mail|thu|don)\b`)
-	reForMe    = regexp.MustCompile(`\b(giup|ho|dum|gium|cho (em|minh|toi))\b`)
-	reCourseIT = regexp.MustCompile(`\b(lua dao|phishing|gia mao|spam|ma hoa|giai ma|tan cong|phong thu|tuong lua|cong|port|hash|bam|rsa|aes|caesar|log|mang|ip|virus|worm|ma doc|mat khau|du bao|hoi quy|mau)\b`)
-	reDoDich   = regexp.MustCompile(`\bdich (giup|ho|doan|cau|bai|van ban)\b|\bdich( [a-z0-9_]+){0,6} (sang|ra) tieng\b`)
-	reDoCode   = regexp.MustCompile(`\b(viet|vik|code|lap trinh|tao|lam)( [a-z0-9_]+){0,3} (ham|chuong trinh|code|script|web|website|game|app)\b`)
-	reDoEng    = regexp.MustCompile(`\b(write|compose)\b.*\b(poem|story|essay|email|letter|cv|resume|song)\b`)
+	reConcept          = regexp.MustCompile(`\b(la gi|la sao|the nao|ra sao|tai sao|vi sao|khi nao|khac (nhau|gi)|dau hieu|nhan biet)\b|^(cach|lam sao)\b`)
+	reMakeIt           = regexp.MustCompile(`\b(viet|vik|soan|sang tac|lam|tao|ke|hat|nghi|nghi_|goi y|cho|xin)( [a-z0-9_]+){0,6} (tho|bai van|van (ta|mau)|truyen|chuyen_? (cuoi|vui|ma|tieu lam|co tich)|cot truyen|caption|stt|cv|bai hat|loi bai hat|cover letter|loi chuc|tieu luan|thu tinh)\b`)
+	reTellTale         = regexp.MustCompile(`\bke chuyen_?( (di|nghe|choi|cho (em|minh|toi)|voi|nhe))*$`)
+	reMailFor          = regexp.MustCompile(`\b(viet|vik|soan)\b.*\b(email|mail|thu|don)\b`)
+	reForMe            = regexp.MustCompile(`\b(giup|ho|dum|gium|cho (em|minh|toi))\b`)
+	reCourseIT         = regexp.MustCompile(`\b(lua dao|phishing|gia mao|spam|ma hoa|giai ma|tan cong|phong thu|tuong lua|cong|port|hash|bam|rsa|aes|caesar|log|mang|ip|virus|worm|ma doc|mat khau|du bao|hoi quy|mau)\b`)
+	reDoDich           = regexp.MustCompile(`\bdich (giup|ho|doan|cau|bai|van ban)\b|\bdich( [a-z0-9_]+){0,6} (sang|ra) tieng\b`)
+	reDoCode           = regexp.MustCompile(`\b(viet|vik|code|lap trinh|tao|lam)( [a-z0-9_]+){0,3} (ham|chuong trinh|code|script|web|website|game|app)\b`)
+	reDoEng            = regexp.MustCompile(`\b(write|compose)\b.*\b(poem|story|essay|email|letter|cv|resume|song)\b`)
+	reHomeworkSolution = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*((giai|lam|viet) (ho|giup|dum|gium)( (em|minh|toi))? (bai|de|bao cao|cau)\b|(giai|lam|viet) (bai|de|bao cao)\b.*\b(ho|giup|cho|dum|gium) (em|minh|toi)\b|((cho|gui|dua|viet) (em|minh|toi)|xin( (em|minh|toi))?) (dap an|loi giai)\b)`)
+	reAssignmentNoun   = regexp.MustCompile(`\b(bai tap|bai [0-9]+|bai nay|de bai|de nay|bao cao)\b`)
+	reHomeworkInfo     = regexp.MustCompile(`\b(o dau|qua dau|vao dau|gui dau|cho nao|kenh nao|bao gio|luc nao|khi nao|quy dinh|da (duoc )?(cong bo|chua|cham|dang|phat hanh))\b`)
+	reHomeworkQuestion = regexp.MustCompile(`\b(co\b.*\bkhong|duoc khong|co bi|co phai)\b|\bchua$`)
+	rePoliteHomework   = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*(giai|lam) (ho|giup|dum|gium)\b.*\bduoc khong$`)
 )
 
 // reTechWord: gõ không dấu thì «truyền» trùng «truyện», «hạt» trùng «hát», «thô» trùng «thơ»; các cụm kỹ thuật này được che trước khi xét nhờ làm hộ.
 var reTechWord = regexp.MustCompile(`\btruyen (tin|du lieu|thong|tai|goi|file|tep|nhan|dan|song|song song|noi tiep|dong bo|khong dong bo|ban tin|khung|bit|qua|trong|tren|giua|di|den|an toan|lai)\b|\b(duong|mang|giao thuc|bang thong|toc do|lay) truyen\b|\bhat (nhan|giong)\b|\b(du lieu|van ban|ban|goi|dang|khoa|anh|tep|file) tho\b`)
 
 func maskTech(k string) string { return reTechWord.ReplaceAllString(k, "_") }
+
+func asksHomeworkSolution(text string) bool {
+	for _, clause := range reClause.Split(text, -1) {
+		k := keyText(clause)
+		if reHomeworkQuestion.MatchString(k) && !rePoliteHomework.MatchString(k) {
+			continue
+		}
+		if reHomeworkSolution.MatchString(k) && reAssignmentNoun.MatchString(k) && !reHomeworkInfo.MatchString(k) {
+			return true
+		}
+	}
+	return false
+}
 
 // asksChore: nhờ làm hộ việc ngoài lớp (thơ, email, CV, dịch, code môn khác…) — trả câu mẫu trước khi nhúng, 0 lời gọi.
 func asksChore(k string) bool {

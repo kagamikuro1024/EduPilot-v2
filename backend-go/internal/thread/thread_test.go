@@ -396,6 +396,64 @@ func TestAISkipFollowsConfiguredFloor(t *testing.T) {
 	require.Equal(t, 1, r.count(`select count(*) from forum_threads where id=$1 and ai_state='ANSWERED'`, id))
 }
 
+func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	for _, c := range []struct {
+		answer string
+		hasHit bool
+	}{
+		{answer: "[OUTSIDE]", hasHit: true},
+		{answer: "[NO_EVIDENCE]", hasHit: true},
+		{answer: "Mình chưa tìm thấy nội dung này trong tài liệu của lớp.", hasHit: true},
+		{answer: "Chào bạn, mình chưa tìm thấy nội dung này trong tài liệu của lớp [1].", hasHit: true},
+		{answer: "Chào bạn! Mình chưa tìm thấy nội dung này trong tài liệu của lớp.", hasHit: true},
+		{answer: "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé [1].", hasHit: true},
+		{answer: "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé.", hasHit: true},
+		{answer: "\u00a0**[OUTSIDE]**", hasHit: true},
+		{answer: "- Mình chưa tìm thấy câu trả lời trong tài liệu của lớp [1].", hasHit: true},
+		{answer: "Xin chào em! [NO_EVIDENCE]", hasHit: true},
+		{answer: "Tài liệu mô tả TCP [NO_EVIDENCE] dùng ba bước [1].", hasHit: true},
+		{answer: "Tài liệu mô tả TCP [NO_E[999]VIDENCE] dùng ba bước [1].", hasHit: true},
+		{answer: "Tài liệu chép «Mình chưa tìm thấy câu trả lời trong tài liệu của lớp.» làm ví dụ [1].", hasHit: true},
+		{},
+	} {
+		r.rag.hits = nil
+		if c.hasHit {
+			r.rag.hits = []rag.Hit{hit(0.8)}
+		}
+		r.llm.text = c.answer
+		id := r.mustCreate(r.sv, "Thi lại", clean)
+		require.NoError(t, r.answer(id))
+		for _, viewer := range []thread.Actor{r.sv, r.other, r.ta} {
+			for range 2 { // GET lặp lại vẫn cùng trạng thái, không cần giữ trạng thái ở client
+				got, err := r.svc.Get(t.Context(), viewer, r.course, id, pg(30))
+				require.NoError(t, err)
+				require.Empty(t, got.Posts)
+				require.Equal(t, viewer.UserID == r.sv.UserID, got.Thread.AIUnanswered)
+				if viewer.UserID == r.ta.UserID {
+					require.Equal(t, "SKIPPED", *got.Thread.AIState)
+					require.Equal(t, thread.SkipNoContext, *got.Thread.AISkipReason)
+				} else {
+					require.Nil(t, got.Thread.AISkipReason)
+				}
+			}
+		}
+	}
+	require.Zero(t, r.count(`select count(*) from notifications where type='THREAD_ANSWERED'`))
+
+	r.rag.hits = []rag.Hit{hit(0.8)}
+	r.llm.text = "Tài liệu mô tả TCP dùng ba bước [1]."
+	id := r.mustCreate(r.sv, "TCP", clean)
+	require.NoError(t, r.answer(id))
+	got, err := r.svc.Get(t.Context(), r.sv, r.course, id, pg(30))
+	require.NoError(t, err)
+	require.Len(t, got.Posts, 1)
+	require.Contains(t, got.Posts[0].Body, "dùng ba bước")
+	require.Contains(t, got.Posts[0].Body, "[1]")
+	require.False(t, got.Thread.AIUnanswered)
+}
+
 // TestAISkippedOnLastAttempt — AC10: lỗi truy xuất ở lần thử cuối cũng tự ghi SKIPPED (thread không kẹt PENDING).
 func TestAISkippedOnLastAttempt(t *testing.T) {
 	t.Parallel()
