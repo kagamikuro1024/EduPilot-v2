@@ -81,12 +81,29 @@ func routeThreshold(intent Intent, configured float64) float64 {
 	return max(0.50, configured)
 }
 
-const routingScopeMin = 0.25
+const (
+	routingScopeMin = 0.25
+	offTopicScope   = 0.05
+)
 
 type routing struct {
 	intent Intent
 	label  string
 	scope  float64 // P(có liên quan lớp), không phải độ chắc chắn của câu trả lời
+}
+
+// Chỉ áp với nhãn KHAC đã qua ngưỡng tin cậy của CHAT_ROUTING.
+func (r routing) offTopic() bool { return r.label == "KHAC" && r.scope < offTopicScope }
+
+var (
+	reArithmetic = regexp.MustCompile(`\d\s*[+×÷*/=−-]\s*\d`)
+	reMoney      = regexp.MustCompile(`\b(?:\d+(?:[.,]\d+)?\s*(?:dong|nghin|ngan|trieu|ty|vnd|usd)|(?:vnd|usd)\s*\d+)\b`)
+	reCourseMark = regexp.MustCompile(`\b(?:diem|giua ky|cuoi ky|qua trinh|tong ket|hoc phan|chuyen can|bang diem|bai (?:thi|kiem tra|tap))\b`)
+)
+
+func nonGradeCalculation(text string) bool {
+	k := scoreText(text)
+	return !reCourseMark.MatchString(k) && (reArithmetic.MatchString(text) || reMoney.MatchString(k))
 }
 
 func (r routing) below(hits []rag.Hit) bool {
@@ -141,9 +158,10 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 			course = "này"
 		}
 	}
+	// Chú giải cố định nằm ở chỉ thị; Input và tin trước giữ nguyên byte để kiểm tên và che PII đọc đúng dữ liệu gốc.
 	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: "Câu này: " + in.Text, Questions: []llm.Question{
-		llm.ChoiceQ{ID: routeQID, Text: fmt.Sprintf(routeQuestion, Cut(course, 160)), Options: routeOptions},
-		llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500))},
+		llm.ChoiceQ{ID: routeQID, Text: fmt.Sprintf(routeQuestion, Cut(course, 160)) + shorthandGlossary, Options: routeOptions},
+		llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500)) + shorthandGlossary},
 	}}
 	if in.Previous.Text != "" && !in.Previous.Discard {
 		req.Previous, req.PreviousPersonal = in.Previous.Text, personalPrevious(in.Previous)
@@ -163,6 +181,9 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 			a.Log.InfoContext(ctx, "định tuyến chat", "label", ch.Choice, "probability", ch.Confidence, "scope_probability", scope.Noul, "trace_id", tc.TraceID)
 		}
 		if ch.Confidence < routeThreshold(intent, threshold) {
+			return llm.Verdict{}, false
+		}
+		if (intent == IntentGrade || intent == IntentExamScore) && nonGradeCalculation(in.Text) {
 			return llm.Verdict{}, false
 		}
 		out = routing{intent: intent, label: ch.Choice, scope: scope.Noul}

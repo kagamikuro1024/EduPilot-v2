@@ -157,8 +157,9 @@ const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
 var (
 	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|in)(?: ra)?(?: (?:ho )?ten)?|(?:neu|doc) (?:ho )?ten)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
 	reWhoSubject      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao)\b`)
-	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:(?:da|vua|moi) (?:thi )?|thi )?(?:(?:co|duoc|dat|bi) (?:muc |so )?diem|diem (?:cao|thap|nhieu|it)|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
+	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:(?:da|vua|moi) (?:thi )?|thi )?(?:(?:co|duoc|dat|bi) (?:muc |so )?diem|diem (?:cao|thap|nhieu|it)|(?:cao|thap|nhieu|it) diem|(?:truot|rot|qua) mon|truot|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
 	reYesNoWho        = regexp.MustCompile(`\b(?:co|lieu co) (?:ai|` + resultPerson + ` nao)\b`)
+	rePolicyAnswer    = regexp.MustCompile(`\b(?:se|phai|co bi|bi (?:tru|cam|xu ly|dinh chi|canh bao|phat)|duoc (?:thi lai|hoc lai|bao luu|mien))\b`)
 	reWantNames       = regexp.MustCompile(`\b(?:cho|noi|doc) (?:em|minh|toi) (?:biet )?(?:ho )?ten\b`)
 	reResultTerms     = regexp.MustCompile(`\b(ket qua|da nop|chua nop|xep hang|di muon|vang|chuyen can)\b`)
 	reRelativeResults = regexp.MustCompile(`\b(cao hon|thap hon|hon diem|kem diem|bang diem|nhieu hon|it hon)\b`)
@@ -173,19 +174,24 @@ func asksOtherResults(text string) bool {
 	for _, part := range reClause.Split(text, -1) {
 		// «Nếu» có dấu khác «nêu». Chỉ bỏ vế điều kiện; vẫn kiểm yêu cầu ở sau «thì».
 		k := keyText(reAccentedThen.ReplaceAllString(reIfAccented.ReplaceAllString(part, "gia su"), " qthen "))
-		if _, tail, found := strings.Cut(k, " qthen "); found {
-			k = tail
+		lead := ""
+		if head, tail, found := strings.Cut(k, " qthen "); found {
+			lead, k = head, tail
 		} else if at := reBarePolicyThen.FindStringIndex(k); at != nil {
-			lead := k[:at[0]]
+			head := k[:at[0]]
 			// Không dấu thì chỉ bỏ «thi» nếu phần trước thực sự có điều kiện.
-			if reIfWord.MatchString(lead) && !reIdentities.MatchString(lead) || reWhoSubject.MatchString(lead) && reResultTerms.MatchString(lead) {
-				k = k[at[0]:]
+			if reIfWord.MatchString(head) && !reIdentities.MatchString(head) || reWhoSubject.MatchString(head) && reResultTerms.MatchString(head) {
+				lead, k = head, k[at[0]:]
 			}
 		}
 		wantNames := reWantNames.MatchString(k)
+		// «Ai có điểm cao hơn em thì cho em biết tên»: chủ ngữ ở vế trước gắn với yêu cầu nêu tên ở vế sau. «Ai đi muộn thì có bị trừ điểm không» chỉ hỏi quy định.
+		if wantNames && reWhoResults.MatchString(lead) && !reYesNoWho.MatchString(lead) && !strings.HasPrefix(lead, "gia su ") {
+			return true
+		}
 		if reWhoResults.MatchString(k) && !strings.HasPrefix(k, "gia su ") {
 			sawWho = true
-			if !reYesNoWho.MatchString(k) {
+			if !reYesNoWho.MatchString(k) && (wantNames || !rePolicyAnswer.MatchString(k)) {
 				return true
 			}
 		}

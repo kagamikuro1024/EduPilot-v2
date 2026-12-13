@@ -435,9 +435,12 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 		return out, fmt.Errorf("agent: truy xuất: %w", err)
 	}
 	out.Hits = hits
-	if (r.intent == "" && a.Sim.Below(hits)) || (r.intent != "" && r.below(hits)) {
+	if in.RoutingReady && a.Log != nil {
+		a.Log.InfoContext(ctx, "truy xuất chọn đường chat", "best_cosine", BestCosine(hits), "hits", len(hits), "trace_id", tc.TraceID)
+	}
+	if r.offTopic() || (r.intent == "" && a.Sim.Below(hits)) || (r.intent != "" && r.below(hits)) {
 		out.NoContext, out.Canned, out.CacheKey = true, ReplyNoContext, ""
-		if r.label == "KHAC" || r.intent != "" && r.scope < routingScopeMin {
+		if r.label == "KHAC" {
 			out.Canned = ReplyOffTopic
 		}
 		return out, nil

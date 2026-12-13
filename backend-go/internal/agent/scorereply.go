@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"regexp"
@@ -53,6 +54,91 @@ var (
 	reCompareScores = regexp.MustCompile(`\b(so (sanh|giup)|cao hon|thap hon|bang nhau|tien bo|chenh)\b`)
 )
 
+var (
+	reColProc    = regexp.MustCompile(`\b(?:(?:phan|diem|cot) truoc (?:khi )?(?:thi )?cuoi(?: ky)?|truoc (?:khi )?thi cuoi(?: ky)?)\b`)
+	reColMid     = regexp.MustCompile(`\b(?:giua|nua) hoc ky\b|\bnua ky\b|\bmidterm\b`)
+	reColFinal   = regexp.MustCompile(`\bcuoi hoc ky\b`)
+	reColWeek    = regexp.MustCompile(`\bmoi tuan\b`)
+	reColQuiz    = regexp.MustCompile(`\bkiem tra tuan(?: [0-9]+)?\b`)
+	reAskHet     = regexp.MustCompile(`\bhet\b`)
+	reWeightCue  = regexp.MustCompile(`\b(chiem|ty le|ti le|trong so|he so)\b`)
+	rePercentRaw = regexp.MustCompile(`(\d+(?:[.,]\d+)?)\s*%`)
+	rePercentVi  = regexp.MustCompile(`\b(\d+(?:\.\d+)?) phan tram\b`)
+)
+
+// colText đưa các cách gọi khác của cột điểm về tên chuẩn («nửa học kỳ» → «giữa kỳ», «phần trước thi cuối» → «quá trình»). s = scoreText.
+func colText(s string) string {
+	s = reColProc.ReplaceAllString(s, "qua trinh")
+	s = reColMid.ReplaceAllString(s, "giua ky")
+	s = reColFinal.ReplaceAllString(s, "cuoi ky")
+	s = reColWeek.ReplaceAllString(s, "hang tuan")
+	return reColQuiz.ReplaceAllStringFunc(s, func(m string) string {
+		if strings.ContainsAny(m, "0123456789") {
+			return m // «kiểm tra tuần 9» là một bài cụ thể, không phải cột
+		}
+		return "hang tuan"
+	})
+}
+
+// targetComponent: cột điểm của sổ điểm mà câu hỏi nêu rõ («giữa kỳ», «cuối kỳ», «quá trình», «hằng tuần»): "midterm" | "final" | "process" | "weekly" | "".
+// Câu nêu số tuần / số thứ tự của một bài thì là bài cụ thể, không phải cột.
+func targetComponent(s string) string {
+	if len(ordinals(s)) > 0 {
+		return ""
+	}
+	switch s = colText(s); {
+	case strings.Contains(s, "qua trinh"):
+		return "process"
+	case reAskMid.MatchString(s):
+		return "midterm"
+	case reAskFinal.MatchString(s):
+		return "final"
+	case strings.Contains(s, "hang tuan"):
+		return "weekly"
+	}
+	return ""
+}
+
+// weightComponent: câu gọi cột bằng tỉ trọng («… chiếm 60%») → tên thành phần của công thức ĐÃ xác nhận có đúng tỉ trọng đó. Không có công thức, không khớp hoặc khớp nhiều → "".
+func (a *Agent) weightComponent(ctx context.Context, tc TrustedContext, text string) string {
+	k := scoreText(text)
+	if a.Schemes == nil || !reWeightCue.MatchString(k) {
+		return ""
+	}
+	var pct []decimal.Decimal
+	for _, m := range append(rePercentRaw.FindAllStringSubmatch(strings.ToLower(text), -1), rePercentVi.FindAllStringSubmatch(k, -1)...) {
+		if d, err := decimal.NewFromString(strings.Replace(m[1], ",", ".", 1)); err == nil {
+			pct = append(pct, d)
+		}
+	}
+	if len(pct) != 1 {
+		return ""
+	}
+	f, ok, err := a.Schemes.Scheme(ctx, tc)
+	if err != nil || !ok {
+		return ""
+	}
+	var s struct {
+		Components []struct {
+			Name   string `json:"name"`
+			Weight string `json:"weight_percent"`
+		} `json:"components"`
+	}
+	if decodeFacts(f, &s) != nil {
+		return ""
+	}
+	name := ""
+	for _, c := range s.Components {
+		if w, err := decimal.NewFromString(c.Weight); err == nil && w.Equal(pct[0]) {
+			if name != "" {
+				return ""
+			}
+			name = c.Name
+		}
+	}
+	return name
+}
+
 // componentAsked: thành phần có được nêu tên trong câu không (so tên của lớp và các cách gọi chung).
 func componentAsked(s string, c grade.MeComponent) bool {
 	n := scoreText(c.Name)
@@ -89,11 +175,14 @@ func gradeReply(f Facts, text string) (string, error) {
 	if err := decodeFacts(f, &m); err != nil {
 		return "", err
 	}
-	s := scoreText(text)
+	s := colText(scoreText(text))
 	if strings.Contains(text, "40%") {
 		s += " 40%"
 	}
 	qt, total, all := reAskQT.MatchString(s), reAskTotal.MatchString(s), reAskAll.MatchString(s)
+	if targetComponent(s) != "" { // «bỏ kiểm tra hết» nói về cột đã nêu, không phải «xem hết»
+		all = reAskAll.MatchString(reAskHet.ReplaceAllString(s, " "))
+	}
 	var asked []grade.MeComponent
 	for _, c := range m.Components {
 		if componentAsked(s, c) {

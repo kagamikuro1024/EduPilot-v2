@@ -43,11 +43,12 @@ func TestD2aScopeRefusalBoundary(t *testing.T) {
 	r.r.hits = nil
 	in := Input{Text: "Thế nào là chữ ký số?"}
 	for _, c := range []struct {
+		label string
 		scope float64
 		want  string
-	}{{.249, ReplyOffTopic}, {.25, ReplyNoContext}} {
+	}{{"KHAC", .249, ReplyOffTopic}, {"KHAC", .25, ReplyOffTopic}, {"KIEN_THUC", .249, ReplyNoContext}, {"KIEN_THUC", .25, ReplyNoContext}} {
 		res, err := r.a.courseQA(t.Context(), r.tc, in, Outcome{Class: Classification{
-			routing: routing{intent: IntentCourseQA, label: "KIEN_THUC", scope: c.scope},
+			routing: routing{intent: IntentCourseQA, label: c.label, scope: c.scope},
 		}}, "")
 		require.NoError(t, err)
 		require.True(t, res.NoContext)

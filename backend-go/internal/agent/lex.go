@@ -80,13 +80,15 @@ var (
 	reFormulaPhrase = regexp.MustCompile(`\b(cach tinh diem|ty le diem|ti le diem|diem (tong ket |cuoi ky |qua trinh )?duoc tinh|tinh diem (mon nay |mon hoc |lop |lop minh |cua (lop|mon) (minh |nay )?)?(nhu )?(the nao|ra sao|kieu gi))\b`)
 	reFormulaWord   = regexp.MustCompile(`\bcong thuc\b`)
 	reFormulaOf     = regexp.MustCompile(`\b(diem|tong ket|chuyen can|qua trinh|cuoi ky|giua ky)\b`)
-	reWeight        = regexp.MustCompile(`\btrong_? so\b`)
-	reWeightOf      = regexp.MustCompile(`\b(diem|thanh phan|cuoi ky|giua ky|qua trinh|bai tap|chuyen can|mon|lop)\b`)
+	// Ý «tỉ lệ các thành phần»: chấm / tính theo tỉ lệ, tỉ lệ của các thành phần, thành phần chiếm bao nhiêu.
+	reFormulaRatio = regexp.MustCompile(`\b(?:cham|tinh|xep|chia) (?:diem )?(?:(?:mon|lop|hoc phan|nay|minh|cua minh|cua em) )*theo (?:ty|ti) le\b|\b(?:ty|ti) le (?:giua |cua )?(?:cac )?(?:thanh phan|cot) (?:diem)?|\b(?:cac )?(?:thanh phan|cot) diem (?:chiem|duoc chia|chia) (?:bao nhieu|may|the nao)\b`)
+	reWeight       = regexp.MustCompile(`\btrong_? so\b`)
+	reWeightOf     = regexp.MustCompile(`\b(diem|thanh phan|cuoi ky|giua ky|qua trinh|bai tap|chuyen can|mon|lop)\b`)
 )
 
 // asksFormula: hỏi cách tính điểm của môn («công thức nấu phở» thì không).
 func asksFormula(k string) bool {
-	return reFormulaPhrase.MatchString(k) || reFormulaWord.MatchString(k) && reFormulaOf.MatchString(k) || reWeight.MatchString(k) && reWeightOf.MatchString(k)
+	return reFormulaPhrase.MatchString(k) || reFormulaRatio.MatchString(k) || reFormulaWord.MatchString(k) && reFormulaOf.MatchString(k) || reWeight.MatchString(k) && reWeightOf.MatchString(k)
 }
 
 var (

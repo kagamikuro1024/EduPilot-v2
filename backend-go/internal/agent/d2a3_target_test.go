@@ -1,0 +1,211 @@
+package agent
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/require"
+)
+
+// countDir đếm số lần đọc điểm bài thi và danh tính đi kèm.
+type countDir struct {
+	*dir
+	exams int
+	tcs   []TrustedContext
+}
+
+func (c *countDir) ExamScores(ctx context.Context, tc TrustedContext) ([]ExamScore, error) {
+	c.exams++
+	c.tcs = append(c.tcs, tc)
+	return c.dir.ExamScores(ctx, tc)
+}
+
+type targetRig struct {
+	*rig
+	dir     *countDir
+	asgn    int
+	asgnTCs []TrustedContext
+}
+
+// targetFixture: hai nguồn điểm bài, mỗi nguồn có đếm lượt đọc. Bài tập 03 đã công bố, 04 chưa; kiểm tra tuần 4 và 9 đã công bố, hai bài «Ôn tập» trùng tên.
+func targetFixture(t *testing.T) *targetRig {
+	t.Helper()
+	r, d := directRig(t)
+	d.exams = []ExamScore{
+		{Title: "Kiểm tra tuần 4 — Ôn tập", Score: dec("7.5"), Max: dec("10")},
+		{Title: "Kiểm tra tuần 6 — Ôn tập", Score: dec("9"), Max: dec("10")},
+		{Title: "Kiểm tra tuần 9 — Mật mã", Score: dec("6"), Max: dec("10")},
+	}
+	tr := &targetRig{rig: r, dir: &countDir{dir: d}}
+	r.a.Dir = tr.dir
+	due := time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)
+	r.a.Assignments = func(_ context.Context, tc TrustedContext) ([]AssignmentFact, error) {
+		tr.asgn++
+		tr.asgnTCs = append(tr.asgnTCs, tc)
+		return []AssignmentFact{
+			{Title: "Bài tập 03 — Phân tích sự cố", DueAt: due, Submitted: true, Graded: true, Score: dec("8"), Max: dec("10"), PublishedAt: due},
+			{Title: "Bài tập 04 — Phân tích sự cố (nhóm)", DueAt: due, Submitted: true},
+		}, nil
+	}
+	return tr
+}
+
+func (tr *targetRig) ask(t *testing.T, label, q string) string {
+	t.Helper()
+	useRoute(t, tr.rig, "Câu này: "+q, label)
+	out := tr.respond(t, q)
+	require.Zero(t, tr.g.calls.Load(), q)
+	return out.Canned
+}
+
+func TestD2a3PickOneItemAcrossSources(t *testing.T) {
+	for _, c := range []struct {
+		name, label, q string
+		want, not      string
+		asgn, exams    int
+	}{
+		{"tuần rõ, nguồn bài tập không có → sang bài thi", "BAI_TAP", "Điểm bài tuần 6 ra sao?", "Điểm bài «Kiểm tra tuần 6 — Ôn tập» của bạn là 9/10", "Bài tập", 1, 1},
+		{"nguyên tên phân biệt → bài thi", "BAI_TAP", "Bài về mật mã em được chấm sao rồi?", "«Kiểm tra tuần 9 — Mật mã» của bạn là 6/10", "Bài tập 0", 1, 1},
+		{"nêu rõ bài tập: không đọc bài thi", "DIEM_BAI_THI", "Điểm bài tập 3 của em bao nhiêu?", "điểm 8/10", "Kiểm tra", 1, 0},
+		{"nêu rõ bài kiểm tra: không đọc bài tập", "BAI_TAP", "Điểm bài kiểm tra tuần 9 của em là mấy?", "6/10", "Bài tập", 0, 1},
+		{"bài tập chưa công bố chặn bài thi trùng số", "BAI_TAP", "Điểm bài số 4 của em thế nào?", "Điểm bài này chưa được công bố.", "7,5", 1, 0},
+		{"«tuần 4» khớp đúng bài thi tuần 4, không nhầm Bài tập 04", "BAI_TAP", "Điểm bài tuần 4 của em thế nào?", "«Kiểm tra tuần 4 — Ôn tập» của bạn là 7,5/10", "chưa được công bố", 1, 1},
+		{"hai bài trùng tên → hỏi lại, không lộ điểm", "BAI_TAP", "Điểm bài ôn tập của em thế nào?", "Có nhiều bài khớp: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 6 — Ôn tập»", "/10", 0, 1},
+		{"không nêu bài nào: không đọc nguồn kia", "BAI_TAP", "Điểm bài của em thế nào?", "Bài tập của lớp:", "Kiểm tra", 1, 0},
+		{"không bài nào khớp: không bịa điểm 0", "BAI_TAP", "Điểm bài số 12 của em thế nào?", "Mình chưa tìm thấy bài bạn hỏi", "0/", 1, 1},
+		{"bài thi trước: bài tập cùng số không bị đọc khi bài thi khớp", "DIEM_BAI_THI", "Điểm bài số 9 của em ra sao?", "6/10", "Bài tập", 0, 1},
+		{"bài thi trước: không khớp thì sang bài tập", "DIEM_BAI_THI", "Điểm bài số 3 của em ra sao?", "điểm 8/10", "Kiểm tra", 1, 1},
+		{"hỏi nộp lúc nào vẫn là luồng bài tập", "BAI_TAP", "Bài tuần 6 em nộp lúc nào?", "Mình chưa tìm thấy bài bạn hỏi", "9/10", 1, 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			tr := targetFixture(t)
+			got := tr.ask(t, c.label, c.q)
+			require.Contains(t, got, c.want)
+			require.NotContains(t, got, c.not)
+			require.Equal(t, c.asgn, tr.asgn, "lượt đọc bài tập")
+			require.Equal(t, c.exams, tr.dir.exams, "lượt đọc bài thi")
+			for _, tc := range append(tr.asgnTCs, tr.dir.tcs...) {
+				require.Equal(t, tr.tc, tc, "chỉ đọc theo danh tính của người hỏi")
+			}
+		})
+	}
+}
+
+func TestD2a3ItemFollowUpPreservesSource(t *testing.T) {
+	const current = "Còn điểm bài đó?"
+	tr := targetFixture(t)
+	got, ok, err := tr.a.publishedExamScore(t.Context(), tr.tc, scoreText(current), scoreText("Khi nào nộp bài tập số 4?"), true)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, "Điểm bài này chưa được công bố.", got)
+	require.Zero(t, tr.dir.exams)
+	require.Equal(t, 1, tr.asgn)
+
+	tr = targetFixture(t)
+	got, err = tr.a.assignmentReply(t.Context(), tr.tc, current, "Bài kiểm tra tuần 4 mở lúc nào?")
+	require.NoError(t, err)
+	require.Contains(t, got, "«Kiểm tra tuần 4 — Ôn tập» của bạn là 7,5/10")
+	require.Zero(t, tr.asgn)
+	require.Equal(t, 1, tr.dir.exams)
+}
+
+func TestD2a3ComponentColumnBeatsItemName(t *testing.T) {
+	for _, c := range []struct{ label, q, want string }{
+		{"DIEM_BAI_THI", "Cột điểm hằng tuần của mình đang ghi mấy?", "Điểm kiểm tra hằng tuần của bạn là 6,25."},
+		{"DIEM_BAI_THI", "Điểm nửa kỳ của em bao nhiêu?", "Điểm giữa kỳ của bạn là 8,75."},
+		{"DIEM_BAI_THI", "Điểm giữa kỳ của em là mấy?", "Điểm giữa kỳ của bạn là 8,75."},
+		{"DIEM_BAI_THI", "Điểm trước khi thi cuối kỳ của mình là bao nhiêu?", "Điểm quá trình: 7,75."},
+		{"DIEM_BAI_THI", "Điểm thi cuối kỳ của mình là mấy?", "Điểm thi cuối kỳ chưa được công bố."},
+		{"DIEM_BAI_THI", "Hằng tuần mình bỏ làm hết thì cột đó ghi mấy?", "Điểm kiểm tra hằng tuần của bạn là 6,25."},
+		{"DIEM_HOC_PHAN", "Điểm hằng tuần của em là bao nhiêu?", "Điểm kiểm tra hằng tuần của bạn là 6,25."},
+	} {
+		t.Run(c.q, func(t *testing.T) {
+			r, _, _ := scoreRig(t)
+			cd := &countDir{dir: r.a.Dir.(*dir)}
+			r.a.Dir = cd
+			useRoute(t, r, "Câu này: "+c.q, c.label)
+			out := r.respond(t, c.q)
+			require.Equal(t, IntentGrade, out.Plan)
+			require.Equal(t, c.want, out.Canned)
+			require.Zero(t, cd.exams, "cột điểm không đọc bảng bài thi")
+		})
+	}
+	// Đối chứng: số tuần của một bài là bài cụ thể, không phải cột.
+	r, _, _ := scoreRig(t)
+	cd := &countDir{dir: r.a.Dir.(*dir)}
+	r.a.Dir = cd
+	const q = "Điểm bài kiểm tra tuần 9 của em là mấy?"
+	useRoute(t, r, "Câu này: "+q, "DIEM_BAI_THI")
+	out := r.respond(t, q)
+	require.Equal(t, IntentExamScore, out.Plan)
+	require.Contains(t, out.Canned, "«Kiểm tra tuần 9 — Mật mã» của bạn là 8,5/10")
+	require.Equal(t, 1, cd.exams)
+}
+
+func TestD2a3TargetComponentSelector(t *testing.T) {
+	for k, want := range map[string]string{
+		"diem giua ky":                       "midterm",
+		"diem nua hoc ky":                    "midterm",
+		"diem thi cuoi ky":                   "final",
+		"diem qua trinh":                     "process",
+		"phan truoc khi thi cuoi cua minh":   "process",
+		"cot kiem tra hang tuan":             "weekly",
+		"diem kiem tra tuan":                 "weekly",
+		"diem moi tuan":                      "weekly",
+		"diem bai kiem tra tuan 9":           "",
+		"diem bai kiem tra giua ky tuan 9":   "",
+		"diem bai so 3":                      "",
+		"diem bai tap 3":                     "",
+		"em duoc bao nhieu diem bai ma hoa":  "",
+		"diem cua em the nao":                "",
+		"khi nao thi cuoi ky":                "final",
+		"diem tuan 6":                        "",
+		"cuoi hoc ky em duoc bao nhieu diem": "final",
+	} {
+		require.Equal(t, want, targetComponent(k), k)
+	}
+}
+
+func TestD2a3WeightPicksOnlyConfirmedUniqueComponent(t *testing.T) {
+	for _, c := range []struct{ scheme, q, want string }{
+		{"", "Phần chiếm 60% của mình được bao nhiêu?", "Điểm thi cuối kỳ chưa được công bố."},
+		{"", "Phần chiếm 20 phần trăm trong điểm của em là mấy?", "Điểm giữa kỳ của bạn là 8,75."},
+		{"", "Phần chiếm 25% trong điểm của em là mấy?", "Điểm của bạn:"},
+		{`{"components":[{"name":"Giữa kỳ","weight_percent":"30"},{"name":"Thi cuối kỳ","weight_percent":"30"}]}`, "Phần chiếm 30% của mình được bao nhiêu?", "Điểm của bạn:"},
+	} {
+		t.Run(c.q, func(t *testing.T) {
+			r, src, _ := scoreRig(t)
+			if c.scheme != "" {
+				src.scheme = c.scheme
+			}
+			useRoute(t, r, "Câu này: "+c.q, "DIEM_HOC_PHAN")
+			require.Contains(t, r.respond(t, c.q).Canned, c.want)
+		})
+	}
+	r, src, _ := scoreRig(t)
+	src.scheme = ""
+	const q = "Phần chiếm 60% của mình được bao nhiêu?"
+	useRoute(t, r, "Câu này: "+q, "DIEM_HOC_PHAN")
+	require.Contains(t, r.respond(t, q).Canned, "Điểm của bạn:", "lớp chưa có công thức đã xác nhận thì không suy từ tỉ trọng")
+}
+
+func TestD2a3FormulaRatioIntent(t *testing.T) {
+	for q, want := range map[string]Intent{
+		"Lớp này chấm theo tỉ lệ nào vậy?":              IntentGradeFormula,
+		"Môn mình tính điểm theo tỷ lệ ra sao?":         IntentGradeFormula,
+		"Tỉ lệ các thành phần điểm của lớp là sao?":     IntentGradeFormula,
+		"Các thành phần điểm chiếm bao nhiêu phần trăm": IntentGradeFormula,
+		"Công thức nấu phở theo tỉ lệ nào?":             IntentCourseQA,
+		"Tỉ lệ vắng của em là bao nhiêu?":               IntentAttendance,
+	} {
+		require.Equal(t, want, DetectIntent(q), q)
+	}
+	r, _, _ := scoreRig(t)
+	r.a.Schemes = nil
+	out := r.respond(t, "Lớp này chấm theo tỉ lệ nào mà mình không thấy điểm?")
+	require.Equal(t, IntentGradeFormula, out.Plan)
+	require.True(t, out.NoFormula)
+	require.True(t, strings.Contains(out.Canned, "công thức"), out.Canned)
+}
