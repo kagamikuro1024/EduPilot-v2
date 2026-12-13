@@ -25,7 +25,7 @@ var (
 	reExam     = regexp.MustCompile(`\b(lich thi|lich kiem tra|(cho hoi |xem )(ngay|gio|phong) thi|(ngay|gio|phong) thi ((cuoi ky|giua ky|mon nay|lan 2|lan 1) )*((la|o|vao) )*(khi nao|bao gio|luc nao|ngay nao|o dau|phong nao|may gio|nao)|(khi nao|bao gio|luc nao|ngay nao) ((em|minh|toi|lop|se|co|duoc|phai|nhom) )*(thi|kiem tra)|(thi|kiem tra) ((cuoi ky|giua ky|mon nay|hoc ky|lan 2|lan 1|bai 1|bai 2|lai) )*(khi nao|bao gio|luc nao|ngay nao))\b`)
 	reHasGi    = regexp.MustCompile(`\bco (gi|viec gi|su kien gi|lich gi)\b`)
 	reContent  = regexp.MustCompile(`\b(chuong|bai giang|slide|tai lieu|giao trinh|giao thuc|thuat toan|quy che|mat ma|dinh nghia|giai thich|vi du|cong thuc|la gi|nhu the nao|tai sao|on tap|hoc gi|noi dung)\b`)
-	reDays     = regexp.MustCompile(`\b(\d+) (ngay|tuan) (toi|sap toi)\b`)
+	reDays     = regexp.MustCompile(`\b(\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi) (ngay|tuan) (toi|sap toi)\b`)
 	reLibrary  = regexp.MustCompile(`\b(tim tai lieu|tai lieu ve|tim slide|slide|giao trinh|tai lieu nao|co tai lieu|tim file|bai giang ve)\b`)
 	reGreet    = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|thanks|thank you|ok|oke|vang_?|da|tam_? biet|bye)\b`)
 	reNoise    = regexp.MustCompile(`^(a+|o+|u+|e+|h+|ha+|hi+|he+|h[mu]+|hmm+|uk|uh|um|alo|hey|test|abc|asdf|lol|kk+|hic|duoc|hieu)$`)
@@ -190,6 +190,9 @@ func smalltalk(text, k string) bool {
 	return allWords(k, reFiller)
 }
 
+// countWords: số đếm viết bằng chữ (đã bỏ dấu). Không có «tư» và «sáu»: bỏ dấu thì trùng «từ tuần tới», «sau tuần tới».
+var countWords = map[string]int{"mot": 1, "hai": 2, "ba": 3, "bon": 4, "nam": 5, "bay": 7, "tam": 8, "chin": 9, "muoi": 10} //nolint:gochecknoglobals // bảng tra cứu bất biến
+
 // UpcomingDays là khoảng ngày của câu hỏi lịch: "N ngày tới" → N, "N tuần tới" → 7N, còn lại 7 (tool kẹp 1–30).
 func UpcomingDays(text string) int {
 	m := reDays.FindStringSubmatch(auth.Fold(text))
@@ -197,7 +200,10 @@ func UpcomingDays(text string) int {
 		return 7
 	}
 	n, err := strconv.Atoi(m[1])
-	if err != nil || n <= 0 {
+	if err != nil {
+		n = countWords[m[1]]
+	}
+	if n <= 0 {
 		return 7
 	}
 	if m[2] == "tuan" {

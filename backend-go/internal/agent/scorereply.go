@@ -133,10 +133,34 @@ func gradeReply(f Facts, text string) (string, error) {
 			}
 			out = append(out, t)
 		} else {
-			out = append(out, "Lớp chưa chốt điểm tổng kết.")
+			t, err := openTotal(f)
+			if err != nil {
+				return "", err
+			}
+			out = append(out, t)
 		}
 	}
 	return joinParts(out), nil
+}
+
+// openTotal: câu về tổng kết khi lớp chưa chốt; chỉ dựa trên điểm đã công bố.
+func openTotal(f Facts) (string, error) {
+	var t struct {
+		Provisional *grade.MeProvisional `json:"provisional"`
+		FinalFailed string               `json:"final_failed"`
+	}
+	if err := decodeFacts(f, &t); err != nil {
+		return "", err
+	}
+	switch p := t.Provisional; {
+	case p != nil && p.Failed != "":
+		return fmt.Sprintf("Tính theo điểm đã công bố, tổng kết là %s (%s): không đạt. %s. Giảng viên chưa chốt.", vi(p.HP), p.Letter, p.Failed), nil
+	case p != nil:
+		return fmt.Sprintf("Tính theo điểm đã công bố, tổng kết là %s (%s). Giảng viên chưa chốt.", vi(p.HP), p.Letter), nil
+	case t.FinalFailed != "":
+		return t.FinalFailed + " nên học phần không đạt. Lớp chưa chốt điểm tổng kết.", nil
+	}
+	return "Lớp chưa chốt điểm tổng kết.", nil
 }
 
 // joinParts ghép các câu; phần có danh sách đứng thành đoạn riêng.

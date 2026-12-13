@@ -75,6 +75,16 @@ type (
 		Final        *MeFinal      `json:"final,omitempty"`
 		Calculation  []MeLine      `json:"calculation,omitempty"`
 		OfficialNote string        `json:"official_note,omitempty"`
+		// Chỉ cho trợ lý chat, không ra HTTP. Provisional: tổng kết engine tính trên điểm ĐÃ CÔNG BỐ khi mọi thành phần đã công bố mà lớp chưa chốt.
+		// FinalFailed: cuối kỳ đã công bố và dưới ngưỡng trượt, kể cả khi còn thiếu thành phần khác.
+		Provisional *MeProvisional `json:"-"`
+		FinalFailed string         `json:"-"`
+	}
+	// MeProvisional là tổng kết tạm tính (chưa chốt).
+	MeProvisional struct {
+		HP     string `json:"hp"`
+		Letter string `json:"letter"`
+		Failed string `json:"failed,omitempty"`
 	}
 )
 
@@ -199,7 +209,7 @@ func (s *Service) MeGrades(ctx context.Context, courseID, user uuid.UUID) (MeGra
 	for _, c := range rc.Components {
 		byKey[c.Key] = c
 	}
-	qtPublished := true
+	qtPublished, ckPublished := true, true
 	for _, c := range conf.Scheme.Components {
 		mc := MeComponent{Key: c.Key, Name: c.Name, Weight: c.Weight.String(), Status: "PENDING"}
 		if componentPublished(c) && assignmentsScored(c, in) {
@@ -211,7 +221,19 @@ func (s *Service) MeGrades(ctx context.Context, courseID, user uuid.UUID) (MeGra
 		if c.Group == GroupQT && mc.Status != "PUBLISHED" {
 			qtPublished = false
 		}
+		if c.Group == GroupCK && mc.Status != "PUBLISHED" {
+			ckPublished = false
+		}
 		out.Components = append(out.Components, mc)
+	}
+	if ckPublished {
+		out.FinalFailed = finalFailed(conf.Scheme, in)
+		if qtPublished && rc.Status == StatusComplete {
+			out.Provisional = &MeProvisional{HP: rc.HP.String(), Letter: rc.Letter}
+			if strings.HasPrefix(rc.Verdict, "LIET") {
+				out.Provisional.Failed = lietText(rc.Verdict)
+			}
+		}
 	}
 	out.Bonus = &MeBonus{Applied: r.BonusApplied.String(), Raw: r.Bonus.String(), Cap: capV}
 	out.Penalty = &MePenalty{Value: r.Penalty.String(), Absent: in.Absent, Free: free, Per: per}
@@ -232,6 +254,18 @@ func (s *Service) MeGrades(ctx context.Context, courseID, user uuid.UUID) (MeGra
 		}
 	}
 	return out, nil
+}
+
+// finalFailed: câu lý do khi điểm cuối kỳ đã công bố dưới ngưỡng trượt; "" = không. Điểm quá trình và số buổi vắng không ảnh hưởng luật này nên được thay bằng 0
+// để engine chạy tới bước xét điều kiện dù còn thiếu thành phần quá trình.
+func finalFailed(s Scheme, in Input) string {
+	zero := decimal.Zero
+	as, ain := WhatIfInput{AssumedQT: &zero}.assume(s, in)
+	ain.Absent = 0
+	if r := Compute(as, ain); strings.HasPrefix(r.Verdict, "LIET:final<") {
+		return lietText(r.Verdict)
+	}
+	return ""
 }
 
 // meText: câu cho sinh viên; bản chốt cũ (trước P-11-15) chưa lưu `text` thì dùng «nhãn: giá trị» — không bao giờ lộ `expr`.
