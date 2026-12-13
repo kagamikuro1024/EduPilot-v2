@@ -97,13 +97,8 @@ type Outcome struct {
 
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
 func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outcome, error) {
-	if in.Previous.Text != "" && (DetectIntent(in.Previous.Text) == IntentCrisis || a.An.unmaskedName(ctx, tc, in.Previous.Text)) {
-		in.Previous = PreviousTurn{Discard: true}
-	}
-	in.History = a.An.withoutUnmaskedNames(ctx, tc, in.History)
-	in.Prior = a.An.withoutUnmaskedNames(ctx, tc, in.Prior)
 	prev := ""
-	if !in.Previous.Discard {
+	if !in.Previous.Discard && (in.Previous.Text == "" || DetectIntent(in.Previous.Text) != IntentCrisis) {
 		prev = followUpOf(in) // "" = câu tự đứng được
 	}
 	cl, err := a.An.analyze(ctx, tc, in, prev != "")
@@ -340,7 +335,7 @@ func (a *Agent) whatIf(ctx context.Context, tc TrustedContext, in Input, out Out
 // withKnowledge: text là phần đã trả lời xong. Câu ghép có thêm phần hỏi kiến thức thì truy xuất và sinh chữ cho riêng phần đó; model không nhận text.
 func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, out Outcome, text string) (Outcome, error) {
 	rest := knowledgePart(in.Text)
-	if out.Class.localOnly || rest == "" || a.Rag == nil {
+	if rest == "" || a.Rag == nil {
 		out.Canned = text
 		return out, nil
 	}

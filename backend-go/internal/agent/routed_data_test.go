@@ -189,15 +189,31 @@ func TestD2aProviderInputMasksNamesAndDropsUnsafePrior(t *testing.T) {
 	}
 }
 
-func TestD2aUnmaskedCurrentNameNeverReachesProvider(t *testing.T) {
-	for _, text := range []string{"Bạn Nham đã nộp báo cáo chưa?", "ban nham da nop bao cao chua", "Nham được mấy điểm?"} {
-		r := newRig(t, true, 3)
-		ctl := useRoute(t, r, "Câu này: "+text, "KIEN_THUC")
-		out := r.respond(t, text)
-		require.Equal(t, ReplyOtherPerson, out.Canned)
-		require.Equal(t, IntentOtherPerson, out.Plan)
-		require.Empty(t, ctl.Payloads())
-		require.Zero(t, r.embeds.Load()+r.g.calls.Load())
+type routingRoster struct{}
+
+func (routingRoster) Members(ctx context.Context, courseID uuid.UUID) ([]privacy.Member, error) {
+	m, _ := (roster{}).Members(ctx, courseID)
+	m[1].Email = "binh@example.test"
+	return append(m, privacy.Member{Name: "Phạm Văn Nam"}, privacy.Member{Name: "Đào Văn Tuấn"}), nil
+}
+
+func TestD2aUnmaskedNameFallsBackWithoutNewRefusal(t *testing.T) {
+	for _, text := range []string{
+		"Điểm của nam là bao nhiêu?", "Bạn NAM đã nộp báo cáo chưa?", "Hôm nay Nam có nghỉ học không?",
+		"Nam thi được mấy điểm?", "Tuấn được mấy điểm?", "Tuan được mấy điểm?",
+		"Em muốn hỏi điểm của Nam trong môn này", "Bạn An lớp khác được mấy điểm?",
+		"Bạn Nham đã nộp báo cáo chưa?", "Điểm thi của bạn An là bao nhiêu?",
+	} {
+		t.Run(text, func(t *testing.T) {
+			r, _ := directRig(t)
+			r.a.An.Detector.Roster.Src = routingRoster{}
+			off := r.respond(t, text)
+			ctl := maskedRoute(r, "Câu này: "+text, "BAI_TAP")
+			on := r.respond(t, text)
+			require.Empty(t, ctl.Payloads(), "tên nghi ngờ không được gửi Jev")
+			require.Equal(t, off.Plan, on.Plan)
+			require.Equal(t, off.Canned, on.Canned)
+		})
 	}
 }
 

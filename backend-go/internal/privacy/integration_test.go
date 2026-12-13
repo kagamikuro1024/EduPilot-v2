@@ -124,7 +124,7 @@ func TestRosterExcludesStaff(t *testing.T) {
 	require.Equal(t, []string{"Nguyễn Văn An"}, f.members(t))
 }
 
-// TestRosterInvalidatedOnMemberChange — AC3: cache ở ep:roster:{course} (TTL ≤ 1 giờ); sự kiện outbox xoá khoá; sinh viên mới bị bắt ở yêu cầu kế tiếp.
+// TestRosterInvalidatedOnMemberChange — AC3: cache roster (TTL ≤ 1 giờ); sự kiện outbox xoá khoá; sinh viên mới bị bắt ở yêu cầu kế tiếp.
 func TestRosterInvalidatedOnMemberChange(t *testing.T) {
 	t.Parallel()
 	f := newFx(t)

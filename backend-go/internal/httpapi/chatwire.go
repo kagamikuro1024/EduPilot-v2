@@ -93,7 +93,7 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	}
 	members := course.Resolver{Pool: d.DB}
 	return &chat.Service{
-		Pool: d.DB, Redis: d.Redis, Agent: ag, PII: a.det, Clock: d.Clock, Log: d.Log, Drain: drainC(d),
+		Pool: d.DB, Redis: d.Redis, Agent: ag, RoutingEnabled: an.RoutingEnabled, PII: a.det, Clock: d.Clock, Log: d.Log, Drain: drainC(d),
 		Lock:    a.locker(d),
 		Members: members,
 		Tickets: &escalation.Service{Pool: d.DB, Members: members, Lock: a.locker(d), Log: d.Log, PII: a.det, Clock: d.Clock, Cfg: escalation.ConfigFrom(d.Cfg)},

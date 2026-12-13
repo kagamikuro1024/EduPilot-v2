@@ -21,7 +21,7 @@ func (s StoreRoster) Members(ctx context.Context, courseID uuid.UUID) ([]Member,
 	}
 	ms := make([]Member, len(rows))
 	for i, r := range rows {
-		ms[i] = Member{Name: r.FullName}
+		ms[i] = Member{Name: r.FullName, Email: r.Email}
 		if r.StudentCodeSnapshot != nil {
 			ms[i].Code = *r.StudentCodeSnapshot
 		}
