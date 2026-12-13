@@ -67,3 +67,10 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | P-11-207 (R22) | Chip gợi ý xuống nhiều dòng có thể che nút Gửi hoặc tin khi mở bàn phím. | Dùng chiều cao thực hoặc bố trí trong luồng; chỉ hiện phiên rỗng. Kiểm 375, bàn phím, chữ 200%, màn thấp; chạm chỉ điền. | PR-13, S13-3, US-UIR-13 AC3. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-208 (R23) | Thu gọn nhầm bảng chọn chính; có Jev không có nghĩa đã cấu hình chat. | Chỉ thu gọn tóm tắt dự phòng. Giữ lối chọn mọi tác vụ và lối thêm đúng loại nhà cung cấp. | PR-14, S14-1/S14-2, US-UIR-14 AC3. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-209 (R24) | Bỏ ảnh 800 px hoặc chụp chat trước PR-13 làm trình duyệt vẫn dùng ảnh cũ. | PR-15 sau PR-13; chụp mọi nguồn đang tham chiếu, kể cả `-800.webp` và ảnh riêng 360 px. Kiểm `currentSrc` ở nhiều DPR. | PR-15, K7, S15-7, US-UIR-15 AC4. | **CHẤP NHẬN** 14/12/2026 |
+
+## Chốt chữ PR-15 và việc đã giao #55
+
+| # | Vấn đề | Chốt | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-210 | [Bản soát PR-15](LANDING-CHU.md): chữ đang hứa quá tính năng, thiếu phạm vi số đo và xác nhận gửi thư khi chưa biết. | Chốt câu ngắn đúng sản phẩm; khối thử tải giữ ba số, bỏ ô 550+; tách hai bài đo che thông tin. Chỉ đổi chữ trên màn tài khoản. Chủ dự án chốt giữ nguyên nút mở, video và lời thay; không sửa hay dựng lại. | PR-15, S15-1/S15-7…9, US-UIR-15 AC1. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-211 | #55 làm khung chờ L28 trước PR-02. | Thay phần giao sửa nhánh chờ trong P-11-204: sau khi #55 vào `main`, PR-02 chỉ kiểm lại; PR-11 vẫn kiểm đủ L28, không đổi tiêu chí. | K4b, plan mục 2, SRS 6.1. | **CHẤP NHẬN** 14/12/2026 |

@@ -632,7 +632,7 @@ Luật chung:
 | Khung | tiêu đề trang vẫn hiện, **không** có nút nào ở đầu trang; một trạng thái rỗng, không nút. Bộ chọn lớp ở thanh trên là nơi bấm |
 | Đang tải danh sách lớp | khung xương, không nháy chữ «Chưa có lớp nào» |
 | Mở thẳng `/threads/{id}` khi đang chọn «Tất cả lớp» | nếu URL có `?course=` hợp lệ thì dùng lớp đó như hiện nay; không có thì «Chọn một lớp để xem» |
-| `/assignments` của sinh viên | Theo [AC L28](../FEAT-assignments/AC-L28.md). #52 đã dùng `CourseGate` và có lối thử lại khi lỗi; PR-02 sửa nhánh đang chờ để hiện tiêu đề «Bài tập» và khung xương chung, không dựng danh sách bài. Không đổi màn «Bạn chưa vào lớp nào» của khung ứng dụng; sinh viên không có «Tất cả lớp của tôi». PR-11 kiểm lại đủ L28 ở 375 và 1440. |
+| `/assignments` của sinh viên | Theo [AC L28](../FEAT-assignments/AC-L28.md). #52 có lối thử lại khi lỗi; #55 làm nhánh chờ trong `CourseGate`. Sau khi #55 vào `main`, PR-02 chỉ kiểm lại tiêu đề «Bài tập» và khung xương chung; chưa có lớp hợp lệ thì không tải danh sách bài. Không đổi màn «Bạn chưa vào lớp nào»; sinh viên không có «Tất cả lớp của tôi». PR-11 kiểm đủ L28 ở 375 và 1440 (P-11-211). |
 
 Kiểm: chạy ba tình huống theo vai có hỗ trợ. Với Bài tập của sinh viên, dùng các ca riêng trong AC L28. Không gọi API bài tập lớp khi chưa có lớp hợp lệ; không chữ nào lấy từ `@/mock`.
 
@@ -942,29 +942,96 @@ Tệp: `settings/llm/ProviderSection.tsx`, `ProviderForm.tsx`, `DecisionSection.
 
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
 | --- | --- | --- | --- | --- |
-| S15-1 (F-42) | `shared/shell/AuthShell.module.css` | viền và bóng | chỉ viền 1 px ở ≥ 720; `< 720` không khung | `anon__login`, `anon__register`, `anon__forgot-password` |
+| S15-1 (F-42) | `shared/shell/AuthShell.module.css` | viền và bóng | Chỉ viền 1 px ở ≥ 720; `< 720` không khung. Đăng ký, xác minh và quên mật khẩu đổi chữ theo bảng dưới; không đổi cách xác thực. | `anon__login`, `anon__register`, `anon__forgot-password` |
 | S15-2 (F-44) | `app/login/LoginForm.tsx`, `login.module.css` | hai liên kết xếp dọc dưới nút | «Quên mật khẩu?» bên phải, cùng hàng nhãn «Mật khẩu»; trong DOM đứng **sau** ô mật khẩu để Tab đi Email → Mật khẩu → liên kết → nút. «Chưa có tài khoản? Đăng ký» giữ dưới nút | |
 | S15-3 (F-43) | như trên | nút khoá khi chưa nhập | giữ khoá, màu xám từ PR-01. **Không** đổi `method="post"`, `name`, `autocomplete` (#31) | |
 | S15-4 (F-36) | `landing/Landing.tsx`, `Landing.module.css` | nhịp trắng, hồng, đen | `.band` nền `surface-subtle` (xám); `.dark` thành nền `surface-strong`, chữ mực, icon `.checks` màu `--ep-green`. Giữ 9 mục, đúng thứ tự | `anon__home` |
 | S15-5 (F-37) | như trên | gạch đỏ, vàng ở đầu và cuối | xoá `.stripe` cả hai chỗ và hoạt cảnh của nó | |
 | S15-6 | như trên | đỏ trang trí: thanh nối ba bước, số bước, vạch `story`, `seg__ind`, mũi tên `mask`, vòng con trỏ, gạch dưới khi rê, bôi chọn chữ, vòng focus | thanh nối, số bước, mũi tên, vạch: mực; con trỏ: mực; bôi chọn: `--ep-selection`; focus: mực. Còn đỏ: logo, nút chính, gạch dưới họ tên bị phát hiện trong ví dụ riêng tư | |
-| S15-7 (F-38) | như trên | ảnh sản phẩm có bóng, ảnh cũ | `.frame` bỏ bóng, bo 12, viền 1 px. Chụp sau khi PR-04…PR-13 lên web, dùng dữ liệu mô phỏng. Chụp lại đúng tên cho mọi nguồn ảnh đang tham chiếu ở `src`/`srcset`: 640, 1280, thêm `-800.webp` của ba ảnh `story-*`; ảnh Hôm nay của sinh viên chỉ có cỡ 360. Giữ ảnh đơn ở cỡ đang dùng. Video giữ bản cũ, ghi nợ. | kiểm `currentSrc` ở các bề rộng và DPR để đủ mọi nguồn, không còn cỡ ảnh cũ |
-| S15-8 (F-39) | như trên | lưới 8 ô có viền | bỏ viền và ô icon; khoảng cách 32; 4 cột, 2 cột, 1 cột như mốc cũ | |
-| S15-9 (F-40) | như trên, `#ky-thuat` | nói tiếng của dev | chữ ở bảng dưới; bốn số đo giữ nguyên | |
+| S15-7 (F-38) | như trên | ảnh sản phẩm có bóng, ảnh cũ | `.frame` bỏ bóng, bo 12, viền 1 px. Chụp sau khi PR-04…PR-13 lên web, dùng dữ liệu mô phỏng. Chụp đủ nguồn `src`/`srcset`: 640, 1280, thêm `-800.webp` của ba ảnh `story-*`; ảnh Hôm nay của sinh viên chỉ cỡ 360, ảnh một nguồn giữ cỡ cũ. Giữ nguyên nút «Xem video», hộp xem, liên kết, poster, tệp video và lời thay khớp bản đang có. Không ẩn, sửa hay dựng lại video (chủ dự án chốt 14/12, P-11-210). | Kiểm `currentSrc` ở các bề rộng và DPR. |
+| S15-8 (F-39) | như trên | lưới 8 ô có viền | Bỏ viền và ô icon; khoảng cách 32; 4 cột, 2 cột, 1 cột như mốc cũ. Mỗi ô một tên và một câu ngắn theo bảng dưới. | |
+| S15-9 (F-40) | như trên | lời hứa và số đo thiếu phạm vi | Dùng nguyên văn các bảng dưới (P-11-210). Khối thử tải chỉ giữ ba số; bỏ ô 550+. | |
 
-| `#ky-thuat` | Cũ | Mới |
-| --- | --- | --- |
-| Tiêu đề | Dựng để chạy cho cả học phần | Chạy được cho cả học phần |
-| Dòng 1 | Máy chủ · Go, không giữ trạng thái… | **Giờ cao điểm** · Chấm bài hàng loạt chạy nền, chat của sinh viên không phải chờ. |
-| Dòng 2 | Dữ liệu · PostgreSQL có pgvector… | **Tìm trong tài liệu** · Câu trả lời lấy từ tài liệu của lớp, kèm trang để mở xem. |
-| Dòng 3 | Giao diện · Next.js 16… | **Điện thoại** · Sinh viên hỏi bài, nộp bài, điểm danh ngay trên điện thoại. |
-| Dòng 4 | Chấm code · Sandbox go-judge riêng… | **Bài lập trình** · Mã của sinh viên chạy trong một môi trường cô lập. |
-| Nhãn số đo «sự kiện đầu tiên của chat (p95)» | | thời gian chat bắt đầu phản hồi (95 % lượt) |
-| «mỗi lượt điểm danh khi 200 sinh viên quét trong 30 giây (p95)» | | mỗi lượt điểm danh khi 200 sinh viên quét trong 30 giây (95 % lượt) |
+#### Chữ chốt trên trang giới thiệu (P-11-210)
 
-Trang giới thiệu là trang tiếp thị, luật «không câu giải thích» không áp; mọi câu trên thay cho câu cũ, không dài hơn.
+| Vị trí | Chữ hiển thị |
+| --- | --- |
+| Mở đầu, dưới tiêu đề | «Trợ lý AI trả lời câu hỏi và chấm nháp bài tự luận. Giảng viên duyệt điểm bài tập trước khi công bố.» |
+| Mô tả trang dùng để chia sẻ | «EduPilot hỗ trợ hỏi đáp, chấm bài và tính điểm theo quy chế học phần.» |
+| Dãy số ở đầu trang | «Quy mô thiết kế cho một học phần»: 1.000 sinh viên · 20 lớp · 5 trợ giảng · khoảng 3.000 câu hỏi mỗi tuần. Bỏ dòng 146 ở đầu trang; chỉ giữ ở mục kiểm thử. |
+| `#tinh-nang`, dưới tiêu đề | «Hỏi đáp, chấm bài, thi, điểm danh và sổ điểm dùng chung danh sách lớp.» |
+| `#bai-nop`, tiêu đề | «Từ bài tự luận đến sổ điểm» |
+| Bước 1 | «AI chấm nháp theo tiêu chí» · «Bản nháp có thể kèm đoạn trích từ bài làm.» |
+| Bước 2 | «Giảng viên sửa và duyệt» · «Sinh viên xem điểm và nhận xét sau khi giảng viên công bố.» |
+| Bước 3 | «Tính điểm học phần» · «Mở điểm học phần để xem cách tính theo quy chế lớp.» |
+| `#ba-man`, Chat riêng | «Chat riêng» · «Có liên kết nguồn khi câu trả lời dùng tài liệu của lớp.» |
+| `#ba-man`, Duyệt bài AI chấm nháp | «Xem bài làm và điểm theo từng tiêu chí.» |
+| `#ba-man`, Sổ điểm có giải trình | «Mở điểm học phần để xem cách tính.» |
+| `#rieng-tu`, tiêu đề và câu dưới | «Che thông tin nhận diện» · «Trước khi gửi cho AI, EduPilot che họ tên và mã số sinh viên mà hệ thống nhận ra.» |
+| `#rieng-tu`, các dòng còn lại | «Bài đăng công khai được kiểm tra thông tin cá nhân trước khi lưu.» · «Giảng viên và trợ giảng chỉ xem phần chat riêng được chuyển cho họ.» |
+| `#rieng-tu`, kết quả hình minh họa | «Đã che họ tên và mã số trong ví dụ.» Dùng danh tính mô phỏng; lời mô tả hình chỉ nói về ví dụ. |
+| Tab Giảng viên, Hôm nay | «Yêu cầu vào lớp, câu hỏi cần trả lời và bài chờ duyệt.» |
+| Tab Giảng viên, Chấm bài | «Sửa điểm theo tiêu chí, duyệt rồi công bố.» |
+| Tab Giảng viên, Sổ điểm | «Xác nhận quy chế và xem cách tính điểm học phần.» |
+| Tab Giảng viên, Theo dõi lớp | «Xem điểm danh, phát biểu và thời gian học ước tính khi bật đo.» |
+| Tab Sinh viên, Chat riêng | «Hỏi về điểm, chuyên cần, lịch hoặc nội dung bài học.» |
+| Tab Sinh viên, Kết quả của tôi | «Xem cách tính điểm học phần hoặc yêu cầu xem lại điểm bài khi còn hạn.» |
+| Tab Sinh viên, Hỏi đáp công khai | «Hỏi cả lớp và xem câu nào đã được giảng viên xác nhận.» |
+| Chân trang | Thay câu về bản demo bằng «Ảnh và ví dụ dùng dữ liệu mô phỏng.» |
 
-Kiểm riêng: LCP ≤ 2,5 s trên mạng 4G giả lập, JS ≤ 256 KB, CLS ≤ 0,1 (DESIGN §11.1); `landing.spec.ts`, `account.spec.ts` xanh.
+Giữ các nút «Đăng nhập», «Tạo tài khoản» và câu về công bố điểm ở mục «Nộp bài tập» của sinh viên. Ở mục riêng tư, bỏ câu «Che ở một chỗ duy nhất» và các lời hứa AI không thấy họ tên hoặc luôn điền lại tên. Các bảng chữ chốt không áp dụng cho video và lời thay của video.
+
+**Tám ô tính năng (`#tinh-nang`):**
+
+| Tên ô | Câu hiển thị |
+| --- | --- |
+| Hỏi đáp hai kênh | «Hỏi bài trong chat riêng hoặc cùng cả lớp.» |
+| Chấm tự luận | «AI chấm nháp theo tiêu chí để giảng viên duyệt.» |
+| Bài thi | «Chấm tự động bài trắc nghiệm và bài lập trình C/C++.» |
+| Sổ điểm theo quy chế | «Nhập điểm theo cột, xem cách tính và xuất sổ điểm Excel.» |
+| Điểm danh bằng mã QR | «Sinh viên quét mã; giảng viên xem lượt bất thường.» |
+| Luyện đề | «Luyện theo chủ đề hoặc thi thử có giờ và tự lưu.» |
+| Báo cáo lớp học | «Xem thống kê bài thi và báo cáo chủ đề cần ôn.» |
+| Tài liệu và lịch | «Xem tài liệu, lịch học, hạn nộp và thêm lịch qua ICS.» |
+
+**Các ví dụ:** đầu trang và bước 1–2 cùng dùng nhãn «Ví dụ duyệt bài». Ba tiêu chí có điểm `3,00/4`, `2,00/3` sửa thành `2,50/3`, và `2,50/3`; tổng `7,50` thành `8,00`. Bỏ số hàng, mã lớp và giờ duyệt khỏi khung minh họa dựng. Lời mô tả hình ghi tiêu chí thứ hai đổi từ `2,00` lên `2,50` rồi giảng viên duyệt. Khung chat và bước 3 cùng dùng nhãn «Ví dụ quy chế lớp mẫu»; nguồn ghi «Quy chế lớp mẫu». Chuyên cần `9,0 × 10%`, giữa kỳ `8,0 × 30%`, cuối kỳ `8,3 × 60%`; kết quả `8,3` với quy chế mẫu làm tròn một chữ số thập phân. Không coi tỷ trọng mẫu là quy chế mặc định.
+
+**Kết quả trên dữ liệu mô phỏng (`#so-do`):** dùng bốn dòng riêng, không gộp hai bài thử che thông tin.
+
+- «146 yêu cầu thử: 0 lần lọt họ tên hoặc mã số trong danh sách lớp.»
+- «Phát hiện 96/100 mẫu có thông tin cần che, trong bộ 200 mẫu mô phỏng.»
+- «30/30 điểm học phần trong bộ kiểm thử khớp bảng tính tay.»
+- «Trong bài thử với AI mô phỏng, chấm theo lô làm thời gian tới chữ đầu tiên tăng 0,05%.»
+
+**Khối `#ky-thuat`:**
+
+| Vị trí | Chữ hiển thị |
+| --- | --- |
+| Tiêu đề | «Thiết kế cho cả học phần» |
+| Chấm bài theo lô | «Bài chấm chạy nền; yêu cầu chat được ưu tiên.» |
+| Tìm trong tài liệu | «Có liên kết nguồn khi câu trả lời dùng tài liệu của lớp.» |
+| Điện thoại | «Hỏi bài, nộp tệp và điểm danh trên web.» |
+| Bài lập trình | «Hệ thống chấm C/C++ trong môi trường riêng.» |
+| Tiêu đề và dòng chung của cụm số | «Kết quả thử tải» · «Đo trên máy thử với sinh viên mô phỏng.» |
+| 85 ms | «chat bắt đầu phản hồi (95% lượt)» |
+| 9,6 ms | «xử lý một lượt điểm danh (95% lượt)» |
+| 1,68 giờ | «chấm 1.000 bài tự luận bằng AI» |
+
+Đối chiếu [nguồn số](../../sprints/11.5/LANDING-CHU.md): 85 ms đo tín hiệu trạng thái đầu tiên, không phải chữ đầu tiên; 9,6 ms đo yêu cầu điểm danh mô phỏng, không đo quét QR thật. Khối số trên trang không hiện `p95` và không hứa độ trễ trên hệ thống đang chạy; giữ nguyên số in trong video.
+
+#### Chữ chốt trên các màn dùng khung đăng nhập (P-11-210)
+
+| Màn và trạng thái | Chữ hiển thị |
+| --- | --- |
+| Đăng nhập | Giữ «Đăng nhập», «Email», «Mật khẩu», «Quên mật khẩu?» và liên kết đăng ký. |
+| Quên mật khẩu, trước khi gửi | «Nhập email đã đăng ký để yêu cầu đặt lại mật khẩu.» |
+| Quên mật khẩu, màn sau gửi (kể cả khi đang bị giới hạn) | «Nếu chưa thấy thư, kiểm tra mục thư rác hoặc gửi lại khi hết thời gian chờ.» |
+| Đăng ký hoặc gửi lại thư xác minh, khi yêu cầu được chấp nhận | «Đã nhận yêu cầu gửi thư xác minh.» Không nói thư đã gửi hay đã đến. |
+| Đăng ký, dòng về liên kết | «Liên kết xác minh chỉ dùng một lần.» Bỏ «24 giờ» khỏi câu tĩnh. |
+
+Giữ đếm lùi, lỗi hiện có, nhãn MSSV không bắt buộc, yêu cầu mật khẩu và lời báo đã xác minh/đã đặt lại mật khẩu sau khi thao tác thành công. Mỗi nhánh gửi thư dùng cùng chữ cho email có và không có tài khoản; không đổi cách xác thực.
+
+**Kiểm riêng:** LCP ≤ 2,5 s trên mạng 4G giả lập, JS ≤ 256 KB, CLS ≤ 0,1 (DESIGN §11.1). Giữ ca mở video trong `landing.spec.ts`: nút mở hộp, Esc đóng, có lời thay và không tải video trước khi bấm. Đối chiếu chữ và ba số ở khối thử tải; kiểm màn sau gửi với email có/không có tài khoản và khi bị giới hạn. `landing.spec.ts` và `account.spec.ts` phải xanh.
 
 ### 6.14 Màn bản đánh giá chưa xem được: dev chụp và rà (US-UIR-16)
 
