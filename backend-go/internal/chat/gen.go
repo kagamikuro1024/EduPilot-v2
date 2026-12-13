@@ -164,6 +164,8 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		text = out.Lead + text
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
+	} else if out.Cached { // dấu [n] trong chữ đã khớp với nguồn lưu kèm
+		cites = out.Replay.Citations
 	} else {
 		text, cites = citationsFrom(text, hits)
 	}
@@ -187,9 +189,9 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	if !res.degraded && !meta.LowConfidence && out.CacheKey != "" { // câu "chưa chắc" không được cache để người sau khỏi nhận lại
 		if st, ok := s.Agent.(interface {
-			StoreAnswer(ctx context.Context, key, text string)
+			StoreAnswer(ctx context.Context, out agent.Outcome, text string, cites []agent.Citation, m agent.ResponseMetadata)
 		}); ok {
-			st.StoreAnswer(fctx, out.CacheKey, text)
+			st.StoreAnswer(fctx, out, text, cites, meta)
 		}
 	}
 	d := map[string]any{"message_id": mid, "citations": cites, "low_confidence": meta.LowConfidence, "degraded": res.degraded, "ticket": tk}

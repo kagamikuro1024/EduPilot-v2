@@ -53,6 +53,19 @@ func (s *Service) SearchStudent(ctx context.Context, q Query) ([]Hit, error) {
 	return s.search(ctx, q, true, []string{string(store.ChunkAudienceALL)})
 }
 
+// VisibleToStudents: MỌI tài liệu trong docs (không trùng) còn truy xuất được cho sinh viên của lớp.
+func (s *Service) VisibleToStudents(ctx context.Context, course uuid.UUID, docs []uuid.UUID) (bool, error) {
+	ids := make([]string, len(docs)) // text[] rồi ép ở SQL: xem search
+	for i, d := range docs {
+		ids[i] = d.String()
+	}
+	n, err := store.New(s.DB).RagVisibleDocs(ctx, store.RagVisibleDocsParams{CourseID: course, DocumentIds: ids})
+	if err != nil {
+		return false, fmt.Errorf("rag: kiểm tài liệu nguồn: %w", err)
+	}
+	return int(n) == len(docs), nil
+}
+
 // SearchStaff: audience {ALL, STAFF}.
 func (s *Service) SearchStaff(ctx context.Context, q Query) ([]Hit, error) {
 	return s.search(ctx, q, false, []string{string(store.ChunkAudienceALL), string(store.ChunkAudienceSTAFF)})

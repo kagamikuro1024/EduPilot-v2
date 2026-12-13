@@ -13,7 +13,6 @@ import (
 )
 
 const ragSearch = `-- name: RagSearch :many
-
 WITH q AS (
     SELECT $2::vector AS v,
            CASE WHEN $3::text LIKE '%"%' THEN websearch_to_tsquery('simple', vn_fold(normalize($3::text, NFC)))
@@ -81,9 +80,6 @@ type RagSearchRow struct {
 	Score      float64
 }
 
-// Truy xuất tất định cho hỏi–đáp (US-P8-01, SRS FEAT-docs-calendar 4.3). MỌI điều kiện (lớp, READY, cờ, audience, không ANSWER_KEY) nằm TRONG từng nhánh,
-// trước ORDER BY … LIMIT: lọc sau khi lấy láng giềng gần nhất sẽ trả thiếu khi 40 láng giềng đầu đều bị cấm.
-// Không có truy vấn nào cho audience 'GRADING' (P7 tạo gói riêng).
 func (q *Queries) RagSearch(ctx context.Context, arg RagSearchParams) ([]RagSearchRow, error) {
 	rows, err := q.db.Query(ctx, ragSearch,
 		arg.CourseID,
@@ -121,4 +117,28 @@ func (q *Queries) RagSearch(ctx context.Context, arg RagSearchParams) ([]RagSear
 		return nil, err
 	}
 	return items, nil
+}
+
+const ragVisibleDocs = `-- name: RagVisibleDocs :one
+
+SELECT count(*) FROM documents d
+WHERE d.id = ANY($1::text[]::uuid[])
+  AND d.status = 'READY' AND d.use_for_rag AND d.type <> 'ANSWER_KEY' AND d.visible_to_students
+  AND EXISTS (SELECT 1 FROM content_chunks c WHERE c.document_id = d.id AND c.course_ids @> ARRAY[$2::uuid] AND c.audience = 'ALL')
+`
+
+type RagVisibleDocsParams struct {
+	DocumentIds []string
+	CourseID    uuid.UUID
+}
+
+// Truy xuất tất định cho hỏi–đáp (US-P8-01, SRS FEAT-docs-calendar 4.3). MỌI điều kiện (lớp, READY, cờ, audience, không ANSWER_KEY) nằm TRONG từng nhánh,
+// trước ORDER BY … LIMIT: lọc sau khi lấy láng giềng gần nhất sẽ trả thiếu khi 40 láng giềng đầu đều bị cấm.
+// Không có truy vấn nào cho audience 'GRADING' (P7 tạo gói riêng).
+// Số tài liệu trong danh sách mà sinh viên của lớp còn được truy xuất: cùng điều kiện với RagSearch(student_only).
+func (q *Queries) RagVisibleDocs(ctx context.Context, arg RagVisibleDocsParams) (int64, error) {
+	row := q.db.QueryRow(ctx, ragVisibleDocs, arg.DocumentIds, arg.CourseID)
+	var count int64
+	err := row.Scan(&count)
+	return count, err
 }
