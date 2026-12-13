@@ -79,6 +79,10 @@ var (
 	rePers7       = regexp.MustCompile(`\b(bai|diem|ket qua)\b.{0,30}\bcua (em|minh|toi)\b`)
 	// lịch thi hỏi về chính mình ("em thi phòng nào", "mình thi lúc mấy giờ", "em có phải thi lại"); cụm "thi" cần đứng sau ngôi thứ nhất để câu hỏi chung ("khi nào thi?") không dính.
 	rePers8 = regexp.MustCompile(`\b(em|minh|toi)\b.{0,25}\bthi\b.{0,25}\b(phong|luc|khi nao|bao gio|may gio|ngay nao|o dau|lai)\b`)
+	// «… mình làm được mấy điểm nhỉ» (L14).
+	rePers10 = regexp.MustCompile(`\b(em|minh|toi)\b.{0,25}\bduoc (may|bao nhieu) diem\b`)
+	// «lớp mình thi phòng nào» là lịch chung của lớp, không phải chuyện riêng của người hỏi (L11).
+	reGroup = regexp.MustCompile(`\b(lop|nhom|khoa|truong|mon|chung|bon|tui) (em|minh|toi)\b`)
 	// điểm cộng / điều kiện áp vào mình ("em phát biểu 3 lần được cộng bao nhiêu", "em có đủ điều kiện dự thi không", "em đi học đủ chưa", "trường hợp của em").
 	rePers9 = regexp.MustCompile(`\b(em|minh|toi)\b.{0,40}\bcong\b.{0,12}\b(bao nhieu|may|chua|khong)\b|\b(em|minh|toi) (co )?(du dieu kien|di hoc du|du buoi|du chuyen can)\b|\btruong hop (cua )?(em|minh|toi)\b`)
 )
@@ -93,12 +97,12 @@ func IsPersonalPattern(text string) bool {
 		return true
 	}
 	f := auth.Fold(noiseToi.Replace(strings.ToLower(text)))
-	for _, re := range []*regexp.Regexp{rePers0, rePers1, rePers1b, rePers2, rePers3, rePers4, rePers5, rePers6, rePers7, rePers8, rePers9} {
+	for _, re := range []*regexp.Regexp{rePers0, rePers1, rePers1b, rePers2, rePers3, rePers4, rePers5, rePers6, rePers7, rePers9, rePers10} {
 		if re.MatchString(f) {
 			return true
 		}
 	}
-	return false
+	return rePers8.MatchString(reGroup.ReplaceAllString(f, "_"))
 }
 
 // Prototypes là tập vectơ mẫu câu hỏi cá nhân (đã nhúng).

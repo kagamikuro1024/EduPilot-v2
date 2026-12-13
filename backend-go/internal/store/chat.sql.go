@@ -69,7 +69,7 @@ func (q *Queries) ChatDocumentUsable(ctx context.Context, arg ChatDocumentUsable
 const chatHistory = `-- name: ChatHistory :many
 select role, content from chat_messages
 where session_id = $1 and stream_status = 'DONE' and (created_at, id) < ($2::timestamptz, $3::uuid)
-  and (intent is null or intent not in ('STAFF_ANSWER', 'ESCALATION_FOLLOWUP'))
+  and (intent is null or intent not in ('STAFF_ANSWER', 'ESCALATION_FOLLOWUP', 'COURSE_INFO', 'MY_PROFILE')) -- hai loại cuối chứa tên giảng viên / thông tin cá nhân: không đưa vào lời nhắc của lượt sau
 order by created_at desc, id desc
 limit $4
 `

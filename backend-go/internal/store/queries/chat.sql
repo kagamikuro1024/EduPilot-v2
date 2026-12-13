@@ -99,7 +99,7 @@ where id = sqlc.arg(id) and user_id = sqlc.arg(user_id) and role = 'ASSISTANT' a
 -- Các lượt gần nhất ĐÃ XONG trước tin hiện tại (mới nhất trước; người gọi đảo lại).
 select role, content from chat_messages
 where session_id = sqlc.arg(session_id) and stream_status = 'DONE' and (created_at, id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::uuid)
-  and (intent is null or intent not in ('STAFF_ANSWER', 'ESCALATION_FOLLOWUP'))
+  and (intent is null or intent not in ('STAFF_ANSWER', 'ESCALATION_FOLLOWUP', 'COURSE_INFO', 'MY_PROFILE')) -- hai loại cuối chứa tên giảng viên / thông tin cá nhân: không đưa vào lời nhắc của lượt sau
 order by created_at desc, id desc
 limit sqlc.arg(page_limit);
 

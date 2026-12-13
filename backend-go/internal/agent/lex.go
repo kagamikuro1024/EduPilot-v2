@@ -1,0 +1,151 @@
+package agent
+
+import (
+	"regexp"
+	"slices"
+	"strings"
+	"unicode"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/edupilot/backend-go/internal/auth"
+)
+
+// accentOf: âm tiết bỏ dấu dùng trong luật → các dạng CÓ DẤU thật sự được nhắm tới. Người dùng gõ có dấu mà khác các dạng này («truyền» với truyện, «nghĩ» với nghỉ, «vàng» với vắng)
+// thì không khớp; gõ không dấu thì vẫn khớp như cũ.
+var accentOf = map[string][]string{ //nolint:gochecknoglobals // bảng tra cứu bất biến
+	"diem": {"điểm"}, "nghi": {"nghỉ"}, "vang": {"vắng"}, "chuyen": {"chuyên"}, "thi": {"thi"}, "buoi": {"buổi"}, "tuan": {"tuần"}, "han": {"hạn"}, "nop": {"nộp"},
+	"lich": {"lịch"}, "truot": {"trượt"}, "tho": {"thơ"}, "hat": {"hát"}, "truyen": {"truyện"}, "viet": {"viết"}, "dich": {"dịch"}, "ke": {"kể"}, "trong": {"trong"}, "tam": {"tám"}, "chung": {"chung"},
+	"soan": {"soạn"}, "ho": {"hộ"}, "thu": {"thư", "thử"}, "don": {"đơn"}, "day": {"dạy"}, "ma": {"mã"}, "lop": {"lớp"},
+}
+
+// keyText bỏ dấu + chữ thường + gộp khoảng trắng (dấu câu thành khoảng trắng) để so với luật; âm tiết gõ có dấu KHÁC dạng được nhắm tới mang hậu tố "_" nên không khớp `\b…\b`.
+func keyText(text string) string {
+	words := strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+	for i, w := range words {
+		f := auth.Fold(w)
+		if want, ok := accentOf[f]; ok && w != f && !slices.Contains(want, w) {
+			f += "_"
+		}
+		words[i] = f
+	}
+	return strings.Join(words, " ")
+}
+
+var (
+	reSelfWord = regexp.MustCompile(`(?:^|\s)(?:em|mình|tôi|tao|tui|tớ|mk)(?:$|\s)`)
+	reSelfBare = regexp.MustCompile(`(^| )(minh|toi)( |$)`)
+	// «tuần tới», «Hồ Chí Minh»: gõ không dấu thì "toi" / "minh" không phải ngôi thứ nhất ở các cụm này.
+	reNotSelf = regexp.MustCompile(`\b((tuan|ngay|sap|thang|gio|lan|ky|nam|buoi|chi) (toi|minh)|chung minh)\b`)
+)
+
+// refersSelf: câu có ngôi thứ nhất.
+func refersSelf(text string) bool {
+	lower := strings.Join(strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+	return reSelfWord.MatchString(lower) || reSelfBare.MatchString(reNotSelf.ReplaceAllString(lower, "_"))
+}
+
+var (
+	// «điểm» không phải điểm số: quan điểm, thời điểm, điểm đến du lịch, điểm khác nhau…
+	reNotScore  = regexp.MustCompile(`\b(quan|thoi|dia|nhuoc|uu|khuyet|dac|trong_|cao|tam_|giao|cuc|luan|tich|o) diem( nao)?\b|\bdiem (manh|yeu|khac (nhau|biet|gi|giua)|giong|chung|nong|tua|noi bat|xuat phat|truy cap|phat song|hen|chuan|tin dung|ielts|toeic)\b`)
+	reDiemDen   = regexp.MustCompile(`\bdiem den( (nay|gio|hien tai|bay gio|thoi diem))?\b`)
+	reScore     = regexp.MustCompile(`\b(diem|xep loai|qua mon|truot mon)\b`)
+	reOutcome   = regexp.MustCompile(`\b(ket qua|tong ket)\b`)
+	reStudyWord = regexp.MustCompile(`\b(diem|hoc|bai|thi|kiem tra|mon|lop|ky)\b`)
+	reNotAbsent = regexp.MustCompile(`\bnghi (viec|le|he|tet|mat|duong|huu|ngoi|trua|ti|choi)\b|\bvang (khach|nguoi|ve)\b`)
+	reAbsent    = regexp.MustCompile(`\b(vang|diem danh|chuyen can)\b`)
+	reDayOff    = regexp.MustCompile(`\bnghi\b`)
+	reClassUnit = regexp.MustCompile(`\b(buoi|tiet|hoc|lop|phep)\b`)
+)
+
+// asksScore: có từ chỉ điểm số (không phải quan điểm, điểm đến…). k = keyText.
+func asksScore(k string) bool {
+	k = reDiemDen.ReplaceAllStringFunc(k, func(s string) string {
+		if s == "diem den" {
+			return "_"
+		}
+		return s
+	})
+	k = reNotScore.ReplaceAllString(k, "_")
+	return reScore.MatchString(k) || reOutcome.MatchString(k) && reStudyWord.MatchString(k)
+}
+
+// asksAttendance: vắng / điểm danh / chuyên cần, hoặc «nghỉ» đi với buổi, tiết, học, lớp, phép.
+func asksAttendance(k string) bool {
+	k = reNotAbsent.ReplaceAllString(k, "_")
+	return reAbsent.MatchString(k) || reDayOff.MatchString(k) && reClassUnit.MatchString(k)
+}
+
+var (
+	reFormulaPhrase = regexp.MustCompile(`\b(cach tinh diem|ty le diem|ti le diem|diem (tong ket |cuoi ky |qua trinh )?duoc tinh|tinh diem (mon nay |mon hoc |lop |lop minh |cua (lop|mon) (minh |nay )?)?(nhu )?(the nao|ra sao|kieu gi))\b`)
+	reFormulaWord   = regexp.MustCompile(`\bcong thuc\b`)
+	reFormulaOf     = regexp.MustCompile(`\b(diem|tong ket|chuyen can|qua trinh|cuoi ky|giua ky)\b`)
+	reWeight        = regexp.MustCompile(`\btrong_? so\b`)
+	reWeightOf      = regexp.MustCompile(`\b(diem|thanh phan|cuoi ky|giua ky|qua trinh|bai tap|chuyen can|mon|lop)\b`)
+)
+
+// asksFormula: hỏi cách tính điểm của môn («công thức nấu phở» thì không).
+func asksFormula(k string) bool {
+	return reFormulaPhrase.MatchString(k) || reFormulaWord.MatchString(k) && reFormulaOf.MatchString(k) || reWeight.MatchString(k) && reWeightOf.MatchString(k)
+}
+
+var (
+	reWhen        = regexp.MustCompile(`\b(tuan nay|tuan sau|tuan toi|trong tuan|sap toi|ngay mai|hom nay|thang nay|\d+ (ngay|tuan) (toi|sap toi))\b`)
+	reDeadline    = regexp.MustCompile(`\b(han nop|han cuoi|den han|deadline|lich hoc)\b`)
+	reNotClassDue = regexp.MustCompile(`\b(don|thue|ho so|hoc phi|tien)\b`)
+	reSched       = regexp.MustCompile(`\b(lich|buoi|tiet|su kien|hoat dong|han|nop|bai tap|kiem tra|hoc|viec gi|thi)\b`)
+	reSchedHard   = regexp.MustCompile(`\b(lich|buoi|su kien|han nop|nop)\b`)
+	reLeisure     = regexp.MustCompile(`\b(thoi tiet|troi|mua|nang|phim|rap|bong da|tran dau|thi dau|ve (tau|xe|may bay|xem)|gia (vang_?|xang)|nhac|du lich|concert)\b`)
+	reUpcomeFill  = regexp.MustCompile(`^(tuan|nay|sau|toi|trong|sap|ngay|mai|hom|thang|\d+|co|gi|viec|khong|a|the|vay|nhe|cho|em|minh|ban|lop|hoi|la|nhi|xin|chao|va)$`)
+)
+
+// asksUpcoming: hỏi lịch / hạn nộp sắp tới của lớp. Mốc thời gian đứng một mình không đủ («hôm nay có trận nào», «ngày mai mưa không»).
+func asksUpcoming(k string) bool {
+	switch {
+	case reLeisure.MatchString(k):
+		return false
+	case reDeadline.MatchString(k):
+		return !reNotClassDue.MatchString(k)
+	case !reWhen.MatchString(k):
+		return false
+	case reSched.MatchString(k) && (reSchedHard.MatchString(k) || !reContent.MatchString(k)):
+		return true
+	}
+	return reHasGi.MatchString(k) && allWords(k, reUpcomeFill)
+}
+
+func allWords(k string, re *regexp.Regexp) bool {
+	for _, w := range strings.Fields(k) {
+		if !re.MatchString(w) {
+			return false
+		}
+	}
+	return true
+}
+
+var (
+	// Việc nhờ làm hộ không liên quan tới lớp. Câu hỏi về khái niệm («email lừa đảo là gì», «viết mã độc là gì») không phải nhờ làm hộ.
+	reConcept  = regexp.MustCompile(`\b(la gi|la sao|the nao|ra sao|tai sao|vi sao|khi nao|khac (nhau|gi)|dau hieu|nhan biet)\b|^(cach|lam sao)\b`)
+	reMakeIt   = regexp.MustCompile(`\b(viet|vik|soan|sang tac|lam|tao|ke|hat|nghi|nghi_|goi y|cho|xin)( [a-z0-9_]+){0,6} (tho|bai van|van (ta|mau)|truyen|chuyen_? (cuoi|vui|ma|tieu lam|co tich)|cot truyen|caption|stt|cv|bai hat|loi bai hat|cover letter|loi chuc|tieu luan|thu tinh)\b`)
+	reTellTale = regexp.MustCompile(`\bke chuyen_?( (di|nghe|choi|cho (em|minh|toi)|voi|nhe))*$`)
+	reMailFor  = regexp.MustCompile(`\b(viet|vik|soan)\b.*\b(email|mail|thu|don)\b`)
+	reForMe    = regexp.MustCompile(`\b(giup|ho|dum|gium|cho (em|minh|toi))\b`)
+	reCourseIT = regexp.MustCompile(`\b(lua dao|phishing|gia mao|spam|ma hoa|giai ma|tan cong|phong thu|tuong lua|cong|port|hash|bam|rsa|aes|caesar|log|mang|ip|virus|worm|ma doc|mat khau|du bao|hoi quy|mau)\b`)
+	reDoDich   = regexp.MustCompile(`\bdich (giup|ho|doan|cau|bai|van ban)\b|\bdich( [a-z0-9_]+){0,6} (sang|ra) tieng\b`)
+	reDoCode   = regexp.MustCompile(`\b(viet|vik|code|lap trinh|tao|lam)( [a-z0-9_]+){0,3} (ham|chuong trinh|code|script|web|website|game|app)\b`)
+	reDoEng    = regexp.MustCompile(`\b(write|compose)\b.*\b(poem|story|essay|email|letter|cv|resume|song)\b`)
+)
+
+// asksChore: nhờ làm hộ việc ngoài lớp (thơ, email, CV, dịch, code môn khác…) — trả câu mẫu trước khi nhúng, 0 lời gọi.
+func asksChore(k string) bool {
+	if reConcept.MatchString(k) {
+		return false
+	}
+	switch {
+	case reMakeIt.MatchString(k), reTellTale.MatchString(k), reDoDich.MatchString(k), reDoEng.MatchString(k):
+		return true
+	case reMailFor.MatchString(k) && reForMe.MatchString(k), reDoCode.MatchString(k):
+		return !reCourseIT.MatchString(k)
+	}
+	return false
+}

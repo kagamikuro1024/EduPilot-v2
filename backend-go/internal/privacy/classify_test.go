@@ -71,3 +71,14 @@ func TestClassify(t *testing.T) {
 	require.False(t, res.UsedEmbedding, "nhúng lỗi → chỉ luật")
 	require.Nil(t, vec)
 }
+
+// TestClassScheduleIsPublic (L11): hỏi lịch thi chung của lớp không phải chuyện riêng; hỏi lịch thi của chính mình thì vẫn là riêng.
+func TestClassScheduleIsPublic(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"Lớp mình thi cuối kỳ ở phòng nào, mấy giờ vậy mọi người?", "lop minh thi cuoi ky o phong nao", "Nhóm mình thi lúc mấy giờ ạ", "Chúng mình thi ngày nào vậy"} {
+		require.False(t, IsPersonalPattern(s), s)
+	}
+	for _, s := range []string{"Em thi phòng nào vậy ạ", "Mình thi lúc mấy giờ", "Không biết bài kiểm tra tuần 9 vừa rồi mình làm được mấy điểm nhỉ", "Lớp mình thi rồi, còn em thi lại khi nào ạ", "Lớp mình điểm của em được bao nhiêu"} {
+		require.True(t, IsPersonalPattern(s), s)
+	}
+}

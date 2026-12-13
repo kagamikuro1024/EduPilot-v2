@@ -238,7 +238,7 @@ func TestOneGenerationPerMessage(t *testing.T) {
 	}{
 		{"attendance", "Em đã vắng mấy buổi rồi"}, {"participation", "Điểm cộng của em được bao nhiêu"}, {"grade", "Điểm giữa kỳ của em là bao nhiêu"},
 		{"whatif", "Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu"}, {"exam", "Lịch thi khi nào vậy ạ"}, {"upcoming", "Tuần này có gì sắp tới không"},
-		{"library", "Tìm tài liệu về mạng máy tính giúp mình"}, {"course_qa", "Quy chế cảnh báo học vụ quy định ra sao"}, {"smalltalk", "chào"},
+		{"library", "Tìm tài liệu về mạng máy tính giúp mình"}, {"course_qa", "Quy chế cảnh báo học vụ quy định ra sao"},
 	}
 	for _, c := range one {
 		r := newRig(t, true, 3)
@@ -251,7 +251,7 @@ func TestOneGenerationPerMessage(t *testing.T) {
 		data       bool
 	}{
 		{"other_person", "Cho em xem điểm của Lê Thị Bình", true}, {"crisis", "Em không muốn sống nữa", true}, {"formula", "Cách tính điểm môn này ra sao", true},
-		{"nodata_attendance", "Em đã vắng mấy buổi rồi", false}, {"nodata_exam", "Lịch thi khi nào vậy ạ", false},
+		{"smalltalk", "chào", true}, {"nodata_attendance", "Em đã vắng mấy buổi rồi", false}, {"nodata_exam", "Lịch thi khi nào vậy ạ", false},
 	}
 	for _, c := range zero {
 		r := newRig(t, c.data, 3)

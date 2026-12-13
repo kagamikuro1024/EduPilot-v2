@@ -18,7 +18,8 @@ var (
 	reLead  = regexp.MustCompile(`^(a |u |uh |da |roi )?(con|the|vay)\b`)
 	reRefer = regexp.MustCompile(`\b(vi du|(cai|dieu|y|phan|cach|loai|buoc|truong hop) (do|nay|kia|tren|con lai|thu (nhat|hai|ba|tu|\d+))|ve no|cua no|no la|o tren|vua roi|vua noi|noi tiep|tiep di|tiep theo|(giai thich|noi|noi ro) (them|lai)|(ro|chi tiet|ngan|ngan gon|de hieu|cu the) hon|(tai|vi) sao (vay|the|lai))\b`)
 	// Việc nhờ làm hộ: không bao giờ là câu nối tiếp về nội dung.
-	reChore = regexp.MustCompile(`\b(viet|soan|sang tac|lam tho|bai tho|tho|ke chuyen|truyen|hat|bai hat|email|cv|dich (sang|giup|ho|cau|doan|bai)|lap trinh|code|lam (ho|giup|bai))\b`)
+	reChore  = regexp.MustCompile(`\b(viet|soan|sang tac|lam tho|bai tho|tho|ke chuyen|truyen|hat|bai hat|email|cv|dich (sang|giup|ho|cau|doan|bai)|lap trinh|code|lam (ho|giup|bai))\b`)
+	reAbbrev = regexp.MustCompile(`\bviet tat\b`) // «viết tắt là gì» là câu hỏi về bài
 	// Từ đệm của câu nối tiếp (đã bỏ dấu).
 	reFollowFill = regexp.MustCompile(`^(a|u|da|roi|con|the|vay|thi|sao|la|gi|nao|co|khong|cho|em|minh|toi|ban|xin|hay|di|nhe|nha|voi|ve|cua|no|cai|dieu|y|phan|cach|loai|buoc|truong|hop|do|nay|kia|tren|lai|thu|nhat|hai|ba|tu|o|vua|noi|tiep|theo|giai|thich|them|ro|hon|chi|tiet|ngan|gon|de|hieu|cu|tai|vi|du|mot|vai|duoc|khac|nhau|dung|va|chut|nua|\d+)$`)
 )
@@ -53,7 +54,7 @@ func followUpOf(in Input) string {
 
 func followShape(text string) bool {
 	f := strings.Join(foldWords(text), " ")
-	return f != "" && strings.Count(f, " ") < followMaxWords && (reLead.MatchString(f) || reRefer.MatchString(f)) && !reChore.MatchString(f)
+	return f != "" && strings.Count(f, " ") < followMaxWords && (reLead.MatchString(f) || reRefer.MatchString(f)) && !reChore.MatchString(reAbbrev.ReplaceAllString(keyText(text), "_"))
 }
 
 func foldWords(s string) []string {

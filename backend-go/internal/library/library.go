@@ -245,11 +245,7 @@ func (s *Service) Search(ctx context.Context, tc agent.TrustedContext, query str
 	if utf8.RuneCountInString(q) < MinQuery {
 		return nil, nil, false, nil
 	}
-	exclude := false
-	if s.Lock != nil {
-		_, locked, err := s.Lock.IsLocked(ctx, tc.UserID)
-		exclude = locked || err != nil
-	}
+	exclude := s.hidePapers(ctx, tc)
 	rows, err := store.New(s.Pool).LibSearchTool(ctx, store.LibSearchToolParams{CourseID: tc.CourseID, Q: escapeLike(q), ExcludeExamPapers: exclude})
 	if err != nil {
 		return nil, nil, false, fmt.Errorf("library: tìm cho tool: %w", err)
@@ -270,4 +266,30 @@ func (s *Service) Search(ctx context.Context, tc agent.TrustedContext, query str
 		srcs = append(srcs, src)
 	}
 	return agent.Facts{"results": res}, srcs, true, nil
+}
+
+// hidePapers: đang thi (hoặc không tra được khoá) thì không nêu đề thi.
+func (s *Service) hidePapers(ctx context.Context, tc agent.TrustedContext) bool {
+	if s.Lock == nil {
+		return false
+	}
+	_, locked, err := s.Lock.IsLocked(ctx, tc.UserID)
+	return locked || err != nil
+}
+
+// Titles cài agent.DocLister: tên tài liệu sinh viên được thấy và tổng số.
+func (s *Service) Titles(ctx context.Context, tc agent.TrustedContext, limit int) ([]agent.DocTitle, int, error) {
+	rows, err := store.New(s.Pool).LibTitles(ctx, store.LibTitlesParams{CourseID: tc.CourseID, ExcludeExamPapers: s.hidePapers(ctx, tc), Lim: int32(limit)}) //nolint:gosec // nhỏ
+	if err != nil {
+		return nil, 0, fmt.Errorf("library: danh sách tài liệu: %w", err)
+	}
+	out, total := make([]agent.DocTitle, 0, len(rows)), 0
+	for _, r := range rows {
+		d := agent.DocTitle{Title: r.Title}
+		if r.WeekNo != nil {
+			d.WeekNo = int(*r.WeekNo)
+		}
+		out, total = append(out, d), int(r.Total)
+	}
+	return out, total, nil
 }

@@ -160,7 +160,7 @@ sequenceDiagram
 
 | Điều kiện | Kết quả |
 | --- | --- |
-| `intent ∈ {CRISIS, OTHER_PERSON, SMALLTALK}` | `false` |
+| `intent ∈ {CRISIS, OTHER_PERSON, SMALLTALK, COURSE_INFO, MY_PROFILE, OFF_TOPIC}` | `false` |
 | `degraded = true` | `false` (nút vẫn hiện — sinh viên tự nhờ) |
 | `intent = GRADE_FORMULA` và `meta.NoFormula = true` (`ResponseMetadata.NoFormula bool` mới, đặt đúng ở nhánh trả câu mẫu "chưa có công thức"; **không** so chuỗi câu mẫu — TLR-17) | `true`, `origin = AUTO_NO_FORMULA` |
 | truy xuất dưới sàn (`meta.NoContext = true`, câu mẫu, không gọi LLM) | `false` (nút vẫn hiện — P-11-156) |

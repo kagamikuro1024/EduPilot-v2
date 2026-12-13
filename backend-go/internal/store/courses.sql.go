@@ -222,6 +222,40 @@ func (q *Queries) CourseHasStudentEnrollment(ctx context.Context, courseID uuid.
 	return column_1, err
 }
 
+const courseStaffNames = `-- name: CourseStaffNames :many
+select u.full_name, e.role_in_course
+from enrollments e join users u on u.id = e.user_id
+where e.course_id = $1 and e.role_in_course in ('TEACHER', 'TA') and e.status = 'ACTIVE'
+order by e.role_in_course, u.full_name
+limit 20
+`
+
+type CourseStaffNamesRow struct {
+	FullName     string
+	RoleInCourse EnrollmentRole
+}
+
+// Tên giảng viên và trợ giảng đang hoạt động của lớp (trợ lý trả lời «ai dạy lớp này»).
+func (q *Queries) CourseStaffNames(ctx context.Context, courseID uuid.UUID) ([]CourseStaffNamesRow, error) {
+	rows, err := q.db.Query(ctx, courseStaffNames, courseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CourseStaffNamesRow{}
+	for rows.Next() {
+		var i CourseStaffNamesRow
+		if err := rows.Scan(&i.FullName, &i.RoleInCourse); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const enrollmentConflictByStudentCode = `-- name: EnrollmentConflictByStudentCode :one
 select exists (
     select 1 from enrollments

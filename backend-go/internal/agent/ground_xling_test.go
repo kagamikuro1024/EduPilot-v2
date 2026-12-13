@@ -114,7 +114,7 @@ func TestAnchors(t *testing.T) {
 	}{
 		{"exploits DoS 2018 wpa3 ipv6 Internet", []string{"exploits", "2018", "wpa3", "ipv6", "internet"}},
 		{"trong theo khi cho sau thanh chung nhanh trung tinh minh quan nghe nghi khoa hoang", nil}, // âm tiết Việt thanh ngang, không dấu
-		{"Tấn công từ chối dịch vụ 7 lớp", nil},                                                   // chữ có dấu không phải mỏ neo; số 1 chữ số quá ngắn
+		{"Tấn công từ chối dịch vụ 7 lớp", nil},                                                     // chữ có dấu không phải mỏ neo; số 1 chữ số quá ngắn
 	}
 	for _, c := range cases {
 		if got := anchors(c.in); !reflect.DeepEqual(got, c.want) {

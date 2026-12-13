@@ -61,6 +61,18 @@ test("US-UX91-13 trạng thái đầu: ≤ 3 gợi ý hàng chữ (1 từ Hôm n
   expect(calls.filter((c) => c.method === "POST")).toEqual([]);
 });
 
+for (const [kind, title, want] of [
+  ["EXAM_RESULT", "Điểm bài thi Kiểm tra tuần 9 — Mật mã đã công bố", "Bài Kiểm tra tuần 9 — Mật mã tôi được mấy điểm?"],
+  ["ASSIGNMENT_DUE", "Nộp Bài tập 02", "Khi nào đến hạn “Nộp Bài tập 02”?"],
+  ["VERIFY_EMAIL", "Xác minh email", null],
+] as const) test(`gợi ý đầu theo loại việc ${kind}: chỉ gợi ý câu trợ lý trả lời được`, async ({ page, context }) => {
+  await page.route("**/api/v1/me/today**", (r) => r.fulfill(json({ no_course: false, email_verified: true, recommended: { id: "a", kind, title, reason: "", urgency: "high", href: "/", course: null }, timeline: [], continue: [] })));
+  await open(page, context);
+  const items = page.locator("[data-part=chat-suggestions] button");
+  await expect(items).toHaveCount(want ? 3 : 2);
+  await expect(items.first()).toHaveText(want ?? "Điểm quá trình của tôi hiện là bao nhiêu?");
+});
+
 test("US-UX91-13 phiên mới + xoá: không nút `Phiên mới` khi phiên trống, có khi ≥ 1 tin; xoá nằm trong menu ⋯ của hàng, không thùng rác", async ({ page, context }) => {
   await open(page, context, {
     "GET /chat/sessions": json({ items: [session()], next_cursor: null }),

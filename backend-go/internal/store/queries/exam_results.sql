@@ -194,3 +194,11 @@ from code_submissions s
 join code_problems p on p.course_id = s.course_id and p.question_id = s.problem_id
 where s.course_id = sqlc.arg(course_id) and s.attempt_id = sqlc.arg(attempt_id) and s.kind = 'SUBMIT'
 order by s.item_id, s.created_at, s.id;
+
+-- name: MyPublishedExamScores :many
+-- Điểm chính thức của CHÍNH sinh viên ở các bài đã công bố của lớp, mới nhất trước.
+select e.title, coalesce(a.adjusted_score, a.auto_score)::numeric(5,2) as score, e.max_score, e.published_at, e.appeal_days
+from exam_attempts a join exams e on e.course_id = a.course_id and e.id = a.exam_id
+where a.course_id = sqlc.arg(course_id) and a.student_id = sqlc.arg(user_id) and a.status = 'GRADED' and e.status = 'PUBLISHED'
+order by e.published_at desc, e.id desc
+limit 50;

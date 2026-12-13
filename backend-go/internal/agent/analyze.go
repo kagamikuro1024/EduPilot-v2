@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"regexp"
 	"strings"
 
 	"github.com/edupilot/backend-go/internal/auth"
@@ -52,8 +53,15 @@ type Analyzer struct {
 	Decider Decider
 }
 
+var rePersonalInfo = regexp.MustCompile(`\b(thong tin ca nhan|mssv|msv|ma so sinh vien|ma sinh vien|so dien thoai|email)\b`)
+
 // Analyze phân loại tin nhắn. Không gọi LLM sinh chữ.
 func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) (Classification, error) {
+	return a.analyze(ctx, tc, text, false)
+}
+
+// analyze: followUp = câu nối tiếp của câu trước; không nhúng câu đứng riêng vì truy xuất sẽ dùng câu ghép.
+func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, text string, followUp bool) (Classification, error) {
 	intent := DetectIntent(text)
 	// CHAT_ROUTING: chỉ khi luật rơi về COURSE_QA (ý định cụ thể và khủng hoảng không bao giờ tới decision). Chạy SONG SONG với lần nhúng duy nhất:
 	// khởi động đúng lúc Classify gọi nhúng (tức luật PII / mẫu câu chưa quyết); luật đã quyết (hỏi hộ, mẫu cá nhân) thì không gọi.
@@ -71,7 +79,7 @@ func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) 
 		}
 	}
 	var embed func(context.Context) ([]float32, error)
-	if a.Embed != nil {
+	if a.Embed != nil && !intent.direct() && !followUp { // câu trả lời dựng thẳng và tìm theo từ khoá không cần vectơ
 		embed = func(c context.Context) ([]float32, error) {
 			launch()
 			return a.Embed(c, text)
@@ -98,6 +106,16 @@ func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) 
 			return Classification{}, err
 		}
 		if other {
+			out.OtherPerson, out.Intent = true, IntentOtherPerson
+			return out, nil
+		}
+	}
+	if out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text)) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
+		self, err := a.Self.Self(ctx, tc)
+		if err != nil {
+			return Classification{}, fmt.Errorf("agent: danh tính người hỏi: %w", err)
+		}
+		if namesOther(text, self) {
 			out.OtherPerson, out.Intent = true, IntentOtherPerson
 			return out, nil
 		}

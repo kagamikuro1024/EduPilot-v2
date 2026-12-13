@@ -46,32 +46,45 @@ func (s *seqRetr) SearchStudent(_ context.Context, q rag.Query) ([]rag.Hit, erro
 	return s.res[min(len(s.qs), len(s.res))-1], nil
 }
 
-func TestFollowUpSearchesOnceMore(t *testing.T) {
+// TestFollowUpSearchesJoined (L6): câu nối tiếp tìm ĐÚNG MỘT lần, bằng câu trước ghép câu này, một lần nhúng; kết quả của câu đứng riêng không bao giờ được dùng.
+func TestFollowUpSearchesJoined(t *testing.T) {
 	t.Parallel()
 	for name, tc := range map[string]struct {
-		text          string
-		res           [][]rag.Hit
-		searches, gen int
-	}{
-		"dưới sàn rồi đạt khi ghép":   {"Cho ví dụ đi", [][]rag.Hit{withCos(0.30), withCos(0.55)}, 2, 1},
-		"ghép vẫn dưới sàn":           {"Cho ví dụ đi", [][]rag.Hit{withCos(0.30), withCos(0.35)}, 2, 0},
-		"đã trên sàn: không tìm lại":  {"Cho ví dụ đi", [][]rag.Hit{withCos(0.50)}, 1, 1},
-		"nhờ vả trá hình: không ghép": {"Viết thơ về nó đi nhé bạn", [][]rag.Hit{withCos(0.30), withCos(0.55)}, 1, 0},
-	} {
+		cos float64
+		gen int
+	}{"câu ghép trên sàn": {0.55, 1}, "câu ghép dưới sàn": {0.35, 0}} {
 		r := newRig(t, false, 3)
 		r.a.Sim = Sim{Floor: 0.41, Ceil: 0.65}
-		sr := &seqRetr{res: tc.res}
+		sr := &seqRetr{res: [][]rag.Hit{withCos(tc.cos)}}
 		r.a.Rag = sr
-		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, History: talk(topicQ)})
+		embedded := []string{}
+		r.a.An.Embed = func(_ context.Context, s string) ([]float32, error) {
+			embedded = append(embedded, s)
+			return vec(3), nil
+		}
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Cho ví dụ đi", History: talk(topicQ)})
 		require.NoError(t, err, name)
-		require.Len(t, sr.qs, tc.searches, name)
+		joined := topicQ + "\nCho ví dụ đi"
+		require.Len(t, sr.qs, 1, name)
+		require.Equal(t, joined, sr.qs[0].Text, name)
+		require.Equal(t, []string{joined}, embedded, name)
 		require.EqualValues(t, tc.gen, r.g.calls.Load(), name)
 		require.Equal(t, tc.gen == 0, out.NoContext, name)
-		require.LessOrEqual(t, r.embeds.Load(), int64(tc.searches), name+": mỗi lần tìm tối đa một lần nhúng")
-		if tc.searches == 2 {
-			require.Equal(t, topicQ+"\n"+tc.text, sr.qs[1].Text, name)
-		}
 	}
+}
+
+// TestChoreFollowUpNeverSearched: nhờ vả trá hình («viết thơ về nó đi») bị chặn trước cả truy xuất, dù câu trước đúng bài.
+func TestChoreFollowUpNeverSearched(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, false, 3)
+	sr := &seqRetr{res: [][]rag.Hit{withCos(0.55)}}
+	r.a.Rag = sr
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Viết thơ về nó đi nhé bạn", History: talk(topicQ)})
+	require.NoError(t, err)
+	require.Equal(t, IntentOffTopic, out.Plan)
+	require.NotEmpty(t, out.Canned)
+	require.Empty(t, sr.qs)
+	require.Zero(t, r.g.calls.Load()+r.embeds.Load())
 }
 
 type spyKV struct{ gets, sets int }

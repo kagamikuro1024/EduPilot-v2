@@ -9,7 +9,7 @@ import (
 // Intent là ý định đã phân loại bằng luật (không LLM).
 type Intent string
 
-// 12 intent (SRS 4.5).
+// 15 intent (SRS 4.5).
 const (
 	IntentCrisis        Intent = "CRISIS"
 	IntentOtherPerson   Intent = "OTHER_PERSON"
@@ -23,12 +23,25 @@ const (
 	IntentLibrary       Intent = "LIBRARY_SEARCH"
 	IntentCourseQA      Intent = "COURSE_QA"
 	IntentSmalltalk     Intent = "SMALLTALK"
+	// Ba intent trả thẳng bằng Go, 0 lời gọi LLM.
+	IntentCourseInfo Intent = "COURSE_INFO" // tên lớp, mã lớp, học kỳ, giảng viên, học về gì
+	IntentProfile    Intent = "MY_PROFILE"  // thông tin của chính người hỏi
+	IntentOffTopic   Intent = "OFF_TOPIC"   // nhờ làm hộ việc ngoài lớp
 )
+
+// direct: intent không cần truy xuất ngữ nghĩa nên không nhúng câu hỏi.
+func (i Intent) direct() bool {
+	switch i {
+	case IntentSmalltalk, IntentOffTopic, IntentCourseInfo, IntentProfile, IntentLibrary:
+		return true
+	}
+	return false
+}
 
 // Personal cho biết intent đọc dữ liệu cá nhân (không cache, không đi kênh công khai).
 func (i Intent) Personal() bool {
 	switch i {
-	case IntentAttendance, IntentParticipation, IntentGrade, IntentWhatIf, IntentGradeFormula, IntentExamSchedule, IntentUpcoming, IntentOtherPerson, IntentCrisis:
+	case IntentAttendance, IntentParticipation, IntentGrade, IntentWhatIf, IntentGradeFormula, IntentExamSchedule, IntentUpcoming, IntentProfile, IntentOtherPerson, IntentCrisis:
 		return true
 	}
 	return false

@@ -21,23 +21,17 @@ var (
 	// Giả định (neu, gia su, gia du, gia dinh, gia nhu, thu) + thành phần điểm + được/đạt/có + số 0–10 (QUESTIONS Q-QC-P3-04-7); "thì" tuỳ chọn.
 	reWhatIf   = regexp.MustCompile(`\b(neu|gia su|gia du|gia dinh|gia nhu|thu)\b.{0,40}\b(duoc|dat|co)\b.{0,20}\b(10|[0-9])([.,][0-9]+)?\b`)
 	reComp     = regexp.MustCompile(`\b(diem|giua ky|cuoi ky|qua trinh|bai tap|thuc hanh|chuyen can|tong ket|ket qua)\b`)
-	reFormula  = regexp.MustCompile(`\b(cach tinh diem|trong so|cong thuc|ty le diem|ti le diem|diem (tong ket |cuoi ky |qua trinh )?duoc tinh|tinh diem (mon nay |mon hoc |lop |lop minh |cua (lop|mon) (minh |nay )?)?(nhu )?(the nao|ra sao|kieu gi))\b`)
-	reSelf     = regexp.MustCompile(`\b(em|minh|toi|tao)\b`)
-	reAtt      = regexp.MustCompile(`\b(vang|nghi|diem danh|chuyen can)\b`)
 	rePart     = regexp.MustCompile(`\b(diem cong|phat bieu|diem phat bieu)\b`)
-	reGrade    = regexp.MustCompile(`\b(diem|ket qua|bang diem|xep loai|qua mon|truot mon|tong ket)\b`)
 	reExam     = regexp.MustCompile(`\b(lich thi|lich kiem tra|(cho hoi |xem )(ngay|gio|phong) thi|(ngay|gio|phong) thi ((cuoi ky|giua ky|mon nay|lan 2|lan 1) )*((la|o|vao) )*(khi nao|bao gio|luc nao|ngay nao|o dau|phong nao|may gio|nao)|(khi nao|bao gio|luc nao|ngay nao) ((em|minh|toi|lop|se|co|duoc|phai|nhom) )*(thi|kiem tra)|(thi|kiem tra) ((cuoi ky|giua ky|mon nay|hoc ky|lan 2|lan 1|bai 1|bai 2|lai) )*(khi nao|bao gio|luc nao|ngay nao))\b`)
-	reUpcoming = regexp.MustCompile(`\b(sap toi|tuan nay|tuan sau|han nop|lich hoc|ngay mai|hom nay co|co gi trong tuan|su kien)\b`)
-	// #15 (proposals.md, BUG-1 US-P8-03): cách hỏi tự nhiên "Tuần tới có gì không?", "30 ngày tới có gì?" — khung thời gian + "có gì" và KHÔNG có từ nội dung môn.
-	reWindow   = regexp.MustCompile(`\b(tuan toi|tuan sau|sap toi|\d+ (ngay|tuan) (toi|sap toi))\b`)
 	reHasGi    = regexp.MustCompile(`\bco (gi|viec gi|su kien gi|lich gi)\b`)
 	reContent  = regexp.MustCompile(`\b(chuong|bai giang|slide|tai lieu|giao trinh|giao thuc|thuat toan|quy che|mat ma|dinh nghia|giai thich|vi du|cong thuc|la gi|nhu the nao|tai sao|on tap|hoc gi|noi dung)\b`)
 	reDays     = regexp.MustCompile(`\b(\d+) (ngay|tuan) (toi|sap toi)\b`)
 	reLibrary  = regexp.MustCompile(`\b(tim tai lieu|tai lieu ve|tim slide|slide|giao trinh|tai lieu nao|co tai lieu|tim file|bai giang ve)\b`)
-	reGreet    = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|cam on|thanks|thank you|ok|oke|vang|da|tam biet|bye)\b`)
+	reGreet    = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|thanks|thank you|ok|oke|vang_?|da|tam_? biet|bye)\b`)
+	reNoise    = regexp.MustCompile(`^(a+|o+|u+|e+|h+|ha+|hi+|he+|h[mu]+|hmm+|uk|uh|um|alo|hey|test|abc|asdf|lol|kk+|hic|duoc|hieu)$`)
 	reQuestion = regexp.MustCompile(`\b(gi|sao|nao|dau|ai|bao nhieu|the nao|nhu the nao|tai sao|co phai|la)\b`)
 	// Từ đệm: tin chỉ gồm từ xã giao + từ đệm mới là SMALLTALK (Q-QC-P3-04-8); thêm nội dung thì đi COURSE_QA.
-	reFiller = regexp.MustCompile(`^(chao|xin|hello|hi|cam|on|thanks|thank|you|ok|oke|vang|da|tam|biet|bye|ban|thay|co|em|minh|nhe|nha|a|nhieu|qua|la|vay|roi|day|ha|nhi|rat|that|oi|cac|anh|chi)$`)
+	reFiller = regexp.MustCompile(`^(chao|xin|hello|hi|cam|on|thanks|thank|you|ok|oke|vang_?|da|tam_?|biet|bye|ban|thay|co|em|minh|nhe|nha|a|nhieu|qua|la|vay|roi|day_?|ha|nhi|rat|that|oi|cac|anh|chi)$`)
 )
 
 // isCrisis: tín hiệu khủng hoảng (SRS 4.9). `folded` = auth.Fold(text). Chữ có dấu so khớp trên NFC + chữ thường; chuỗi gõ ở dạng NFD (dấu kết hợp) không so được dấu
@@ -64,15 +58,15 @@ func CrisisText(support string) string {
 // PersonalIntent là ý định cá nhân (đọc dữ liệu của chính người hỏi) suy từ luật; "" nếu không có. Dùng cả để chọn tool lẫn để quyết "hỏi hộ".
 func PersonalIntent(text string) Intent {
 	f := auth.Fold(text)
-	self := reSelf.MatchString(f)
+	k, self := keyText(text), refersSelf(text)
 	switch {
-	case reWhatIf.MatchString(f) && reComp.MatchString(f):
+	case reWhatIf.MatchString(f) && reComp.MatchString(k):
 		return IntentWhatIf
-	case rePart.MatchString(f) && (self || reGrade.MatchString(f)):
+	case rePart.MatchString(k) && (self || asksScore(k)):
 		return IntentParticipation
-	case reAtt.MatchString(f) && self:
+	case asksAttendance(k) && self:
 		return IntentAttendance
-	case reGrade.MatchString(f) && self:
+	case asksScore(k) && self:
 		return IntentGrade
 	}
 	return ""
@@ -88,43 +82,50 @@ func extraPersonal(text string, primary Intent) []Intent {
 	default:
 		return nil
 	}
-	f := auth.Fold(text)
-	self := reSelf.MatchString(f)
+	k, self := keyText(text), refersSelf(text)
 	var out []Intent
 	add := func(i Intent, ok bool) {
 		if ok && i != primary {
 			out = append(out, i)
 		}
 	}
-	add(IntentAttendance, reAtt.MatchString(f) && self)
-	add(IntentParticipation, rePart.MatchString(f) && (self || reGrade.MatchString(f)))
-	add(IntentGrade, self && reGrade.MatchString(rePersonalPhrase.ReplaceAllString(f, " ")))
+	add(IntentAttendance, asksAttendance(k) && self)
+	add(IntentParticipation, rePart.MatchString(k) && (self || asksScore(k)))
+	add(IntentGrade, self && asksScore(rePersonalPhrase.ReplaceAllString(k, " ")))
 	return out
 }
 
-// DetectIntent phân loại ý định bằng luật. Thứ tự: CRISIS > WHAT_IF > GRADE_FORMULA > PERSONAL_* > EXAM_SCHEDULE > UPCOMING_EVENTS > LIBRARY_SEARCH > COURSE_QA > SMALLTALK.
+// DetectIntent phân loại ý định bằng luật. Thứ tự: CRISIS > WHAT_IF > (cả tin hỏi về lớp / về mình) > GRADE_FORMULA > PERSONAL_* > EXAM_SCHEDULE > UPCOMING_EVENTS > OFF_TOPIC (nhờ làm hộ)
+// > LIBRARY_SEARCH > SMALLTALK > COURSE_QA. So khớp trên keyText: gõ có dấu thì phải đúng dấu.
 // OTHER_PERSON không ở đây: cần danh tính (roster) nên do Analyzer quyết rồi đè lên.
 func DetectIntent(text string) Intent {
 	f := auth.Fold(text)
+	k := keyText(text)
 	switch {
 	case isCrisis(text, f):
 		return IntentCrisis
-	case reWhatIf.MatchString(f) && reComp.MatchString(f):
+	case reWhatIf.MatchString(f) && reComp.MatchString(k):
 		return IntentWhatIf
-	case reFormula.MatchString(f):
+	case asksProfile(k):
+		return IntentProfile
+	case asksCourse(k):
+		return IntentCourseInfo
+	case asksFormula(k):
 		return IntentGradeFormula
 	}
 	if pi := PersonalIntent(text); pi != "" {
 		return pi
 	}
 	switch {
-	case reExam.MatchString(f):
+	case reExam.MatchString(k) && !reLeisure.MatchString(k):
 		return IntentExamSchedule
-	case reUpcoming.MatchString(f), reWindow.MatchString(f) && reHasGi.MatchString(f) && !reContent.MatchString(f):
+	case asksUpcoming(k):
 		return IntentUpcoming
-	case reLibrary.MatchString(f):
+	case asksChore(k):
+		return IntentOffTopic
+	case listsDocuments(k), reLibrary.MatchString(k) && !reInDoc.MatchString(k):
 		return IntentLibrary
-	case smalltalk(text, f):
+	case asksAboutBot(k), smalltalk(text, k):
 		return IntentSmalltalk
 	}
 	return IntentCourseQA
@@ -132,8 +133,8 @@ func DetectIntent(text string) Intent {
 
 // hasPersonalKeyword: câu nhắc tới thứ cá nhân (điểm, vắng, lịch thi, điểm cộng…) — điều kiện để "hỏi hộ" thành vấn đề.
 func hasPersonalKeyword(text string) bool {
-	f := auth.Fold(text)
-	return reGrade.MatchString(f) || reComp.MatchString(f) || reAtt.MatchString(f) || rePart.MatchString(f) || reExam.MatchString(f)
+	k := keyText(text)
+	return asksScore(k) || reComp.MatchString(reNotScore.ReplaceAllString(k, "_")) || asksAttendance(k) || rePart.MatchString(k) || reExam.MatchString(k)
 }
 
 var reDeclare = regexp.MustCompile(`(mssv|ma so sinh vien|ma sv|msv)( cua)? (em|minh|toi|tao)( la|:| )`)
@@ -151,21 +152,23 @@ func isSelfDeclaration(runeStart int, runes []rune) bool {
 	return tail == "" || tail == ":" || tail == "la"
 }
 
-// smalltalk: (A) có từ xã giao và MỌI từ còn lại là từ đệm — không giới hạn độ dài; hoặc (B) tin ≤ 12 ký tự không khớp từ khoá intent nào (Q-QC-P3-04-8).
-func smalltalk(text, folded string) bool {
-	// (B) rào chắn của dev (ngoài chữ BA, ghi ở handoff): câu hỏi ngắn ("TCP là gì ạ") vẫn đi truy xuất, không rơi vào SMALLTALK
-	if utf8.RuneCountInString(strings.TrimSpace(text)) <= 12 && !reQuestion.MatchString(folded) && !strings.Contains(text, "?") && !reRefer.MatchString(folded) {
-		return true // tới đây đã không khớp intent nào ở trên
-	}
-	if !reGreet.MatchString(folded) {
-		return false
-	}
-	for _, w := range strings.FieldsFunc(folded, func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') }) {
-		if !reFiller.MatchString(w) {
-			return false
+// smalltalk: (A) có từ xã giao và MỌI từ còn lại là từ đệm — không giới hạn độ dài; hoặc (B) tin ≤ 12 ký tự không có từ mang nội dung nào («alo», «hmm», «?»): hỏi lại bằng câu mẫu.
+// Tin ngắn có nội dung («RSA», «viết thơ») không rơi vào đây: đi đường chặn hoặc truy xuất.
+func smalltalk(text, k string) bool {
+	words := strings.Fields(k)
+	if utf8.RuneCountInString(strings.TrimSpace(text)) <= 12 && !reQuestion.MatchString(k) && !reRefer.MatchString(k) {
+		vague := true
+		for _, w := range words {
+			vague = vague && (reFiller.MatchString(w) || reNoise.MatchString(w) || len(w) == 1)
+		}
+		if vague {
+			return true
 		}
 	}
-	return true
+	if !reGreet.MatchString(k) {
+		return false
+	}
+	return allWords(k, reFiller)
 }
 
 // UpcomingDays là khoảng ngày của câu hỏi lịch: "N ngày tới" → N, "N tuần tới" → 7N, còn lại 7 (tool kẹp 1–30).
