@@ -113,7 +113,7 @@ func gradeEvidence(text, k string) bool {
 		return true
 	}
 	return asksScore(k) || reCompAsk.MatchString(k) || examComparison(k) ||
-		(reExamWord.MatchString(k) || reCourseMark.MatchString(k)) && reGradeOutcome.MatchString(k) ||
+		(reExamWord.MatchString(k) || reCourseMark.MatchString(k) || strings.HasPrefix(k, "bai ")) && reGradeOutcome.MatchString(k) ||
 		targetComponent(k) != "" && reGradeAmount.MatchString(k) ||
 		reAskTotal.MatchString(k) && strings.ContainsAny(k, "0123456789")
 }

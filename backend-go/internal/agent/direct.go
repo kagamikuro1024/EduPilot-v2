@@ -238,7 +238,7 @@ func (a *Agent) documents(ctx context.Context, tc TrustedContext) (string, error
 }
 
 var (
-	reExamWord  = regexp.MustCompile(`\b(bai thi|bai kiem tra|kiem tra|diem thi|quiz|bai on tap)\b`)
+	reExamWord  = regexp.MustCompile(reKindExam.String() + `|\bbai on tap\b`)
 	reItemScore = regexp.MustCompile(`\b(diem|ket qua) bai\b`)
 	reHomework  = regexp.MustCompile(`\b(bai tap|bt) ?\d+\b`)
 	reCourseEnd = regexp.MustCompile(`\b(giua ky|cuoi ky|tong ket|qua trinh|hoc phan|gpa)\b`)
@@ -298,7 +298,7 @@ func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, pr
 			}})
 		}
 		missing := "Bài bạn hỏi chưa có điểm công bố."
-		if len(all) == 0 {
+		if len(all) == 0 && (!routed || target.kind != "") {
 			missing = "Bạn chưa có bài thi nào được công bố điểm."
 		}
 		s, err := pickOneScore(target, missing, srcs...)

@@ -74,9 +74,9 @@ func TestD2a3PickOneItemAcrossSources(t *testing.T) {
 		{"nêu rõ bài kiểm tra: không đọc bài tập", "BAI_TAP", "Điểm bài kiểm tra tuần 9 của em là mấy?", "6/10", "Bài tập", 0, 1},
 		{"bài tập chưa công bố chặn bài thi trùng số", "BAI_TAP", "Điểm bài số 4 của em thế nào?", "Điểm bài này chưa được công bố.", "7,5", 1, 0},
 		{"«tuần 4» khớp đúng bài thi tuần 4, không nhầm Bài tập 04", "BAI_TAP", "Điểm bài tuần 4 của em thế nào?", "«Kiểm tra tuần 4 — Ôn tập» của bạn là 7,5/10", "chưa được công bố", 1, 1},
-		{"hai bài trùng tên → hỏi lại, không lộ điểm", "BAI_TAP", "Điểm bài ôn tập của em thế nào?", "Có nhiều bài khớp: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 6 — Ôn tập»", "/10", 0, 1},
+		{"hai bài trùng tên → hỏi lại, không lộ điểm", "BAI_TAP", "Điểm bài ôn tập của em thế nào?", "Có nhiều bài khớp: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 6 — Ôn tập»", "/10", 1, 1},
 		{"không nêu bài nào: không đọc nguồn kia", "BAI_TAP", "Điểm bài của em thế nào?", "Bài tập của lớp:", "Kiểm tra", 1, 0},
-		{"không bài nào khớp: không bịa điểm 0", "BAI_TAP", "Điểm bài số 12 của em thế nào?", "Điểm bài này chưa được công bố.", "0/", 1, 1},
+		{"không bài nào khớp: không bịa điểm 0", "BAI_TAP", "Điểm bài số 12 của em thế nào?", "Bài bạn hỏi chưa có điểm công bố.", "0/", 1, 1},
 		{"bài thi trước: bài tập cùng số không bị đọc khi bài thi khớp", "DIEM_BAI_THI", "Điểm bài số 9 của em ra sao?", "6/10", "Bài tập", 0, 1},
 		{"bài thi trước: không khớp thì sang bài tập", "DIEM_BAI_THI", "Điểm bài số 3 của em ra sao?", "điểm 8/10", "Kiểm tra", 1, 1},
 		{"hỏi nộp lúc nào vẫn là luồng bài tập", "BAI_TAP", "Bài tuần 6 em nộp lúc nào?", "Mình chưa tìm thấy bài bạn hỏi", "9/10", 1, 0},
@@ -112,7 +112,7 @@ func TestD2a3UnmatchedNamedExamNeverReturnsOtherScore(t *testing.T) {
 func TestD2a3NameAndWeekMustReferToSameItem(t *testing.T) {
 	for _, tc := range []struct{ label, question, want string }{
 		{"DIEM_BAI_THI", "Điểm bài thi Mật mã tuần 4 của em là mấy?", "Tên và số chỉ hai bài khác nhau."},
-		{"BAI_TAP", "Điểm bài tuần 3 của em thế nào?", "Điểm bài này chưa được công bố."},
+		{"BAI_TAP", "Điểm bài tuần 3 của em thế nào?", "Bài bạn hỏi chưa có điểm công bố."},
 		{"DIEM_BAI_THI", "Điểm bài thi Mật mã nâng cao tuần 9 của em thế nào?", "«Kiểm tra tuần 9 — Mật mã» của bạn là 6/10"},
 		{"BAI_TAP", "Điểm bài tập Quản trị sự cố của em là bao nhiêu?", "Bạn muốn hỏi bài nào: «Bài tập 03 — Phân tích sự cố»?"},
 	} {
@@ -190,6 +190,17 @@ func TestD2a3PMTitlePhrases(t *testing.T) {
 		got, err := pickOneScore(target, missing, &scoreSource{items: items})
 		require.NoError(t, err)
 		require.Equal(t, tc.want, got, tc.question)
+		if target.kind == "" {
+			exam := targetFixture(t)
+			asgn := targetFixture(t)
+			want := exam.ask(t, "DIEM_BAI_THI", tc.question)
+			require.NotEmpty(t, want, tc.question)
+			require.Equal(t, want, asgn.ask(t, "BAI_TAP", tc.question), tc.question)
+			require.Equal(t, 1, exam.dir.exams)
+			require.Equal(t, 1, exam.asgn)
+			require.Equal(t, 1, asgn.dir.exams)
+			require.Equal(t, 1, asgn.asgn)
+		}
 	}
 	items = append(items,
 		scoreItem{"Kiểm tra tuần 10 — Mật mã ứng dụng", true, func() string { return "dài nhất" }},
@@ -237,14 +248,41 @@ func TestD2a3ChecksOtherSourceBeforeReturningNumberMatch(t *testing.T) {
 		require.Contains(t, tr.ask(t, "DIEM_BAI_THI", q), "«Kiểm tra tuần 4 — Ôn tập» của bạn là 7,5/10.")
 		require.Zero(t, tr.asgn, q)
 	}
-	tr := targetFixture(t)
-	tr.dir.dir.exams = tr.dir.dir.exams[:1]
-	unavailable := errors.New("không đọc được nguồn bài tập")
-	tr.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) { return nil, unavailable }
-	useRoute(t, tr.rig, "Câu này: "+q, "DIEM_BAI_THI")
-	out, err := tr.a.Respond(t.Context(), tr.tc, Input{Text: q, RoutingReady: true})
-	require.ErrorIs(t, err, unavailable)
-	require.Empty(t, out.Canned)
+	for _, label := range []string{"DIEM_BAI_THI", "BAI_TAP"} {
+		tr := targetFixture(t)
+		tr.dir.dir.exams = tr.dir.dir.exams[:1]
+		unavailable := errors.New("không đọc được nguồn bài tập")
+		tr.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) { return nil, unavailable }
+		useRoute(t, tr.rig, "Câu này: "+q, label)
+		out, err := tr.a.Respond(t.Context(), tr.tc, Input{Text: q, RoutingReady: true})
+		require.ErrorIs(t, err, unavailable)
+		require.Empty(t, out.Canned)
+	}
+}
+
+func TestD2a3LongestTitleWinsAcrossBothSources(t *testing.T) {
+	for _, c := range []struct{ q, answer, title string }{
+		{"Điểm bài Mật mã ứng dụng của em?", "điểm 8/10", "Bài tập tuần 9 — Mật mã ứng dụng"},
+		{"Điểm bài Mật mã ứng dụng tuần 4 của em?", "Tên và số chỉ hai bài khác nhau.", "Bài tập tuần 9 — Mật mã ứng dụng"},
+	} {
+		var answers []string
+		for _, label := range []string{"DIEM_BAI_THI", "BAI_TAP"} {
+			tr := targetFixture(t)
+			tr.dir.dir.exams = []ExamScore{{Title: "Kiểm tra tuần 4 — Mật mã", Score: dec("6"), Max: dec("10")}}
+			tr.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
+				tr.asgn++
+				return []AssignmentFact{{Title: "Bài tập tuần 9 — Mật mã ứng dụng", Submitted: true, Graded: true, Score: dec("8"), Max: dec("10")}}, nil
+			}
+			got := tr.ask(t, label, c.q)
+			require.Contains(t, got, c.answer)
+			require.Contains(t, got, c.title)
+			require.NotContains(t, got, "6/10")
+			require.Equal(t, 1, tr.dir.exams)
+			require.Equal(t, 1, tr.asgn)
+			answers = append(answers, got)
+		}
+		require.Equal(t, answers[0], answers[1], c.q)
+	}
 }
 
 func TestD2a3FullTitleWithFillerReachesPublishedExam(t *testing.T) {
