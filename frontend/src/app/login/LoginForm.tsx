@@ -4,8 +4,9 @@ import { AuthPanel } from "@/shared/shell/AuthShell";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
-import { acceptSession, apiClient, ApiError, type SessionPayload } from "@/shared/data";
+import { acceptSession, apiClient, ApiError, authStore, refreshSession, type SessionPayload } from "@/shared/data";
 import { useAuth } from "@/shared/session/AuthProvider";
+import { isReturning, setReturning } from "@/shared/session/returning";
 import { safeNext } from "@/shared/session/safeNext";
 import { Button, Field, Input, InlineNotice, PasswordInput } from "@/shared/ui";
 import s from "./login.module.css";
@@ -34,8 +35,8 @@ export function LoginForm() {
 
   // Đã có phiên (mở /login khi đang đăng nhập): vào thẳng đích an toàn.
   useEffect(() => {
-    if (auth.status === "authenticated") router.replace(next);
-  }, [auth.status, next, router]);
+    if (auth.status === "authenticated" && !busy) router.replace(next);
+  }, [auth.status, busy, next, router]);
 
   useEffect(() => {
     if (wait <= 0) return;
@@ -48,11 +49,20 @@ export function LoginForm() {
     if (busy || wait > 0) return;
     setBusy(true);
     setError(null);
+    let leaving = false;
     try {
+      // Lượt làm mới lúc mở trang còn bay: chờ xong rồi mới đăng nhập, vì 401 về muộn kèm lệnh xoá cookie sẽ xoá mất phiên vừa tạo.
+      if (authStore.get().status === "initializing") await refreshSession();
       const { data } = await apiClient.post<SessionPayload>("/auth/login", { email: email.trim(), password });
-      acceptSession(data);
-      setPassword("");
-      router.replace(next);
+      setReturning(true); // `/` chỉ khôi phục phiên khi có cờ này (AuthProvider)
+      if (isReturning()) {
+        // Tải trang thật, giữ nguyên ô mật khẩu: trình quản lý mật khẩu dựa vào đó để hỏi lưu. Trang mới lấy lại phiên bằng cookie làm mới.
+        leaving = true;
+        window.location.replace(next);
+      } else {
+        acceptSession(data); // storage bị chặn: tải lại `/` sẽ ra trang giới thiệu, nên chuyển trang trong ứng dụng
+        router.replace(next);
+      }
     } catch (err) {
       if (err instanceof ApiError && (err.code === "LOGIN_THROTTLED" || err.code === "RATE_LIMITED") && err.retryAfter) {
         setWait(Math.ceil(err.retryAfter)); // bị chờ / khoá / vượt giới hạn: cùng một câu, không gợi ý email có tồn tại; giữ nguyên chữ đã gõ
@@ -63,7 +73,7 @@ export function LoginForm() {
       }
       passwordRef.current?.focus();
     } finally {
-      setBusy(false);
+      if (!leaving) setBusy(false);
     }
   }
 
@@ -77,12 +87,12 @@ export function LoginForm() {
       <form onSubmit={submit} className={s.form} noValidate>
         <Field label="Email">
           {(id, d) => (
-            <Input id={id} aria-describedby={d} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input id={id} name="email" aria-describedby={d} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
         </Field>
         <Field label="Mật khẩu">
           {(id, d) => (
-            <PasswordInput id={id} ref={passwordRef} aria-describedby={d} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <PasswordInput id={id} name="password" ref={passwordRef} aria-describedby={d} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           )}
         </Field>
         {wait > 0 && (

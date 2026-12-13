@@ -59,7 +59,7 @@ export function ForgotForm() {
       <form onSubmit={submit} className={s.form} noValidate>
         <Field label="Email" error={error}>
           {(id, d) => (
-            <Input id={id} aria-describedby={d} invalid={!!error} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input id={id} name="email" aria-describedby={d} invalid={!!error} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
         </Field>
         <Button type="submit" variant="primary" loading={busy} disabled={!email.trim() || wait > 0}>

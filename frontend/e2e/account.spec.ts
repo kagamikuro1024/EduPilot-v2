@@ -56,9 +56,11 @@ test("login page: nhãn, thuộc tính nhập, một nút primary, logo, liên k
   await expect(page.getByRole("heading", { name: "Đăng nhập EduPilot" })).toBeVisible();
   const email = page.getByLabel("Email");
   await expect(email).toHaveAttribute("autocomplete", "username");
+  await expect(email).toHaveAttribute("name", "email");
   await expect(email).toHaveAttribute("inputmode", "email");
   const pw = page.getByLabel("Mật khẩu", { exact: true });
   await expect(pw).toHaveAttribute("autocomplete", "current-password");
+  await expect(pw).toHaveAttribute("name", "password");
   await expect(pw).toHaveAttribute("type", "password");
   await page.getByRole("button", { name: "Hiện mật khẩu" }).click();
   await expect(pw).toHaveAttribute("type", "text");
@@ -164,8 +166,13 @@ test("next hợp lệ: quay lại đúng trang sau đăng nhập; vào route c�
 for (const late of [401, 200] as const) {
   test(`login lần đầu: làm mới cookie cũ trả ${late} SAU khi đăng nhập xong ⇒ vẫn vào được trang đích, không bật về /login`, async ({ page }) => {
     const m = await mockAuth(page, { role: "STUDENT", email: "sv.gioi@edupilot.local" });
+    let first = true;
+    let cookie = true; // cookie phiên mới còn sống? 401 của máy chủ kèm lệnh xoá cookie, nên 401 muộn về SAU đăng nhập sẽ làm mất phiên mới
     await page.route("**/api/v1/auth/refresh", async (route) => {
+      if (!first) return cookie ? json(route, 200, sessionBody("STUDENT", { email: "sv.gioi@edupilot.local", fullName: "Người Thử" })) : json(route, 401, err("UNAUTHENTICATED"));
+      first = false;
       await new Promise((r) => setTimeout(r, 1500)); // trong lúc này người dùng gõ và bấm Đăng nhập
+      if (late === 401 && m.login > 0) cookie = false;
       return late === 401 ? json(route, 401, err("UNAUTHENTICATED")) : json(route, 200, sessionBody("STUDENT", { email: "sv.gioi@edupilot.local", fullName: "Người Thử" }));
     });
     await page.goto("/login?next=%2Fthreads");
@@ -177,6 +184,31 @@ for (const late of [401, 200] as const) {
     expect(m.login).toBe(1);
   });
 }
+
+test("sau đăng nhập: tải trang THẬT tới đích (trình quản lý mật khẩu cần), `/` lần đầu vào thẳng «Hôm nay», không nháy /login; sai thì không tải lại", async ({ page }) => {
+  for (const next of ["/", "/threads?tab=mine"]) {
+    await page.unroute("**/api/v1/auth/**");
+    const m = await mockAuth(page, { role: "STUDENT", email: "sv.gioi@edupilot.local" });
+    await page.goto(`/login?next=${encodeURIComponent(next)}`);
+    await page.evaluate(() => localStorage.clear()); // máy chưa từng đăng nhập
+    await page.evaluate(() => Object.assign(window, { __cu: true }));
+    const old = () => page.evaluate(() => "__cu" in window);
+    await fillLogin(page, "sv.gioi@edupilot.local", "sai-mat-khau-1");
+    await expect(page.getByRole("alert").filter({ hasText: "Email hoặc mật khẩu không đúng." })).toBeVisible();
+    expect(await old()).toBe(true);
+    const visited: string[] = [];
+    const seen = (f: { url(): string }) => visited.push(new URL(f.url()).pathname);
+    page.on("framenavigated", seen);
+    await fillLogin(page, "sv.gioi@edupilot.local");
+    await expect(page.locator("[data-part=topbar]")).toBeVisible();
+    expect(await old()).toBe(false); // tài liệu mới
+    expect(new URL(page.url()).pathname + new URL(page.url()).search).toBe(next);
+    expect(visited).not.toContain("/login");
+    expect(m.login).toBe(2);
+    page.off("framenavigated", seen);
+    m.active = null;
+  }
+});
 
 test("no token in storage: không có JWT / refresh ở storage, cookie; tải lại ⇒ đúng một refresh, không nháy /login", async ({ page }) => {
   const m = await mockAuth(page, { role: "STUDENT", email: "sv.gioi@edupilot.local", refreshDelay: 150 });
@@ -299,6 +331,7 @@ test("register page: nhãn, chú thích, autocomplete, một nút primary, lỗi
   await expect(page.getByLabel("Mã số sinh viên (không bắt buộc)")).toBeVisible();
   await expect(page.getByText("Chỉ để giảng viên đối chiếu; không dùng để vào lớp.")).toBeVisible();
   await expect(page.getByLabel("Mật khẩu", { exact: true })).toHaveAttribute("autocomplete", "new-password");
+  await expect(page.getByLabel("Mật khẩu", { exact: true })).toHaveAttribute("name", "password");
   await expect(page.getByText("Ít nhất 10 ký tự, không phải mật khẩu phổ biến.")).toBeVisible();
   const submit = page.getByRole("button", { name: "Tạo tài khoản", exact: true });
   await expect(submit).toHaveCount(1);

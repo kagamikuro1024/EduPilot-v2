@@ -82,18 +82,18 @@ export function RegisterForm() {
       {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
       <form onSubmit={submit} className={s.form} noValidate>
         <Field label="Họ và tên" error={errors.full_name}>
-          {(id, d) => <Input id={id} aria-describedby={d} invalid={!!errors.full_name} autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />}
+          {(id, d) => <Input id={id} name="full_name" aria-describedby={d} invalid={!!errors.full_name} autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />}
         </Field>
         <Field label="Email" error={errors.email}>
           {(id, d) => (
-            <Input id={id} aria-describedby={d} invalid={!!errors.email} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
+            <Input id={id} name="email" aria-describedby={d} invalid={!!errors.email} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
         </Field>
         <Field label="Mã số sinh viên (không bắt buộc)" helper="Chỉ để giảng viên đối chiếu; không dùng để vào lớp." error={errors.student_code}>
-          {(id, d) => <Input id={id} aria-describedby={d} invalid={!!errors.student_code} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />}
+          {(id, d) => <Input id={id} name="student_code" aria-describedby={d} invalid={!!errors.student_code} autoComplete="off" autoCapitalize="characters" spellCheck={false} value={code} onChange={(e) => setCode(e.target.value)} />}
         </Field>
         <Field label="Mật khẩu" helper="Ít nhất 10 ký tự, không phải mật khẩu phổ biến." error={errors.password}>
-          {(id, d) => <PasswordInput id={id} aria-describedby={d} invalid={!!errors.password} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
+          {(id, d) => <PasswordInput id={id} name="password" aria-describedby={d} invalid={!!errors.password} autoComplete="new-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}
         </Field>
         <Button type="submit" variant="primary" loading={busy} disabled={!fullName.trim() || !email.trim() || !password}>
           Tạo tài khoản
