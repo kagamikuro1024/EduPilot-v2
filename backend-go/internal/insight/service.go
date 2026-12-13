@@ -118,7 +118,7 @@ func (s *Service) Generate(ctx context.Context, actor, courseID uuid.UUID, perio
 	if err != nil {
 		return GenerateOut{}, fmt.Errorf("insight: mốc dữ liệu: %w", err)
 	}
-	if last, err := q.InsightReportLatestFor(ctx, store.InsightReportLatestForParams{CourseID: courseID, PeriodDays: int32(periodDays)}); err == nil { //nolint:gosec // 1..90
+	if last, err := q.InsightReportLatestFor(ctx, store.InsightReportLatestForParams{CourseID: courseID, PeriodDays: int32(periodDays), MinSchema: PayloadSchema}); err == nil { //nolint:gosec // kỳ đã kiểm ở trên
 		if !wm.After(last.DataWatermark) {
 			return GenerateOut{Reused: true, ReportID: &last.ID}, nil
 		}
@@ -222,7 +222,7 @@ func toReport(id uuid.UUID, from, to pgtype.Date, raw []byte, wm, created time.T
 // Latest trả báo cáo mới nhất + so sánh với bản trước; chưa có → 404.
 func (s *Service) Latest(ctx context.Context, courseID uuid.UUID) (LatestOut, error) {
 	q := store.New(s.Pool)
-	rows, err := q.InsightReportLatest(ctx, courseID)
+	rows, err := q.InsightReportLatest(ctx, store.InsightReportLatestParams{CourseID: courseID, MinSchema: PayloadSchema})
 	if err != nil {
 		return LatestOut{}, fmt.Errorf("insight: đọc báo cáo: %w", err)
 	}
@@ -268,7 +268,7 @@ func diff(prev, cur Report) *Diff {
 
 // Export dựng Markdown của một báo cáo (không có định danh). Không có → 404.
 func (s *Service) Export(ctx context.Context, courseID, id uuid.UUID) (string, error) {
-	r, err := store.New(s.Pool).InsightReportGet(ctx, store.InsightReportGetParams{CourseID: courseID, ID: id})
+	r, err := store.New(s.Pool).InsightReportGet(ctx, store.InsightReportGetParams{CourseID: courseID, ID: id, MinSchema: PayloadSchema})
 	if errors.Is(err, pgx.ErrNoRows) {
 		return "", notFound()
 	}

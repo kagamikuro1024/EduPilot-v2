@@ -7,8 +7,8 @@ import (
 )
 
 // Payload là `insight_reports.payload` (SRS 5): không `student_id` / tên / MSSV, chỉ số đếm + chữ đã che.
-// PayloadSchema: phiên bản hợp đồng của payload. 2 = sau P-11-31/32/34 (k-ẩn danh theo câu, không tin khủng hoảng, có guardLeaks). Báo cáo không có schema (v1) không được đọc, xuất, dùng lại.
-const PayloadSchema = 2
+// PayloadSchema: phiên bản hợp đồng của payload. 3 áp dụng FR-29 cho mọi hạng và ẩn từ khoá của nhóm không có mẫu. Bản cũ không được đọc, xuất, so sánh hoặc dùng lại.
+const PayloadSchema = 3
 
 type Payload struct {
 	Schema     int         `json:"schema"`
