@@ -1,7 +1,8 @@
 # Sprint 12: Threads, trao đổi thật của lớp (BẢN NHÁP)
 
-BA soạn 2026-12-13, chờ PM duyệt. **Chưa code tới khi chủ dự án cho bắt đầu.**
-Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `QUESTIONS.md`).
+BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **Chỉ làm tài liệu; code khi chủ dự án cho bắt đầu.**
+Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `SRS-DOT-0.md`, `QUESTIONS.md`).
+Mã đối chiếu: đợt 0 theo `main` @ `49333eca` và PR #43; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
 
 **Mục tiêu:** F4 đi trọn từ đăng câu hỏi, lớp trả lời nhau, tag người, hỏi tiếp `@AI`, tới khi giảng viên chọn câu hay nhất.
 
@@ -15,15 +16,22 @@ Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `QUESTIONS.md`
 | K4 | Sửa B-1, B-2 đã lên `main` (cùng chạm `thread/edit.go`) | đợt 1 |
 | K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |
 | K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
-| K7 | Jev chạy trên máy chủ thật, có trần riêng (việc 8b, C) và cảnh báo 80 %, hết lượt (D2); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
-| K8 | A2, A3, trần hệ thống (C), cổng D2 đã lên `main` và đạt số đo | đợt 3 |
+| K7 | Jev chạy trên máy chủ thật có trần riêng (#43); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
+| K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
+| K9 | #43 và D2a đã lên `main` | đợt 0, PR 0a |
+| K10 | Sprint 11.5 PR-04 đã lên `main` | phần giao diện của đợt 1a trở đi |
+| K11 | PM trả lời Q-TH-18, 20, 21, 22 | đợt 0 |
+| K12 | PM trả lời Q-TH-19, 23 | đợt 3 |
 
-Đợt 1 và 2 không chờ K7, K8. Hết đợt 2 mà K8 chưa xong thì **đợt 3 thành sprint sau** (TLR-27).
+Đợt 1 và 2 không chờ K7, K8. Đợt 0 không có màn mới nên **không chờ Sprint 11.5**; PR 0b, 0c có vài dòng chữ ở Chat, Tài liệu, Chấm bài: trùng lúc với PR-10, PR-13 của 11.5 thì PR sau gộp lại. Hết đợt 2 mà K8 chưa xong thì **đợt 3 thành sprint sau** (TLR-27).
 
 ## 2. Thứ tự
 
 | Đợt | Story | Cỡ | Nội dung | Giao được gì |
 | --- | --- | --- | --- | --- |
+| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt, cảnh báo ADMIN, câu AI đầu qua cổng phạm vi | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
+| **0b** | US-TH-09 (C) | L | bộ đếm, ba nhóm, câu báo hết lượt | trần cứng, giảng viên vẫn dùng được |
+| **0c** | US-TH-09 (C), AC4, AC9, AC10 | M | hoãn việc nền ở bốn hàng | hết lượt không làm hỏng việc chấm, nạp tài liệu |
 | 1a | US-TH-01a | L | migration cho **cả** sprint, thứ tự khoá (TLR-1), đọc theo nhánh; sửa B-3, B-4 | đọc được theo nhánh, dữ liệu cũ nguyên vẹn |
 | 1b | US-TH-01b, US-TH-02 | L + M | trả lời, khoá giờ thi, `503` khi không kiểm được riêng tư (TLR-4), thông báo một lần | lớp trả lời nhau được |
 | 2a | US-TH-03 | M | câu hay nhất, tách lõi `Decide` | câu đúng nổi lên |
@@ -32,10 +40,13 @@ Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `QUESTIONS.md`
 | Suốt sprint | US-TH-07 | M | dữ liệu mẫu và E2E theo từng đợt; bộ đo ở đợt 3 | bằng chứng |
 
 ```
+0a ─┐
+0b → 0c ─┴→ 05 + 06 (đợt 3)
 01a → 01b → 02 → 03 (độc lập với 04)
                  04 → 05 + 06 → đo → bật @AI
 ```
 
+- **Đợt 0 làm đầu tiên** và không cắt. 0a và 0b song song được, chung tệp `llm/decide.go`, `thread/decision.go`: 0a trước nếu chỉ một dev. 0b lên máy chủ thật với trần bằng 0 (tắt); chỉ đặt 1.500 sau khi 0c đã lên, vì thiếu 0c thì việc nền hết lượt sẽ thành lỗi.
 - Một migration duy nhất ở đợt 1, để máy chủ thật chỉ đổi lược đồ một lần. Cột chưa dùng thì để rỗng.
 - Đọc câu hỏi đổi hợp đồng, nên giao diện và API của đợt 1a phải cùng một lượt lên. Trang đang mở từ bản cũ phải tải lại.
 - Thiếu thời gian thì cắt từ dưới lên: 05 cùng 06, rồi 04.
@@ -47,6 +58,7 @@ Một script `scripts/gate-s12.sh`, cùng dạng `gate-p4.sh`, chạy trên VPS 
 | # | Kiểm | Đạt khi |
 | --- | --- | --- |
 | G1 | `go vet`, `golangci-lint`, `sqlc diff`, test Go `-race` | sạch, không SKIP ở test bắt buộc |
+| G2, đợt 0 | test ở `SRS-DOT-0.md` mục 4 | xanh, và còn xanh ở các đợt sau |
 | G2, đợt 1 | `TestReply*` (gồm `TestReplyBranchGuard`, `TestReplyNotify`, `TestReplyCountRecount`), `TestThreadLockOrder`, `TestThreadPagingNoGap`, `TestPostCheckUnavailable`, `TestOneEventOneNotification`, `TestNotifyFailureKeepsPost`, `TestThreadDiscussionRBAC` | xanh, và còn xanh ở các đợt sau |
 | G2, đợt 2 | thêm `TestBestAnswer*`, `TestMention*` (gồm `TestMentionPersonalRule`), `TestForumBodyReadersRender` | xanh |
 | G2, đợt 3 | thêm `TestAskAI*`, `TestManyAI*` | xanh |
@@ -56,9 +68,12 @@ Một script `scripts/gate-s12.sh`, cùng dạng `gate-p4.sh`, chạy trên VPS 
 | G6 | `pnpm lint`, `pnpm build`, `ui-antipatterns.sh`, `frame.spec.ts` | sạch |
 | G7 | k6 đọc câu hỏi 200 bài, 40 nhánh | p95 ≤ 300 ms |
 | G8 | Quét bằng họ tên sinh viên, MSSV, email mẫu: các bảng `forum_*`, log, yêu cầu ra nhà cung cấp (TLR-17, TLR-26) | 0 lần lộ |
+| G0 | Đợt 0: thử trần thấp trên máy chủ thật (`SRS-DOT-0.md` mục 5); bộ câu phạm vi kiểu Threads | sinh viên dừng, giảng viên vẫn hỏi được, việc hoãn chạy xong sau 00:00; chặn oan ≤ 5 % |
 | G9 | Bộ đo `@AI` (chỉ đợt 3) | đủ ngưỡng US-TH-07 AC5; báo cả câu trượt |
 
 ## 4. Lên máy chủ thật
+
+Đợt 0 lên riêng, theo `SRS-DOT-0.md` mục 5. Từ đợt 1:
 
 | Bước | Việc |
 | --- | --- |
@@ -75,11 +90,15 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 
 | Nhóm | Ca bắt buộc | Đợt |
 | --- | --- | --- |
+| Hết lượt Jev | bảy dòng của `SRS-DOT-0.md` 2.3 × đăng, sửa, bình luận; `429` lẻ và `429` kéo dài; hồi phục; hai mức cảnh báo, không trùng trong ngày | 0 |
+| Phạm vi câu AI đầu | lạc đề, đúng bài không dấu, câu nhét từ khoá môn; cổng tắt thì như cũ | 0 |
+| Trần hệ thống | ba nhóm ở sát mốc; song song; thử lại tính lượt; khủng hoảng khi hết lượt; Redis hỏng; sang ngày; tắt bằng 0 | 0 |
+| Hoãn việc nền | nạp PDF, chấm bài, sinh câu hỏi, rút lưu ý lúc hết lượt; worker chết giữa chừng; hôm sau vẫn hết | 0 |
 | Nhánh | trả lời bình luận; trả lời câu trong nhánh; trả lời câu AI; nhánh 8 trả lời; 200 bình luận; có người đăng thêm khi đang xem tiếp | 1 |
 | Bài cha mất | xoá, ẩn, loại × còn trả lời, hết trả lời; bài đích mất khi đang gõ | 1 |
 | Giờ thi | đăng câu hỏi, bình luận, trả lời, sửa câu hỏi, sửa bình luận; thi ở lớp khác; khủng hoảng khi đang thi | 1 |
 | Tường lửa | MSSV, email, họ tên, câu riêng tư, khủng hoảng ở trả lời và ở lần sửa | 1 |
-| Cổng lỗi | không kiểm được riêng tư: `503`, giữ chữ, **không** báo là câu hỏi riêng tư. Đủ sáu dòng của SRS 3.2 thì kiểm ở việc D2 (TLR-4) | 1 |
+| Cổng lỗi | không kiểm được riêng tư: `503`, giữ chữ, **không** báo là câu hỏi riêng tư. Đủ bảy tình huống thì kiểm ở đợt 0 | 1 |
 | Đồng thời | từng cặp: sửa câu hỏi, xoá bài, ẩn bài, loại câu AI, chọn câu; không lỗi 500 (TLR-1); ẩn rồi xoá thì số bình luận đúng (TLR-6) | 1 |
 | Thông báo | một người ba vai trong một bài; tự trả lời mình; gửi lại; hai yêu cầu song song; người đã rời lớp; mở tới bài đang gập, bài đã mất, bài sau vị trí 100; đọc tiếp nhánh có đầu đã xoá (TLR-7) | 1 |
 | Mạng xấu | mất mạng khi đăng; hai nháp; tải lại trang; gửi lại không nhân đôi | 1 |
@@ -105,8 +124,10 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Sót một nơi đọc `body`, lộ dấu `@{1}` | test kiến trúc `TestForumBodyReadersRender` |
 | Hai đường ghi khoá ngược chiều, người dùng nhận lỗi 500 | một thứ tự khoá cho mọi đường ghi, làm ngay ở đợt 1a (TLR-1) |
 | Tag mở lối hỏi chuyện riêng của người khác | luật riêng cho tag, cộng cổng riêng tư bật cùng lúc |
-| Lúc Jev hết lượt, bài riêng tư nói vòng có thể lên công khai: khi đó chỉ còn luật, mà luật để lọt 15/15 bài loại này (L12) | trần riêng đủ rộng theo số đo D1; cảnh báo ADMIN ở 80 % và khi hết (việc D2); Staff ẩn bài như hiện nay |
-| Cổng D2 trễ hoặc không đạt | đợt 3 thành sprint sau; `@AI` tắt mặc định |
+| Lúc Jev hết lượt, bài riêng tư nói vòng có thể lên công khai: khi đó chỉ còn luật, mà luật để lọt 15/15 bài loại này (L12) | trần riêng đủ rộng theo số đo D1; cảnh báo ADMIN ở 80 % và khi hết (đợt 0); Staff ẩn bài như hiện nay |
+| D2a trễ hoặc không đạt | làm 0b, 0c và đợt 1 trước; 0a chờ; đợt 3 thành sprint sau; `@AI` tắt mặc định |
+| Việc nền dùng hết lượt buổi sáng (nạp nhiều PDF một lúc) làm sinh viên hết lượt | theo dõi bộ đếm tuần đầu; nếu xảy ra thì thêm trần riêng cho việc nền |
+| Trần hệ thống chặn nhầm khi Redis chậm | hạn 2 giây; lỗi thì báo lỗi tạm thời, không báo hết lượt |
 | Bộ câu đo do agent gán nhãn, chưa có người soát | ghi đúng như vậy ở báo cáo và đồ án |
 
 ## 7. Chưa kiểm

@@ -1,7 +1,7 @@
 # SRS FEAT-thread-discussion Threads: trao đổi thật của lớp
-Phiên bản 0.3 · 2026-12-13 · Trạng thái: **DRAFT**. PM đã đọc đủ 11 mục 2026-12-13; Tech Lead đã thẩm định, PM quyết đủ 27 ý. Chỗ sửa theo thẩm định ghi mã `TLR-n` (`TL-REVIEW.md`).
+Phiên bản 0.4 · 2026-12-14 · Trạng thái: **DRAFT**. Bản 0.4 thêm đợt 0 (`SRS-DOT-0.md`) và khớp với Sprint 11.5 (mục 7.8). PM đã đọc đủ 11 mục 2026-12-13; Tech Lead đã thẩm định, PM quyết đủ 27 ý. Chỗ sửa theo thẩm định ghi mã `TLR-n` (`TL-REVIEW.md`).
 
-Yêu cầu: `US.md` (US-TH-01…07). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
+Yêu cầu: `US.md` (US-TH-01…07; US-TH-08, 09 đặc tả ở `SRS-DOT-0.md`). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
 
 ## 1. Mục đích và phạm vi
 
@@ -11,9 +11,9 @@ Cho lớp trao đổi thật trong một câu hỏi: trả lời theo nhánh m�
 | --- | --- |
 | Tường lửa, khủng hoảng, ẩn rồi đăng, chuyển sang chat riêng | `FEAT-private-chat-pii` SRS 4.9 |
 | Cổng riêng tư `THREADS_PRECHECK`: đường đi, ngưỡng, dự phòng | `FEAT-decision-model` SRS 3.2, 3.6 |
-| Cổng D2 (phạm vi, định tuyến, xin lời giải; một lời gọi) | việc D1, D2 của dev; Q-TH-15 |
+| Cổng D2 (phạm vi, định tuyến, xin lời giải; một lời gọi) | D2a (chat) làm trước sprint; phần Threads là US-TH-08, `SRS-DOT-0.md` mục 2 |
 | Hạn mức người và giới hạn phút | P-11-158 (PR #34) |
-| Trần hệ thống | PR C |
+| Trần hệ thống | US-TH-09, `SRS-DOT-0.md` mục 3 |
 | Báo cáo, ẩn, ghim, kho tri thức, thông báo gộp | `FEAT-escalation-notify` SRS 4.4, 4.7, 4.10, 4.11 |
 
 Ngoài phạm vi: như mục 6 của bản đề xuất (lượt thích, tệp đính kèm, ẩn danh, tag cả lớp, thư khi được tag, AI tự tham gia).
@@ -69,15 +69,15 @@ flowchart TD
 
 Decision model là **Jev**, một nhà duy nhất, không có nhà dự phòng (chủ dự án chốt 2026-12-13). Lời gọi decision có **trần riêng**, không tính vào trần sinh chữ của hệ thống. Hết trần là giới hạn do ta tự đặt nên không được làm lớp ngừng thảo luận; lỗi thật thì vẫn chặn như D60.
 
-**Phân việc (TLR-4).** Bảng dưới và test của nó do **việc D2** làm, vì `Cascade` hiện không trả nguyên nhân nên chưa phân biệt được «hết lượt» với «lỗi thật». Sprint 12, đợt 1, chỉ làm một phần: mọi `FAIL_CLOSED` trả `503 POST_CHECK_UNAVAILABLE`, không báo là câu hỏi riêng tư. D2 phải làm thêm hai việc ở `internal/llm`: trả nguyên nhân về cho người gọi, và tôn trọng làn `NEAR_REALTIME`.
+**Phân việc.** Từ 14/12 phần này thuộc **đợt 0** của sprint (US-TH-08). `SRS-DOT-0.md` mục 2 là bản thi công; chỗ nào khác bảng dưới thì theo tệp đó. Phần `503` do nhánh `fix/dang-bai-khi-cong-loi` làm trước sprint; đợt 1 chỉ kiểm lại (TLR-4).
 
 | Tình huống | Xử lý | Kết quả |
 | --- | --- | --- |
 | Cổng tắt cho lớp | chỉ dùng luật | đăng nếu luật cho qua |
 | Jev kết luận chắc chắn | theo kết luận | đăng, hoặc hộp thoại hai lối |
 | Jev phân vân | hỏi model sinh chữ như D60 | đăng, hoặc hộp thoại hai lối |
-| **Jev hết lượt** (hết trần riêng, hoặc trả `429`) | chỉ dùng luật | **vẫn đăng** nếu luật cho qua |
-| Jev lỗi thật (quá 800 ms, `5xx`, mất kết nối) | hỏi model sinh chữ; cũng lỗi thì chặn | như dòng «phân vân»; cả hai lỗi thì `503 POST_CHECK_UNAVAILABLE`, «Chưa đăng được, thử lại sau.» |
+| **Jev hết lượt** (hết trần riêng, hoặc `429` kéo dài 10 phút) | chỉ dùng luật | **vẫn đăng** nếu luật cho qua |
+| Jev lỗi thật (quá 800 ms, `5xx`, mất kết nối, một `429` lẻ) | hỏi model sinh chữ; cũng lỗi thì chặn | như dòng «phân vân»; cả hai lỗi thì `503 POST_CHECK_UNAVAILABLE`, «Chưa đăng được, thử lại sau.» |
 | Cần hỏi model sinh chữ nhưng hết trần hệ thống | chỉ dùng luật | vẫn đăng (T-6) |
 
 Trường hợp `503` **không** mở hộp thoại hai lối, không ghi `pii_events`, vì hệ thống không biết bài có riêng tư hay không. Chữ và tag giữ nguyên; gửi lại dùng cùng `Idempotency-Key` (lớp idempotency không lưu phản hồi 5xx).
@@ -87,9 +87,9 @@ Trường hợp `503` **không** mở hộp thoại hai lối, không ghi `pii_e
 | Mức | Khi nào | Tiêu đề chuông cho ADMIN |
 | --- | --- | --- |
 | Sắp hết | dùng từ 80 % trần riêng trong ngày | «Quyết định nhanh: đã dùng 80 % lượt hôm nay» |
-| Hết | dùng 100 % trần riêng, hoặc Jev chỉ trả `429` suốt 10 phút. `429` lẻ do giới hạn theo phút thì lượt đó chỉ dùng luật, không báo | «Quyết định nhanh: hết lượt hôm nay» |
+| Hết | dùng 100 % trần riêng, hoặc Jev chỉ trả `429` suốt 10 phút. `429` lẻ thì lượt đó hỏi model sinh chữ, không báo (Q-TH-18) | «Quyết định nhanh: hết lượt hôm nay» |
 
-- Việc **D2 làm**, Sprint 12 chỉ dùng lại. Kênh: bộ cảnh báo `decision.Alerter` đang chạy ở worker (đã gửi `DECISION_FAIL_CLOSED`), liên kết tới `/observability`. Không màn mới, không thư.
+- Làm ở đợt 0. Kênh: bộ cảnh báo `decision.Alerter` đang chạy ở worker (đã gửi `DECISION_FAIL_CLOSED`), liên kết tới `/observability`. Không màn mới, không thư.
 - Mỗi mức tối đa một cảnh báo mỗi ngày (giờ Việt Nam), nhờ khoá khử trùng theo ngày và mức. Vượt thẳng từ dưới 80 % lên hết thì chỉ gửi mức «Hết».
 - Nội dung chỉ có số lượt đã dùng và trần; không nội dung bài, không tên người, không tên lớp.
 
@@ -208,7 +208,7 @@ flowchart TD
 | FR-3 | giữ chỗ cho bài cấp đầu không còn hiện khi nhánh còn trả lời thấy được, không lộ nội dung hay tên | 01: 6, 7; 06: 10 |
 | FR-4 | từ chối trả lời bài không còn hiện và giữ chữ người dùng | 01: 8, 12 |
 | FR-5 | áp cùng một chuỗi kiểm cho câu hỏi, bình luận, trả lời và mọi lần sửa: khủng hoảng, khoá thi, giới hạn phút, tag, tường lửa | 01: 10, 11; 05: 13, 14 |
-| FR-6 | khi không kiểm được riêng tư thì trả `503`, không báo nhầm là câu hỏi riêng tư (TLR-4); phần còn lại của bảng 3.2 thuộc D2 | 01: 16 |
+| FR-6 | khi không kiểm được riêng tư thì trả `503`, không báo nhầm là câu hỏi riêng tư (TLR-4); phần còn lại của bảng 3.2 thuộc US-TH-08 | 01: 16 |
 | FR-7 | hiện vai Staff cạnh tên ở mọi nơi có tên người viết | 01: 17 |
 | FR-8 | gửi mỗi người tối đa một thông báo cho một bài, theo ưu tiên tag, trả lời, bình luận mới | 02: 1–6; 04: 14 |
 | FR-9 | mở đúng bài từ thông báo, kể cả bài đang gập | 02: 1, 7 |
@@ -436,7 +436,7 @@ Cách hoàn: đặt `ai_quota_day = NULL` trong cùng giao dịch đổi trạng
 
 | Tên | Payload | Ghi chú |
 | --- | --- | --- |
-| việc `thread.ask_ai` (mới) | `{post_id, course_id}` | hàng `ep:thread_ai`. Đọc lại bài lúc chạy: đã xoá hoặc ẩn thì dừng; hoàn lượt theo 5.11. Hết trần hệ thống thì kết thúc `SYSTEM_CAP`, **không** hoãn sang hôm sau như việc nền khác của PR C, vì câu trả lời tới trễ một ngày không còn ích |
+| việc `thread.ask_ai` (mới) | `{post_id, course_id}` | hàng `ep:thread_ai`. Đọc lại bài lúc chạy: đã xoá hoặc ẩn thì dừng; hoàn lượt theo 5.11. Hết trần hệ thống thì kết thúc `SYSTEM_CAP`, **không** hoãn sang hôm sau như việc nền khác (US-TH-09), vì câu trả lời tới trễ một ngày không còn ích |
 | `thread.ai_answered` (đã có) | thêm `post_id` | đếm lại số câu chờ duyệt |
 | `thread.post_decided` (đã có) | không đổi | |
 
@@ -642,7 +642,7 @@ Route `/threads`, `/threads/[id]`; `Page kind="read"` giữ như hiện nay. Kh�
 | --- | --- | --- |
 | 1. Câu hỏi | tên, vai nếu là Staff, thời gian, nội dung | vai là phần thêm (FR-7) |
 | 2. Câu trả lời hay nhất | nhãn xanh «Câu trả lời hay nhất», người viết, nội dung, nguồn, `Xem trong thảo luận` | chỉ có khi đã chọn; nằm cùng `Panel` với câu hỏi, cách bằng một đường kẻ 1 px |
-| 3. Thảo luận | bình luận cấp đầu, mỗi bình luận kèm nhánh | `Xem thêm` ở cuối khi còn trang |
+| 3. Thảo luận | bình luận cấp đầu, mỗi bình luận kèm nhánh | `Tải thêm` ở cuối khi còn trang |
 | 4. Ô `Bình luận` | như hiện nay | ở cuối danh sách |
 | 5. Câu hỏi tương tự | như hiện nay | |
 
@@ -705,7 +705,7 @@ Dùng chung cho câu hỏi, bình luận, trả lời, sửa bài. Là primitive
 | Trạng thái | 1440 px và 375 px |
 | --- | --- |
 | Đang tải trang | `Skeleton` trong cùng `Panel`, như hiện nay |
-| Đang tải thêm | nút `Xem thêm` khoá; nội dung cũ giữ nguyên |
+| Đang tải thêm | nút `Tải thêm` khoá; nội dung cũ giữ nguyên |
 | Lỗi tải trang | `InlineNotice` và `Thử lại` |
 | Lỗi tải thêm | dòng lỗi tại nút, `Thử lại` |
 | Chưa có bình luận | chỉ có ô `Bình luận`, không câu trống |
@@ -717,7 +717,7 @@ Dùng chung cho câu hỏi, bình luận, trả lời, sửa bài. Là primitive
 | Lớp lưu trữ | chỉ đọc, không ô nhập, không menu ghi |
 | Dòng giữ chỗ | chữ `--ep-ink-3`, không menu, không nút |
 
-Khung ngang ở 375 px: lề trang 12 px, lề `Panel` 16 px, lùi nhánh 16 px, nên phần chữ của trả lời còn khoảng 300 px. Không tràn ngang, kể cả khi bài có bảng hoặc khối mã (cuộn trong khối).
+Khung ngang ở 375 px, sau Sprint 11.5: lề trang 16 px, không khung, lùi nhánh 16 px, nên phần chữ của trả lời còn khoảng 327 px. Không tràn ngang, kể cả khi bài có bảng hoặc khối mã (cuộn trong khối).
 
 ### 7.5 Cập nhật
 
@@ -729,7 +729,7 @@ Khung ngang ở 375 px: lề trang 12 px, lề `Panel` 16 px, lùi nhánh 16 px,
 
 | Chỗ | Chữ |
 | --- | --- |
-| Nút | `Trả lời`, `Đăng`, `Huỷ`, `Thử lại`, `Xem thêm`, `Xem thêm n trả lời`, `Xem trong thảo luận` |
+| Nút | `Trả lời`, `Đăng`, `Huỷ`, `Thử lại`, `Tải thêm` (tải trang sau, theo 11.5), `Xem thêm n trả lời` (mở nhánh), `Xem trong thảo luận` |
 | Menu của Staff | `Chọn câu hay nhất`, `Xác nhận và chọn`, `Bỏ chọn` |
 | Chuông | «Có người trả lời bình luận của bạn» · «Bạn được nhắc tới trong một câu hỏi» · «AI đã trả lời bạn» · «Câu trả lời của bạn được chọn là hay nhất» |
 
@@ -751,6 +751,27 @@ Loại và khoá ở 5.13. Liên kết: `/threads/{id}?post={post}`; trang đọ
 
 Mỗi người một thông báo cho một bài; không ai được báo về việc của chính mình; người không còn `ACTIVE` không được báo. Câu AI là bài đích thì không có người được trả lời.
 
+### 7.8 Khớp với Sprint 11.5
+
+Sprint 11.5 (`FEAT-ui-refresh`) sửa màn này trước, ở PR-04. Phần giao diện của Sprint 12 chỉ bắt đầu khi **PR-04 đã lên `main`**.
+
+| Điểm | Theo 11.5 | Ở Sprint 12 |
+| --- | --- | --- |
+| Khung | một `Panel`, các phần là `PanelSection`, cách bằng đường kẻ 1 px; < 720 không khung | «Câu trả lời hay nhất» là **một `PanelSection`** ngay sau câu hỏi. Không thêm `Panel` |
+| Thứ tự | câu hỏi · các bài trả lời · «Bình luận» · «Câu hỏi tương tự» | chèn «Câu trả lời hay nhất» vào vị trí thứ hai; còn lại giữ |
+| Đỏ | nút chính, khẩn, lỗi, xoá | mỗi màn một nút đỏ. Ô «Bình luận» luôn mở nên `Đăng` ở đó là nút đỏ; khi đang mở ô trả lời thì `Đăng` của ô trả lời đỏ, nút ở ô «Bình luận» về dạng phụ |
+| Xanh | đã xác nhận | nhãn «Câu trả lời hay nhất», «Đã có câu trả lời» |
+| Nút trong bài | `Button` cỡ `sm`: 32 px, cảm ứng 44 | `Trả lời`, `Xem thêm n trả lời`, `Thử lại` |
+| Hàng danh sách | cả hàng là một liên kết, có `›`, cắt 2 dòng | nhãn mới nằm ở dòng meta, không làm hàng cao thêm |
+| Vạch trái của bài AI | 1 px: `rule` khi chờ, xanh khi đã xác nhận | dùng lại cho câu AI trong nhánh |
+| Người viết, nhãn | «Trợ lý AI»; hai nhãn chờ theo vai, qua `answerLabel(state, staff)` | dùng đúng hàm đó |
+| Cỡ chữ | nội dung 16, phụ 14, meta 13 | tên 16 / 500; «Trả lời {tên}» và thời gian là meta |
+| Ngày giờ | `formatWhen` | như vậy |
+| Khoá tìm trong test | giữ `data-part` cũ | thêm `best-answer`, `branch`, `reply`, `mention-list` |
+| Thành phần mới | khai báo ở `/dev/ui` và `registry.ts` | `MentionTextarea` |
+| Cổng máy | `ui-antipatterns.sh` bản mới, K1–K10 | trong G6 của plan |
+| Ảnh mốc | thêm `thread-detail` sau PR-03 | lấy lại ảnh này và `threads` ở mỗi đợt, duyệt theo plan 11.5 mục 5 |
+
 ## 8. Phi chức năng
 
 | Nhóm | Yêu cầu | Cách kiểm |
@@ -761,9 +782,9 @@ Mỗi người một thông báo cho một bài; không ai được báo về vi
 | Chuông | ≤ 5 giây | test tích hợp |
 | AI | câu trả lời hiện trong 5 giây sau khi lưu; không chờ việc trích PDF (TLR-14) | E2E; test chạy cùng lúc với một việc nạp tệp |
 | Lời gọi mỗi lượt `@AI` | 1 decision, 1 nhúng, 1 sinh chữ; thử lại khi lỗi tối đa 3 lần; bài bị sửa giữa chừng thì sinh lại tối đa một lần (TLR-18) | đếm ở nhà cung cấp giả |
-| Làn | mọi lời gọi của `@AI` ở `NEAR_REALTIME`, kể cả decision (T-2; D2 làm phần decision, TLR-4) | đọc `llm_audit` |
+| Làn | mọi lời gọi của `@AI` ở `NEAR_REALTIME`, kể cả decision (T-2; phần decision làm ở US-TH-08) | đọc `llm_audit` |
 | Chi phí | không tăng trần: 55 sinh viên × 5 lượt = 275 lượt sinh chữ mỗi ngày | tính |
-| Trần decision | riêng; mức cụ thể lấy từ số đo D1 (Q-TH-17); cảnh báo ADMIN ở 80 % và khi hết (3.2) | test của việc D2 |
+| Trần decision | riêng; mức cụ thể lấy từ số đo D1 (Q-TH-17); cảnh báo ADMIN ở 80 % và khi hết (3.2) | `TestDecisionQuotaAlert` |
 | Riêng tư | không họ tên **sinh viên**, MSSV, email, `member_id` trong lời gọi ra ngoài, trong log, trong URL. Giới hạn đã biết: tên Staff do người dùng gõ tay không được che (L-5, TLR-26) | test chặn yêu cầu, quét log |
 | Lưu tên | không bảng nào **của Threads** (`forum_*`) lưu họ tên người được tag (TLR-17) | quét các bảng `forum_*` |
 | Đồng thời | một thứ tự khoá cho mọi đường ghi (5.15) | `TestThreadLockOrder` |
@@ -793,8 +814,8 @@ Số đo phải ghi cỡ mẫu và cấu hình. Chưa có số thì ghi «chưa 
 | Đơn vị | `TestMentionPersonalRule`: bộ câu hai chiều (TLR-3) | 04: 10, 12 |
 | Tích hợp | `TestAskAI*`, gồm giao lại, song song, hoàn lượt, Redis lỗi, xoá trước và sau `ai_started_at`, trần câu hỏi tính cả bài đã xoá, kẹt 10 phút, sửa giữa chừng, câu trả lời rỗng (TLR-2, 13, 18, 21) | 05 |
 | Tích hợp | `TestManyAI*`: tri thức, đếm, sửa câu hỏi, câu hỏi tương tự (TLR-11) | 06 |
+| Đợt 0 | các test ở `SRS-DOT-0.md` mục 4 | 08, 09 |
 | Tích hợp | `TestPostCheckUnavailable`: `FAIL_CLOSED` trả `503`, không `pii_events`, không báo riêng tư (TLR-4) | 01: 16 |
-| Bảng, **việc D2** | `TestPostGateFallbackMatrix`: sáu dòng của bảng 3.2 | 3.2 |
 | Kiến trúc | `TestForumBodyReadersRender`: mọi truy vấn đọc `body` đi qua hàm 5.7 | 5.7 |
 | Kiến trúc, đã có | `TestAllWritePathsUseFirewall`, `TestNotificationsOnlyViaNotify`, `TestForumQueriesFilterHidden`, `TestDecideCallersAllowlist` | phải còn xanh |
 | Quyền | `TestThreadDiscussionRBAC`: từng đường mới × sáu loại người | 07: 8 |
@@ -816,7 +837,7 @@ Theo US-TH-07 AC1, ở lớp demo, qua `scripts/seed.mjs`. Mọi tên là tên m
 
 | # | Nội dung | Trả lời |
 | --- | --- | --- |
-| T-1 | Cổng D2 hỏi nhiều câu trong một lời gọi, nên hợp đồng `Cascade` phải đổi | thuộc việc D2; Threads chỉ dùng |
+| T-1 | Cổng D2 hỏi nhiều câu trong một lời gọi, nên hợp đồng `Cascade` phải đổi | D2a làm phần nhiều câu; US-TH-08 làm phần nguyên nhân |
 | T-2 | Làn của lời gọi decision từ worker | cho phép `NEAR_REALTIME` |
 | T-3 | Kiểm khủng hoảng trước khoá giờ thi khi đăng câu hỏi | đồng ý |
 | T-4 | Câu AI đầu cũng qua cổng D2 | có |

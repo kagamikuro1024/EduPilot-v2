@@ -27,7 +27,7 @@ Câu hỏi mở và chỗ bản đề xuất lệch với mã: `QUESTIONS.md` (m
 
 ### Khi cổng phân loại lỗi hoặc hết lượt
 
-Bảng này do **việc D2** làm. Sprint 12, đợt 1, chỉ làm phần `503` của dòng «lỗi thật» (TLR-4).
+Bảng này do **US-TH-08** (đợt 0) làm; bản đủ bảy tình huống ở `SRS-DOT-0.md` 2.3. «Lỗi thật» gồm cả một `429` lẻ; `429` kéo dài 10 phút mới là hết lượt (Q-TH-18).
 
 | Tình huống | Bình luận, trả lời (kiểm riêng tư) | `@AI` (kiểm phạm vi) |
 | --- | --- | --- |
@@ -46,13 +46,15 @@ Bảng này do **việc D2** làm. Sprint 12, đợt 1, chỉ làm phần `503` 
 | US-TH-02 | Thông báo khi được trả lời, một sự kiện báo một lần | Must | M | 01b |
 | US-TH-03 | Câu trả lời hay nhất | Must | M | không; AC6 dùng phần tri thức theo từng bài |
 | US-TH-04 | Tag người trong lớp | Should | L | 02 |
-| US-TH-05 | Tag `@AI` trong nhánh | Should | L | 01, 04, PR #34, phần trả lời tự nhiên (A2, A3), trần hệ thống (C), cổng D2 |
+| US-TH-05 | Tag `@AI` trong nhánh | Should | L | 01, 04, 08, 09, phần trả lời tự nhiên (A3) |
 | US-TH-06 | Duyệt nhiều câu AI trong một câu hỏi | Must nếu làm 05 | M | 05 |
 | US-TH-07 | Dữ liệu mẫu, E2E, bộ đo `@AI` | Must | M | các story được làm |
+| US-TH-08 | Cổng phạm vi cho câu AI đầu, luật hết lượt, cảnh báo ADMIN (**đợt 0**) | Must | M | D2a, #43 |
+| US-TH-09 | Trần lời gọi toàn hệ thống (**đợt 0**) | Must | L + M | không |
 
 US-TH-01 chia hai phần, 02 nâng lên M (TLR-27). Cỡ là ước lượng, dev chưa xác nhận.
 
-Thiếu thời gian thì cắt từ dưới lên: 05 cùng 06, rồi 04. Hết đợt 2 mà 05, 06 chưa đủ điều kiện thì chuyển sang sprint sau. US-TH-07 luôn làm, theo phần còn lại.
+Thiếu thời gian thì cắt từ dưới lên: 05 cùng 06, rồi 04. Hết đợt 2 mà 05, 06 chưa đủ điều kiện thì chuyển sang sprint sau. US-TH-07 luôn làm, theo phần còn lại. US-TH-08, 09 làm đầu tiên và không cắt.
 
 ---
 
@@ -262,7 +264,7 @@ Kiểm: `go test -tags integration ./internal/thread -run 'TestAskAI'`; bộ đo
 - AI tự tham gia; chữ chạy dần trong Threads; nhận ra đề bài tập đang mở bằng so khớp nội dung.
 
 ### Phụ thuộc
-- US-TH-01, US-TH-04; PR #34 (hạn mức người, giới hạn phút); A2, A3 (mã từ chối, lời nhắc mới); PR C (trần hệ thống, hoãn việc nền); cổng D2 đã ghép và đạt số đo D1 (Q-TH-15). US-TH-06 phải lên **cùng đợt**.
+- US-TH-01, US-TH-04; PR #34 (hạn mức người, giới hạn phút); A3 (mã từ chối, lời nhắc mới); US-TH-08, US-TH-09 (đợt 0) đã lên và đạt số đo. US-TH-06 phải lên **cùng đợt**.
 
 ---
 
@@ -321,3 +323,59 @@ Kiểm: `node scripts/seed.mjs` hai lần; `$PW threads-discussion.spec.ts`; bá
 
 ### Phụ thuộc
 - Các story được làm trong sprint; eval Threads hiện tại đã đạt.
+
+---
+
+## US-TH-08: Lớp muốn vẫn đăng được bài khi cổng phân loại hết lượt, và AI không trả lời câu lạc đề ở Threads
+Ưu tiên: Must · Ước lượng: M · Sprint: 12, **đợt 0** (việc D2b, chủ dự án dời vào 14/12)
+
+Truy vết: PRD M1, M2; F4; D60; thiết kế D2 mục 6. Chi tiết: `SRS-DOT-0.md` mục 2.
+
+### Tiêu chí nghiệm thu
+- AC1 (hết lượt vẫn đăng). Given Jev đã dùng hết trần riêng trong ngày, hoặc chỉ trả `429` suốt 10 phút When sinh viên đăng bài mà luật cho qua Then bài đăng ngay, không lời gọi nào tới mô hình sinh chữ; bài luật chặn thì vẫn bị chặn như thường.
+- AC2 (lỗi thật). Given Jev quá giờ, `5xx`, mất kết nối hoặc `429` lẻ When đăng Then mô hình sinh chữ quyết thay, tối đa 6 giây.
+- AC3 (nhánh lỗi: cả hai lỗi). Given Jev và mô hình sinh chữ đều lỗi When đăng Then không đăng, «Chưa đăng được, thử lại sau.», chữ giữ nguyên, không báo là câu hỏi riêng tư, không ghi `pii_events`; bấm `Đăng` lại không tạo hai bài.
+- AC4 (hết trần hệ thống). Given cần hỏi mô hình sinh chữ nhưng hệ thống đã hết lượt Then chỉ dùng luật và vẫn đăng.
+- AC5 (cảnh báo). Given lượt Jev chạm 80 %, rồi 100 % trần Then mỗi ADMIN nhận đúng một chuông cho mỗi mức trong ngày; nhảy thẳng lên hết thì chỉ một chuông «hết»; nội dung chỉ có số lượt. Không gửi cho giảng viên, sinh viên.
+- AC6 (câu AI đầu, lạc đề). Given cổng bật When sinh viên đăng câu ngoài phạm vi lớp Then bài vẫn đăng, AI không sinh chữ và không trả lời.
+- AC7 (câu AI đầu, đúng bài). Given câu hỏi đúng môn viết không dấu hoặc nói đời thường Then được trả lời; chặn oan ≤ 5 % trên bộ câu của D2a cộng 30 câu hỏi viết kiểu Threads.
+- AC8 (cổng không dùng được). Given cổng tắt, phân vân, lỗi hoặc hết lượt Then câu AI đầu chạy **đúng như trước** đợt này.
+- AC9 (không chậm chat). Given nhiều câu hỏi mới cùng lúc Then lời gọi decision từ worker đi làn `NEAR_REALTIME`, p95 của chat không đổi.
+- AC10 (riêng tư). Given bài có tên sinh viên, MSSV Then yêu cầu gửi Jev đã che; không có tên người đăng.
+
+Kiểm: `go test ./internal/llm ./internal/decision ./internal/thread -run 'TestPostGateFallbackMatrix|TestCascadeCause|TestDecision|TestThreadScopeGate'`.
+
+### Ngoài phạm vi của story này
+- Nhận ra câu xin lời giải (US-TH-05 AC15, đợt 3); thư cảnh báo; màn xem lượt còn lại.
+
+### Phụ thuộc
+- D2a và #43 đã lên `main`.
+
+---
+
+## US-TH-09: Chủ dự án muốn tổng lời gọi AI mỗi ngày có trần cứng mà giảng viên vẫn làm việc được
+Ưu tiên: Must · Ước lượng: L + M · Sprint: 12, **đợt 0** (việc C, chủ dự án dời vào 14/12)
+
+Truy vết: `SYSTEM_DESIGN.md` (hạn mức, làn); D47; kế hoạch hạn mức (b). Chi tiết: `SRS-DOT-0.md` mục 3.
+
+### Tiêu chí nghiệm thu
+- AC1 (trần cứng). Given trần 1.500 When 50 yêu cầu chạy song song lúc còn 10 lượt Then đúng 10 lời gọi ra nhà cung cấp. Lần thử lại, chuyển dự phòng và từng lô nhúng đều tính.
+- AC2 (sinh viên dừng trước). Given sinh viên cả trường đã dùng 1.200 lượt Then chat của sinh viên báo «Trợ lý AI đã dừng trả lời hôm nay. Thử lại vào ngày mai.», chữ trong ô còn nguyên, lượt riêng trong ngày không bị trừ.
+- AC3 (giảng viên vẫn dùng được). Given sinh viên và việc nền đã dùng hết phần của mình When giảng viên hỏi Trợ lý AI hoặc gợi ý rubric Then vẫn chạy, cho tới 1.500.
+- AC4 (hoãn việc nền). Given tổng chạm mốc gần hết When có tài liệu mới, bài mới cần chấm Then việc được dời sang ngày mai, không báo lỗi, không mất lần thử; Staff thấy «Dời sang mai»; sau 00:00 việc tự chạy xong.
+- AC5 (Threads). Given hệ thống hết lượt Then đăng câu hỏi, bình luận vẫn được; AI không trả lời; lượt AI của sinh viên được hoàn.
+- AC6 (decision riêng). Given hệ thống hết lượt sinh chữ Then Jev vẫn được gọi; Given Jev hết lượt Then chat vẫn trả lời. Hai bộ đếm không cộng vào nhau.
+- AC7 (khủng hoảng). Given hết lượt When sinh viên gửi tin khủng hoảng Then vẫn nhận đủ phần hỗ trợ như thường.
+- AC8 (nhánh lỗi: Redis hỏng). Given không đọc được bộ đếm Then không lời gọi nào ra ngoài; người dùng thấy câu lỗi tạm thời, **không** thấy câu «đã dừng hôm nay»; việc nền thử lại sau.
+- AC9 (worker chết). Given worker chết giữa lúc dời việc Then việc không mất và không cho ra hai kết quả.
+- AC10 (sang ngày). Given 00:00 giờ Việt Nam Then mọi nhóm dùng lại được; việc hoãn rải trong 30 phút, không dồn một lúc.
+- AC11 (tắt). Given biến trần bằng 0 Then hành vi giống hệt trước đợt này.
+- AC12 (phân quyền). Given sinh viên Then phản hồi API không có số lượt của hệ thống hay của người khác.
+
+Kiểm: `go test -tags integration ./internal/llm ./internal/ingest ./internal/grading ./internal/platform/outbox -run 'TestDailyCap'`; `$PW daily-cap.spec.ts`; thử trần thấp trên máy chủ thật (`SRS-DOT-0.md` mục 5).
+
+### Ngoài phạm vi của story này
+- Sửa trần trên web; trần theo từng lớp; biểu đồ lượt dùng.
+
+### Phụ thuộc
+- PR #34 (đã lên). Độc lập với US-TH-08, trừ AC4 của US-TH-08.
