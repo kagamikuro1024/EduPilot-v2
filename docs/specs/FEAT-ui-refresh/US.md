@@ -162,30 +162,32 @@ Cỡ M · PR-08
 
 ### US-UIR-09: Mở ứng dụng là thấy việc nào làm trước
 Cỡ L · PR-09
-- AC1. S09-1…S09-16 đạt ở bốn vai.
-- AC2 (một nút đỏ). Given 9 việc ở ba nhóm Then đúng một nút đỏ; tám hàng còn lại bấm được cả hàng; nhãn nút nói đúng việc, không còn «Mở».
+- AC1. S09-1…S09-16 đạt ở bốn vai. S09-17: trang lỗi tự phục hồi đúng một lần. Nếu thành công thì trở về màn đang mở; nếu vẫn lỗi thì chỉ có «Thử lại» và «Về Hôm nay» (P-11-235).
+- AC2 (một nút đỏ). Giữ thứ tự việc. Việc thường đầu tiên có đích nhận nút chính; các việc thường có đích còn lại bấm được cả hàng. Hàng thiết lập giữ lối riêng. Không có việc thường có đích thì không có nút chính; khi rỗng chỉ có tiêu đề (P-11-234).
 - AC3 (thanh bên). Given giảng viên có 16 mục ở 1440 × 900 Then thấy đủ, không cuộn; mục đang chọn phân biệt được khi ảnh chuyển thang xám.
-- AC4 (quản trị ở 360). Thanh trên và thanh đáy mỗi nhãn một dòng.
+- AC4 (quản trị ở 360). Với cỡ chữ mặc định, thanh trên và thanh đáy mỗi nhãn một dòng. Ở chữ 200%, không ép nhãn phải một dòng (P-11-235).
 
 ### US-UIR-10: Các màn của giảng viên và trợ giảng theo cùng một kiểu
 Cỡ L, tách 10a, 10b, 10c · PR-10
 - AC1. S10-1…S10-24 đạt.
-- AC2 (Sổ điểm chưa có công thức). Given lớp mới When mở Then đúng một lời mời làm việc trên màn.
-- AC3 (Tài liệu). Lệnh ở menu giữ quyền từng mục. Đáp án ở lớp gốc vẫn đổi loại được nhưng không bật hiển thị cho sinh viên; tài liệu chia sẻ không cho sửa ở lớp nhận. Lệnh khoá không gửi PATCH, «Hoàn tác» dùng version mới, lỗi trả lại giá trị cũ. Dùng phím được trong menu con; kéo tệp vào bất kỳ đâu trên trang đều tải lên được.
-- AC4 (bộ lọc). Given chọn hai bộ lọc ở Ngân hàng câu hỏi Then hai chip hiện, gỡ từng chip được, tải lại trang vẫn còn.
+- AC2 (Sổ điểm). Chưa có bản công thức: giảng viên thấy một lối thiết lập, trợ giảng không có nút. Có bản nháp: «Xác nhận công thức» của giảng viên mở màn công thức, không xác nhận ngay; «Chốt điểm» vẫn khoá. Trợ giảng chỉ có lối xem công thức (P-11-237).
+- AC3 (Tài liệu). Lệnh ở menu giữ quyền từng mục. Đáp án ở lớp gốc vẫn đổi loại được nhưng không bật hiển thị cho sinh viên; tài liệu chia sẻ không cho sửa ở lớp nhận. Lệnh khoá không gửi PATCH, «Hoàn tác» dùng version mới, lỗi trả lại giá trị cũ. Dùng phím được trong menu con. Thả một tệp hợp lệ vào vùng nội dung Tài liệu chỉ tải một lần; thả tệp sai không gọi upload (P-11-238).
+- AC4 (bộ lọc). Ngân hàng câu hỏi có chữ tìm và hai bộ lọc: thấy hai chip, gỡ được từng chip. «Bỏ lọc» xoá chip nhưng giữ chữ tìm. Tải lại và Back/Forward khôi phục theo URL; lối mở bằng `review_status` vẫn dùng được (P-11-236).
 
 ### US-UIR-11: Các màn của sinh viên theo cùng một kiểu
 Cỡ M · PR-11
 - AC1. S11-1…S11-12 đạt.
 - AC2 (không lộ). Given bài thi chưa công bố điểm, bài tập còn nháp Then không điểm, không đáp án, không nhãn rủi ro nào hiện ra (quét DOM và phản hồi API).
-- AC3 (375 px). Mọi màn dùng được một tay, vùng bấm ≥ 44.
-- AC4 (hạn nộp). Đồng hồ giả chạy trước, đúng và qua hạn mà không tải lại trang: nút «Nộp bài» chỉ ở bài chưa nộp gần hạn nhất chưa quá; sau hạn chuyển sang bài kế tiếp hoặc biến mất. Bài quá hạn vẫn mở chi tiết.
+- AC3 (375 px). Màn sinh viên dùng được một tay, vùng bấm ≥ 44. Màn thi code ở 375 giữ cảnh báo cần màn ≥ 1.024 px theo §6.14, không yêu cầu chạy code trên màn hẹp (P-11-240).
+- AC4 (hạn nộp). Đồng hồ giả chạy trước, đúng và qua hạn mà không tải lại trang: nút «Nộp bài» chỉ ở bài chưa nộp gần hạn nhất chưa quá; trùng hạn thì ở hàng đứng trước. Sau hạn chuyển sang bài kế tiếp hoặc biến mất. Bài quá hạn vẫn mở chi tiết (P-11-239).
 - AC5 (thời gian học). Các tuần toàn 0 hoặc toàn 30 đều bỏ biểu đồ, giữ một dòng dùng số thật của tuần này. Kiểm thêm các tuần khác nhau và không có mẫu.
+- AC6 (bài thi và thiết bị). Gộp lớp vẫn chỉ có một nút chính, xét giờ còn lại theo S11-6. Bài đã công bố phân biệt điểm 0, «Chưa có điểm» và «Không làm bài». Nút «Xem tất cả (N)» tính cả thiết bị này; đăng xuất mọi thiết bị khác gồm cả phiên đang ẩn (P-11-239, P-11-240).
 
 ### US-UIR-12: Các màn của quản trị theo cùng một kiểu
 Cỡ M · PR-12
 - AC1. S12-1…S12-10 đạt.
-- AC2 (mỗi số một chỗ). Mỗi chỉ số 24 giờ qua hiện một lần, có nhãn riêng. Không có lượt gọi nhưng còn bài đang chờ thì vẫn hiện số hàng đợi; bộ lọc «Yêu cầu» không đổi các số này.
+- AC2 (mỗi số một chỗ). Mỗi chỉ số 24 giờ qua hiện một lần, có nhãn riêng. Dù không có lượt gọi, khối vẫn hiện nếu còn bài chờ, đang chạy, lỗi hết lượt thử hoặc số liệu lượt chấm. Tổng quan rỗng không che «Quyết định nhanh» hay «Yêu cầu»; bộ lọc «Yêu cầu» không tải lại tổng quan (P-11-241).
+- AC3 (Tích hợp). SMTP không có biểu mẫu lưu. Chỉ hiện «Bật» và «Lưu» ở IMAP/Teams khi có quyền sửa. Các lối thử, đồng bộ và điều kiện khoá giữ theo quyền hiện có (P-11-242).
 
 ### US-UIR-13: Chat riêng thoáng hơn
 Cỡ M · PR-13 · sau A3, D2 và các PR đụng `RealChat.tsx`
@@ -197,7 +199,8 @@ Cỡ M · PR-13 · sau A3, D2 và các PR đụng `RealChat.tsx`
 Cỡ M · PR-14 · #43 đã vào `main` (`4ea50e8a`)
 - AC1. S14-1…S14-8 đạt, gồm khối nhập khoá do #43 thêm.
 - AC2 (khoá). Không khoá nào hiện lại sau khi lưu; ô khoá luôn trống khi mở.
-- AC3 (đường cấu hình). Không có nhà cung cấp, chỉ Jev, chỉ chat hoặc đã đổi một phần: vẫn có lối thêm đúng loại đang thiếu và chọn mô hình cho mọi tác vụ. Chỉ thu gọn tóm tắt dự phòng.
+- AC3 (đường cấu hình). Không có nhà cung cấp, chỉ Jev, chỉ chat hoặc đã đổi một phần: vẫn có lối thêm đúng loại đang thiếu và chọn mô hình chính cho mọi tác vụ. Thu gọn tóm tắt không làm mất lối thêm, đổi thứ tự hay bỏ dự phòng; Jev không vào chuỗi chat (P-11-243).
+- AC4 (hạn mức). Kiểm tỷ lệ trước và đúng 80%, trước và từ 100% trở lên, và không có hạn mức. Màu dùng tỷ lệ chưa làm tròn, thanh không dài quá 100%; không có hạn mức thì không có thanh (P-11-243).
 
 ### US-UIR-15: Trang đăng nhập và trang giới thiệu cùng diện mạo với ứng dụng
 Cỡ M · PR-15 · sau PR-13 · merge khi chủ dự án đã xem ảnh
