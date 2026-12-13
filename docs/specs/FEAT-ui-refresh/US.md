@@ -1,8 +1,8 @@
 # FEAT-ui-refresh: Sửa giao diện theo bản đánh giá (Sprint 11.5)
 
-Phiên bản 0.1 (M1) · 2026-12-14 · Trạng thái: **DRAFT**, chờ PM duyệt. **Chưa code.**
+Phiên bản 0.2 (M2) · 2026-12-14 · Trạng thái: **DRAFT**, chờ PM duyệt. **Chưa code.**
 Nguồn: `docs/ui-review/README.md` + 61 ảnh (PR #39, đã merge), kiểm lại với `main` @ `49333eca`.
-Đi kèm: `SRS.md` (bảng truy vết, token, thành phần, từng màn), `docs/sprints/11.5/plan.md` (M4).
+PM duyệt M1 ngày 14/12: Q-UI-1…10 theo đề xuất, Q-UI-11 theo đề xuất kèm điều kiện. Đi kèm: `SRS.md` (bảng truy vết, token, thành phần, từng màn), `docs/sprints/11.5/plan.md` (M4).
 
 ## 1. Mục tiêu
 
@@ -45,7 +45,9 @@ Phát hiện **sai** đáng chú ý: công tắc không hề đỏ; ô điểm d
 
 ## 4. Câu cần PM quyết
 
-Mỗi câu có sẵn đề xuất; PM trả lời «theo đề xuất» là đủ.
+**PM chốt 14/12: Q-UI-1…11 theo đề xuất.** Ghi thêm của PM: Q-UI-4, người trả lời ghi «Trợ lý AI» ở mọi nơi. Q-UI-5, đặc tả Sprint 12 đã sửa (`a28d1701`). Q-UI-6, danh sách chữ cũ → mới ở SRS 4.3. Q-UI-11, PR-15 chỉ merge khi chủ dự án đã xem ảnh trước / sau. Q-UI-1, Q-UI-2: dev làm ngay, trước sprint (SRS 2.5).
+
+**Còn chờ PM:** Q-UI-12.
 
 | Mã | Câu hỏi | Đề xuất của BA |
 | --- | --- | --- |
@@ -61,12 +63,15 @@ Mỗi câu có sẵn đề xuất; PM trả lời «theo đề xuất» là đ�
 | Q-UI-10 | Nhật ký: «TS. A ghi điểm cộng cho B» và gộp hàng giống nhau | Sprint này **dịch mã sang tiếng Việt ở frontend** («Điểm cộng · Thêm»). Tên người bị tác động không có trong API; gộp khi phân trang dễ sai số đếm. Cả hai bỏ |
 | Q-UI-11 | Trang giới thiệu: chủ dự án đã duyệt bản v2 (P-91). Được bỏ dải đen và viết lại mục kỹ thuật không? | Bỏ dải đen (thành nền xám), giữ 9 mục; mục kỹ thuật đổi sang lợi ích cho lớp học, số đo giữ nguyên. **Cần chủ dự án xem ảnh** trước khi merge PR-15 |
 
+| Q-UI-12 | D3 ghi «bảng không cuộn riêng». Sổ điểm có nhiều cột, sửa trong ô, cần cả đầu bảng lẫn cột tên cùng dính | Cho **một ngoại lệ là Sổ điểm**. Trình duyệt không cho một bảng vừa cuộn ngang trong khung, vừa dính đầu bảng theo trang. Các bảng khác đều cuộn cùng trang |
+
 ## 5. Danh sách story
 
 Tiêu chí nghiệm thu của từng story viết ở M3. «PR» là số thứ tự trong kế hoạch, không phải số PR trên GitHub.
 
 | Story | Nội dung | PR |
 | --- | --- | --- |
+| US-UIR-00 | Đổi chữ do backend sinh (Go, không đổi API) | PR-00 |
 | US-UIR-01 | Token màu, chữ, bo góc, bóng, vòng focus | PR-01 |
 | US-UIR-02 | Nút, khung, bộ chọn phân đoạn, công tắc, dòng cài đặt, trạng thái rỗng, ngày giờ | PR-02 |
 | US-UIR-03 | Bảng cuộn cùng trang, đầu bảng dính, hàng bấm được, tải thêm, hết `nested-interactive` | PR-03 |
