@@ -53,7 +53,7 @@ var (
 	reOutcome   = regexp.MustCompile(`\b(ket qua|tong ket)\b`)
 	reStudyWord = regexp.MustCompile(`\b(diem|hoc|bai|thi|kiem tra|mon|lop|ky)\b`)
 	reNotAbsent = regexp.MustCompile(`\bnghi (viec|le|he|tet|mat|duong|huu|ngoi|trua|ti|choi)\b|\bvang (khach|nguoi|ve)\b`)
-	reAbsent    = regexp.MustCompile(`\b(vang|diem danh|chuyen can|ghi (la )?(di )?muon|di (hoc )?muon (lan|may|buoi|bao nhieu))\b`)
+	reAbsent    = regexp.MustCompile(`\b(vang|diem danh|chuyen can|ghi (la )?(di )?(muon|tre)|di (hoc )?(muon|tre) (lan|may|buoi|bao nhieu))\b`)
 	reDayOff    = regexp.MustCompile(`\bnghi\b`)
 	reClassUnit = regexp.MustCompile(`\b(buoi|tiet|hoc|lop|phep)\b`)
 )
@@ -90,13 +90,13 @@ func asksFormula(k string) bool {
 }
 
 var (
-	reWhen        = regexp.MustCompile(`\b(tuan nay|tuan sau|tuan toi|trong tuan|sap toi|ngay mai|hom nay|thang nay|\d+ (ngay|tuan) (toi|sap toi))\b`)
+	reWhen        = regexp.MustCompile(`\b(tuan nay|tuan sau|tuan toi|trong tuan|sap toi|ngay mai|hom nay|thang nay|(\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi) (ngay|tuan) (toi|sap toi))\b`)
 	reDeadline    = regexp.MustCompile(`\b(han nop|han cuoi|den han|deadline|lich hoc)\b`)
 	reNotClassDue = regexp.MustCompile(`\b(don|thue|ho so|hoc phi|tien)\b`)
 	reSched       = regexp.MustCompile(`\b(lich|buoi|tiet|su kien|hoat dong|han|nop|bai tap|kiem tra|hoc|viec gi|thi)\b`)
 	reSchedHard   = regexp.MustCompile(`\b(lich|buoi|su kien|han nop|nop)\b`)
 	reLeisure     = regexp.MustCompile(`\b(thoi tiet|troi|mua|nang|phim|rap|bong da|tran dau|thi dau|ve (tau|xe|may bay|xem)|gia (vang_?|xang)|nhac|du lich|concert)\b`)
-	reUpcomeFill  = regexp.MustCompile(`^(tuan|nay|sau|toi|trong|sap|ngay|mai|hom|thang|\d+|co|gi|viec|khong|a|the|vay|nhe|cho|em|minh|ban|lop|hoi|la|nhi|xin|chao|va)$`)
+	reUpcomeFill  = regexp.MustCompile(`^(tuan|nay|sau|toi|trong|sap|ngay|mai|hom|thang|\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi|co|gi|viec|khong|a|the|vay|nhe|cho|em|minh|ban|lop|hoi|la|nhi|xin|chao|va)$`)
 )
 
 // asksUpcoming: hỏi lịch / hạn nộp sắp tới của lớp. Mốc thời gian đứng một mình không đủ («hôm nay có trận nào», «ngày mai mưa không»).

@@ -228,3 +228,51 @@ func TestMissingQTMatchesByKey(t *testing.T) {
 	require.Equal(t, []string{"thực hành"}, missingQT(comps, mine, map[string]decimal.Decimal{"weekly": decimal.NewFromInt(7)}))
 	require.Len(t, missingQT(comps, nil, nil), 3)
 }
+
+// TestTotalBeforeLock: lớp chưa chốt: đủ điểm đã công bố thì nói kết quả hàm tính; cuối kỳ dưới ngưỡng trượt thì phải nói, kể cả còn thiếu thành phần.
+func TestTotalBeforeLock(t *testing.T) {
+	t.Parallel()
+	asks := []string{"Với điểm hiện tại em có qua môn không?", "voi diem hien tai em co qua mon k", "Tổng kết môn này em được mấy, xếp chữ gì?", "dtk mon nay cua e dc may"}
+	for extra, want := range map[string]string{
+		`"provisional":{"hp":"6","letter":"C"}`: "Tính theo điểm đã công bố, tổng kết là 6 (C). Giảng viên chưa chốt.",
+		`"provisional":{"hp":"6.5","letter":"F","failed":"Điểm thi cuối kỳ dưới 3"},"final_failed":"Điểm thi cuối kỳ dưới 3"`: "Tính theo điểm đã công bố, tổng kết là 6,5 (F): không đạt. Điểm thi cuối kỳ dưới 3. Giảng viên chưa chốt.",
+		`"final_failed":"Điểm thi cuối kỳ dưới 3"`: "Điểm thi cuối kỳ dưới 3 nên học phần không đạt. Lớp chưa chốt điểm tổng kết.",
+		`"qt":"7"`: "Lớp chưa chốt điểm tổng kết.",
+	} {
+		for _, text := range asks {
+			r, src, g := scoreRig(t)
+			src.summary = `{"status":"IN_PROGRESS","components":[],` + extra + `}`
+			require.Equal(t, want, r.respond(t, text).Canned, text)
+			require.Zero(t, g.calls.Load(), text)
+		}
+	}
+}
+
+// TestUnaccentedScoreQuestions: dạng không dấu và viết tắt của câu hỏi điểm tối thiểu và đi muộn.
+func TestUnaccentedScoreQuestions(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"em can thi ck may diem de dc B", "can may d ck de duoc B", "cuoi ki phai dc bn diem de dat B", "Cần mấy điểm cuối kỳ để được B"} {
+		r, src, g := scoreRig(t)
+		src.what = `{"min_final_exam_score":"9.84","reachable":true}`
+		require.Equal(t, "Bạn cần thi cuối kỳ ít nhất 9,84 để được B.", r.respond(t, text).Canned, text)
+		require.Equal(t, "B", src.letter, text)
+		require.Zero(t, g.calls.Load(), text)
+	}
+	for _, text := range []string{"em co bi ghi di muon lan nao k", "e di tre may buoi r", "em di hoc muon may lan roi"} {
+		r, _, g := scoreRig(t)
+		require.Contains(t, r.respond(t, text).Canned, "đi muộn 1 buổi", text)
+		require.Zero(t, g.calls.Load(), text)
+	}
+}
+
+// TestUpcomingCountWords: «hai tuần tới» đọc lịch 14 ngày như «2 tuần tới».
+func TestUpcomingCountWords(t *testing.T) {
+	t.Parallel()
+	for text, days := range map[string]int{
+		"Hai tuần tới lớp có việc gì phải nộp không?": 14, "hai tuan toi lop co gi phai nop k": 14, "2 tuần tới có gì không": 14, "ba ngày tới có lịch gì": 3,
+		"Mười ngày tới lớp có bài kiểm tra nào không": 10, "Từ tuần tới lớp có lịch gì": 7, "Tuần tới có gì phải nộp": 7,
+	} {
+		require.Equal(t, IntentUpcoming, DetectIntent(text), text)
+		require.Equal(t, days, UpcomingDays(text), text)
+	}
+}

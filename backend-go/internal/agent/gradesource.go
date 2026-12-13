@@ -88,7 +88,16 @@ func (a GradeAdapter) Summary(ctx context.Context, tc TrustedContext) (Facts, bo
 		return nil, false, ErrNoScheme
 	}
 	f, err := factsOf(m)
-	return f, err == nil, err
+	if err != nil {
+		return nil, false, err
+	}
+	if m.Provisional != nil {
+		f["provisional"] = m.Provisional
+	}
+	if m.FinalFailed != "" {
+		f["final_failed"] = m.FinalFailed
+	}
+	return f, true, nil
 }
 
 // NeedScoresError: chưa đủ điểm để tính thử. Missing là tên thành phần còn thiếu; Unknown là thành phần người dùng nêu mà công thức của lớp không có.

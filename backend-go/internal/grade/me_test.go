@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 
 	"github.com/edupilot/backend-go/internal/auth"
@@ -26,11 +27,17 @@ type meRig struct {
 // newMeRig: lớp weekly 40 (QT) + final 60 (CK); sinh viên A (weekly 8, final 6) và B (weekly 5, final 9,87 — canary); cả hai cột chưa công bố.
 func newMeRig(t *testing.T) *meRig {
 	t.Helper()
+	return newMeRigWith(t, nil)
+}
+
+// newMeRigWith: như newMeRig, mod sửa công thức trước khi xác nhận.
+func newMeRigWith(t *testing.T, mod func(*grade.PutInput)) *meRig {
+	t.Helper()
 	h := newHTTPRig(t)
 	r := &meRig{httpRig: h}
 	r.gv = h.user("TEACHER", "GV")
 	r.course = h.course(r.gv, "L1")
-	doc := h.newDraft(r.course, r.gv, 1, nil)
+	doc := h.newDraft(r.course, r.gv, 1, mod)
 	h.confirmDoc(r.course, r.gv, doc)
 	r.items = h.itemIDs(r.course, doc.ID)
 	r.a = h.student(r.course, "An", "20220001")
@@ -288,6 +295,45 @@ func TestMeGradesFinalFromSnapshot(t *testing.T) {
 	r.exec(`update grade_entries set score = 1 where item_id = $1 and student_id = $2`, r.items["final"], r.a)
 	require.Equal(t, hp, r.me(r.a).Final.NumericGrade)
 	require.NotEmpty(t, m.Calculation)
+}
+
+// TestProvisionalFromPublishedOnly: tổng kết tạm tính chỉ có khi mọi thành phần đã công bố, bằng đúng kết quả engine lúc chốt, và không ra JSON của sinh viên.
+func TestProvisionalFromPublishedOnly(t *testing.T) {
+	r := newMeRig(t)
+	require.Nil(t, r.me(r.a).Provisional)
+	r.publish("weekly")
+	require.Nil(t, r.me(r.a).Provisional, "cuối kỳ chưa công bố")
+	require.Empty(t, r.me(r.a).FinalFailed)
+	r.publish("final")
+	m := r.me(r.a)
+	require.NotNil(t, m.Provisional)
+	require.Nil(t, m.Final)
+	raw, err := json.Marshal(m)
+	require.NoError(t, err)
+	require.NotContains(t, string(raw), "rovisional")
+	_, err = r.svc().Finalize(r.ctx, r.gv, r.course)
+	require.NoError(t, err)
+	f := r.me(r.a)
+	require.Nil(t, f.Provisional)
+	require.True(t, decimal.RequireFromString(f.Final.NumericGrade).Equal(decimal.RequireFromString(m.Provisional.HP)))
+	require.Equal(t, f.Final.Letter, m.Provisional.Letter)
+}
+
+// TestFinalFailedWithMissingProcess: cuối kỳ đã công bố dưới ngưỡng trượt, hằng tuần chưa công bố → có lý do trượt, không có tổng kết, không lộ điểm chưa công bố.
+func TestFinalFailedWithMissingProcess(t *testing.T) {
+	r := newMeRigWith(t, func(in *grade.PutInput) {
+		in.Rules = append(in.Rules, rulesOf(t, `[{"kind":"FAIL_CONDITION","params":{"kind":"FINAL_BELOW","value":"3.0"}}]`)...)
+	})
+	r.exec(`update grade_entries set score = 1 where item_id = $1 and student_id = $2`, r.items["final"], r.a)
+	require.Empty(t, r.me(r.a).FinalFailed, "cuối kỳ chưa công bố thì không nói")
+	r.publish("final")
+	m := r.me(r.a)
+	require.Equal(t, "Điểm thi cuối kỳ dưới 3,0", m.FinalFailed)
+	require.Nil(t, m.Provisional)
+	r.publish("weekly")
+	m = r.me(r.a)
+	require.Equal(t, "F", m.Provisional.Letter)
+	require.Equal(t, m.FinalFailed, m.Provisional.Failed)
 }
 
 func TestMeGradesIsolation(t *testing.T) {
