@@ -13776,7 +13776,7 @@ components:
           type: [string, "null"]
     LLMProvider:
       type: object
-      required: [id, type, name, base_url, enabled, has_key, key_status, rpm_limit, tpm_limit, last_test, circuit, models, version]
+      required: [id, type, name, base_url, enabled, has_key, key_status, key_source, rpm_limit, tpm_limit, daily_call_limit, last_test, circuit, models, version]
       additionalProperties: false
       description: Không có trường khoá, đuôi khoá hay api_key trong bất kỳ phản hồi nào.
       properties:
@@ -13797,10 +13797,17 @@ components:
         key_status:
           type: string
           enum: [ok, missing, unreadable]
+        key_source:
+          type: string
+          enum: [db, env, none]
+          description: Nơi lấy khoá đang dùng. `env` = khoá dự phòng trong biến môi trường của máy chủ.
         rpm_limit:
           type: [integer, "null"]
         tpm_limit:
           type: [integer, "null"]
+        daily_call_limit:
+          type: [integer, "null"]
+          description: Trần lượt gọi mỗi ngày của nhà `decision`; null = LLM_DECISION_REAL_DAILY_CAP.
         last_test:
           $ref: "#/components/schemas/LLMLastTest"
         circuit:
@@ -13876,6 +13883,11 @@ components:
           type: integer
         tpm_limit:
           type: integer
+        daily_call_limit:
+          type: [integer, "null"]
+          minimum: 1
+          maximum: 1000000
+          description: Chỉ cho loại `decision`.
         models:
           type: array
           items:

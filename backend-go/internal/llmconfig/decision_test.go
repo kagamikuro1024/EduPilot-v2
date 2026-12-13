@@ -48,7 +48,7 @@ func TestDecisionProviderRules(t *testing.T) {
 
 	off := false
 	on := true
-	real := decModel(llmconfig.RealDecisionModel)
+	real := decModel("jev-1.14.0")
 	real.Enabled = &on
 	_, err = r.svc.CreateProvider(r.ctx, llmconfig.ProviderInput{Type: "decision", Name: "Thật", Enabled: &off, Models: []llmconfig.ModelInput{real}})
 	require.ErrorIs(t, err, llmconfig.ErrDecisionRealDisabled)
@@ -62,4 +62,41 @@ func TestDecisionProviderRules(t *testing.T) {
 	require.Equal(t, "INVALID_KIND", inv.Code)
 	_, err = r.svc.CreateProvider(r.ctx, llmconfig.ProviderInput{Type: "decision", Name: "Kind sai", Enabled: &off, Models: []llmconfig.ModelInput{chatModel("m")}})
 	require.True(t, errors.As(err, &inv), "%v", err)
+}
+
+// TestDecisionEnvKey: khoá Gemini của máy chủ không bao giờ dùng cho mô hình khác hay địa chỉ riêng.
+func TestDecisionEnvKey(t *testing.T) {
+	t.Parallel()
+	url, blank := "https://api.typesafe.ai/v1", " "
+	require.True(t, llmconfig.DecisionEnvKey("gemini-decision-1", nil))
+	require.True(t, llmconfig.DecisionEnvKey("gemini-decision-1", &blank))
+	require.False(t, llmconfig.DecisionEnvKey("gemini-decision-1", &url))
+	require.False(t, llmconfig.DecisionEnvKey("jev-1.14.0", nil))
+}
+
+// TestDailyCallLimitRange: trần mỗi ngày 1–1.000.000, chỉ cho loại decision.
+func TestDailyCallLimitRange(t *testing.T) {
+	t.Parallel()
+	in := func(typ string, n int) llmconfig.ProviderInput {
+		return llmconfig.ProviderInput{Type: typ, Name: "x", DailyCallLimit: &n}
+	}
+	require.NoError(t, llmconfig.ValidateInput(in("decision", 3000)))
+	for _, bad := range []llmconfig.ProviderInput{in("decision", 0), in("decision", 1_000_001), in("openai", 10)} {
+		var inv *llmconfig.ErrInvalid
+		require.ErrorAs(t, llmconfig.ValidateInput(bad), &inv)
+		require.Equal(t, "daily_call_limit", inv.Field)
+	}
+}
+
+// TestDailyCallLimitSaved: lưu, đọc lại, sửa; khoá không có trong phản hồi.
+func TestDailyCallLimitSaved(t *testing.T) {
+	r := newRig(t)
+	off, n := false, 3000
+	p, err := r.svc.CreateProvider(r.ctx, llmconfig.ProviderInput{Type: "decision", Name: "Giới hạn", Enabled: &off, DailyCallLimit: &n, Models: []llmconfig.ModelInput{decModel("decision-fake")}})
+	require.NoError(t, err)
+	require.Equal(t, 3000, *p.DailyCallLimit)
+	n = 50
+	p, err = r.svc.UpdateProvider(r.ctx, p.ID, llmconfig.ProviderInput{Type: "decision", Name: "Giới hạn", DailyCallLimit: &n, Version: p.Version})
+	require.NoError(t, err)
+	require.Equal(t, 50, *p.DailyCallLimit)
 }

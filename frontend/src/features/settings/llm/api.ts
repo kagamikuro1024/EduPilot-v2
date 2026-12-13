@@ -5,7 +5,7 @@ import { useCallback, useRef, useState } from "react";
 import { ApiError, apiClient } from "@/shared/data";
 
 // Kiểu và truy vấn của /settings/llm — khớp hợp đồng thật `backend-go/api/openapi.yaml` (tiền là CHUỖI, khoá API không bao giờ về).
-export type LlmModel = { id: string; model: string; kind: "chat" | "embedding"; dims: number | null; price_in: string; price_out: string; enabled: boolean };
+export type LlmModel = { id: string; model: string; kind: "chat" | "embedding" | "decision"; dims: number | null; price_in: string; price_out: string; enabled: boolean };
 export type LastTest = { ok: boolean | null; at: string | null; error_kind: string | null };
 export type Provider = {
   id: string;
@@ -15,8 +15,11 @@ export type Provider = {
   enabled: boolean;
   has_key: boolean;
   key_status: string;
+  /** Nơi lấy khoá đang dùng; `env` = khoá dự phòng trên máy chủ. */
+  key_source?: "db" | "env" | "none";
   rpm_limit: number | null;
   tpm_limit: number | null;
+  daily_call_limit?: number | null;
   last_test: LastTest;
   circuit: string;
   models: LlmModel[];
@@ -43,7 +46,7 @@ export type TestResult = { ok: boolean; error_kind?: string; message?: string; l
 
 /** Test kết nối / lưu có kiểm tra kết nối chờ nhà cung cấp tới 30 s (P-11-108), dài hơn hạn chung của apiClient. */
 export const PROBE_TIMEOUT_MS = 35_000;
-export const KEY = { providers: ["llm", "providers"], routes: ["llm", "routes"], budget: ["llm", "budget"], usage: (days: number) => ["llm", "usage", days] } as const;
+export const KEY = { providers: ["llm", "providers"], routes: ["llm", "routes"], decision: ["llm", "decision"], budget: ["llm", "budget"], usage: (days: number) => ["llm", "usage", days] } as const;
 
 export const useProviders = () => useQuery({ queryKey: KEY.providers, queryFn: async ({ signal }) => (await apiClient.get<ProviderList>("/admin/llm/providers", { signal })).data });
 export const useRoutes = () => useQuery({ queryKey: KEY.routes, queryFn: async ({ signal }) => (await apiClient.get<RoutesRes>("/admin/llm/routes", { signal })).data });

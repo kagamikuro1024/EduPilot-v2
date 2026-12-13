@@ -2,13 +2,13 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ApiError, ApiErrorNotice, apiClient } from "@/shared/data";
+import { ApiError, ApiErrorNotice, apiClient, fieldErrors } from "@/shared/data";
 import { Button, ConfirmIrreversible, InlineNotice, OverflowMenu, StatusText, Switch } from "@/shared/ui";
 import { ConflictNotice } from "./ConflictNotice";
 import dynamic from "next/dynamic";
 import type { FormMode } from "./ProviderForm";
 import { KEY, PROBE_TIMEOUT_MS, useSaver, type Provider, type TestResult } from "./api";
-import { TYPE_LABEL, providerStatus, testMessage } from "./labels";
+import { TYPE_LABEL, providerStatus, testMessage, type Tone } from "./labels";
 import s from "./llm.module.css";
 
 // Form chỉ mở khi bấm Thêm / Sửa: không nằm trong mã nạp đầu (TBT, #19).
@@ -17,14 +17,16 @@ const ProviderForm = dynamic(() => import("./ProviderForm").then((m) => m.Provid
 type Test = { pending: boolean; result?: TestResult; error?: ApiError };
 
 /** Phần 1 — Kết nối nhà cung cấp (US-P1-05 AC2–AC4). Giảng viên chỉ xem. */
-export function ProviderSection({ providers, canEdit, envFallback, initialAdd = false }: { providers: Provider[]; canEdit: boolean; envFallback: { active: boolean; providers: string[] }; /** mở sẵn form thêm (từ nút ở phần 2 khi chưa có nhà cung cấp) */ initialAdd?: boolean }) {
+export function ProviderSection({ providers, canEdit, envFallback, initialAdd = false, decision }: { providers: Provider[]; canEdit: boolean; /** danh sách mô hình quyết định: trạng thái của bản đang chạy lấy từ máy chủ */ decision?: { activeId?: string; status: { text: string; tone: Tone } }; envFallback: { active: boolean; providers: string[] }; /** mở sẵn form thêm (từ nút ở phần 2 khi chưa có nhà cung cấp) */ initialAdd?: boolean }) {
   const qc = useQueryClient();
   const [form, setForm] = useState<{ mode: FormMode; id?: string } | null>(initialAdd && canEdit ? { mode: "add" } : null);
   const [del, setDel] = useState<Provider | null>(null);
   const [delError, setDelError] = useState<ApiError | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [tests, setTests] = useState<Record<string, Test>>({});
-  const saver = useSaver(qc, [KEY.providers, KEY.routes]);
+  const saver = useSaver(qc, [KEY.providers, KEY.routes, KEY.decision]);
+  const part = decision ? "decision-provider" : "provider";
+  const fromEnv = decision ? [] : envFallback.providers.filter((t) => t !== "fake");
   const [saveFor, setSaveFor] = useState<string | null>(null);
 
   async function runTest(p: Provider) {
@@ -32,7 +34,7 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
     try {
       const r = await apiClient.post<TestResult>(`/admin/llm/providers/${p.id}/test`, {}, { timeoutMs: PROBE_TIMEOUT_MS });
       setTests((t) => ({ ...t, [p.id]: { pending: false, result: r.data } }));
-      void qc.invalidateQueries({ queryKey: KEY.providers });
+      void Promise.all([KEY.providers, KEY.decision].map((queryKey) => qc.invalidateQueries({ queryKey })));
     } catch (e) {
       setTests((t) => ({ ...t, [p.id]: { pending: false, error: e instanceof ApiError ? e : new ApiError({ status: 0, code: "NETWORK" }) } }));
     }
@@ -40,7 +42,7 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
 
   function toggle(p: Provider, enabled: boolean) {
     setSaveFor(p.id);
-    void saver.run((v) => apiClient.put(`/admin/llm/providers/${p.id}`, { type: p.type, name: p.name, base_url: p.base_url, enabled, rpm_limit: p.rpm_limit, tpm_limit: p.tpm_limit, version: v ?? p.version }));
+    void saver.run((v) => apiClient.put(`/admin/llm/providers/${p.id}`, { type: p.type, name: p.name, base_url: p.base_url, enabled, rpm_limit: p.rpm_limit, tpm_limit: p.tpm_limit, daily_call_limit: p.daily_call_limit ?? null, version: v ?? p.version }));
   }
 
   async function remove() {
@@ -50,7 +52,7 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
       await apiClient.delete(`/admin/llm/providers/${del.id}`, { idempotent: true });
       setDel(null);
       setDelError(null);
-      await Promise.all([qc.invalidateQueries({ queryKey: KEY.providers }), qc.invalidateQueries({ queryKey: KEY.routes })]);
+      await Promise.all([qc.invalidateQueries({ queryKey: KEY.providers }), qc.invalidateQueries({ queryKey: KEY.routes }), qc.invalidateQueries({ queryKey: KEY.decision })]);
     } catch (e) {
       setDelError(e instanceof ApiError ? e : new ApiError({ status: 0, code: "NETWORK" }));
     } finally {
@@ -63,24 +65,31 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
       {(providers.length === 0 || envFallback.active) && providers.length === 0 && (
         <InlineNotice
           tone="info"
-          action={canEdit && form?.mode !== "add" ? <Button size="sm" onClick={() => setForm({ mode: "add" })}>Thêm nhà cung cấp</Button> : undefined}
+          action={canEdit && form?.mode !== "add" ? <Button size="sm" onClick={() => setForm({ mode: "add" })}>{decision ? "Thêm" : "Thêm nhà cung cấp"}</Button> : undefined}
         >
-          Chưa có nhà cung cấp
+          {decision ? "Chưa cấu hình" : "Chưa có nhà cung cấp"}
+        </InlineNotice>
+      )}
+      {fromEnv.length > 0 && (
+        <InlineNotice tone="info" compact>
+          Đang dùng khoá trên máy chủ: {fromEnv.map((t) => TYPE_LABEL[t] ?? t).join(", ")}
         </InlineNotice>
       )}
       <ul className={s.list}>
         {providers.map((p) => {
-          const st = providerStatus(p);
+          const st = decision && p.id === decision.activeId ? decision.status : providerStatus(p);
           const t = tests[p.id];
           return (
-            <li key={p.id} className={s.item} data-part="provider-row">
+            <li key={p.id} className={s.item} data-part={decision ? part : "provider-row"}>
               <div className={s.providerGrid}>
                 <div className={s.info}>
                   <p className="ep-item-title">{p.name}</p>
-                  {(TYPE_LABEL[p.type] ?? p.type) !== p.name && !(p.type === "openai_compatible" && p.base_url) && <p className={s.sub}>{TYPE_LABEL[p.type] ?? p.type}</p>}
+                  {decision && <p className={s.mono}>{(p.models.find((m) => m.enabled) ?? p.models[0])?.model}</p>}
+                  {p.key_source === "env" && <p className={s.sub}>Khoá trên máy chủ</p>}
+                  {!decision && (TYPE_LABEL[p.type] ?? p.type) !== p.name && !(p.type === "openai_compatible" && p.base_url) && <p className={s.sub}>{TYPE_LABEL[p.type] ?? p.type}</p>}
                   {p.type === "openai_compatible" && p.base_url && <p className={s.mono}>{p.base_url}</p>}
                 </div>
-                <div className={s.status} data-part="provider-status">
+                <div className={s.status} data-part={`${part}-status`}>
                   <StatusText tone={st.tone === "neutral" ? "neutral" : st.tone}>{st.text}</StatusText>
                 </div>
                 {canEdit && (
@@ -107,17 +116,18 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
               )}
               {t?.error && <ApiErrorNotice error={t.error} />}
               {saveFor === p.id && saver.error?.code === "VERSION_CONFLICT" && <ConflictNotice pending={saver.pending} onKeepMine={() => void saver.keepMine()} onUseTheirs={() => void saver.useTheirs()} />}
-              {saveFor === p.id && saver.error && saver.error.code !== "VERSION_CONFLICT" && <ApiErrorNotice error={saver.error} onRetry={() => void saver.retry()} />}
+              {saveFor === p.id && saver.error && saver.error.code !== "VERSION_CONFLICT" && fieldErrors(saver.error).enabled && <InlineNotice tone="warning" compact>{fieldErrors(saver.error).enabled}</InlineNotice>}
+              {saveFor === p.id && saver.error && saver.error.code !== "VERSION_CONFLICT" && !fieldErrors(saver.error).enabled && <ApiErrorNotice error={saver.error} onRetry={() => void saver.retry()} />}
               {form?.id === p.id && <ProviderForm key={form.mode} mode={form.mode} provider={p} onClose={() => setForm(null)} />}
             </li>
           );
         })}
       </ul>
-      {canEdit && form?.mode === "add" && <ProviderForm mode="add" onClose={() => setForm(null)} />}
+      {canEdit && form?.mode === "add" && <ProviderForm mode="add" initialType={decision ? "decision" : undefined} onClose={() => setForm(null)} />}
       {canEdit && form?.mode !== "add" && providers.length > 0 && (
         <div>
           <Button variant="text" onClick={() => setForm({ mode: "add" })}>
-            Thêm nhà cung cấp
+            {decision ? "Thêm mô hình quyết định" : "Thêm nhà cung cấp"}
           </Button>
         </div>
       )}

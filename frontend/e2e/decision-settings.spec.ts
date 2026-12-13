@@ -117,28 +117,75 @@ test("theo lớp: công tắc khoá khi cổng tắt; bật cổng thì bật đ
   await expect.poll(async () => (await getLog(page, COURSES)).some((l) => l.search.includes("q=IT200"))).toBe(true);
 });
 
-test("chọn bản thật khi chưa được phép: báo tại chỗ, giữ nguyên bản giả (DECISION_REAL_DISABLED)", async ({ page }) => {
-  await open(page, { [`PUT ${P}/providers/${DEC.prov}`]: [err(409, "DECISION_REAL_DISABLED")] });
-  const block = page.locator("[data-part=decision-provider]");
-  await block.getByRole("radio", { name: "gemini-decision-1" }).click();
-  await expect(block.getByText("Chưa được phép dùng bản thật.")).toBeVisible();
-  await expect(block.locator("[data-part=decision-provider-status]")).toHaveText("Giả");
-  await expect(block.getByRole("radio", { name: "decision-fake" })).toHaveAttribute("aria-checked", "true");
+const JEV = "00000000-0000-4000-8000-0000000000a1";
+const jev = (over: Record<string, unknown> = {}) =>
+  decisionProvider({ id: JEV, name: "Jev", enabled: false, daily_call_limit: 3000, rpm_limit: 120, version: 4, models: [{ id: DEC.mReal, model: "jev-1.14.0", kind: "decision", dims: null, price_in: "1092.0000", price_out: "0.0000", enabled: true }], ...over });
+const list = (items: unknown[]) => ({ [`GET ${P}/providers`]: [{ body: { items: [provider(), ...items], env_fallback: { active: false, providers: [] } } }] });
+const block = (page: Page) => page.locator("[data-part=decision-section]");
+
+test("thêm mô hình quyết định: gửi khoá, phiên bản, trần mỗi ngày; đang có bản khác bật thì lưu ở trạng thái tắt", async ({ page }) => {
+  await open(page, { [`POST ${P}/providers`]: [{ status: 201, body: jev() }] });
+  await block(page).getByRole("button", { name: "Thêm mô hình quyết định" }).click();
+  const form = block(page).locator("[data-part=provider-form]");
+  await form.getByLabel("Tên hiển thị").fill("Jev");
+  await form.getByLabel("Phiên bản mô hình").fill("jev-1.14.0");
+  await form.getByLabel("Lượt gọi tối đa mỗi ngày").fill("3000");
+  await form.getByLabel("Khoá API").fill("khoa-thu-nghiem");
+  await form.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(form).toHaveCount(0);
+  const body = JSON.parse((await getLog(page, `${P}/providers`)).filter((l) => l.method === "POST")[0].body);
+  expect(body).toMatchObject({ type: "decision", name: "Jev", api_key: "khoa-thu-nghiem", daily_call_limit: 3000, enabled: false });
+  expect(body.models).toHaveLength(1);
+  expect(body.models[0]).toMatchObject({ model: "jev-1.14.0", kind: "decision", enabled: true });
 });
 
-test("chưa có provider decision: «Chưa cấu hình» + một nút Thêm", async ({ page }) => {
-  await openLlm(page, "ADMIN", {
-    [`GET ${P}/decision`]: [{ body: decision({ provider: null }) }],
-    [`POST ${P}/providers`]: [{ status: 201, body: decisionProvider() }],
-  });
-  const block = page.locator("[data-part=decision-provider]");
-  await expect(block.locator("[data-part=decision-provider-status]")).toHaveText("Chưa cấu hình");
-  await expect(block.getByRole("button")).toHaveCount(1);
-  await block.getByRole("button", { name: "Thêm" }).click();
-  await expect.poll(async () => (await getLog(page, `${P}/providers`)).filter((l) => l.method === "POST").length).toBe(1);
-  const body = JSON.parse((await getLog(page, `${P}/providers`)).filter((l) => l.method === "POST")[0].body);
-  expect(body).toMatchObject({ type: "decision", name: "Quyết định" });
-  expect(body.models.map((m: { model: string; enabled: boolean }) => [m.model, m.enabled])).toEqual([["decision-fake", true], ["gemini-decision-1", false]]);
+test("sửa phiên bản và trần; đổi khoá giữ nguyên các giới hạn đã đặt", async ({ page }) => {
+  await open(page, { ...list([decisionProvider(), jev()]), [`PUT ${P}/providers/${JEV}`]: [{ body: jev({ version: 5 }) }, { body: jev({ version: 6 }) }] });
+  const row = block(page).locator("[data-part=decision-provider]").filter({ hasText: "Jev" });
+  await row.getByRole("button", { name: "Thêm hành động cho Jev" }).click();
+  await page.getByRole("menuitem", { name: "Sửa" }).click();
+  await row.getByLabel("Phiên bản mô hình").fill("jev-1.15.0");
+  await row.getByLabel("Lượt gọi tối đa mỗi ngày").fill("500");
+  await row.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(row.locator("[data-part=provider-form]")).toHaveCount(0);
+  const put = async (n: number) => JSON.parse((await puts(page, `${P}/providers/${JEV}`))[n].body);
+  expect(await put(0)).toMatchObject({ daily_call_limit: 500, version: 4, enabled: false, models: [{ model: "jev-1.15.0" }] });
+  expect(await put(0)).not.toHaveProperty("api_key");
+  await row.getByRole("button", { name: "Thêm hành động cho Jev" }).click();
+  await page.getByRole("menuitem", { name: "Đổi khoá" }).click();
+  await row.getByLabel("Khoá API").fill("khoa-moi");
+  await row.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(row.locator("[data-part=provider-form]")).toHaveCount(0);
+  expect(await put(1)).toMatchObject({ api_key: "khoa-moi", rpm_limit: 120, daily_call_limit: 3000, enabled: false });
+});
+
+test("bật khi đang có bản khác bật: báo tại dòng", async ({ page }) => {
+  const message = "Đang có mô hình quyết định khác được bật. Tắt nó trước.";
+  await open(page, { ...list([decisionProvider(), jev()]), [`PUT ${P}/providers/${JEV}`]: [{ status: 422, body: { code: "VALIDATION_FAILED", message: "m", trace_id: "c".repeat(32), details: [{ field: "enabled", code: "DECISION_ALREADY_ENABLED", message }] } }] });
+  const row = block(page).locator("[data-part=decision-provider]").filter({ hasText: "Jev" });
+  await row.getByRole("switch").click();
+  await expect(row.getByText(message)).toBeVisible();
+  await expect(row.getByRole("switch")).toHaveAttribute("aria-checked", "false");
+});
+
+test("khoá lấy từ máy chủ được ghi rõ ở dòng và ở danh sách nhà cung cấp", async ({ page }) => {
+  await open(page, { [`GET ${P}/providers`]: [{ body: { items: [provider(), decisionProvider({ key_source: "env", has_key: false })], env_fallback: { active: false, providers: ["openai", "fake"] } } }] });
+  await expect(block(page).locator("[data-part=decision-provider]").getByText("Khoá trên máy chủ")).toBeVisible();
+  await expect(page.getByText("Đang dùng khoá trên máy chủ: OpenAI")).toBeVisible();
+});
+
+test("bản thật khi chưa được phép: báo tại chỗ (DECISION_REAL_DISABLED)", async ({ page }) => {
+  await open(page, { ...list([decisionProvider(), jev()]), [`PUT ${P}/providers/${JEV}`]: [err(409, "DECISION_REAL_DISABLED")] });
+  const row = block(page).locator("[data-part=decision-provider]").filter({ hasText: "Jev" });
+  await row.getByRole("switch").click();
+  await expect(row.getByText("Chưa được phép dùng bản thật.")).toBeVisible();
+});
+
+test("chưa có mô hình quyết định: «Chưa cấu hình» + một nút Thêm mở form", async ({ page }) => {
+  await open(page, { ...list([]), [`GET ${P}/decision`]: [{ body: decision({ provider: null }) }] });
+  await expect(block(page).getByText("Chưa cấu hình")).toBeVisible();
+  await block(page).getByRole("button", { name: "Thêm", exact: true }).click();
+  await expect(block(page).getByLabel("Phiên bản mô hình")).toBeVisible();
 });
 
 test("TEACHER không thấy khối và không gọi API decision (AC8)", async ({ page }) => {
