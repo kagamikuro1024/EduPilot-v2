@@ -225,7 +225,8 @@ export function RealChat({ courseId }: { courseId: string }) {
     queryFn: async ({ signal }) => (await apiClient.get<StudentToday>("/me/today", { signal })).data,
   });
   const rec = today.data?.recommended;
-  const suggestions = [...(rec && rec.kind !== "JOIN_CODE" ? [`Tôi nên làm gì với “${rec.title}”?`] : []), "Điểm quá trình của tôi hiện là bao nhiêu?", "Tuần này tôi có những buổi học nào?"];
+  const fromToday = rec && suggestionOf(rec);
+  const suggestions = [...(fromToday ? [fromToday] : []), "Điểm quá trình của tôi hiện là bao nhiêu?", "Tuần này tôi có những buổi học nào?"];
 
 
   return (
@@ -329,6 +330,14 @@ function SessionList({ items, current, loading, onOpen, onDelete }: { items: Cha
 }
 
 /** Trạng thái đầu của phiên trống (US-UX91-13 AC5): lời chào + ≤ 3 gợi ý dạng hàng chữ; bấm chỉ điền vào ô nhập, không tự gửi. */
+/** Gợi ý từ việc đầu bảng của «Hôm nay»: chỉ các loại việc trợ lý trả lời được bằng dữ liệu của lớp; loại khác không gợi ý. */
+function suggestionOf(rec: { kind: string; title: string }): string | null {
+  if (rec.kind === "EXAM_RESULT") return `Bài ${rec.title.replace(/^Điểm bài thi /, "").replace(/ đã công bố$/, "")} tôi được mấy điểm?`;
+  if (rec.kind === "ASSIGNMENT_DUE") return `Khi nào đến hạn “${rec.title}”?`;
+  if (rec.kind === "EXAM_UPCOMING" || rec.kind === "EXAM_OPEN") return "Lịch thi của lớp khi nào?";
+  return null;
+}
+
 function Intro({ suggestions, onPick }: { suggestions: string[]; onPick: (text: string) => void }) {
   return (
     <div className={s.intro}>

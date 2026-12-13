@@ -6,6 +6,7 @@ import "strconv"
 const (
 	ReplyOtherPerson = "Mình chỉ xem được dữ liệu của chính bạn."
 	ReplyNoFormula   = "Lớp chưa có công thức điểm chính thức do giảng viên xác nhận."
+	ReplyNoDocument  = "Mình không thấy tài liệu nào của lớp khớp với câu này. Bạn hỏi «Lớp có những tài liệu nào?» để xem danh sách nhé."
 	ReplyNoContext   = "Mình chưa tìm thấy nội dung này trong tài liệu của lớp."
 	// ReplyCrisis: lời ân cần ngắn; không tư vấn chuyên môn, không tự báo cho ai.
 	ReplyCrisis = "Mình rất tiếc khi nghe điều này. Bạn không phải một mình, hãy nói chuyện với giảng viên của bạn nhé."

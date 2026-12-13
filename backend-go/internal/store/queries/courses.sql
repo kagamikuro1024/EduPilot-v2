@@ -313,3 +313,11 @@ select exists (select 1 from enrollments where course_id = sqlc.arg(course_id) a
 -- name: UpdateCourseOptOut :one
 -- Người gọi đã khoá dòng (LockCourse), kiểm version và kiểm chưa có sinh viên.
 update courses set allow_study_time_opt_out = sqlc.arg(allow), version = version + 1 where id = sqlc.arg(id) returning *;
+
+-- name: CourseStaffNames :many
+-- Tên giảng viên và trợ giảng đang hoạt động của lớp (trợ lý trả lời «ai dạy lớp này»).
+select u.full_name, e.role_in_course
+from enrollments e join users u on u.id = e.user_id
+where e.course_id = sqlc.arg(course_id) and e.role_in_course in ('TEACHER', 'TA') and e.status = 'ACTIVE'
+order by e.role_in_course, u.full_name
+limit 20;

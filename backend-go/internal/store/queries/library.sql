@@ -46,3 +46,13 @@ where (d.course_id = sqlc.arg(course_id) or exists (select 1 from document_cours
        or exists (select 1 from content_chunks c where c.document_id = d.id and c.course_ids @> array[sqlc.arg(course_id)::uuid] and c.tsv @@ vn_bigram_query(sqlc.arg(q)::text)))
 order by d.updated_at desc, d.id desc
 limit 5;
+
+-- name: LibTitles :many
+-- Danh sách tài liệu sinh viên được thấy (cùng bộ lọc với LibSearchTool), kèm tổng số. Trợ lý trả lời «lớp có những tài liệu nào».
+select d.title, d.week_no, count(*) over ()::int as total
+from documents d
+where (d.course_id = sqlc.arg(course_id) or exists (select 1 from document_courses dc where dc.document_id = d.id and dc.course_id = sqlc.arg(course_id)))
+  and d.status = 'READY' and d.visible_to_students and d.type <> 'ANSWER_KEY' and d.category is distinct from 'THREAD_KNOWLEDGE'
+  and (not sqlc.arg(exclude_exam_papers)::bool or d.type <> 'EXAM_PAPER')
+order by d.week_no nulls first, d.title, d.id
+limit sqlc.arg(lim);

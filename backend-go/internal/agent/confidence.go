@@ -55,7 +55,7 @@ const (
 // ShouldEscalate cho biết câu trả lời có tự mở ticket không (SRS escalation 4.2.4). Thuần, không I/O; origin rỗng khi false.
 func (m ResponseMetadata) ShouldEscalate(intent Intent) (bool, string) {
 	switch {
-	case intent == IntentCrisis || intent == IntentOtherPerson || intent == IntentSmalltalk:
+	case intent == IntentCrisis || intent == IntentOtherPerson || intent == IntentSmalltalk || intent == IntentOffTopic || intent == IntentCourseInfo || intent == IntentProfile:
 		return false, ""
 	case m.Degraded: // nút vẫn hiện: sinh viên tự nhờ
 		return false, ""

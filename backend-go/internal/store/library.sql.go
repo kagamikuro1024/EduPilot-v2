@@ -217,3 +217,46 @@ func (q *Queries) LibSearchTool(ctx context.Context, arg LibSearchToolParams) ([
 	}
 	return items, nil
 }
+
+const libTitles = `-- name: LibTitles :many
+select d.title, d.week_no, count(*) over ()::int as total
+from documents d
+where (d.course_id = $1 or exists (select 1 from document_courses dc where dc.document_id = d.id and dc.course_id = $1))
+  and d.status = 'READY' and d.visible_to_students and d.type <> 'ANSWER_KEY' and d.category is distinct from 'THREAD_KNOWLEDGE'
+  and (not $2::bool or d.type <> 'EXAM_PAPER')
+order by d.week_no nulls first, d.title, d.id
+limit $3
+`
+
+type LibTitlesParams struct {
+	CourseID          uuid.UUID
+	ExcludeExamPapers bool
+	Lim               int32
+}
+
+type LibTitlesRow struct {
+	Title  string
+	WeekNo *int16
+	Total  int32
+}
+
+// Danh sách tài liệu sinh viên được thấy (cùng bộ lọc với LibSearchTool), kèm tổng số. Trợ lý trả lời «lớp có những tài liệu nào».
+func (q *Queries) LibTitles(ctx context.Context, arg LibTitlesParams) ([]LibTitlesRow, error) {
+	rows, err := q.db.Query(ctx, libTitles, arg.CourseID, arg.ExcludeExamPapers, arg.Lim)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []LibTitlesRow{}
+	for rows.Next() {
+		var i LibTitlesRow
+		if err := rows.Scan(&i.Title, &i.WeekNo, &i.Total); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}

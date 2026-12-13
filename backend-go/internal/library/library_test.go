@@ -549,3 +549,27 @@ func TestKnowledgeDocHiddenFromLibraryAndDocuments(t *testing.T) {
 	_, err = f.svc.Download(t.Context(), f.course, kd)
 	require.Equal(t, "NOT_FOUND", codeOf(t, err))
 }
+
+// TestTitlesListsVisibleDocuments: danh sách cho trợ lý cùng bộ lọc với màn Thư viện: không đáp án, không tài liệu ẩn, không lớp khác; có giới hạn và tổng số.
+func TestTitlesListsVisibleDocuments(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	f.doc(docOpt{title: "Quy chế học phần"})
+	f.doc(docOpt{title: "Bài giảng tuần 3", week: 3})
+	f.doc(docOpt{title: "Bài giảng tuần 1", week: 1})
+	f.doc(docOpt{title: "Đáp án đề thi", typ: "ANSWER_KEY"})
+	f.doc(docOpt{title: "Tài liệu ẩn", hidden: true})
+	f.doc(docOpt{course: f.newCourse("ACTIVE"), title: "Tài liệu lớp khác"})
+	docs, total, err := f.svc.Titles(t.Context(), f.tc(), 20)
+	require.NoError(t, err)
+	require.Equal(t, 3, total)
+	names := []string{}
+	for _, d := range docs {
+		names = append(names, d.Title)
+	}
+	require.Equal(t, []string{"Quy chế học phần", "Bài giảng tuần 1", "Bài giảng tuần 3"}, names)
+	docs, total, err = f.svc.Titles(t.Context(), f.tc(), 2)
+	require.NoError(t, err)
+	require.Len(t, docs, 2)
+	require.Equal(t, 3, total, "tổng số không phụ thuộc giới hạn")
+}

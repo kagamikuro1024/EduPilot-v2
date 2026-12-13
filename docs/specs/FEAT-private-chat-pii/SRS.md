@@ -209,7 +209,7 @@ Phải tuyến tính theo độ dài (RE2 của Go; thêm cắt cứng 20.000 k�
 
 `trusted_context = {UserID, CourseID, Role, SessionID, TraceID}` do handler dựng từ JWT + `CourseAccess` + phiên đã nạp theo `user_id`.
 
-**Bảng định tuyến** (`Route(intent, tc, text) → Plan`; thứ tự ưu tiên khi nhiều luật khớp: `CRISIS` > `OTHER_PERSON` > `WHAT_IF_GRADE` > `GRADE_FORMULA` > `PERSONAL_*` > `EXAM_SCHEDULE` > `UPCOMING_EVENTS` > `LIBRARY_SEARCH` > `COURSE_QA` > `SMALLTALK`):
+**Bảng định tuyến** (`Route(intent, tc, text) → Plan`; thứ tự ưu tiên khi nhiều luật khớp: `CRISIS` > `OTHER_PERSON` > `WHAT_IF_GRADE` > `MY_PROFILE` > `COURSE_INFO` > `GRADE_FORMULA` > `PERSONAL_*` > `EXAM_SCHEDULE` > `UPCOMING_EVENTS` > `OFF_TOPIC` > `LIBRARY_SEARCH` > `SMALLTALK` > `COURSE_QA`):
 
 | Intent | Dấu hiệu | Hành động | Sinh chữ |
 | --- | --- | --- | --- |
@@ -222,9 +222,18 @@ Phải tuyến tính theo độ dài (RE2 của Go; thêm cắt cứng 20.000 k�
 | `GRADE_FORMULA` | cách tính điểm, trọng số, công thức | `GradeSchemeSource` (P6); chưa có / chưa xác nhận → "Lớp chưa có công thức điểm chính thức do giảng viên xác nhận." | 0 (chưa nối) |
 | `EXAM_SCHEDULE` | lịch thi, khi nào thi | `get_exam_schedule()` | 1 / 0 |
 | `UPCOMING_EVENTS` | sắp tới, tuần này, hạn nộp, lịch học; cách hỏi tự nhiên về thời gian (`#15`): "tuần tới" / "tuần sau", "N ngày tới" (`days` = N, kẹp 1–30), "sắp tới có gì", "… có gì không" (câu **chỉ** hỏi "có gì" trong một mốc thời gian, mọi từ còn lại là từ thời gian / hỏi / đệm); "tuần tới" / "tuần sau" → `days` = 14, còn lại mặc định 7; câu có từ nội dung môn học ("tuần tới học AES có gì") vẫn `COURSE_QA`; `EXAM_SCHEDULE` vẫn đứng trước ("tuần tới có thi không") | `get_upcoming_events({days})` | 1 / 0 |
-| `LIBRARY_SEARCH` | tìm tài liệu / slide | `search_library({query})` | 1 / 0 |
+| `LIBRARY_SEARCH` | tìm tài liệu / slide theo chủ đề; hoặc hỏi **danh sách** tài liệu của lớp (không kèm chủ đề) | có chủ đề: `search_library({query})` với phần chủ đề của câu, không phải cả câu; danh sách: đọc DB theo quyền xem của sinh viên (đang thi thì bỏ đề thi), tối đa 20 tên kèm tổng số, **không cache** | 1 / 0; danh sách 0 |
 | `COURSE_QA` | mặc định | `rag.SearchStudent` → (cache) → sinh | 1 (có ngữ cảnh) / 0 |
-| `SMALLTALK` | tin khớp từ xã giao (`chào`, `xin chào`, `cảm ơn`, `cám ơn`, `thanks`, `ok`, `vâng`, `dạ`, `tạm biệt`) mà mọi từ còn lại là từ đệm (`bạn`, `thầy`, `cô`, `em`, `mình`, `nhé`, `nha`, `ạ`, `nhiều`, `quá`) — ví dụ "cảm ơn bạn nhé"; **hoặc** tin ≤ 12 ký tự không khớp từ khoá intent nào. 12 ký tự chỉ áp cho nhánh sau; câu có thêm nội dung ("cảm ơn, quy chế thi thế nào") đi `COURSE_QA`. Xét trước `COURSE_QA` (mặc định) (`#14`) | không truy xuất | 1 |
+| `SMALLTALK` | mọi từ là từ xã giao hoặc từ đệm; cả tin hỏi về trợ lý («bạn là ai», «bạn làm được gì»); hoặc tin ≤ 12 ký tự không có từ mang nội dung («alo», «?») → hỏi lại. Tin ngắn có nội dung («RSA») đi `COURSE_QA` | câu mẫu ngắn, đổi cách nói theo lượt; không nhúng, không truy xuất | 0 |
+| `COURSE_INFO` | cả tin hỏi tên lớp, mã lớp, học kỳ, ai dạy, lớp học về gì | Go điền từ DB; không bao giờ trả mã tham gia | 0 |
+| `MY_PROFILE` | cả tin hỏi thông tin của chính mình | họ tên, MSSV, lớp từ DB theo `trusted_context` | 0 |
+| `OFF_TOPIC` | nhờ làm hộ việc ngoài lớp (thơ, truyện, CV, email, dịch, code môn khác); câu hỏi về khái niệm («email lừa đảo là gì») không tính | câu mẫu từ chối mềm, trước khi nhúng | 0 |
+
+`PERSONAL_GRADE` nêu bài thi / bài kiểm tra: Go trả điểm chính thức của chính người hỏi ở bài **đã công bố** (khớp theo số và từ riêng trong tên bài), kèm hạn xem lại; 0 lời gọi. Hỏi giữa kỳ / cuối kỳ / quá trình vẫn dùng `get_my_grade_summary`.
+
+**So khớp từ khoá.** Người dùng gõ có dấu thì từ khoá phải đúng dấu («nghĩ» không phải «nghỉ», «truyền» không phải «truyện»); gõ không dấu vẫn khớp. Từ trùng chữ phải có ngữ cảnh học tập: «nghỉ» đi với buổi / tiết / học, «công thức» đi với điểm, mốc thời gian đi với lịch / buổi / hạn. Tên một âm tiết sau «bạn», «chị», «của»… trong câu hỏi dữ liệu cá nhân là hỏi hộ người khác.
+
+Câu trả lời `COURSE_INFO` và `MY_PROFILE` không đưa vào lịch sử của lời nhắc lượt sau: tên giảng viên không nằm trong từ điển che. (P-11-159)
 
 Khi luật không phân biệt được hai intent cá nhân, dùng độ tương đồng embedding với mẫu từng intent (cùng vectơ đã nhúng).
 
@@ -286,7 +295,7 @@ Số kết nối SSE chat không tính vào hạn "2 kết nối thông báo m�
 
 **4.7.5 Reaper.** Worker cron mỗi 30 s: `UPDATE chat_messages SET stream_status='FAILED', error_code='INTERRUPTED', completed_at=now() WHERE stream_status='STREAMING' AND updated_at < now() - 150 s` (chỉ mục từng phần `chat_messages_streaming_idx`; `updated_at` do trigger `set_updated_at`, 5.3); `G` còn sống mà bị reaper ghi trước sẽ thấy 0 dòng ở lệnh ghi cuối và dừng (4.7.1 bước 10).
 
-**4.7.6 Cache câu trả lời (D47 mục 5).** Khoá `ep:ans:{course_id}:{ver}:{route}:{sha256(chuẩn hoá(câu hỏi) + document_id)}` (`route` = chữ ký mô hình chính của tuyến CHAT + EMBEDDING: đổi tuyến thì khoá cũ không trúng, luật 15; chữ ký là băm ngắn của «nhà cung cấp/mô hình» **chính** nên kết quả do mô hình dự phòng sinh nằm dưới chữ ký của mô hình chính cho tới khi đổi tuyến — trần đã biết (`ponytail:` trong `llm.Registry.Signature`); client không báo được chữ ký (bản thử) dùng một không gian chung), TTL 1 giờ (lưới an toàn), chỉ cho `COURSE_QA` / `LIBRARY_SEARCH` **không** PII và không phiên giới hạn tài liệu của người khác; `ver` = `GET ep:rag:ver:{course_id}`, tăng bởi outbox `document.changed` (US-P8). Trúng cache → phát lại theo cùng giao thức (token theo lô nhỏ), `masked_count=0`. Intent cá nhân và tin có PII **không bao giờ** đọc / ghi cache. Khoá cache theo khớp chuẩn hoá chính xác (không "ngữ nghĩa" bằng vectơ: `ponytail:` đủ cho T1, nâng cấp khi đo thấy tỷ lệ trúng thấp).
+**4.7.6 Cache câu trả lời (D47 mục 5).** Khoá `ep:ans:{course_id}:{ver}:{route}:{sha256(chuẩn hoá(câu hỏi) + document_id)}` (`route` = chữ ký mô hình chính của tuyến CHAT + EMBEDDING: đổi tuyến thì khoá cũ không trúng, luật 15; chữ ký là băm ngắn của «nhà cung cấp/mô hình» **chính** nên kết quả do mô hình dự phòng sinh nằm dưới chữ ký của mô hình chính cho tới khi đổi tuyến — trần đã biết (`ponytail:` trong `llm.Registry.Signature`); client không báo được chữ ký (bản thử) dùng một không gian chung), TTL 1 giờ (lưới an toàn), chỉ cho `COURSE_QA` / `LIBRARY_SEARCH` **không** PII và không phiên giới hạn tài liệu của người khác; `ver` = `GET ep:rag:ver:{course_id}`, tăng bởi outbox `document.changed` (US-P8). Trúng cache → phát lại theo cùng giao thức (token theo lô nhỏ), `masked_count=0`. Intent cá nhân và tin có PII **không bao giờ** đọc / ghi cache. Khoá cache theo khớp chuẩn hoá chính xác (không "ngữ nghĩa" bằng vectơ: `ponytail:` đủ cho T1, nâng cấp khi đo thấy tỷ lệ trúng thấp). Chuỗi băm có số bản cách dựng câu trả lời (`answerRev`): đổi cách dựng thì tăng số, câu cũ không được dùng lại, không cần xoá Redis.
 
 ### 4.8 `ResponseMetadata` và độ tin cậy (US-P3-07)
 
@@ -294,7 +303,7 @@ Số kết nối SSE chat không tính vào hạn "2 kết nối thông báo m�
 
 **Dưới sàn không tự mở ticket (P-11-156).** Câu có không `Hit` nào hoặc max(cosine) < `RAG_SIM_FLOOR` nhận câu mẫu `ReplyNoContext`, 0 lần sinh chữ, `low_confidence = true` (nút nhờ giảng viên vẫn hiện) nhưng **không** tự mở ticket. Câu trên sàn mà LLM từ chối vẫn tự mở như cũ.
 
-**Câu nối tiếp (P-11-156).** Câu ≤ 12 từ có dấu hiệu nối tiếp («cho ví dụ», «còn … thì sao», «cái đó», «giải thích thêm»…), không phải việc nhờ làm hộ (viết, dịch, soạn, kể chuyện, lập trình…) và có tối đa 2 từ mới so với câu hỏi / câu trả lời trước: nếu truy xuất dưới sàn thì nhúng và tìm lại **đúng một lần** với `câu hỏi mang chủ đề gần nhất + "\n" + câu hiện tại`. Vẫn dưới sàn → câu mẫu. Câu nối tiếp **không** đọc / ghi cache câu trả lời (khoá cache chỉ gồm câu hỏi). Không thêm lần sinh chữ (D47).
+**Câu nối tiếp (P-11-156).** Câu ≤ 12 từ có dấu hiệu nối tiếp («cho ví dụ», «còn … thì sao», «cái đó», «giải thích thêm»…), không phải việc nhờ làm hộ (viết, dịch, soạn, kể chuyện, lập trình…) và có tối đa 2 từ mới so với câu hỏi / câu trả lời trước: nhúng và truy xuất **đúng một lần, ngay từ đầu** bằng `câu hỏi mang chủ đề gần nhất + "\n" + câu hiện tại`; câu đứng riêng không được nhúng (P-11-159). Dưới sàn → câu mẫu. Câu nối tiếp **không** đọc / ghi cache câu trả lời (khoá cache chỉ gồm câu hỏi). Không thêm lần sinh chữ (D47).
 
 ### 4.9 `internal/thread`
 

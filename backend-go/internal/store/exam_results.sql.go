@@ -1261,6 +1261,54 @@ func (q *Queries) ItemSetOverride(ctx context.Context, arg ItemSetOverrideParams
 	return id, err
 }
 
+const myPublishedExamScores = `-- name: MyPublishedExamScores :many
+select e.title, coalesce(a.adjusted_score, a.auto_score)::numeric(5,2) as score, e.max_score, e.published_at, e.appeal_days
+from exam_attempts a join exams e on e.course_id = a.course_id and e.id = a.exam_id
+where a.course_id = $1 and a.student_id = $2 and a.status = 'GRADED' and e.status = 'PUBLISHED'
+order by e.published_at desc, e.id desc
+limit 50
+`
+
+type MyPublishedExamScoresParams struct {
+	CourseID uuid.UUID
+	UserID   uuid.UUID
+}
+
+type MyPublishedExamScoresRow struct {
+	Title       string
+	Score       decimal.Decimal
+	MaxScore    decimal.Decimal
+	PublishedAt *time.Time
+	AppealDays  int16
+}
+
+// Điểm chính thức của CHÍNH sinh viên ở các bài đã công bố của lớp, mới nhất trước.
+func (q *Queries) MyPublishedExamScores(ctx context.Context, arg MyPublishedExamScoresParams) ([]MyPublishedExamScoresRow, error) {
+	rows, err := q.db.Query(ctx, myPublishedExamScores, arg.CourseID, arg.UserID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []MyPublishedExamScoresRow{}
+	for rows.Next() {
+		var i MyPublishedExamScoresRow
+		if err := rows.Scan(
+			&i.Title,
+			&i.Score,
+			&i.MaxScore,
+			&i.PublishedAt,
+			&i.AppealDays,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const regradeResetSubmissions = `-- name: RegradeResetSubmissions :many
 update code_submissions c
 set status = 'QUEUED', fail_count = 0, next_attempt_at = $1, enqueued_at = null, lease_until = null, verdict = null, results = null, tests_version = null, compile_ok = null,

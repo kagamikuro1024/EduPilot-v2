@@ -42,7 +42,8 @@ type Agent struct {
 	// SupportResources là SUPPORT_RESOURCES_VI; rỗng → DefaultSupport.
 	SupportResources string
 	TopK             int
-	Sim              Sim // RAG_SIM_FLOOR / RAG_SIM_CEIL; giá trị không = mặc định
+	Dir              Directory // câu trả lời dựng thẳng từ DB; nil = các câu đó đi đường truy xuất
+	Sim              Sim       // RAG_SIM_FLOOR / RAG_SIM_CEIL; giá trị không = mặc định
 }
 
 // Input là một tin nhắn cần trả lời. History là các lượt gần nhất (còn nguyên chữ — hook che ở internal/llm sẽ che lại).
@@ -75,11 +76,16 @@ type Outcome struct {
 
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
 func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outcome, error) {
-	cl, err := a.An.Analyze(ctx, tc, in.Text)
+	prev := followUpOf(in) // "" = câu tự đứng được
+	cl, err := a.An.analyze(ctx, tc, in.Text, prev != "")
 	if err != nil {
 		return Outcome{}, err
 	}
 	out := Outcome{Class: cl, Plan: cl.Intent, Sim: a.Sim}
+	if text, ok, err := a.direct(ctx, tc, in, cl); err != nil || ok {
+		out.Canned = text
+		return out, err
+	}
 	switch cl.Intent {
 	case IntentCrisis:
 		out.Canned = a.crisisReply()
@@ -99,12 +105,35 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	case IntentUpcoming:
 		return a.tool(ctx, tc, in, out, "get_upcoming_events", json.RawMessage(fmt.Sprintf(`{"days":%d}`, UpcomingDays(in.Text))), "lịch")
 	case IntentLibrary:
-		args, _ := json.Marshal(LibraryArgs{Query: in.Text})
+		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(in.Text)})
 		return a.tool(ctx, tc, in, out, "search_library", args, "tài liệu")
-	case IntentSmalltalk:
-		return a.generate(ctx, in, out, "")
 	}
-	return a.courseQA(ctx, tc, in, out)
+	return a.courseQA(ctx, tc, in, out, prev)
+}
+
+// direct: câu trả lời không cần LLM. ok = false → đi tiếp đường định tuyến.
+func (a *Agent) direct(ctx context.Context, tc TrustedContext, in Input, cl Classification) (string, bool, error) {
+	var text string
+	var err error
+	switch {
+	case cl.Intent == IntentSmalltalk:
+		return smalltalkReply(in), true, nil
+	case cl.Intent == IntentOffTopic:
+		return offTopicReply(in), true, nil
+	case a.Dir == nil:
+		return "", false, nil
+	case cl.Intent == IntentCourseInfo:
+		text, err = a.course(ctx, tc, in)
+	case cl.Intent == IntentProfile:
+		text, err = a.profile(ctx, tc)
+	case cl.Intent == IntentLibrary && listsDocuments(keyText(in.Text)): // luôn đọc DB, không cache: danh sách đổi theo tài liệu và theo lúc đang thi
+		text, err = a.documents(ctx, tc)
+	case cl.Intent == IntentGrade && len(cl.Extra) == 0:
+		return a.examScore(ctx, tc, in.Text)
+	default:
+		return "", false, nil
+	}
+	return text, err == nil, err
 }
 
 func (a *Agent) crisisReply() string { return CrisisText(a.SupportResources) }
@@ -145,6 +174,9 @@ func (a *Agent) tool(ctx context.Context, tc TrustedContext, in Input, out Outco
 	}
 	if res.NoData {
 		out.Canned = ReplyNoData(what)
+		if name == "search_library" {
+			out.Canned = ReplyNoDocument
+		}
 		if res.Message != "" {
 			out.Canned = res.Message
 		}
@@ -213,8 +245,9 @@ func (a *Agent) personal(ctx context.Context, tc TrustedContext, in Input, out O
 	return a.generate(ctx, in, out, ContextFromFacts(facts))
 }
 
-func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome) (Outcome, error) {
-	prev := followUpOf(in) // "" = câu tự đứng được; câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi)
+// courseQA: prev khác rỗng = câu nối tiếp → tìm bằng câu trước ghép câu này ngay từ đầu («Cho ví dụ đi» đứng riêng khớp nhầm tài liệu có chữ «ví dụ»);
+// câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
+func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
 	cacheable := a.Cache != nil && !out.Class.HasPII && !out.Class.Intent.Personal() && prev == ""
 	if cacheable {
 		out.CacheKey = a.Cache.Key(ctx, tc.CourseID, in)
@@ -227,11 +260,14 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 		in.OnStage("searching")
 	}
 	q := rag.Query{CourseID: tc.CourseID, Vec: out.Class.Vec, Text: in.Text, K: a.TopK}
+	if prev != "" {
+		q.Text, q.Vec = prev+"\n"+in.Text, nil
+	}
 	if in.DocumentID != nil {
 		q.DocumentIDs = []uuid.UUID{*in.DocumentID}
 	}
 	if q.Vec == nil && a.An.Embed != nil { // luật đã quyết (không nhúng khi phân loại) nhưng truy xuất cần vectơ: nhúng MỘT lần ở đây
-		v, err := a.An.Embed(ctx, in.Text)
+		v, err := a.An.Embed(ctx, q.Text)
 		if err != nil {
 			return out, fmt.Errorf("agent: nhúng câu hỏi: %w", err)
 		}
@@ -240,15 +276,6 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 	hits, err := a.Rag.SearchStudent(ctx, q)
 	if err != nil {
 		return out, fmt.Errorf("agent: truy xuất: %w", err)
-	}
-	if prev != "" && a.Sim.Below(hits) && a.An.Embed != nil { // câu nối tiếp dưới sàn: tìm lại MỘT lần kèm câu hỏi trước
-		q.Text = prev + "\n" + in.Text
-		if q.Vec, err = a.An.Embed(ctx, q.Text); err != nil {
-			return out, fmt.Errorf("agent: nhúng câu nối tiếp: %w", err)
-		}
-		if hits, err = a.Rag.SearchStudent(ctx, q); err != nil {
-			return out, fmt.Errorf("agent: truy xuất câu nối tiếp: %w", err)
-		}
 	}
 	out.Hits = hits
 	if a.Sim.Below(hits) {
@@ -332,6 +359,9 @@ type RedisKV interface {
 
 var errNoCache = errors.New("agent: không cache")
 
+// answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
+const answerRev = "2"
+
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {
 	ver := int64(0)
@@ -345,7 +375,7 @@ func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) strin
 	if in.DocumentID != nil {
 		scope = in.DocumentID.String()
 	}
-	sum := sha256.Sum256([]byte(scope + "|" + norm))
+	sum := sha256.Sum256([]byte(answerRev + "|" + scope + "|" + norm))
 	route := "0"
 	if c.Route != nil {
 		route = c.Route()
