@@ -427,7 +427,7 @@ func hasScoreName(k string) bool {
 }
 
 // Cụm tên dài nhất thắng trước khi xét số. Không cắt từ trong tên đã công bố.
-func (t itemTarget) match(items []scoreItem) (matches, near []scoreItem, seenName, seenNumber bool) {
+func (t itemTarget) match(groups [][]scoreItem) (matches, near []scoreItem, named, conflict bool) {
 	type checked struct {
 		item    scoreItem
 		nameLen int
@@ -435,38 +435,41 @@ func (t itemTarget) match(items []scoreItem) (matches, near []scoreItem, seenNam
 	}
 	var candidates []checked
 	longest := 0
-	for _, it := range items {
-		if !it.published && len(t.ords) == 0 {
-			continue
-		}
-		k := zeroless(keyText(it.title))
-		name := reScoreTitle.ReplaceAllString(k, "")
-		n := 0
-		if name != "" && strings.Contains(t.query, " "+name+" ") {
-			n = len(name)
-			longest = max(longest, n)
-		}
-		if len(t.ords) == 0 {
-			if n > 0 {
-				candidates = append(candidates, checked{it, n, true})
+	for _, items := range groups {
+		for _, it := range items {
+			if !it.published && len(t.ords) == 0 {
+				continue
 			}
-			continue
-		}
-		toks := strings.Fields(k)
-		number := true
-		for _, o := range t.ords {
-			if (o.week && !weekAt(toks, o.num)) || (!o.week && !slices.Contains(toks, o.num)) {
-				number = false
-				break
+			k := zeroless(keyText(it.title))
+			name := reScoreTitle.ReplaceAllString(k, "")
+			n := 0
+			if name != "" && strings.Contains(t.query, " "+name+" ") {
+				n = len(name)
+				longest = max(longest, n)
 			}
-		}
-		if n > 0 || number {
-			candidates = append(candidates, checked{it, n, number})
+			if len(t.ords) == 0 {
+				if n > 0 {
+					candidates = append(candidates, checked{it, n, true})
+				}
+				continue
+			}
+			toks := strings.Fields(k)
+			number := true
+			for _, o := range t.ords {
+				if (o.week && !weekAt(toks, o.num)) || (!o.week && !slices.Contains(toks, o.num)) {
+					number = false
+					break
+				}
+			}
+			if n > 0 || number {
+				candidates = append(candidates, checked{it, n, number})
+			}
 		}
 	}
+	var seenName, seenNumber bool
 	for _, c := range candidates {
 		hasName := longest > 0 && c.nameLen == longest
-		if c.number && (hasName || (longest == 0 && !t.unknown && len(t.ords) > 0)) {
+		if c.number && (hasName || (longest == 0 && len(t.ords) > 0)) {
 			matches = append(matches, c.item)
 		} else if c.item.published && len(t.ords) > 0 {
 			seenName, seenNumber = seenName || hasName, seenNumber || c.number
@@ -475,7 +478,7 @@ func (t itemTarget) match(items []scoreItem) (matches, near []scoreItem, seenNam
 			}
 		}
 	}
-	return matches, near, seenName, seenNumber
+	return matches, near, longest > 0, seenName && seenNumber
 }
 
 func weekAt(toks []string, n string) bool {
@@ -515,11 +518,13 @@ func examItems(all []ExamScore) []scoreItem {
 	return out
 }
 
-// pickOneScore không lùi về bài khác khi đã có đích cụ thể. Nguồn thứ hai chỉ đọc nếu nguồn đầu không khớp.
+// pickOneScore chỉ đọc nguồn kia khi chưa khớp hoặc còn từ riêng chưa rõ đi cùng số bài.
 func pickOneScore(t itemTarget, missing string, srcs ...*scoreSource) (string, error) {
-	var seenName, seenNumber bool
-	var near, names []string
-	for _, s := range srcs {
+	var groups [][]scoreItem
+	var near []scoreItem
+	var names []string
+	var conflict bool
+	for i, s := range srcs {
 		if s.load != nil {
 			items, err := s.load()
 			if err != nil {
@@ -527,12 +532,14 @@ func pickOneScore(t itemTarget, missing string, srcs ...*scoreSource) (string, e
 			}
 			s.items = items
 		}
-		matches, hints, name, number := t.match(s.items)
+		groups = append(groups, s.items)
+		matches, hints, named, mismatch := t.match(groups)
+		near, conflict = hints, mismatch
 		if len(t.ords) == 0 {
 			names = append(names, publishedNames(s.items, 5-len(names))...)
+		} else if i+1 < len(srcs) && t.unknown && !named {
+			continue // số đã khớp vẫn phải kiểm xem từ riêng có phải tên ở nguồn khác không
 		}
-		seenName, seenNumber = seenName || name, seenNumber || number
-		near = append(near, publishedNames(hints, 5-len(near))...)
 		switch len(matches) {
 		case 0:
 		case 1:
@@ -544,8 +551,8 @@ func pickOneScore(t itemTarget, missing string, srcs ...*scoreSource) (string, e
 			return missing, nil
 		}
 	}
-	if seenName && seenNumber {
-		return "Tên và số chỉ hai bài khác nhau. Bạn muốn hỏi bài nào: " + strings.Join(near, ", ") + "?", nil
+	if conflict {
+		return "Tên và số chỉ hai bài khác nhau. Bạn muốn hỏi bài nào: " + strings.Join(publishedNames(near, 5), ", ") + "?", nil
 	}
 	if len(t.ords) == 0 && len(names) > 0 {
 		return "Bạn muốn hỏi bài nào: " + strings.Join(names, ", ") + "?", nil

@@ -2,6 +2,8 @@ package agent
 
 import (
 	"context"
+	"errors"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -140,6 +142,7 @@ func TestD2a3MissingAndUnpublishedAssignmentHaveSameReply(t *testing.T) {
 func TestD2a3PMTitlePhrases(t *testing.T) {
 	const (
 		math     = "DIEM Kiểm tra tuần 9 — Mật mã"
+		review   = "DIEM Kiểm tra tuần 4 — Ôn tập"
 		analysis = "DIEM Bài tập 03 — Phân tích sự cố"
 		ask      = "Bạn muốn hỏi bài nào: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 9 — Mật mã», «Thi giữa kỳ», «Bài tập 03 — Phân tích sự cố»?"
 		conflict = "Tên và số chỉ hai bài khác nhau. Bạn muốn hỏi bài nào: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 9 — Mật mã»?"
@@ -171,6 +174,13 @@ func TestD2a3PMTitlePhrases(t *testing.T) {
 		{"Điểm bài thi Lập trình của em là mấy?", ask},
 		{"Điểm bài thi Mật mã tuần 4 của em là mấy?", conflict},
 		{"Điểm bài tuần 3 của em ra sao?", missing},
+		{"Thầy ơi điểm bài kiểm tra tuần 4 của em bao nhiêu ạ?", review},
+		{"Em muốn biết điểm kiểm tra tuần 9", math},
+		{"Ad ơi bài kiểm tra tuần 4 chấm xong chưa, em mấy điểm?", review},
+		{"Điểm bài tập 3 của em ổn không thầy?", analysis},
+		{"Cho em xin điểm bài tập số 3 với", analysis},
+		{"Điểm bài tuần 12 của em?", missing},
+		{"Điểm bài Lập trình tuần 4 của em?", review},
 		{"Điểm bài tập Quản trị mạng của em là mấy?", ask},
 		{"Điểm bài tập Quản trị hệ thống của em là mấy?", ask},
 	} {
@@ -185,6 +195,10 @@ func TestD2a3PMTitlePhrases(t *testing.T) {
 		scoreItem{"Kiểm tra tuần 10 — Mật mã ứng dụng", true, func() string { return "dài nhất" }},
 		scoreItem{"Kiểm tra tuần 11 — Chữ ký số", true, func() string { return "ứng viên thứ sáu" }},
 	)
+	tied := append(slices.Clone(items), scoreItem{"Kiểm tra tuần 4 — Đại số", true, func() string { return "không chọn ngẫu nhiên" }})
+	got, err := pickOneScore(targetOf(scoreText("Thầy ơi điểm bài kiểm tra tuần 4 của em bao nhiêu ạ?")), missing, &scoreSource{items: tied})
+	require.NoError(t, err)
+	require.Equal(t, "Có nhiều bài khớp: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 4 — Đại số». Bạn muốn hỏi bài nào?", got)
 	for q, want := range map[string]string{
 		"Điểm bài Mật mã ứng dụng của em?":        "dài nhất",
 		"Điểm bài thi Mật mã ứng dụng tuần 9?":    "Tên và số chỉ hai bài khác nhau. Bạn muốn hỏi bài nào: «Kiểm tra tuần 9 — Mật mã», «Kiểm tra tuần 10 — Mật mã ứng dụng»?",
@@ -194,6 +208,43 @@ func TestD2a3PMTitlePhrases(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, want, got, q)
 	}
+}
+
+func TestD2a3ChecksOtherSourceBeforeReturningNumberMatch(t *testing.T) {
+	const q = "Điểm bài Mật mã tuần 4 của em?"
+	for _, examFirst := range []bool{false, true} {
+		tr := targetFixture(t)
+		exam, assignment, label := "Kiểm tra tuần 9 — Mật mã", "Bài tập tuần 4 — Ôn tập", "BAI_TAP"
+		if examFirst {
+			exam, assignment, label = "Kiểm tra tuần 4 — Ôn tập", "Bài tập tuần 9 — Mật mã", "DIEM_BAI_THI"
+		}
+		tr.dir.dir.exams = []ExamScore{{Title: exam, Score: dec("6"), Max: dec("10")}}
+		tr.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
+			tr.asgn++
+			return []AssignmentFact{{Title: assignment, Submitted: true, Graded: true, Score: dec("8"), Max: dec("10")}}, nil
+		}
+		got := tr.ask(t, label, q)
+		require.Contains(t, got, "Tên và số chỉ hai bài khác nhau.")
+		require.Contains(t, got, "«"+exam+"»")
+		require.Contains(t, got, "«"+assignment+"»")
+		require.NotContains(t, got, "/10")
+		require.Equal(t, 1, tr.asgn)
+		require.Equal(t, 1, tr.dir.exams)
+	}
+	for _, q := range []string{"Điểm bài tuần 4 của em?", "Điểm bài kiểm tra Mật mã tuần 4 của em?"} {
+		tr := targetFixture(t)
+		tr.dir.dir.exams = tr.dir.dir.exams[:1]
+		require.Contains(t, tr.ask(t, "DIEM_BAI_THI", q), "«Kiểm tra tuần 4 — Ôn tập» của bạn là 7,5/10.")
+		require.Zero(t, tr.asgn, q)
+	}
+	tr := targetFixture(t)
+	tr.dir.dir.exams = tr.dir.dir.exams[:1]
+	unavailable := errors.New("không đọc được nguồn bài tập")
+	tr.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) { return nil, unavailable }
+	useRoute(t, tr.rig, "Câu này: "+q, "DIEM_BAI_THI")
+	out, err := tr.a.Respond(t.Context(), tr.tc, Input{Text: q, RoutingReady: true})
+	require.ErrorIs(t, err, unavailable)
+	require.Empty(t, out.Canned)
 }
 
 func TestD2a3FullTitleWithFillerReachesPublishedExam(t *testing.T) {
