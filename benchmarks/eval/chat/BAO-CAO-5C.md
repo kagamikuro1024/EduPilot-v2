@@ -21,10 +21,35 @@
 | --- | --- |
 | L23 | Hai lượt cùng câu ở hai tài khoản: HTTP 200, cùng câu trả lời và 3 nguồn; lượt đầu ghi một `CHAT`, lượt phát lại không có lời gọi mô hình. |
 | L24 | Lớp 761987 có biểu đồ, bảng và số liệu thật; 761988 không có bài đã công bố, hiện rỗng; không thanh tab «Hoạt động». |
-| L25 | `load-more.spec.ts` và ca chuyên cần 61 buổi chạy với API giả đạt. Web thật thiếu dữ liệu quá trang ở bản chốt, chuyên cần và hàng chấm; hai màn ADMIN chỉ kiểm ở bản thử riêng theo PM. |
+| L25 | Bảng Thành viên 761987 trên web thật: 30 hàng → «Tải thêm» → 32 hàng duy nhất, nút biến mất. `load-more.spec.ts` và ca chuyên cần 61 buổi chạy với API giả đạt. Bản chốt, chuyên cần và hàng chấm thiếu dữ liệu quá trang trên web thật; hai màn ADMIN chỉ kiểm ở bản thử riêng theo PM. |
 | L26 | GV chọn «Tất cả lớp của tôi» trên Hỏi đáp, Tài liệu, Lịch và Số liệu: cả bốn hiện «Chọn một lớp để xem», không có bảng mô phỏng. Test `mock-courses.spec.ts` chạy cùng `load-more.spec.ts`: 20 đạt với API giả. |
 | L27 | Đạt theo CI #47 (23/23). Contract `(c)` ép Jev và Structured cùng lỗi cho bốn đường đăng/sửa; trả 503, không lưu, không báo riêng tư. Ca `threads.spec.ts` chạy thêm tại Mac, 1/1: giữ chữ, không mở hộp thoại riêng tư, thử lại cùng khoá. Chưa gặp sự cố hai provider trên web thật; chạy lại trên bản thử riêng. |
 | Jev Threads (L12, L32) | Hai bài thử riêng tư nói vòng/không dấu bị chặn, không lưu. Bài sạch đăng thành công, đã gỡ qua giao diện và đối chiếu SELECT: không còn bài sống. |
 | Analytics | Kiểm tay AN-1: chọn đúng bài đã công bố mới nhất, biểu đồ, dòng số liệu, xu hướng, bảng câu sai; AN-4: giả lập 500 chỉ ở trình duyệt, «Thử lại» hồi phục từ API thật; AN-5: 375 px, `scrollWidth=375`, biểu đồ x=29–346. `qc-real-analytics.spec.ts` không chạy nguyên tệp ở đây; AN-2/AN-3 thiếu `QCT3`/`qct2`. Bổ sung với THU-01: 4 API rỗng đều 200, màn có đúng một câu rỗng và không có liên kết báo cáo. Giữ nguyên spec để chạy trên bản thử riêng. |
+
+## THU-01: kiểm nhóm báo cáo (L40)
+
+**Không phải lỗi.** l02–l04 (7, 14, 30 ngày) có cùng số liệu bên dưới. Hạng 1–8 không có mẫu đủ điều kiện: tên «Chủ đề N», `named_by=fallback`, lý do vẫn còn và số câu mẫu bằng 0. Hạng 1 có 3 sinh viên, nhưng không có **cùng một câu sau chuẩn hoá** được cả 3 người hỏi; không ghép ba câu khác nhau thành một mẫu. Không nhóm dưới 3 sinh viên nào hiện câu mẫu. l02–l04 đạt theo luật riêng tư; l06 trả `reused=true`.
+
+«Có tên riêng» chỉ có nghĩa là không mang nhãn «Chủ đề N», không khẳng định mô hình đã đặt tên.
+
+| Hạng | Số câu | Số sinh viên | Có tên riêng |
+| ---: | ---: | ---: | :---: |
+| 1 | 3 | 3 | Không |
+| 2 | 2 | 2 | Không |
+| 3 | 2 | 2 | Không |
+| 4 | 2 | 2 | Không |
+| 5 | 1 | 1 | Không |
+| 6 | 1 | 1 | Không |
+| 7 | 1 | 1 | Không |
+| 8 | 1 | 1 | Không |
+| 9 | 1 | 1 | Có |
+| 10 | 1 | 1 | Có |
+| 11 | 1 | 1 | Có |
+| 12 | 1 | 1 | Có |
+| 13 | 1 | 1 | Có |
+| 14 | 1 | 1 | Có |
+| 15 | 1 | 1 | Có |
+| 16 | 1 | 1 | Có |
 
 Không lưu dữ liệu người dùng, kết quả thô hoặc bộ kín vào commit. Chỉ lưu mã ca và kết luận.
