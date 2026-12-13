@@ -713,6 +713,8 @@ Giữ: tooltip của «Cần giảng viên duyệt» (nói hệ quả), câu «L
 
 Tệp: `admin/AdminAudit.tsx`, **mới** `admin/auditLabels.ts`, `admin.module.css`. Ảnh trước: `admin__admin_audit`.
 
+[Bảng chữ cho các mã hành động đang được backend ghi](AUDIT-LABELS.md) để điền nhãn vào PR-08, gồm cả mã ghép động.
+
 | # | Lỗi | Sửa thành | Kiểm |
 | --- | --- | --- | --- |
 | S08-1 (F-95) | `llm_request`, `VIEW_DETAIL`, `changed_fields` dạng mã | dịch ở frontend theo bảng dưới; mã không có trong bảng thì hiện **nguyên mã**, chữ đơn cách | test quét: mọi cặp trong bảng ra chữ Việt; `x_y` ra `x_y` |
