@@ -16,14 +16,21 @@ const nameSchema = `{"type":"object","additionalProperties":false,"required":["t
 // name đặt tên + khuyến nghị cho TopRanked chủ đề đầu bằng MỘT lời gọi Structured (BATCH). Lỗi / thiếu → giữ tên tạm từ từ khoá, named_by="fallback" (AC10).
 // Đầu vào chỉ là câu mẫu đã che + từ khoá; điểm và hạng không do LLM quyết.
 func (s *Service) name(ctx context.Context, pl *Payload, piiMasked int) {
+	for i := range pl.Topics {
+		t := &pl.Topics[i]
+		if len(t.samples) == 0 { // FR-29 áp dụng cho cả chủ đề ngoài top 8 và khi không có LLM.
+			t.Name = fmt.Sprintf("Chủ đề %d", t.Rank)
+			t.Recommendation, t.NamedBy = "", namedByFallback
+			t.Keywords = []string{}
+		}
+	}
 	n := min(len(pl.Topics), TopRanked)
 	if n == 0 || s.LLM == nil {
 		return
 	}
 	var b strings.Builder
 	for i := 0; i < n; i++ {
-		if len(pl.Topics[i].samples) == 0 { // DEF-GP10-08: không câu mẫu thì không có gì để đặt tên (LLM bịa «Nhóm chưa có câu hỏi»): tên «Chủ đề N», không khuyến nghị
-			pl.Topics[i].Name, pl.Topics[i].Recommendation = fmt.Sprintf("Chủ đề %d", pl.Topics[i].Rank), ""
+		if len(pl.Topics[i].samples) == 0 {
 			continue
 		}
 		fmt.Fprintf(&b, "Nhóm %d (từ khoá: %s):\n", pl.Topics[i].Rank, strings.Join(pl.Topics[i].Keywords, ", "))

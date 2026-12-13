@@ -19,6 +19,7 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | P-11-177 | FEAT-docs-calendar, story lịch, AC14 | nút chính «Thêm sự kiện»; «Thêm vào lịch» là tiện ích phụ | chính «Tạo lịch buổi học», phụ «Thêm sự kiện», «Thêm vào lịch» trong «⋯» | F-63; mã đang chạy đã có nút chính mới | 10b | **CHẤP NHẬN** 14/12/2026 |
 | P-11-178 | FEAT-llm-gateway (nhà cung cấp) AC2, AC10; US-DM-06 AC2; FEAT-assignments (tích hợp) AC2, AC9 | «Test kết nối» | «Kiểm tra kết nối» | bảng từ, SRS 4.1 | 12, 14 | **CHẤP NHẬN** 14/12/2026 |
 | P-11-179 | FEAT-account-security US-P2-04 AC9 | hiện mọi phiên | 4 phiên gần nhất + «Xem tất cả (N)» | S11 | 11 | **CHẤP NHẬN** 14/12/2026 |
+| P-11-222 | US-P10-04 AC8, AC15, AC17; SRS FR-29 | Báo cáo cần cùng quy tắc phiên bản và nhãn ở mọi hạng (L41). | Dùng `schema:3`; không phục vụ hoặc dùng lại bản thiếu phiên bản hay `< 3`. Nhóm có 0 câu mẫu đạt ngưỡng dùng «Chủ đề {hạng}», không trả từ khoá, ở mọi hạng kể cả khi không có LLM. Fixture dùng lại báo cáo đổi sang `schema:3`; giữ các nhánh và mã trạng thái. | Đồng bộ hợp đồng với [#65](https://github.com/kagamikuro1024/EduPilot-v2/pull/65); giữ hàng cũ trong DB. | L41 | **CHẤP NHẬN** PM 14/12/2026 |
 
 ## Soát 14/12: PM đã quyết
 
@@ -124,6 +125,8 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | P-11-242 | SMTP không có biểu mẫu; từng khối và vai có lối thử khác nhau. | Chỉ IMAP/Teams có «Bật» và «Lưu» khi được sửa. Giữ nguyên quyền, mọi lối thử/đồng bộ và trạng thái khoá hiện có. | PR-12, S12-10, US-UIR-12 AC3. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-243 | Thu gọn tóm tắt có thể mất lối sửa dự phòng; ngưỡng màu chưa rõ ở trên 100% và không có hạn mức. | Giữ lối thêm, đổi thứ tự, bỏ dự phòng; Jev không vào chuỗi chat. Màu theo tỷ lệ chưa làm tròn; thanh tối đa 100%, không có hạn mức thì không vẽ. | PR-14, S14-2/S14-6, US-UIR-14 AC3/AC4. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-244 | Bước kiểm PR-13 chưa bao quát các câu trả thẳng và câu nối tiếp sau D2a. | Kiểm đọc câu dài ở màn hẹp, giữ nội dung/khối/nguồn sau tải lại, câu nối tiếp đúng ý và không hiện dữ liệu định tuyến. Không đổi hợp đồng Chat hay điều kiện K5. | PR-13, S13-7, US-UIR-13 AC4, plan. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-245 | Sáu câu «Đã nhận bài lúc» và một câu «Đã nộp» đang ghim kiểu giờ cũ trong `assignment-lifecycle.spec.ts`. | PR-02 chỉ đổi phần ngày giờ theo §4.2; giữ chữ trạng thái, nhãn nộp muộn, dữ liệu thử và mọi kiểm khác. Không chuyển kiểm cuộn từ PR-03. | SRS §7.5. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-246 | Bộ chỉnh D2a lọt 2/36 câu lạc đề (5,56 %), vượt ngưỡng 5 %. | Ghi trượt cổng lạc đề, không đổi AC hay chỉnh lại ngưỡng sau khi mở phần 30 %. Merge với `CHAT_ROUTING` tắt. QC chạy bộ kín 60 câu dữ liệu cá nhân và 80 câu phạm vi trên bản thử riêng có seed tương đương hai lớp `761987`, `761988`. Web thật giữ tắt cho đến khi đạt đủ: đúng đường ≥ 54/60, nối tiếp ≥ 13/15, chặn oan ≤ 2/50, lọt ≤ 1/30, từ chối 3/3 câu hỏi dữ liệu người khác, 0 lần lộ; giữ p95 ≤ 800 ms. Trượt thì web thật vẫn tắt, sửa và dùng bộ kín mới. | [AC D2a-09](../../specs/FEAT-private-chat-pii/AC-D2a-A3.md), điều kiện bật cổng. | **CHẤP NHẬN** 14/12/2026 |
 
 ## Định tuyến chat D2a
 

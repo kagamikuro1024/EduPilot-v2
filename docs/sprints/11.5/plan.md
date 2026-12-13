@@ -1,7 +1,7 @@
 # Sprint 11.5: Sửa giao diện
 
 BA soạn 2026-12-14. **APPROVED (PM 14/12/2026). Chủ dự án cho code 14/12.**
-Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.1), `proposals.md`, bản đánh giá `docs/ui-review/README.md`.
+Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.2), `proposals.md`, bản đánh giá `docs/ui-review/README.md`.
 
 **Mục tiêu:** đỏ chỉ ở nút chính và việc khẩn; chữ to hơn; bớt khung; hàng nào bấm được thì nhìn là biết. Không đổi API, migration, nghiệp vụ.
 
