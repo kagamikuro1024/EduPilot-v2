@@ -2,7 +2,7 @@
 
 import type { ReactNode } from "react";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
-import { EmptyState, Page, PageHeader, Panel } from "@/shared/ui";
+import { EmptyState, Page, PageHeader, Panel, Skeleton } from "@/shared/ui";
 import { useAuth } from "./AuthProvider";
 import { ALL_COURSES } from "./cookies";
 import { useSession } from "./session";
@@ -20,14 +20,20 @@ export function CourseGate({ title, kind, demo, children }: { title: string; kin
   const demoMode = useDemoMode();
   const { identity, role, realCourseId, realPending, coursesError, reloadCourses } = useSession();
   if (demoMode) return demo;
-  if (!identity || realPending) return null; // chưa biết có lớp thật hay không: không dựng gì
-  if (realCourseId && realCourseId !== ALL_COURSES && role !== "admin") return children(realCourseId);
+  if (!identity) return null;
+  if (!realPending && realCourseId && realCourseId !== ALL_COURSES && role !== "admin") return children(realCourseId);
   return (
     <Page kind={kind}>
       <PageHeader title={title} />
-      <Panel fault={coursesError ? <ApiErrorNotice error={coursesError} onRetry={reloadCourses} /> : null}>
-        <EmptyState title={realCourseId === ALL_COURSES ? "Chọn một lớp để xem" : "Chưa có lớp nào"} />
-      </Panel>
+      {realPending ? (
+        <Panel><Skeleton lines={5} label="Đang tải danh sách lớp" /></Panel>
+      ) : coursesError ? (
+        <ApiErrorNotice error={coursesError} onRetry={reloadCourses} />
+      ) : (
+        <Panel>
+          <EmptyState title={realCourseId === ALL_COURSES ? "Chọn một lớp để xem" : "Chưa có lớp nào"} />
+        </Panel>
+      )}
     </Page>
   );
 }
