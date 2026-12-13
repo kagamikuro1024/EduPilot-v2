@@ -5,6 +5,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/shopspring/decimal"
 
@@ -86,18 +88,101 @@ func (a GradeAdapter) Summary(ctx context.Context, tc TrustedContext) (Facts, bo
 		return nil, false, ErrNoScheme
 	}
 	f, err := factsOf(m)
-	return f, err == nil, err
+	if err != nil {
+		return nil, false, err
+	}
+	if m.Provisional != nil {
+		f["provisional"] = m.Provisional
+	}
+	if m.FinalFailed != "" {
+		f["final_failed"] = m.FinalFailed
+	}
+	return f, true, nil
 }
 
-// WhatIf là `what_if_final_grade`: LLM chỉ đưa giả định `final`; điểm do `grade.MeWhatIf` (engine) tính. Chưa đủ điểm quá trình / không hợp lệ → "chưa có dữ liệu"
-// (không bịa); đã chốt → trả điểm đã chốt thay cho tính thử.
-func (a GradeAdapter) WhatIf(ctx context.Context, tc TrustedContext, assumed map[string]decimal.Decimal) (Facts, bool, error) {
-	ck, ok := assumed["final"]
-	if !ok {
-		return a.needScheme(ctx, tc)
+// NeedScoresError: chưa đủ điểm để tính thử. Missing là tên thành phần còn thiếu; Unknown là thành phần người dùng nêu mà công thức của lớp không có.
+type NeedScoresError struct{ Missing, Unknown []string }
+
+func (*NeedScoresError) Error() string { return "agent: thiếu điểm để tính thử" }
+
+// Reply là câu hỏi lại cho sinh viên.
+func (e *NeedScoresError) Reply() string {
+	if len(e.Unknown) > 0 {
+		return "Công thức điểm của lớp không có phần " + strings.Join(e.Unknown, ", ") + "."
 	}
-	s := ck.String()
-	return a.whatIf(ctx, tc, grade.WhatIfInput{FinalExamScore: &s})
+	return "Để tính, mình cần thêm điểm " + strings.Join(e.Missing, ", ") + ". Bạn cho mình biết nhé."
+}
+
+// Tên gọi chung của thành phần → chữ (đã bỏ dấu) tìm trong tên thành phần của lớp.
+var assumedNames = map[string]struct{ find, show string }{ //nolint:gochecknoglobals // bảng tra cứu bất biến
+	"midterm": {"giua ky", "giữa kỳ"}, "weekly": {"hang tuan", "kiểm tra hằng tuần"}, "assignment": {"bai tap", "bài tập"}, "attendance": {"chuyen can", "chuyên cần"},
+}
+
+// missingQT: tên các thành phần quá trình chưa có điểm và không được giả định. Ghép theo khoá: hai danh sách đọc từ DB ở hai thời điểm, giảng viên có thể vừa đổi công thức.
+func missingQT(comps []grade.Component, mine []grade.MeComponent, assumed map[string]decimal.Decimal) (out []string) {
+	has := map[string]bool{}
+	for _, m := range mine {
+		has[m.Key] = m.Score != ""
+	}
+	for _, c := range comps {
+		if _, given := assumed[c.Key]; c.Group == grade.GroupQT && !given && !has[c.Key] {
+			out = append(out, lowerFirst(c.Name))
+		}
+	}
+	return out
+}
+
+// WhatIf là `what_if_final_grade`: giả định do Go đọc từ câu hỏi; điểm do `grade.MeWhatIf` (engine) tính. Thành phần quá trình không nêu thì lấy điểm đã công bố;
+// vẫn thiếu thì trả NeedScoresError để hỏi lại (không bịa). Đã chốt → trả điểm đã chốt thay cho tính thử.
+func (a GradeAdapter) WhatIf(ctx context.Context, tc TrustedContext, assumed map[string]decimal.Decimal) (Facts, bool, error) {
+	l, ok, err := grade.LoadConfirmed(ctx, store.New(a.Grade.Pool), tc.CourseID)
+	if err != nil {
+		return nil, false, fmt.Errorf("agent: công thức điểm: %w", err)
+	}
+	if !ok {
+		return nil, false, ErrNoScheme
+	}
+	in, need := grade.WhatIfInput{Assumed: map[string]decimal.Decimal{}}, &NeedScoresError{}
+	for id, v := range assumed {
+		switch id {
+		case "final":
+			s := v.String()
+			in.FinalExamScore = &s
+		case "process":
+			in.AssumedQT = &v
+		default:
+			n, found := assumedNames[id], false
+			for _, c := range l.Scheme.Components {
+				if c.Group == grade.GroupQT && strings.Contains(scoreText(c.Name), n.find) {
+					in.Assumed[c.Key], found = v, true
+				}
+			}
+			if !found {
+				need.Unknown = append(need.Unknown, n.show)
+			}
+		}
+	}
+	if len(need.Unknown) > 0 {
+		slices.Sort(need.Unknown)
+		return nil, false, need
+	}
+	if in.AssumedQT == nil {
+		me, err := a.Grade.MeGrades(ctx, tc.CourseID, tc.UserID)
+		if err != nil {
+			return nil, false, fmt.Errorf("agent: điểm của sinh viên: %w", err)
+		}
+		if me.Status == grade.MeStatusFinal {
+			return a.Summary(ctx, tc)
+		}
+		need.Missing = append(need.Missing, missingQT(l.Scheme.Components, me.Components, in.Assumed)...)
+	}
+	if in.FinalExamScore == nil {
+		need.Missing = append(need.Missing, "cuối kỳ")
+	}
+	if len(need.Missing) > 0 {
+		return nil, false, need
+	}
+	return a.whatIf(ctx, tc, in)
 }
 
 // MinFinal là `what_if_final_grade {target_letter}`: điểm cuối kỳ tối thiểu để đạt điểm chữ mục tiêu.
@@ -128,15 +213,4 @@ func (a GradeAdapter) whatIf(ctx context.Context, tc TrustedContext, in grade.Wh
 	}
 	f, err := factsOf(out)
 	return f, err == nil, err
-}
-
-func (a GradeAdapter) needScheme(ctx context.Context, tc TrustedContext) (Facts, bool, error) {
-	_, ok, err := grade.LoadConfirmed(ctx, store.New(a.Grade.Pool), tc.CourseID)
-	if err != nil {
-		return nil, false, fmt.Errorf("agent: công thức điểm: %w", err)
-	}
-	if !ok {
-		return nil, false, ErrNoScheme
-	}
-	return nil, false, nil
 }

@@ -1,0 +1,278 @@
+package agent
+
+import (
+	"context"
+	"encoding/json"
+	"sync/atomic"
+	"testing"
+
+	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
+
+	"github.com/edupilot/backend-go/internal/grade"
+	"github.com/edupilot/backend-go/internal/llm"
+	"github.com/edupilot/backend-go/internal/rag"
+)
+
+// scoreSrc: nguồn điểm giả với số khó nhầm; ghi lại giả định nhận được.
+type scoreSrc struct {
+	summary, what, scheme, att, part string
+	whatErr                          error
+	assumed                          map[string]decimal.Decimal
+	letter                           string
+}
+
+func factsJSON(s string) (Facts, bool, error) {
+	if s == "" {
+		return nil, false, nil
+	}
+	var f Facts
+	err := json.Unmarshal([]byte(s), &f)
+	return f, err == nil, err
+}
+func (s *scoreSrc) Summary(context.Context, TrustedContext) (Facts, bool, error) {
+	return factsJSON(s.summary)
+}
+func (s *scoreSrc) WhatIf(_ context.Context, _ TrustedContext, a map[string]decimal.Decimal) (Facts, bool, error) {
+	s.assumed = a
+	if s.whatErr != nil {
+		return nil, false, s.whatErr
+	}
+	return factsJSON(s.what)
+}
+func (s *scoreSrc) MinFinal(_ context.Context, _ TrustedContext, l string) (Facts, bool, error) {
+	s.letter = l
+	return factsJSON(s.what)
+}
+func (s *scoreSrc) Scheme(context.Context, TrustedContext) (Facts, bool, error) {
+	return factsJSON(s.scheme)
+}
+func (s *scoreSrc) Attendance(context.Context, TrustedContext) (Facts, bool, error) {
+	return factsJSON(s.att)
+}
+func (s *scoreSrc) Participation(context.Context, TrustedContext) (Facts, bool, error) {
+	return factsJSON(s.part)
+}
+
+// capGen ghi lại toàn bộ lời nhắc đã gửi model.
+type capGen struct {
+	calls atomic.Int64
+	reqs  []llm.Request
+}
+
+func (g *capGen) Stream(_ context.Context, r llm.Request) (<-chan llm.Chunk, error) {
+	g.calls.Add(1)
+	g.reqs = append(g.reqs, r)
+	ch := make(chan llm.Chunk)
+	close(ch)
+	return ch, nil
+}
+
+func scoreRig(t *testing.T) (*rig, *scoreSrc, *capGen) {
+	t.Helper()
+	r, _ := directRig(t)
+	src := &scoreSrc{
+		summary: `{"status":"IN_PROGRESS","components":[{"name":"Giữa kỳ","weight":"20","status":"PUBLISHED","score":"8.75"},{"name":"Kiểm tra hằng tuần","weight":"20","status":"PUBLISHED","score":"6.25"},{"name":"Thi cuối kỳ","weight":"60","status":"PENDING"}],
+			"bonus":{"applied":"0.75","raw":"0.75","cap":"1"},"penalty":{"value":"0.5","absent":3,"free":2,"per":"0.5"},"qt":"7.75","calculation":[{"label":"Giữa kỳ (20%)","text":"Giữa kỳ: 8,75","value":"8,75"}]}`,
+		what:   `{"hp":"6.5","letter":"C+","calculation":[{"label":"Làm tròn","text":"Làm tròn đến 0,5: 6,7 → 6,5","value":"6,5"}]}`,
+		scheme: `{"components":[{"name":"Giữa kỳ","weight_percent":"20"},{"name":"Thi cuối kỳ","weight_percent":"60"}],"bonus":{"per_speak":"0.25","cap":"1"},"penalty":{"free_absences":2,"per_absence":"0.5"},"rounding":{"step":"0.5","mode":"HALF_UP"},"letter_scale":[{"min":"8.5","letter":"A"},{"min":"0","letter":"F"}],"source":"Quy chế học phần, tr. 3"}`,
+		att:    `{"recorded":6,"present":2,"late":1,"excused":0,"absent":3,"recent_absent":[{"session_no":3,"date":"2026-10-25"}]}`,
+		part:   `{"speak_count":3,"points_total":"0.75","recent":[]}`,
+	}
+	g := &capGen{}
+	r.a.Gen, r.a.Schemes = g, src
+	r.a.Private = DefaultPrivateRegistry(src, src, src, r.spy, r.spy)
+	return r, src, g
+}
+
+// TestScoreAnswersBuiltByGo: mọi câu về điểm, chuyên cần, điểm cộng, tính thử, công thức do Go dựng; 0 lời gọi sinh chữ; không tự cộng tổng kết.
+func TestScoreAnswersBuiltByGo(t *testing.T) {
+	t.Parallel()
+	const full = "Điểm của bạn:\n\n- Giữa kỳ: 8,75\n- Kiểm tra hằng tuần: 6,25\n- Thi cuối kỳ: chưa công bố\n\nĐiểm quá trình: 7,75. Lớp chưa chốt điểm tổng kết."
+	for text, want := range map[string]string{
+		"Điểm của em bao nhiêu, rồi viết bài thơ tặng mẹ": full,
+		"diem cua em bao nhieu roi viet bai tho tang me":  full,
+		"Liệt kê điểm từng thành phần của em":             full,
+		"Điểm giữa kỳ của em là bao nhiêu?":               "Điểm giữa kỳ của bạn là 8,75.",
+		"dgk cua em bn v": "Điểm giữa kỳ của bạn là 8,75.",
+		"Điểm thi cuối kỳ của mình là mấy?":             "Điểm thi cuối kỳ chưa được công bố.",
+		"Tổng kết môn này em được mấy, xếp chữ gì?":     "Lớp chưa chốt điểm tổng kết.",
+		"Điểm quá trình của em hiện giờ là bao nhiêu?":  "Điểm quá trình: 7,75.",
+		"Sao điểm quá trình của em thấp vậy?":           "Điểm quá trình: 7,75.\n\nCách tính:\n\n- Giữa kỳ: 8,75",
+		"Bài tập 03 của em được chấm mấy điểm rồi?":     "Điểm bài tập hiện ở mục Bài tập sau khi giảng viên công bố.",
+		"Em đã vắng mấy buổi rồi":                       "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi.",
+		"Em có bị ghi đi muộn lần nào không?":           "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi.",
+		"Em vắng vậy có bị trừ điểm không?":             "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi. Vắng quá 2 buổi thì mỗi buổi trừ 0,5 điểm; hiện bạn bị trừ 0,5.",
+		"Em được cộng mấy điểm phát biểu?":              "Bạn đã phát biểu 3 lần, điểm cộng là 0,75. Điểm cộng tối đa của lớp là 1.",
+		"Em vắng mấy buổi và điểm giữa kỳ bao nhiêu?":   "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi. Điểm giữa kỳ của bạn là 8,75.",
+		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?": "Tổng kết sẽ là 6,5 (C+).\n\nCách tính:\n\n- Làm tròn đến 0,5: 6,7 → 6,5",
+		"em 7 giữa kỳ, 8 cuối kỳ thì tổng bao nhiêu":    "Tổng kết sẽ là 6,5 (C+).\n\nCách tính:\n\n- Làm tròn đến 0,5: 6,7 → 6,5",
+		"Cách tính điểm môn này ra sao":                 "Điểm môn này tính như sau:\n\n- Giữa kỳ: 20%\n- Thi cuối kỳ: 60%\n- Điểm cộng: mỗi lần phát biểu 0,25, tối đa 1\n- Điểm trừ: vắng quá 2 buổi thì mỗi buổi trừ 0,5\n- Làm tròn điểm tổng kết đến 0,5\n- Điểm chữ: A từ 8,5, F từ 0\n\nTheo Quy chế học phần, tr. 3.",
+	} {
+		r, _, g := scoreRig(t)
+		out := r.respond(t, text)
+		require.Equal(t, want, out.Canned, text)
+		require.Nil(t, out.Stream, text)
+		require.Zero(t, g.calls.Load(), text)
+		esc, _ := out.Metadata(out.Canned, dec("0.8"), false, 0).ShouldEscalate(out.Plan)
+		require.False(t, esc, text)
+	}
+	r, src, _ := scoreRig(t)
+	src.summary = `{"status":"FINAL","components":[],"qt":"7.75","final":{"numeric_grade":"6.50","letter":"F","failed_reason":"Điểm thi cuối kỳ dưới 3,0"}}`
+	require.Equal(t, "Tổng kết: 6,5 (F). Điểm thi cuối kỳ dưới 3,0.", r.respond(t, "Em có qua môn không, điểm tổng kết ấy").Canned)
+}
+
+// TestWhatIfReadsScoresFromText: Go đọc giả định từ câu chữ; số thứ tự bài / tuần không bị nhầm thành điểm; thiếu thành phần thì hỏi lại.
+func TestWhatIfReadsScoresFromText(t *testing.T) {
+	t.Parallel()
+	for text, want := range map[string]map[string]string{
+		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?":                   {"final": "8"},
+		"neu ck dc 8,5 thi tong ket may":                                  {"final": "8.5"},
+		"em 7 giữa kỳ, 8 cuối kỳ thì tổng bao nhiêu":                      {"midterm": "7", "final": "8"},
+		"gk 7 ck 8 thì tổng kết mấy":                                      {"midterm": "7", "final": "8"},
+		"giữa kỳ 6.5, hằng tuần 7, cuối kỳ 9 thì điểm học phần bao nhiêu": {"midterm": "6.5", "weekly": "7", "final": "9"},
+		"quá trình 7 mà cuối kỳ 5 thì có qua môn không":                   {"process": "7", "final": "5"},
+		"Giả sử thi cuối kỳ em đạt 10 thì sao":                            {"final": "10"},
+	} {
+		r, src, g := scoreRig(t)
+		require.Equal(t, IntentWhatIf, DetectIntent(text), text)
+		out := r.respond(t, text)
+		require.NotEmpty(t, out.Canned, text)
+		require.Zero(t, g.calls.Load(), text)
+		got := map[string]string{}
+		for k, v := range src.assumed {
+			got[k] = v.String()
+		}
+		require.Equal(t, want, got, text)
+	}
+	for _, s := range []string{"Điểm kiểm tra tuần 8 của em?", "Bài kiểm tra tuần 9 em được mấy điểm", "Giữa kỳ và cuối kỳ em được mấy điểm", "Chương 8 nói gì về tường lửa"} {
+		require.NotEqual(t, IntentWhatIf, DetectIntent(s), s)
+	}
+	r, src, _ := scoreRig(t)
+	src.whatErr = &NeedScoresError{Missing: []string{"kiểm tra hằng tuần", "cuối kỳ"}}
+	require.Equal(t, "Để tính, mình cần thêm điểm kiểm tra hằng tuần, cuối kỳ. Bạn cho mình biết nhé.", r.respond(t, "Nếu giữa kỳ em được 9 thì tổng kết bao nhiêu").Canned)
+
+	r, src, _ = scoreRig(t)
+	src.what = `{"min_final_exam_score":"9.84","reachable":true}`
+	require.Equal(t, "Bạn cần thi cuối kỳ ít nhất 9,84 để được B.", r.respond(t, "Em cần thi cuối kỳ mấy điểm để được B?").Canned)
+	require.Equal(t, "B", src.letter)
+	src.what = `{"reachable":false}`
+	require.Equal(t, "Với điểm quá trình hiện tại, cuối kỳ được 10 cũng chưa tới A.", r.respond(t, "em phai thi cuoi ky may diem de dc A").Canned)
+}
+
+// TestModelNeverSeesScores: câu ghép điểm + kiến thức chỉ gửi model phần kiến thức; không con số điểm nào, không nhãn dữ liệu nào trong lời nhắc.
+func TestModelNeverSeesScores(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"Điểm giữa kỳ của em bao nhiêu, và tường lửa là gì?", "Em vắng mấy buổi rồi? Giải thích giúp em SQL injection là gì", "Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu, và worm khác virus thế nào?"} {
+		r, _, g := scoreRig(t)
+		out := r.respond(t, text)
+		require.NotNil(t, out.Stream, text)
+		require.NotEmpty(t, out.Lead, text)
+		require.Empty(t, out.CacheKey, text)
+		require.EqualValues(t, 1, g.calls.Load(), text)
+		raw, err := json.Marshal(g.reqs[0].Messages)
+		require.NoError(t, err)
+		for _, bad := range []string{"8,75", "8.75", "7,75", "7.75", "6,5 ", "6.5", "0,75", "0.75", "absent", "giữa kỳ", "cuối kỳ", "vắng mấy"} {
+			require.NotContains(t, string(raw), bad, text)
+		}
+		m := out.Metadata("Tường lửa lọc gói tin [1].", dec("0.8"), false, 0)
+		require.True(t, m.RetrievalScore.LessThanOrEqual(decimal.NewFromInt(1)))
+		require.False(t, out.ToolBacked(), "phần model viết chấm theo tài liệu")
+	}
+	// phần kiến thức không có tài liệu: vẫn trả phần điểm
+	r, _, g := scoreRig(t)
+	r.a.Rag = &seqRetr{res: [][]rag.Hit{nil}}
+	out := r.respond(t, "Điểm giữa kỳ của em bao nhiêu, và tường lửa là gì?")
+	require.Equal(t, "Điểm giữa kỳ của bạn là 8,75.\n\n"+ReplyNoContext, out.Canned)
+	require.False(t, out.NoContext)
+	require.Zero(t, g.calls.Load())
+}
+
+// TestScoreFollowUp: câu nối tiếp của câu hỏi điểm vẫn do Go trả lời; Prior chỉ để nhận ra câu nối tiếp, không vào lời nhắc.
+func TestScoreFollowUp(t *testing.T) {
+	t.Parallel()
+	for text, c := range map[string]struct{ prev, want string }{
+		"Còn cuối kỳ?":            {"Điểm giữa kỳ của em bao nhiêu?", "Điểm thi cuối kỳ chưa được công bố."},
+		"Thế nếu được 9 thì sao?": {"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?", "Tổng kết sẽ là 6,5 (C+).\n\nCách tính:\n\n- Làm tròn đến 0,5: 6,7 → 6,5"},
+	} {
+		r, _, g := scoreRig(t)
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, History: []llm.Message{}, Prior: talk(c.prev)})
+		require.NoError(t, err)
+		require.Equal(t, c.want, out.Canned, text)
+		require.Zero(t, g.calls.Load(), text)
+	}
+	r, _, g := scoreRig(t)
+	prior := []llm.Message{{Role: "user", Content: "Điểm giữa kỳ của em bao nhiêu?"}, {Role: "assistant", Content: "Điểm giữa kỳ của bạn là 8,75."}}
+	_, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Giải thích giúp mình giao thức TCP hoạt động ra sao nhé", History: []llm.Message{}, Prior: prior})
+	require.NoError(t, err)
+	raw, _ := json.Marshal(g.reqs[0].Messages)
+	require.NotContains(t, string(raw), "8,75")
+}
+
+// TestAttendanceListsAllAbsences: liệt kê đủ thì không có chữ «gần nhất».
+func TestAttendanceListsAllAbsences(t *testing.T) {
+	t.Parallel()
+	f, _, err := factsJSON(`{"recorded":6,"absent":2,"recent_absent":[{"session_no":5,"date":"2026-11-08"},{"session_no":3,"date":"2026-10-25"}]}`)
+	require.NoError(t, err)
+	got, err := attendanceReply(f, "Em vắng mấy buổi rồi", nil)
+	require.NoError(t, err)
+	require.Equal(t, "Bạn vắng 2 buổi (buổi 5 ngày 08/11/2026, buổi 3 ngày 25/10/2026). Lớp đã điểm danh 6 buổi.", got)
+}
+
+// TestMissingQTMatchesByKey: công thức vừa đổi giữa hai lần đọc (khác thứ tự, thêm thành phần) → ghép theo khoá, thành phần chưa thấy điểm coi là thiếu, không panic.
+func TestMissingQTMatchesByKey(t *testing.T) {
+	t.Parallel()
+	comps := []grade.Component{{Key: "lab", Name: "Thực hành", Group: grade.GroupQT}, {Key: "weekly", Name: "Hằng tuần", Group: grade.GroupQT}, {Key: "midterm", Name: "Giữa kỳ", Group: grade.GroupQT}, {Key: "final", Name: "Cuối kỳ", Group: grade.GroupCK}}
+	mine := []grade.MeComponent{{Key: "midterm", Score: "8"}, {Key: "weekly"}}
+	require.Equal(t, []string{"thực hành", "hằng tuần"}, missingQT(comps, mine, nil))
+	require.Equal(t, []string{"thực hành"}, missingQT(comps, mine, map[string]decimal.Decimal{"weekly": decimal.NewFromInt(7)}))
+	require.Len(t, missingQT(comps, nil, nil), 3)
+}
+
+// TestTotalBeforeLock: lớp chưa chốt: đủ điểm đã công bố thì nói kết quả hàm tính; cuối kỳ dưới ngưỡng trượt thì phải nói, kể cả còn thiếu thành phần.
+func TestTotalBeforeLock(t *testing.T) {
+	t.Parallel()
+	asks := []string{"Với điểm hiện tại em có qua môn không?", "voi diem hien tai em co qua mon k", "Tổng kết môn này em được mấy, xếp chữ gì?", "dtk mon nay cua e dc may"}
+	for extra, want := range map[string]string{
+		`"provisional":{"hp":"6","letter":"C"}`: "Tính theo điểm đã công bố, tổng kết là 6 (C). Giảng viên chưa chốt.",
+		`"provisional":{"hp":"6.5","letter":"F","failed":"Điểm thi cuối kỳ dưới 3"},"final_failed":"Điểm thi cuối kỳ dưới 3"`: "Tính theo điểm đã công bố, tổng kết là 6,5 (F): không đạt. Điểm thi cuối kỳ dưới 3. Giảng viên chưa chốt.",
+		`"final_failed":"Điểm thi cuối kỳ dưới 3"`: "Điểm thi cuối kỳ dưới 3 nên học phần không đạt. Lớp chưa chốt điểm tổng kết.",
+		`"qt":"7"`: "Lớp chưa chốt điểm tổng kết.",
+	} {
+		for _, text := range asks {
+			r, src, g := scoreRig(t)
+			src.summary = `{"status":"IN_PROGRESS","components":[],` + extra + `}`
+			require.Equal(t, want, r.respond(t, text).Canned, text)
+			require.Zero(t, g.calls.Load(), text)
+		}
+	}
+}
+
+// TestUnaccentedScoreQuestions: dạng không dấu và viết tắt của câu hỏi điểm tối thiểu và đi muộn.
+func TestUnaccentedScoreQuestions(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{"em can thi ck may diem de dc B", "can may d ck de duoc B", "cuoi ki phai dc bn diem de dat B", "Cần mấy điểm cuối kỳ để được B"} {
+		r, src, g := scoreRig(t)
+		src.what = `{"min_final_exam_score":"9.84","reachable":true}`
+		require.Equal(t, "Bạn cần thi cuối kỳ ít nhất 9,84 để được B.", r.respond(t, text).Canned, text)
+		require.Equal(t, "B", src.letter, text)
+		require.Zero(t, g.calls.Load(), text)
+	}
+	for _, text := range []string{"em co bi ghi di muon lan nao k", "e di tre may buoi r", "em di hoc muon may lan roi"} {
+		r, _, g := scoreRig(t)
+		require.Contains(t, r.respond(t, text).Canned, "đi muộn 1 buổi", text)
+		require.Zero(t, g.calls.Load(), text)
+	}
+}
+
+// TestUpcomingCountWords: «hai tuần tới» đọc lịch 14 ngày như «2 tuần tới».
+func TestUpcomingCountWords(t *testing.T) {
+	t.Parallel()
+	for text, days := range map[string]int{
+		"Hai tuần tới lớp có việc gì phải nộp không?": 14, "hai tuan toi lop co gi phai nop k": 14, "2 tuần tới có gì không": 14, "ba ngày tới có lịch gì": 3,
+		"Mười ngày tới lớp có bài kiểm tra nào không": 10, "Từ tuần tới lớp có lịch gì": 7, "Tuần tới có gì phải nộp": 7,
+	} {
+		require.Equal(t, IntentUpcoming, DetectIntent(text), text)
+		require.Equal(t, days, UpcomingDays(text), text)
+	}
+}

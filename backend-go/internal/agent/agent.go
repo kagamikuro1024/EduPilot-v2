@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/edupilot/backend-go/internal/auth"
+	"github.com/edupilot/backend-go/internal/grade"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/privacy"
 	"github.com/edupilot/backend-go/internal/rag"
@@ -48,8 +49,10 @@ type Agent struct {
 
 // Input là một tin nhắn cần trả lời. History là các lượt gần nhất (còn nguyên chữ — hook che ở internal/llm sẽ che lại).
 type Input struct {
-	Text       string
-	History    []llm.Message
+	Text    string
+	History []llm.Message
+	// Prior: mọi lượt gần nhất, gồm cả lượt về dữ liệu cá nhân, CHỈ để nhận ra câu nối tiếp; không bao giờ vào lời nhắc. nil = dùng History.
+	Prior      []llm.Message
 	DocumentID *uuid.UUID // phiên "Hỏi AI về tài liệu này": giới hạn truy xuất
 	// OnStage (tuỳ chọn) được gọi khi bắt đầu một giai đoạn người dùng thấy được: "searching" trước truy xuất.
 	OnStage func(stage string)
@@ -57,9 +60,11 @@ type Input struct {
 
 // Outcome là kết quả định tuyến. Đúng một trong: Canned (câu mẫu, 0 lời gọi LLM) hoặc Stream (một lần sinh chữ).
 type Outcome struct {
-	Class     Classification
-	Plan      Intent
-	Canned    string
+	Class  Classification
+	Plan   Intent
+	Canned string
+	// Lead: phần đã trả lời bằng Go đứng trước Stream (câu ghép điểm + kiến thức). Không nằm trong lời nhắc gửi model.
+	Lead      string
 	Cached    bool
 	Stream    <-chan llm.Chunk
 	Blocks    []Block
@@ -81,6 +86,11 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	if err != nil {
 		return Outcome{}, err
 	}
+	if cl.Intent == IntentCourseQA && prev != "" {
+		if p, text := scoreFollowUp(prev, in.Text); p != "" { // «Còn cuối kỳ?», «Thế nếu được 9 thì sao?»
+			cl.Intent, in.Text = p, text
+		}
+	}
 	out := Outcome{Class: cl, Plan: cl.Intent, Sim: a.Sim}
 	if text, ok, err := a.direct(ctx, tc, in, cl); err != nil || ok {
 		out.Canned = text
@@ -99,7 +109,7 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	case IntentAttendance, IntentParticipation, IntentGrade:
 		return a.personal(ctx, tc, in, out)
 	case IntentWhatIf:
-		return a.tool(ctx, tc, in, out, "what_if_final_grade", whatIfArgs(in.Text), "điểm")
+		return a.whatIf(ctx, tc, in, out)
 	case IntentExamSchedule:
 		return a.tool(ctx, tc, in, out, "get_exam_schedule", nil, "lịch")
 	case IntentUpcoming:
@@ -164,7 +174,11 @@ func (a *Agent) formula(ctx context.Context, tc TrustedContext, in Input, out Ou
 		return out, nil
 	}
 	out.Blocks = []Block{{Kind: "grade_scheme", Data: f}}
-	return a.generate(ctx, in, out, ContextFromFacts(f))
+	text, err := schemeReply(f)
+	if err != nil {
+		return out, err
+	}
+	return a.withKnowledge(ctx, tc, in, out, text)
 }
 
 func (a *Agent) tool(ctx context.Context, tc TrustedContext, in Input, out Outcome, name string, args json.RawMessage, what string) (Outcome, error) {
@@ -207,16 +221,12 @@ var personalTools = map[Intent]struct{ tool, what string }{ //nolint:gochecknogl
 
 var personalOrder = []Intent{IntentAttendance, IntentParticipation, IntentGrade} //nolint:gochecknoglobals // bảng tra cứu bất biến
 
-// personal chạy tool của ý chính và (câu ghép) của mọi ý phụ, rồi đúng MỘT lần sinh chữ trên các dữ kiện gộp. Một ý: hành vi như `tool`.
+// personal chạy tool của ý chính và (câu ghép) của mọi ý phụ rồi dựng câu trả lời bằng Go: không con số cá nhân nào tới model. Câu ghép còn phần hỏi kiến thức thì phần đó
+// đi đường truy xuất riêng với chữ của riêng nó (Lead = phần Go đã dựng).
 func (a *Agent) personal(ctx context.Context, tc TrustedContext, in Input, out Outcome) (Outcome, error) {
 	steps := append([]Intent{out.Class.Intent}, out.Class.Extra...)
 	slices.SortFunc(steps, func(x, y Intent) int { return slices.Index(personalOrder, x) - slices.Index(personalOrder, y) }) // thứ tự khối cố định, không phụ thuộc ý nào khớp trước
-	if len(steps) == 1 {
-		t := personalTools[steps[0]]
-		return a.tool(ctx, tc, in, out, t.tool, nil, t.what)
-	}
-	facts := Facts{}
-	var missing []string
+	var parts, missing []string
 	for _, it := range steps {
 		t := personalTools[it]
 		res, err := a.Private.Run(ctx, t.tool, tc, nil)
@@ -224,25 +234,95 @@ func (a *Agent) personal(ctx context.Context, tc TrustedContext, in Input, out O
 			return out, fmt.Errorf("agent: tool %s: %w", t.tool, err)
 		}
 		if res.NoData {
-			missing = append(missing, t.what)
+			if res.Message != "" {
+				parts = append(parts, res.Message)
+			} else {
+				missing = append(missing, t.what)
+			}
 			continue
 		}
-		for k, v := range res.Facts {
-			facts[t.what+"."+k] = v
+		text, err := a.personalReply(ctx, tc, it, res.Facts, in.Text)
+		if err != nil {
+			return out, err
 		}
+		parts = append(parts, text)
 		if res.Block != nil {
 			out.Blocks = append(out.Blocks, *res.Block)
 		}
-		out.Sources = append(out.Sources, res.Sources...)
-	}
-	if len(out.Blocks) == 0 && len(facts) == 0 {
-		out.Canned = ReplyNoData(strings.Join(missing, ", "))
-		return out, nil
 	}
 	if len(missing) > 0 {
-		facts["chưa có dữ liệu"] = strings.Join(missing, ", ")
+		parts = append(parts, ReplyNoData(strings.Join(missing, ", ")))
 	}
-	return a.generate(ctx, in, out, ContextFromFacts(facts))
+	return a.withKnowledge(ctx, tc, in, out, joinParts(parts))
+}
+
+func (a *Agent) personalReply(ctx context.Context, tc TrustedContext, it Intent, f Facts, text string) (string, error) {
+	switch it {
+	case IntentAttendance:
+		var m grade.MeGrades
+		if reAskPenalty.MatchString(scoreText(text)) {
+			m = a.myGrades(ctx, tc)
+		}
+		return attendanceReply(f, text, m.Penalty)
+	case IntentParticipation:
+		return participationReply(f, a.myGrades(ctx, tc).Bonus)
+	}
+	return gradeReply(f, text)
+}
+
+// myGrades: luật cộng / trừ của lớp đi kèm câu trả lời; không có thì bỏ phần đó.
+func (a *Agent) myGrades(ctx context.Context, tc TrustedContext) (m grade.MeGrades) {
+	res, err := a.Private.Run(ctx, "get_my_grade_summary", tc, nil)
+	if err != nil || res.NoData || decodeFacts(res.Facts, &m) != nil {
+		return grade.MeGrades{}
+	}
+	return m
+}
+
+// whatIf: giả định điểm đi qua hàm tính của hệ thống; thiếu thành phần thì hỏi lại.
+func (a *Agent) whatIf(ctx context.Context, tc TrustedContext, in Input, out Outcome) (Outcome, error) {
+	res, err := a.Private.Run(ctx, "what_if_final_grade", tc, whatIfArgs(in.Text))
+	if err != nil {
+		return out, fmt.Errorf("agent: tool what_if_final_grade: %w", err)
+	}
+	if res.NoData {
+		text := res.Message
+		if text == "" {
+			text = ReplyNoData("điểm")
+		}
+		return a.withKnowledge(ctx, tc, in, out, text)
+	}
+	if res.Block != nil {
+		out.Blocks = append(out.Blocks, *res.Block)
+	}
+	text, err := whatIfReply(res.Facts, in.Text)
+	if err != nil {
+		return out, err
+	}
+	return a.withKnowledge(ctx, tc, in, out, text)
+}
+
+// withKnowledge: text là phần đã trả lời xong. Câu ghép có thêm phần hỏi kiến thức thì truy xuất và sinh chữ cho riêng phần đó; model không nhận text.
+func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, out Outcome, text string) (Outcome, error) {
+	rest := knowledgePart(in.Text)
+	if rest == "" || a.Rag == nil {
+		out.Canned = text
+		return out, nil
+	}
+	sub := in
+	sub.Text = rest
+	o := out
+	o.Class.Vec = nil
+	o, err := a.courseQA(ctx, tc, sub, o, "")
+	if err != nil {
+		return out, err
+	}
+	if o.Stream == nil { // không có tài liệu cho phần kiến thức: nói rõ, không mở ticket cho phần điểm đã trả lời được
+		out.Canned = text + "\n\n" + o.Canned
+		return out, nil
+	}
+	o.Lead, o.CacheKey = text+"\n\n", ""
+	return o, nil
 }
 
 // courseQA: prev khác rỗng = câu nối tiếp → tìm bằng câu trước ghép câu này ngay từ đầu («Cho ví dụ đi» đứng riêng khớp nhầm tài liệu có chữ «ví dụ»);
@@ -300,39 +380,6 @@ func (a *Agent) generate(ctx context.Context, in Input, out Outcome, ctxBlock st
 	}
 	out.Request, out.Stream = req, ch
 	return out, nil
-}
-
-// whatIfArgs: Go phân tích giả định "nếu … được 8 …" (không LLM). Chưa gắn được thành phần → để rỗng, tool trả NoData.
-func whatIfArgs(text string) json.RawMessage {
-	f := auth.Fold(text)
-	comp := map[string]string{"cuoi ky": "final", "giua ky": "midterm", "qua trinh": "process", "bai tap": "assignment"}
-	assumed := map[string]string{}
-	for key, id := range comp {
-		if i := strings.Index(f, key); i >= 0 {
-			if n := firstNumber(f[i+len(key):]); n != "" {
-				assumed[id] = n
-			}
-		}
-	}
-	b, _ := json.Marshal(map[string]any{"assumed": assumed})
-	return b
-}
-
-func firstNumber(s string) string {
-	var b strings.Builder
-	started := false
-	for _, r := range s {
-		switch {
-		case r >= '0' && r <= '9':
-			b.WriteRune(r)
-			started = true
-		case (r == ',' || r == '.') && started:
-			b.WriteRune('.')
-		case started:
-			return strings.TrimRight(b.String(), ".")
-		}
-	}
-	return strings.TrimRight(b.String(), ".")
 }
 
 // AnswerCache là cache câu trả lời theo (lớp, phiên bản tri thức, băm câu hỏi chuẩn hoá) — chỉ cho COURSE_QA / LIBRARY_SEARCH không PII (SRS 5.7).
