@@ -206,3 +206,11 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-287 | Ca «hàng chờ chấm ở 375 px» bấm «Tải thêm» và đòi đủ 61 hàng cùng lúc trong DOM, trái với bảng ảo của PR-03. | Cuộn để bảng tự tải. Qua cả lượt cuộn, kiểm đủ 61 ID duy nhất; tại mỗi thời điểm, DOM có ≤ 60 hàng. Khi tải bình thường, mỗi trang chỉ được gọi một lần. Nếu tải lỗi, dùng bàn phím kích hoạt «Thử lại» để tải lại đúng trang lỗi. | PR-03, `load-more.spec.ts`, chỉ ca hàng chờ chấm. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-10c — Số liệu lớp học
+
+Đối chứng AN-2 trên bản thử `4d3eebc9`: `an2-390.png` và `an2-1440.png`.
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-288 | **(a)** Ở 1440 px, tên bài dài làm nhãn trục Xu hướng chồng chữ. **(b)** Ở 390 px, cột Chủ đề trong «Câu sai nhiều nhất» chỉ khoảng 40 px, chữ xuống 9 dòng. **(c)** Bảng hiện cả câu có tỷ lệ sai bằng 0. | **(a)** Rút gọn hoặc thưa nhãn trục; trỏ hoặc chạm vẫn xem được tên bài đầy đủ. **(b)** Dùng mẫu bảng hẹp chung của PR-03, không cuộn ngang. **(c)** Chỉ lọc ở giao diện theo `wrong_rate > 0`, dùng số API trả về trước khi làm tròn phần trăm để hiển thị. Giữ API, test hiện có, thứ tự, con trỏ và liên kết AC4. Chấp nhận câu CODE mất điểm rất nhỏ có thể đã làm tròn về 0; không thêm nguồn đếm. Nếu không còn câu nào đủ điều kiện, chỉ khối này hiện «Chưa có câu nào cần chú ý». | PR-10c, S10-23, US-P10-06 AC1/4; giữ trạng thái toàn trang theo AC8. | **CHẤP NHẬN** 14/12/2026 |
