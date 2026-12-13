@@ -868,10 +868,10 @@ S10-16: ở lớp gốc, các lệnh giữ quyền và điều kiện trạng th
 
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
 | --- | --- | --- | --- | --- |
-| S10-20 (F-66) | `members/MembersView.tsx` | «Danh sách lớp» lặp | cột «Vào lớp» chỉ hiện khi có ít nhất một hàng khác «Danh sách lớp», và hàng thường để trống | `teacher__class_members` |
-| S10-21 (F-29) | `insights/KnowledgeGap.tsx`, `TopicForms.tsx` | chữ «thread», vạch `red-soft` | «Ghim câu hỏi cho lớp», «Đã đăng và ghim câu hỏi.»; vạch `rule`; ngày theo 4.2 | `teacher__insights` |
-| S10-22 | như trên | khối «Đang tạo báo cáo» là một khung riêng | một dòng trạng thái dưới bộ chọn kỳ, không khung | |
-| S10-23 (F-64, F-65) | `analytics/ExamStats.tsx` | sau N-1 chỉ còn «Điểm thi» | bỏ thanh tab khi còn một tab; biểu đồ trong một khung; thanh `ink-2` | `teacher__analytics` |
+| S10-20 (F-66, P-11-271) | `members/MembersView.tsx` | «Danh sách lớp» lặp | Chỉ hiện cột «Vào lớp» khi trong các hàng đã tải của bảng đang xem có hàng không thuộc `ROSTER`. Ô `ROSTER` để trống; giữ «Bằng mã» và «Được gán». Tính lại khi tải thêm, đổi lọc hoặc đổi tab. Không thêm truy vấn dò cột hay nút «Tải thêm». | `teacher__class_members` |
+| S10-21 (F-29) | `insights/KnowledgeGap.tsx`, `TopicForms.tsx` | chữ «thread», vạch `red-soft` | «Ghim câu hỏi cho lớp», «Đã đăng và ghim câu hỏi.»; vạch `rule`; ngày theo 4.2 (hai câu test ngày thuộc PR-02). | `teacher__insights` |
+| S10-22 (P-11-272) | như trên | khối «Đang tạo báo cáo» là một khung riêng | Giữ câu chỉ giai đoạn trong một dòng `role="status"` ngay dưới bộ chọn kỳ; không khung, không tiêu đề riêng. | |
+| S10-23 (F-64, F-65, P-11-273) | `analytics/ExamStats.tsx` | màn thật đã bỏ tab cấp trang (#47) | Không dựng lại thanh tab. Giữ «Theo bài / Theo tuần». Phân bố và xu hướng nằm trong khung của từng khối, không lồng `Panel`; thanh phân bố dùng `ink-2`. | `teacher__analytics` |
 | S10-24 (F-49) | `inbox/RealInbox.tsx`, `KnowledgeBox.tsx` | bộ lọc đen, khối rỗng giữa khung | theo 5.7, 5.8; «Gỡ» là nút `danger`. Không thêm câu | `teacher__inbox`, `ta__inbox` |
 
 ### 6.9 PR-11: Các màn còn lại của sinh viên
@@ -1001,7 +1001,7 @@ Giữ các nút «Đăng nhập», «Tạo tài khoản» và câu về công b�
 
 **Các ví dụ:** đầu trang và bước 1–2 cùng dùng nhãn «Ví dụ duyệt bài». Ba tiêu chí có điểm `3,00/4`, `2,00/3` sửa thành `2,50/3`, và `2,50/3`; tổng `7,50` thành `8,00`. Bỏ số hàng, mã lớp và giờ duyệt khỏi khung minh họa dựng. Lời mô tả hình ghi tiêu chí thứ hai đổi từ `2,00` lên `2,50` rồi giảng viên duyệt. Khung chat và bước 3 cùng dùng nhãn «Ví dụ quy chế lớp mẫu»; nguồn ghi «Quy chế lớp mẫu». Chuyên cần `9,0 × 10%`, giữa kỳ `8,0 × 30%`, cuối kỳ `8,3 × 60%`; kết quả `8,3` với quy chế mẫu làm tròn một chữ số thập phân. Không coi tỷ trọng mẫu là quy chế mặc định.
 
-**Kết quả trên dữ liệu mô phỏng (`#so-do`):** dùng bốn dòng riêng, không gộp hai bài thử che thông tin.
+**`#so-do` (P-11-275):** tiêu đề «Kết quả trên dữ liệu mô phỏng». Dùng bốn dòng riêng, không gộp hai bài thử che thông tin.
 
 - «146 yêu cầu thử: 0 lần lọt họ tên hoặc mã số trong danh sách lớp.»
 - «Phát hiện 96/100 mẫu có thông tin cần che, trong bộ 200 mẫu mô phỏng.»
@@ -1034,7 +1034,7 @@ Giữ các nút «Đăng nhập», «Tạo tài khoản» và câu về công b�
 | Đăng ký hoặc gửi lại thư xác minh, khi yêu cầu được chấp nhận | «Đã nhận yêu cầu gửi thư xác minh.» Không nói thư đã gửi hay đã đến. |
 | Đăng ký, dòng về liên kết | «Liên kết xác minh chỉ dùng một lần.» Bỏ «24 giờ» khỏi câu tĩnh. |
 
-Giữ đếm lùi, lỗi hiện có, nhãn MSSV không bắt buộc, yêu cầu mật khẩu và lời báo đã xác minh/đã đặt lại mật khẩu sau khi thao tác thành công. Mỗi nhánh gửi thư dùng cùng chữ cho email có và không có tài khoản; không đổi cách xác thực.
+Giữ đếm lùi, lỗi hiện có, nhãn MSSV không bắt buộc, yêu cầu mật khẩu và lời báo đã xác minh/đã đặt lại mật khẩu sau khi thao tác thành công. Trong mỗi nhánh gửi thư, câu trả về phải giống hệt cho email có và không có tài khoản. P-11-276 chỉ đổi chữ và thứ tự Tab theo S15-2; không đổi luồng xác thực hay hợp đồng API.
 
 **Kiểm riêng:** LCP ≤ 2,5 s trên mạng 4G giả lập, JS ≤ 256 KB, CLS ≤ 0,1 (DESIGN §11.1). Giữ ca mở video trong `landing.spec.ts`: nút mở hộp, Esc đóng, có lời thay và không tải video trước khi bấm. Đối chiếu chữ và ba số ở khối thử tải; kiểm màn sau gửi với email có/không có tài khoản và khi bị giới hạn. `landing.spec.ts` và `account.spec.ts` phải xanh.
 
@@ -1236,19 +1236,21 @@ Luật: chỉ đổi **giá trị, điểm kiểm hoặc cách thao tác** mà b
 | `practice.spec.ts:16–22,28,41,74,134`; `practice-flow.spec.ts:22,53,68,84` | nút và tooltip theo chủ đề, «Bắt đầu thi thử» | theo S06-1/2/7: «Luyện {chủ đề}, N câu», hàng thiếu câu không bấm được, «Bắt đầu» ở tab «Thi thử». Giữ kiểm đáp án, quyền, mất mạng và hợp đồng API. | 06 (P-11-252) |
 | `class-join.spec.ts:763–805,845,847,854,1178,1189` | nút lưu, trạng thái cả biểu mẫu, lỗi 422, giá trị thanh trượt dạng `0,xx` | chờ trạng thái ở từng dòng; `422` báo lỗi và **giữ nguyên chữ đã gõ**, GET giữ giá trị đã lưu; `409 VERSION_CONFLICT` giữ hai lối theo AC4. Đổi cách hiện tỷ lệ theo S07-10, giữ dữ liệu thử và giá trị gửi PUT. | 07 (P-11-253) |
 | `audit.spec.ts:18–64` | cột cũ, gõ mã đối tượng, bấm tên để lọc, tải thêm | dùng nhãn mới, chọn đối tượng, lọc người từ «⋯», một «Tải thêm». Giữ kiểm tham số, phân trang, lỗi, quyền. Kiểm A → B → A bằng số GET ở E2E giả; kiểm ghi `VIEW_LIST` bằng `TestAuditViewIsAudited` và lượt QC trên bản thử. Dev không sửa `qc-*`. | 08 (P-11-254) |
-| `insights.spec.ts:109,116,125,174,204,209,254,257,298` | chữ ghim cũ; kiểm nhãn «Nên làm» không đỏ | đổi chữ thao tác, chữ thành công và nhãn đọc theo S10-21; giữ kiểm màu chữ, kiểm riêng vạch `rule`, giữ POST, quyền và nháp | 10c (P-11-261) |
+| `class-join.spec.ts:908–995`, `load-more.spec.ts:68–74` | quyền và phân trang Thành viên | giữ các kiểm cũ. Thêm ca trang đầu toàn `ROSTER` rồi tải thêm có hàng qua mã/được gán; kiểm ô trống và đổi lọc/tab theo S10-20. | 10c (P-11-271) |
+| `insights.spec.ts:53–72,109,116,125,174,204,209,254–255,257,298` | dòng giai đoạn chưa được kiểm vị trí; tên nhóm, chữ ghim cũ | kiểm dòng trạng thái theo S10-22. Đổi tên nhóm cùng nút/thành công theo S10-21, giữ phép cấm chữ «Nên làm» đỏ và kiểm riêng vạch `rule`. Giữ POST, 202, khoá chống ghi lặp, tải báo cáo mới, quyền và nháp. Ngày ở :48,78 thuộc PR-02. | 10c (P-11-261, P-11-272) |
+| `analytics-exam.spec.ts:37–108`; `escalation.spec.ts:241–256,636–642` | chưa đo khung/màu, vị trí rỗng hoặc kiểu nút «Gỡ» | thêm kiểm theo S10-23/24: không tab cấp trang, khung và màu biểu đồ, bộ lọc không nền đen, rỗng thẳng lề, nút «Gỡ» `danger`. Giữ «Theo bài / Theo tuần», số, đích, quyền, thử lại và đúng một DELETE khi gỡ. | 10c (P-11-273) |
 | `documents.spec.ts:17,46–47,75–91,108,135,174–216` | vùng thả mở chọn tệp, công tắc, lối mở ngăn đoạn | nút tải mở chọn tệp bằng phím; vùng nhận thả, menu và hàng mở ngăn theo S10-15/16/18. Giữ mọi kiểm quyền, PATCH/version, Hoàn tác và lỗi. | 10b (P-11-260) |
 | `calendar.spec.ts:42–55,134–159` | nút «Thêm vào lịch» | mở từ «⋯»; giữ vòng đời ICS, quyền và các ca sửa/xoá | 10b (P-11-260) |
 | `exam.spec.ts:577–596` | nút cho từng bài thi, định dạng điểm cũ | theo S11-6: một nút chính cả trang, kể cả gộp lớp; trùng hạn chọn hàng đứng trước. Giữ các đích, kiểm không lộ và vùng chạm. | 11 (P-11-262) |
 | `account.spec.ts:580–605`; `checkin-code.spec.ts:51,98`; `library.spec.ts:112,122,128` | danh sách phiên, câu điểm danh và nhãn hỏi tài liệu cũ | theo S11-7/8/9/11; thêm ca >4 phiên, lệnh đăng xuất thu hồi cả phiên ẩn, giữ phiên này. Giữ quyền, kiểm không POST và đích xem/tải. | 11 (P-11-263) |
-| `account.spec.ts:71,126,459` | «Quên mật khẩu?» | liên kết giữ tên | 15 |
+| `account.spec.ts:71,126,377,436,459,467` | tên liên kết, tiêu đề và chữ báo gửi thư cũ | giữ tên liên kết (:71,126), tiêu đề (:459); đổi đúng chữ (:377,436,467) theo §6.13. Kiểm câu xác minh dùng một lần và câu trả về giống hệt cho email có/không có tài khoản, cả khi bị giới hạn. Kiểm Tab theo S15-2; giữ luồng xác thực, yêu cầu mạng, lỗi tại ô, đếm lùi và ca không JS. | 15 (P-11-276) |
 | `observability.spec.ts:46–48,97–101,124–150`; `decision-observability.spec.ts:37–79,95–100` | số trong câu «24 giờ qua», chỉ kiểm tham số lọc | đọc theo nhãn / giá trị. Kiểm không GET lại tổng quan khi lọc yêu cầu, giữ số, đơn vị, quyền, vị trí bảng và kiểm không lộ. | 12 (P-11-264) |
 | `account.spec.ts:745–750,765` | nút gửi lại lời mời trên hàng, chữ «Đang dùng» sau Hoàn tác | lệnh chỉ trong menu hàng được mời; Hoàn tác bỏ «Đã khoá», giữ phép kiểm PATCH, version, lọc và quyền | 12 (P-11-265) |
 | `settings-integrations.spec.ts:86–89,110–123,185–192` | giờ cũ; thử kết nối và lối khoá | giờ theo §4.2, nút «Kiểm tra kết nối». Vai không có quyền thử: **0 nút theo cả «Test kết nối» lẫn «Kiểm tra kết nối»**. Giữ quyền đồng bộ, 202/429, 409/422, Teams khoá và bí mật chỉ ghi. | 12 (P-11-266) |
 | `decision-settings.spec.ts:32,79,97,109–118,197–207`; `settings-llm.spec.ts:43–69,293–296,348–356` | tên thử cũ, nút nâng cao và theo lớp mở trực tiếp, lối thêm bị lặp | theo S14-1/3/4/5, thao tác qua menu đúng cổng và kiểm bốn tổ hợp nhà cung cấp. Giữ kiểm thời hạn, quyền, không lộ khoá, ngưỡng và API. | 14 (P-11-267) |
 | `settings-llm.spec.ts:165–201,251–261` | nhãn riêng dự phòng, câu và thanh ngân sách | theo S14-2/6/7; kiểm chỉnh dự phòng, không chọn Jev, tỷ lệ trước khi làm tròn, chỉ ngày/chỉ tháng/cả hai/không có hạn mức. Giữ cấm vòng tiến độ, số liệu và hợp đồng API. | 14 (P-11-268) |
-| `private-chat.spec.ts` 56, 71; `chat-layout.spec.ts` 116 | gợi ý dạng hàng, khung | chip; giữ ca «chỉ điền, không gửi» | 13 |
-| `landing.spec.ts` | chữ, gạch màu, nền | theo 6.13 | 15 |
+| `private-chat.spec.ts:24–28,53–74`; `chat-layout.spec.ts:80–104`; `mobile-review.spec.ts` ca M9 | neo hình học còn cần `Panel`; gợi ý dạng hàng | sau K5, kiểm không `Panel` và đo theo ngăn hội thoại/thanh dưới. Giữ kiểm mép, ô soạn dính đáy, màn thấp, cuộn, focus và chip «chỉ điền, không gửi». PR-02 chỉ đổi lề M9 theo P-11-269. | 13 (P-11-274) |
+| `landing.spec.ts:183–218,274–302` | ba đầu mục cũ ở `#so-do`; chỉ kiểm có ảnh và có meta | theo §6.13: bốn dòng riêng ở `#so-do`, ba số thử tải ở `#ky-thuat`, đúng mô tả trang và `og:description`, kiểm `currentSrc` ở nhiều bề rộng/DPR. Giữ cuộn, giảm chuyển động, ảnh không script, gạch màu/nền theo §6.13 và nguyên ca video. | 15 (P-11-275) |
 | `visual.spec.ts` | 26 ảnh mốc | lấy lại từ CI; cách duyệt ở plan mục 5 | mọi PR |
 | `qc-uiux91-w1.spec.ts:155` | dò tooltip trên cả trang | **QC 2** giới hạn bộ dò vào tooltip của đúng nút đang kiểm. Giữ lý do, thao tác và các kiểm khác; dev không sửa. | 02 (P-11-270) |
 | `qc-*-real.spec.ts` | chữ và nút cũ | **QC** sửa khi chạy lượt của mình; dev không sửa tệp `qc-*` | – |
