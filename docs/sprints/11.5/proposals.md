@@ -200,3 +200,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | P-11-284 | Một điều kiện vừa quyết định thay chữ vừa quyết định ghi cache và đăng Hỏi đáp. | Mức rộng ngăn ghi cache và đăng Hỏi đáp; mức chặt chỉ dùng để thay lời từ chối trong Chat. Mã sau đoạn mở đầu chỉ dẫn tới thay cả câu nếu chưa phát chữ, phần trước không quá 64 ký tự và không có trích dẫn, phần sau không có chữ thật. Nếu có chữ thật theo sau thì giữ chữ, bỏ mã. Lọc đến khi không còn mã ghép lại. | A3-01/03/06, A3-M4. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-285 | M3 bắt nhầm câu hỏi quy định hoặc cách nộp. | Chỉ dùng M3 khi người học trực tiếp nhờ làm thay hoặc xin lời giải, đáp án bài đang mở trong cùng mệnh đề. Lời nhờ lịch sự chỉ tính khi yêu cầu làm hoặc giải hộ rõ. Nếu không chắc thì đi đường thường, vẫn không giải hộ. | A3-M3, A3-02/06. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-286 | Giữ đoạn mở đầu để xét mã làm chậm phát chữ khoảng 640 ms. | Thay điều kiện «chưa phát chữ» của P-11-284. Phát ngay, chỉ giữ đuôi có thể là mã. Khi kết thúc, nếu trước mã không quá 64 ký tự và không có trích dẫn, sau mã không có chữ thật, gửi câu thay thế trong `done.content` và lưu cùng câu vào DB. Giữ mức rộng. | A3-01/06. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-03 — Ca hàng chờ chấm
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-287 | Ca «hàng chờ chấm ở 375 px» bấm «Tải thêm» và đòi đủ 61 hàng cùng lúc trong DOM, trái với bảng ảo của PR-03. | Cuộn để bảng tự tải. Qua cả lượt cuộn, kiểm đủ 61 ID duy nhất; tại mỗi thời điểm, DOM có ≤ 60 hàng. Khi tải bình thường, mỗi trang chỉ được gọi một lần. Nếu tải lỗi, dùng bàn phím kích hoạt «Thử lại» để tải lại đúng trang lỗi. | PR-03, `load-more.spec.ts`, chỉ ca hàng chờ chấm. | **CHẤP NHẬN** 14/12/2026 |
