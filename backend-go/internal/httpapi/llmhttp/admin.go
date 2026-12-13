@@ -246,6 +246,10 @@ func (a *Admin) updateProvider(w http.ResponseWriter, r *http.Request) {
 		a.fail(w, r, err)
 		return
 	}
+	if err := a.RT.Config.CheckKeyDest(cur, in); err != nil { // trước mọi lời gọi mạng
+		a.fail(w, r, err)
+		return
+	}
 	verified := false
 	changed := in.APIKey != nil || in.Type != cur.Type || !sameURL(in.BaseURL, cur.BaseURL)
 	if changed && !in.SkipVerify {

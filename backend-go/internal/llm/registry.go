@@ -527,7 +527,7 @@ func (r *Registry) buildDecide(ctx context.Context, snap llmconfig.Snapshot, st 
 				if key == "" {
 					continue // không có khoá: not_configured
 				}
-				pv = provider.NewDecision(provider.DecisionConfig{BaseURL: r.decisionBase(m.Model, p.BaseURL), APIKey: key})
+				pv = provider.NewDecision(provider.DecisionConfig{BaseURL: provider.DecisionBaseFor(m.Model, deref(p.BaseURL), r.env.DecisionBaseURL), APIKey: key})
 			}
 			daily := 0
 			if p.DailyCallLimit != nil {
@@ -539,15 +539,11 @@ func (r *Registry) buildDecide(ctx context.Context, snap llmconfig.Snapshot, st 
 	}
 }
 
-// decisionBase: địa chỉ của bản ghi; trống thì LLM_DECISION_BASE_URL (chỉ cho mô hình của Gemini); vẫn trống thì địa chỉ chính thức theo mô hình.
-func (r *Registry) decisionBase(model string, baseURL *string) string {
-	if baseURL != nil && strings.TrimSpace(*baseURL) != "" {
-		return strings.TrimSpace(*baseURL)
+func deref(s *string) string {
+	if s == nil {
+		return ""
 	}
-	if strings.HasPrefix(model, "gemini-") {
-		return r.env.DecisionBaseURL
-	}
-	return ""
+	return *s
 }
 
 // ProbeDecision thử kết nối một mô hình decision bằng MỘT câu `noul` vô hại (POST …/providers/{id}/test). Bản giả: cục bộ, không mạng.
@@ -565,7 +561,7 @@ func (r *Registry) ProbeDecision(ctx context.Context, model, key, baseURL string
 	if key == "" {
 		return &provider.Error{Kind: provider.KindAuth}
 	}
-	d, ok := provider.NewDecision(provider.DecisionConfig{BaseURL: r.decisionBase(model, &baseURL), APIKey: key}).(provider.Decider)
+	d, ok := provider.NewDecision(provider.DecisionConfig{BaseURL: provider.DecisionBaseFor(model, baseURL, r.env.DecisionBaseURL), APIKey: key}).(provider.Decider)
 	if !ok {
 		return &provider.Error{Kind: provider.KindBadRequest}
 	}

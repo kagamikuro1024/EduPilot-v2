@@ -82,7 +82,7 @@ func NewWithMasker(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, r
 	}
 	rt := &Runtime{}
 	rt.Resolver = llmconfig.NewResolver(pool, cipher)
-	rt.Config = llmconfig.New(pool, cipher, llmconfig.WithDecisionAllowReal(cfg.LLMDecisionAllowReal), llmconfig.WithOnChange(func(c context.Context) {
+	rt.Config = llmconfig.New(pool, cipher, llmconfig.WithDecisionAllowReal(cfg.LLMDecisionAllowReal), llmconfig.WithDecisionBaseURL(cfg.LLMDecisionBaseURL), llmconfig.WithOnChange(func(c context.Context) {
 		if rdb != nil {
 			err := llm.PublishReload(context.WithoutCancel(c), rdb)
 			if err == nil {
