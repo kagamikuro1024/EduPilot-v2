@@ -17,12 +17,17 @@ const WIDTHS = ["375", "900", "1280", "1440"] as const;
 
 function LoadingButton({ size, icons, variant }: { size: "md" | "sm"; icons: "none" | "start" | "end" | "both"; variant: "secondary" | "text" }) {
   const [loading, setLoading] = useState(false);
-  return <Button size={size} variant={variant}
-    icon={icons === "start" || icons === "both" ? <Check aria-hidden /> : undefined}
-    iconEnd={icons === "end" || icons === "both" ? <ChevronDown aria-hidden /> : undefined}
-    loading={loading} onClick={() => setLoading(true)}>
-    {`Lưu ${variant} ${size} ${icons}`}
-  </Button>;
+  const props = {
+    size,
+    variant,
+    icon: icons === "start" || icons === "both" ? <Check aria-hidden /> : undefined,
+    iconEnd: icons === "end" || icons === "both" ? <ChevronDown aria-hidden /> : undefined,
+    children: `Lưu ${variant} ${size} ${icons}`,
+  };
+  return <>
+    <Button {...props} data-case="toggled-loading" loading={loading} onClick={() => setLoading(true)} />
+    {icons !== "none" && <Button {...props} data-case="no-loading" />}
+  </>;
 }
 
 function StateCell({ block, st, role }: { block: string; st: (typeof STATES)[number]; role: string }) {
@@ -200,8 +205,6 @@ export default function DevUi() {
               )
             )
           )}
-          <Button variant="text" iconEnd={<ChevronDown aria-hidden />}>Không tải</Button>
-          <ButtonLink variant="text" href="/dev/ui" iconEnd={<ChevronDown aria-hidden />}>Không tải</ButtonLink>
         </div>
         <div className={s.long}>
           {[150, -10, Number.NaN, 50].map((v, i) => (

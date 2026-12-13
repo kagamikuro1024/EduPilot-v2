@@ -75,10 +75,7 @@
 .iconSm { width: 32px; height: 32px; }
 .iconSm svg { width: 16px; height: 16px; }
 
-.glyph, .balanceStart::before, .balanceEnd::after { width: 16px; height: 16px; flex: none; }
-.glyph { display: inline-grid; place-items: center; }
-.balanceStart::before, .balanceEnd::after { content: ""; }
-.busyText { --btn-inline: var(--ep-space-3); }
+.busyText { --btn-inline: var(--ep-space-3); } /* nút chữ không icon: chừa đệm đủ cho vòng quay nhỏ */
 .spinnerInset {
   position: absolute;
   inset-block: 0;
@@ -90,6 +87,7 @@
 }
 .spinnerInset .spinner { width: calc(var(--btn-inline) - var(--ep-space-1)); height: calc(var(--btn-inline) - var(--ep-space-1)); }
 .spinner {
+  flex: none;
   width: 16px;
   height: 16px;
   border-radius: var(--ep-radius-pill);

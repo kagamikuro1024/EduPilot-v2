@@ -206,20 +206,10 @@ test.describe("Button đổi trạng thái tải", () => {
     ["md", "sm"].flatMap((size) => ["none", "start", "end", "both"].map((icons) => `Lưu ${variant} ${size} ${icons}`))
   );
 
-  test("nút không có trạng thái tải không dành thêm bề rộng", async ({ page }) => {
+  test("nút không icon: tâm chữ lệch tâm nút không quá 1 px lúc nghỉ", async ({ page }) => {
     await page.goto("/dev/ui");
     const region = page.locator("[data-part=loading-button-geometry]");
-    const button = region.getByRole("button", { name: "Không tải", exact: true });
-    const link = region.getByRole("link", { name: "Không tải", exact: true });
-    await expect(button).toBeVisible();
-    await expect(link).toBeVisible();
-    expect(Math.abs((await button.boundingBox())!.width - (await link.boundingBox())!.width)).toBeLessThanOrEqual(1);
-  });
-
-  test("tâm chữ lệch tâm nút không quá 1 px lúc nghỉ", async ({ page }) => {
-    await page.goto("/dev/ui");
-    const region = page.locator("[data-part=loading-button-geometry]");
-    for (const label of labels) {
+    for (const label of labels.filter((name) => name.endsWith(" none"))) {
       const btn = region.getByRole("button", { name: label, exact: true });
       await expect(btn).toBeVisible();
       const delta = await btn.evaluate((el) => {
@@ -239,14 +229,28 @@ test.describe("Button đổi trạng thái tải", () => {
     await page.goto("/dev/ui");
     const region = page.locator("[data-part=loading-button-geometry]");
     for (const label of labels) {
-      const btn = region.getByRole("button", { name: label, exact: true });
+      const named = region.getByRole("button", { name: label, exact: true });
+      const btn = named.and(region.locator("[data-case=toggled-loading]"));
       await expect(btn).toBeVisible();
-      const before = (await btn.boundingBox())!.width;
+      const before = (await btn.boundingBox())!;
+      const hasIcon = !label.endsWith(" none");
+      const icon = hasIcon ? (await btn.locator("svg").first().boundingBox())! : null;
+      if (hasIcon) {
+        const plain = named.and(region.locator("[data-case=no-loading]"));
+        await expect(plain).toBeVisible();
+        expect(Math.abs((await plain.boundingBox())!.width - before.width), label).toBeLessThanOrEqual(1);
+      }
       await btn.click();
       await expect(btn).toHaveAttribute("aria-busy", "true");
       await expect(btn).toHaveText(label);
-      await expect(btn.locator("[data-ep-button-spinner]")).toBeVisible();
-      expect(Math.abs((await btn.boundingBox())!.width - before), label).toBeLessThanOrEqual(1);
+      const spinner = btn.locator("[data-ep-button-spinner]");
+      await expect(spinner).toBeVisible();
+      const during = (await btn.boundingBox())!;
+      expect(Math.abs(during.width - before.width), label).toBeLessThanOrEqual(1);
+      if (icon) {
+        const ring = (await spinner.boundingBox())!;
+        expect(Math.abs((ring.x + ring.width / 2 - during.x) - (icon.x + icon.width / 2 - before.x)), label).toBeLessThanOrEqual(1);
+      }
     }
   });
 });

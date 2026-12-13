@@ -21,16 +21,13 @@ export function Button({ variant = "secondary", size = "md", icon, iconEnd, dang
   const blocked = !!disabledReason && !!rest.disabled && !loading;
   const tip = blocked ? disabledReason : hint;
   const spinner = loading && <span className={s.spinner} data-ep-button-spinner aria-hidden />;
-  const persistent = loading !== undefined;
-  const balance = !persistent ? "" : icon && !iconEnd ? s.balanceEnd : iconEnd && !icon ? s.balanceStart : "";
-  const busyText = persistent && variant === "text" ? s.busyText : "";
-  const classNames = classes(variant, size, danger, `${balance} ${busyText} ${className ?? ""}`);
-  const glyph = (node: ReactNode) => persistent && node ? <span className={s.glyph}>{node}</span> : node;
+  const busyText = loading !== undefined && variant === "text" && !icon && !iconEnd ? s.busyText : "";
+  const classNames = classes(variant, size, danger, `${busyText} ${className ?? ""}`);
   const inner = (
     <>
-      {icon ? glyph(loading ? spinner : icon) : loading && !iconEnd && <span className={s.spinnerInset}>{spinner}</span>}
+      {icon ? (loading ? spinner : icon) : loading && !iconEnd && <span className={s.spinnerInset}>{spinner}</span>}
       {children}
-      {glyph(loading && !icon && iconEnd ? spinner : iconEnd)}
+      {loading && !icon && iconEnd ? spinner : iconEnd}
     </>
   );
   if (!tip) {
