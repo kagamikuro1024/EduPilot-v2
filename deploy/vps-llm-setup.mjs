@@ -1,8 +1,9 @@
 // Cấu hình LLM thật (OpenCode Go) cho stack VPS qua API quản trị: nhà cung cấp «OpenCode Go» (qwen3-embedding-8b 1536 chiều + deepseek-v4.1-flash) và các tuyến đã chọn.
 //   OPENCODE_KEY_FILE=/opt/edupilot/secrets/opencode-go.key [ENV_FILE=.env.local] [BASE=https://<host>] node deploy/vps-llm-setup.mjs [TASK,TASK…]   (mặc định EMBEDDING,INSIGHT)
-// Khoá chỉ đọc từ TỆP (chmod 600, ngoài repo), không bao giờ in; mật khẩu admin = SEED_DEFAULT_PASSWORD trong ENV_FILE. Chạy lại an toàn (nhà cung cấp có sẵn thì dùng lại, chỉ đặt tuyến).
+// Khoá chỉ đọc từ TỆP (chmod 600, ngoài repo), không bao giờ in; mật khẩu admin: scripts/admin-password.mjs (tệp secrets/admin-login.txt, không có thì SEED_DEFAULT_PASSWORD). Chạy lại an toàn (nhà cung cấp có sẵn thì dùng lại, chỉ đặt tuyến).
 // Seed cần CHAT / GRADING / QUESTION_GEN… ở bản giả (kết quả mong đợi tất định): đặt EMBEDDING + INSIGHT TRƯỚC seed, thêm CHAT (và các tuyến khác nếu muốn) SAU seed.
 import { readFileSync } from "node:fs";
+import { adminPassword } from "../scripts/admin-password.mjs";
 const ENV_FILE = process.env.ENV_FILE ?? ".env.local";
 const env = Object.fromEntries(readFileSync(ENV_FILE, "utf8").split("\n").filter((l) => /^[A-Z_]+=/.test(l)).map((l) => [l.slice(0, l.indexOf("=")), l.slice(l.indexOf("=") + 1)]));
 const BASE = process.env.BASE ?? `https://${env.EP_HOST}`, API = BASE + "/api/v1";
@@ -18,7 +19,7 @@ async function call(method, route, { token, json, k } = {}) {
 }
 const must = (r, w) => { if (![200, 201].includes(r.status)) throw new Error(`${w} → ${r.status} ${r.body?.code ?? ""}`); return r.body; };
 const tasks = (process.argv[2] ?? "EMBEDDING,INSIGHT").split(",");
-const token = must(await call("POST", "/auth/login", { json: { email: "admin@edupilot.local", password: env.SEED_DEFAULT_PASSWORD } }), "login").access_token;
+const token = must(await call("POST", "/auth/login", { json: { email: "admin@edupilot.local", password: adminPassword(env.SEED_DEFAULT_PASSWORD) } }), "login").access_token;
 const have = must(await call("GET", "/admin/llm/providers", { token }), "list").items;
 console.log("providers hiện có:", have.map((p) => p.name).join(",") || "(trống)");
 let p = have.find((x) => x.name === "OpenCode Go");

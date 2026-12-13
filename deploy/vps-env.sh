@@ -22,7 +22,7 @@ set_kv ATTENDANCE_TOKEN_KEY "$(openssl rand -base64 32)" # khoá gốc của mã
 set_kv BLOB_ACCESS_KEY "ep$MK"
 set_kv BLOB_SECRET_KEY "$MS"
 set_kv JUDGE_TOKEN "$(rnd 24)"
-set_kv SEED_DEFAULT_PASSWORD "Ep-$(rnd 6)-Seed#26"
+set_kv SEED_DEFAULT_PASSWORD "Ep-$(rnd 12)"
 set_kv EP_HOST "$EP_HOST"
 set_kv EP_WWW_HOST "${EP_WWW_HOST:-}" # tuỳ chọn, vd www.<tên miền>: chuyển hướng 301 về EP_HOST
 set_kv APP_PUBLIC_URL "https://$EP_HOST"

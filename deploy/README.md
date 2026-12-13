@@ -18,3 +18,5 @@ Từ 2026-11-25 Mac không chạy Docker (lệnh chủ dự án); stack demo `ed
 - `scripts/check-knowledge-seed.mjs` chỉ tất định khi chữ OCR của tài liệu seed khớp bản ghi (tạo trên Mac arm64); trên VPS amd64 chữ OCR có thể khác nên kết quả có thể lệch (dev báo qua PM 25/11).
 
 Quy trình đo LLM thật: `benchmarks/README.md` mục "LLM thật" và `benchmarks/real-llm/README.md`.
+
+**Mật khẩu admin riêng.** Máy công khai để mật khẩu admin ở `secrets/admin-login.txt` (chmod 600, dòng `ADMIN_PASSWORD=…`); các tài khoản demo dùng `SEED_DEFAULT_PASSWORD`. Script nào đăng nhập admin cũng đọc tệp này trước (`scripts/admin-password.mjs`); không có tệp thì dùng mật khẩu seed.

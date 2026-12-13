@@ -7,6 +7,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { adminPassword } from "./admin-password.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 function envFileValue(key) {
@@ -49,7 +50,7 @@ async function call(method, route, { token, json } = {}) {
 const tokens = {};
 async function login(key) {
   if (tokens[key]) return tokens[key];
-  const r = await call("POST", "/auth/login", { json: { email: key + DOMAIN, password: PASSWORD } });
+  const r = await call("POST", "/auth/login", { json: { email: key + DOMAIN, password: key === "admin" ? adminPassword(PASSWORD) : PASSWORD } });
   if (r.status !== 200) throw new Error(`Không đăng nhập được ${key}: ${r.status}`);
   tokens[key] = r.body;
   return r.body;
