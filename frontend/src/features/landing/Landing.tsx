@@ -12,7 +12,7 @@ const VIDEO_CAPTIONS = [
   "EduPilot: nền tảng vận hành lớp học có AI. Đồ án tốt nghiệp.",
   "Một học phần có 1.000 sinh viên, 20 lớp và khoảng 3.000 câu hỏi mỗi tuần, chỉ với 5 trợ giảng.",
   "Tường lửa dữ liệu cá nhân: tên và MSSV được thay bằng [SV_1], [MSSV_1] trước mọi lời gọi LLM; recall phát hiện 0,96, 0 lần chặn nhầm, 0 MSSV thật trong payload LLM.",
-  "Hỏi đáp hai kênh: chat riêng và Threads công khai, AI đỡ trước; câu cần người được chuyển cho giảng viên, ticket có SLA.",
+  "Hỏi đáp hai kênh: chat riêng và hỏi đáp công khai cho cả lớp, AI đỡ trước; câu cần người được chuyển cho giảng viên, ticket có SLA.",
   "Chấm tự luận: AI chấm nháp hai lượt kèm bằng chứng trích từ bài, gắn cờ khi kém chắc; chỉ giảng viên mới công bố điểm.",
   "Điểm cuối kỳ không do LLM tính: AI trích công thức từ quy chế, giảng viên xác nhận, mã tính bằng decimal; khớp tuyệt đối 30/30 với bảng điểm tính tay.",
   "Trắc nghiệm và lập trình C/C++ chấm tự động trong sandbox go-judge.",
