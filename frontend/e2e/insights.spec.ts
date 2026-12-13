@@ -45,7 +45,7 @@ test("có báo cáo: chủ đề xếp hạng, câu mẫu gập, «Ít người 
   await expect(page.getByText("Chưa đặt được tên chủ đề")).toBeVisible();
   await expect(page.getByText("Cách cấu hình bộ định tuyến lượng tử")).toBeVisible();
   await expect(page.getByText("10 lần")).toBeVisible();
-  await expect(page.getByRole("heading", { name: "So với báo cáo ngày 22/10/2026" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "So với báo cáo ngày 22/10", exact: true })).toBeVisible();
   await expect(page.getByText("Chủ đề mới: Docker compose")).toBeVisible();
   await expect(page.getByText(/Giảm hạng: Truy vấn SQL nhiều bảng \(hạng 1 → 2\)/)).toBeVisible();
 });
@@ -75,7 +75,7 @@ test("không có dữ liệu mới → reused; dưới 20 câu → 409; vượt 
   await open(page, REPORT);
   await page.route(GEN, (r) => ok(r, { report_id: REPORT.report.id, reused: true }));
   await page.getByRole("button", { name: "Tạo báo cáo mới" }).click();
-  await expect(page.getByText("Chưa có câu hỏi mới từ ngày 14/11/2026")).toBeVisible();
+  await expect(page.getByText("Chưa có câu hỏi mới từ ngày 14/11", { exact: true })).toBeVisible();
 
   await page.unroute(GEN);
   await page.route(GEN, (r) => fail(r, 409, "NOT_ENOUGH_DATA"));

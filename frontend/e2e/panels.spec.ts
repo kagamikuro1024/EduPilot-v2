@@ -302,6 +302,41 @@ test.describe("student mock routes", () => {
   });
 });
 
+test("Inbox 390 px: chấm trạng thái cùng dòng tên sinh viên", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "mobile", "ảnh mốc hẹp 390");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asDemo(context, "teacher");
+  await page.goto("/inbox");
+  const row = page.getByRole("button", { name: /Sinh Viên Thử/ });
+  const name = row.getByText("Sinh Viên Thử", { exact: true });
+  const dot = row.locator("[data-ep-action-dot]");
+  await expect(dot).toBeVisible();
+  await expect(name).toBeVisible();
+  const a = (await dot.boundingBox())!;
+  const b = (await name.boundingBox())!;
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x);
+  expect(a.y + a.height / 2).toBeGreaterThanOrEqual(b.y);
+  expect(a.y + a.height / 2).toBeLessThanOrEqual(b.y + b.height);
+});
+
+test("K2: chi tiết Threads có trả lời cách Panel 32 px dưới 720; 720 giữ 24 px", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "đo ba kích thước một lần");
+  await asDemo(context, "student");
+  const path = `/courses/${COURSE}/threads/${TID}`;
+  await threadApi(page, { [`GET ${path}`]: json(threadView()), [`GET ${path}/similar`]: json({ items: [] }) });
+  await page.goto(`/threads/${TID}`);
+  const question = page.locator("[data-part=thread-question]");
+  const panels = page.locator("main [data-ep-panel]:visible");
+  await expect(question).toBeVisible();
+  await expect(panels.nth(1)).toBeVisible();
+  for (const [width, gap] of [[375, 32], [719, 32], [720, 24]]) {
+    await page.setViewportSize({ width, height: 900 });
+    const bottom = (await panels.nth(0).boundingBox())!;
+    const next = (await panels.nth(1).boundingBox())!;
+    expect(next.y - bottom.y - bottom.height, `${width}px`).toBeCloseTo(gap, 0);
+  }
+});
+
 test.describe("exams student", () => {
   test("/exams: số Panel = số nhóm có dữ liệu; hàng không có Panel; tiêu đề nhóm ngoài panel; rỗng = một Panel", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");

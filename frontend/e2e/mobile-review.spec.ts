@@ -118,7 +118,7 @@ test("M9 @375: Panel không khung, ô soạn dính đáy trên thanh dưới, b�
   await openChat(page, context);
   let g = await geom(page);
   expect(g.panelBorder).toBe("0px");
-  expect(g.panelLeft).toBe(12); // vẫn trong cột 12 px của khung (frame.spec W3)
+  expect(g.panelLeft).toBe(16); // SRS §5.2: cùng cột 16 px của trang
   expect(Math.abs(g.composerBottom - g.navTop)).toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 375, height: 420 }); // bàn phím ảo mở: khung nhìn co lại
   g = await geom(page);

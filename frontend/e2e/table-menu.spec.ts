@@ -40,7 +40,21 @@ for (const r of routes) {
 
     if (r.path === "/documents" && width === 1440) {
       const anchor = (await trigger.boundingBox())!;
-      await page.setViewportSize({ width, height: Math.ceil(anchor.y + anchor.height + 24) });
+      const height = Math.ceil(anchor.y + anchor.height + 24);
+      await trigger.click();
+      await page.keyboard.press("End");
+      await expect(items.last()).toBeFocused();
+      await page.setViewportSize({ width, height });
+      await expect.poll(async () => {
+        const pop = await menu.boundingBox();
+        const button = await trigger.boundingBox();
+        return !!pop && !!button && pop.y >= 0 && pop.y + pop.height < button.y;
+      }).toBe(true);
+      await expect(items.last()).toBeFocused();
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      await expect(trigger).toBeFocused();
+
       await trigger.click();
       const pop = (await menu.boundingBox())!;
       expect(pop.y + pop.height).toBeLessThan((await trigger.boundingBox())!.y);

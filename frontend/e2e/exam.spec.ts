@@ -160,6 +160,63 @@ const createMenu = (page: Page, item: string) => async () => {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 };
 
+test("P-11-233: Gắn nhãn giữ ô Chủ đề và con trỏ khi bàn phím co cửa sổ 375px", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "tọa độ bàn phím ở màn cảm ứng");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await setup(page);
+  await page.goto("/questions");
+  await expect(row(page, "RSA dựa trên bài toán nào?")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Chọn hàng", exact: true }).nth(1).check();
+  const trigger = page.getByRole("toolbar", { name: "Thao tác với câu đã chọn" }).getByRole("button", { name: "Gắn nhãn" });
+  await trigger.click();
+  const overlay = page.getByRole("dialog", { name: "Gắn nhãn" });
+  const field = overlay.getByRole("combobox", { name: "Chủ đề" });
+  await field.click();
+  await field.fill("Mật mã nâng cao");
+  await field.press("Home");
+  await field.press("ArrowRight");
+  const caret = await field.evaluate((input: HTMLInputElement) => input.selectionStart);
+  for (const height of [440, 812]) {
+    await page.setViewportSize({ width: 375, height });
+    await expect.poll(async () => {
+      const box = await overlay.boundingBox();
+      return !!box && box.y >= 0 && box.y + box.height <= height;
+    }).toBe(true);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("Mật mã nâng cao");
+    expect(await field.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(caret);
+  }
+  await page.keyboard.press("Escape");
+  await expect(overlay).toBeHidden();
+  await expect(trigger).toBeFocused();
+});
+
+test("P-11-233: cuộn menu trong ngăn câu hỏi; Esc đóng từng lớp", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo ngăn kéo desktop một lần");
+  await setup(page);
+  await page.goto("/questions");
+  await row(page, "RSA dựa trên bài toán nào?").click();
+  const drawer = page.locator("dialog[open]");
+  const trigger = drawer.getByRole("button", { name: "Thêm hành động với câu hỏi" });
+  await trigger.click();
+  const overlay = drawer.getByRole("dialog", { name: "Thêm hành động với câu hỏi" });
+  const last = overlay.getByRole("menuitem", { name: "Lưu trữ" });
+  await expect(overlay).toBeVisible();
+  await page.setViewportSize({ width: 1440, height: 150 });
+  await page.keyboard.press("End");
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
+  await expect.poll(() => overlay.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await overlay.hover();
+  await page.mouse.wheel(0, 300);
+  await page.keyboard.press("Escape");
+  await expect(overlay).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+});
+
 test("questions bank: bảng, bộ lọc, tạo MCQ (lỗi tại ô → sửa → tạo), câu AI có nhãn, câu đã dùng bị khoá", async ({ page }) => {
   const bank = await setup(page);
   await page.goto("/questions");

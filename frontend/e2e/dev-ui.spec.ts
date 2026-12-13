@@ -200,6 +200,45 @@ test("nút khoá có lý do: focus / rê / chạm hiện lý do, bấm không k�
   await expect(free.locator("xpath=..").locator("[role=tooltip]")).toHaveCount(0);
 });
 
+test.describe("Button đổi trạng thái tải", () => {
+  test.use({ reducedMotion: "reduce" });
+  const labels = ["Lưu md không biểu tượng", "Lưu sm không biểu tượng", "Lưu md có biểu tượng", "Lưu sm có biểu tượng"];
+
+  test("tâm chữ lệch tâm nút không quá 1 px lúc nghỉ", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const region = page.locator("[data-part=loading-button-geometry]");
+    for (const label of labels) {
+      const btn = region.getByRole("button", { name: label, exact: true });
+      await expect(btn).toBeVisible();
+      const delta = await btn.evaluate((el) => {
+        const text = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+        if (!text) throw new Error("Nút thiếu nhãn");
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const a = range.getBoundingClientRect();
+        const b = el.getBoundingClientRect();
+        return Math.abs(a.left + a.width / 2 - b.left - b.width / 2);
+      });
+      expect(delta, label).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("lúc tải giữ nguyên bề rộng, còn nhãn và vòng quay", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const region = page.locator("[data-part=loading-button-geometry]");
+    for (const label of labels) {
+      const btn = region.getByRole("button", { name: label, exact: true });
+      await expect(btn).toBeVisible();
+      const before = (await btn.boundingBox())!.width;
+      await btn.click();
+      await expect(btn).toHaveAttribute("aria-busy", "true");
+      await expect(btn).toHaveText(label);
+      await expect(btn.locator("[data-ep-button-spinner]")).toBeVisible();
+      expect(Math.abs((await btn.boundingBox())!.width - before), label).toBeLessThanOrEqual(1);
+    }
+  });
+});
+
 test("loading / empty / error đúng quy ước", async ({ page }) => {
   await page.goto("/dev/ui");
   const bad: string[] = [];
@@ -393,8 +432,9 @@ test.describe("overlay", () => {
     }
   });
 
-  test("Popover: đóng khi bấm ngoài / Esc; Menu: ↑ ↓ đổi mục", async ({ page }) => {
+  test("Popover: không nổi khỏi neo, đóng khi bấm ngoài / Esc; Menu: ↑ ↓ đổi mục", async ({ page }) => {
     await page.goto("/dev/ui");
+    await expect(page.getByRole("dialog", { name: "Bộ lọc" })).toHaveCount(0);
     const c = cell(page, "Popover", "default");
     const trigger = c.getByRole("button", { name: "Bộ lọc" });
     await trigger.scrollIntoViewIfNeeded();

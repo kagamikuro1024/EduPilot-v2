@@ -36,6 +36,8 @@ if [ "${1:-}" = "--selftest" ]; then
     "Độ đậm ngoài 400, 500, 600|features/_selftest/weight-inherit.module.css|.w { font-weight: inherit; }"
     "Ngày giờ tự định dạng|features/_selftest/clock.ts|export const t = new Intl.DateTimeFormat(\"vi-VN\");"
     "Ngày giờ tự định dạng|features/_selftest/clock-locale.ts|export const t = new Date().toLocaleString(\"vi-VN\","$'\n'"{ hour: \"2-digit\" });"
+    "Ngày giờ tự định dạng|features/_selftest/clock-hour.ts|export const t = new Date().toLocaleString(\"vi\", {\"hour\":\"numeric\"});"
+    "Ngày giờ tự định dạng|features/_selftest/clock-fraction.ts|export const t = new Date().toLocaleString(\"vi\", {fractionalSecondDigits: 3});"
     "Câu mô tả tĩnh dưới tiêu đề|features/_selftest/desc.tsx|export const D = () => <PageHeader title=\"x\" description=\"Câu giải thích rất dài nằm dưới tiêu đề của trang này đấy\" />;"
     "Panel lồng Panel (cùng tệp)|features/_selftest/nest.tsx|export const N = () => (<Panel"$'\n'"  aria-label=\"a\">"$'\n'"<Panel>x</Panel></Panel>);"
     "Khung tự đặt độ rộng|features/_selftest/w.module.css|.a { max-width: 840px; }"
@@ -233,10 +235,12 @@ out=$(find "$SRC" -type f -name '*.css' ! -path '*/features/landing/*' -exec per
 ' {} +) || exit 1
 report "Độ đậm ngoài 400, 500, 600" "$out"
 
-# 38: chữ ngày giờ đến từ datetime.ts; toLocaleString của số vẫn hợp lệ.
+# 38: chữ ngày giờ đến từ datetime.ts. Chỉ quét đối tượng viết trực tiếp trong toLocaleString;
+# không suy kiểu biến options vì toLocaleString của số cũng nhận biến options hợp lệ.
 out=$(find "$SRC" -type f \( -name '*.ts' -o -name '*.tsx' \) ! -path '*/shared/lib/datetime.ts' -exec perl -0777 -ne '
-  my $parts = qr/(?:weekday|era|year|month|day|hour|minute|second|timeZone|timeZoneName|dateStyle|timeStyle|hourCycle|hour12)/;
-  while (/\b(?:toLocale(?:Date|Time)String\s*\(|new\s+Intl\s*\.\s*DateTimeFormat\b|toLocaleString\s*\([^)]*?\{\s*[^}]*?\b$parts\s*:)/g) {
+  my $parts = qr/(?:weekday|era|year|month|day|dayPeriod|hour|minute|second|fractionalSecondDigits|timeZone|timeZoneName|dateStyle|timeStyle|hourCycle|hour12|calendar|formatMatcher)/;
+  my $key = qr/(?:"$parts"|\x27$parts\x27|\b$parts)/;
+  while (/\b(?:toLocale(?:Date|Time)String\s*\(|new\s+Intl\s*\.\s*DateTimeFormat\b|toLocaleString\s*\([^)]*?\{\s*[^}]*?$key\s*:)/g) {
     my $line = 1 + (substr($_, 0, $-[0]) =~ tr/\n/\n/);
     print "$ARGV:$line:$&\n";
   }

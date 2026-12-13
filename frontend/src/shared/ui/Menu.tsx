@@ -10,6 +10,14 @@ function portalHost(el: HTMLElement) {
   return el.closest("dialog") ?? el.ownerDocument.body;
 }
 
+function reveal(box: HTMLElement, item: Element) {
+  const inner = box.getBoundingClientRect();
+  const { top, bottom } = item.getBoundingClientRect();
+  const start = inner.top + box.clientTop;
+  if (top < start) box.scrollTop += top - start;
+  else if (bottom > start + box.clientHeight) box.scrollTop += bottom - start - box.clientHeight;
+}
+
 /** Lớp nổi neo vào nút, không bị khung bảng cắt; đóng khi bấm ngoài, Esc hoặc cuộn. */
 export function Popover({
   trigger,
@@ -37,23 +45,52 @@ export function Popover({
 
   useLayoutEffect(() => {
     const box = panel.current;
-    const anchor = root?.querySelector<HTMLElement>("[aria-haspopup]")?.getBoundingClientRect();
-    if (!box || !anchor) return;
-    const gap = 6;
-    const edge = 8;
-    const below = Math.max(0, document.documentElement.clientHeight - anchor.bottom - gap - edge);
-    const above = Math.max(0, anchor.top - gap - edge);
-    const up = box.offsetHeight > below && above > below;
-    const left = align === "start" ? anchor.left : anchor.right - box.offsetWidth;
-    box.style.left = `${Math.max(edge, Math.min(left, document.documentElement.clientWidth - box.offsetWidth - edge))}px`;
-    box.style.setProperty("--popover-room", `${up ? above : below}px`);
-    box.style.top = up ? "" : `${anchor.bottom + gap}px`;
-    box.style.bottom = up ? `${document.documentElement.clientHeight - anchor.top + gap}px` : "";
-  }, [root, open, align, width]);
+    const trigger = root?.querySelector<HTMLElement>("[aria-haspopup]");
+    if (!open || !box || !trigger) return;
+    const doc = document.documentElement;
+    const viewport = window.visualViewport;
+    const initialHeight = viewport?.height ?? doc.clientHeight;
 
-  useEffect(() => {
-    if (!open) return;
-    const insidePanel = (target: EventTarget | null) => target instanceof Node && panel.current?.contains(target);
+    const place = () => {
+      if (!trigger.getClientRects().length || getComputedStyle(trigger).visibility === "hidden") {
+        setOpen(false);
+        return;
+      }
+      const anchor = trigger.getBoundingClientRect();
+      const edge = 8;
+      const gap = 6;
+      const startX = viewport?.offsetLeft ?? 0;
+      const startY = viewport?.offsetTop ?? 0;
+      const endX = startX + (viewport?.width ?? doc.clientWidth);
+      const endY = startY + (viewport?.height ?? doc.clientHeight);
+      const active = document.activeElement;
+      const focused = active && box.contains(active);
+      // Không ghim menu của nút ngoài màn vào mép viewport. Ngoại lệ: bàn phím đang đẩy ô nhập lên.
+      const hidden = anchor.bottom <= startY || anchor.top >= endY || anchor.right <= startX || anchor.left >= endX;
+      box.style.visibility = hidden && !focused ? "hidden" : "";
+      const clampY = (y: number) => Math.max(startY + edge, Math.min(y, endY - edge));
+      const top = clampY(anchor.bottom + gap);
+      const bottom = clampY(anchor.top - gap);
+      const below = endY - edge - top;
+      const above = bottom - startY - edge;
+      box.style.setProperty("--popover-width", `${endX - startX - 2 * edge}px`);
+      const { offsetWidth, offsetHeight, clientHeight, scrollHeight } = box;
+      const up = scrollHeight + offsetHeight - clientHeight > below && above > below;
+      const left = align === "start" ? anchor.left : anchor.right - offsetWidth;
+      box.style.left = `${Math.max(startX + edge, Math.min(left, endX - offsetWidth - edge))}px`;
+      box.style.setProperty("--popover-room", `${up ? above : below}px`);
+      box.style.top = up ? "" : `${top}px`;
+      box.style.bottom = up ? `${doc.clientHeight - bottom}px` : "";
+      if (focused) reveal(box, active);
+    };
+
+    place();
+    // Sự kiện scroll được gửi theo khung hình. Click có thể mở menu sau khi cuộn tới nút nhưng trước khi sự kiện đó tới.
+    const openedAt = new Map<Element, [number, number]>();
+    for (let el: Element | null = trigger; el; el = el.parentElement) {
+      openedAt.set(el, [el.scrollLeft, el.scrollTop]);
+    }
+    const insidePanel = (target: EventTarget | null) => target instanceof Node && box.contains(target);
     const onDown = (e: PointerEvent) => {
       if (!insidePanel(e.target) && !root?.contains(e.target as Node)) setOpen(false);
     };
@@ -64,20 +101,32 @@ export function Popover({
     };
     const onScroll = (e: Event) => {
       if (insidePanel(e.target)) return;
-      if (insidePanel(document.activeElement)) close();
+      const scroller = e.target instanceof Element ? e.target : document.scrollingElement;
+      const start = scroller && openedAt.get(scroller);
+      if (scroller && start && scroller.scrollLeft === start[0] && scroller.scrollTop === start[1]) return;
+      const active = document.activeElement;
+      if (insidePanel(active) && active?.matches("input,textarea,[contenteditable=true]") && (viewport?.height ?? doc.clientHeight) < initialHeight) {
+        place(); // bàn phím có thể vừa co cửa sổ vừa dịch để lộ ô đang nhập
+        return;
+      }
+      if (insidePanel(active)) close();
       else setOpen(false);
     };
     document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
     window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("resize", close);
+    window.addEventListener("resize", place);
+    viewport?.addEventListener("resize", place);
+    viewport?.addEventListener("scroll", place);
     return () => {
       document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
       window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", close);
+      window.removeEventListener("resize", place);
+      viewport?.removeEventListener("resize", place);
+      viewport?.removeEventListener("scroll", place);
     };
-  }, [root, open, close]);
+  }, [root, open, close, align, width]);
 
   return (
     <div className={s.root} ref={setRoot}>
@@ -128,7 +177,9 @@ export function MenuList({ items, onPicked, autoFocus }: { items: MenuItem[]; on
     else if (e.key === "End") n = list.length - 1;
     if (n >= 0) {
       e.preventDefault();
-      list[n].focus();
+      list[n].focus({ preventScroll: true });
+      const box = ref.current?.closest<HTMLElement>(`.${s.panel}`);
+      if (box) reveal(box, list[n]);
     }
   }
   return (

@@ -133,10 +133,19 @@
   .sourceBtn, .linkBtn { min-height: 44px; }
 }
 
-/* Điện thoại (M9): cuộc trò chuyện không khung Panel (vẫn trong cột 12 px của khung, quy tắc W3 của frame.spec); ô soạn dính đáy ngay trên thanh điều hướng (bàn phím mở: khung nhìn co lại — viewport `interactive-widget=resizes-content` — ô soạn đi theo) */
+/* Điện thoại (M9): ô soạn dính trên thanh điều hướng; khi bàn phím co khung nhìn, ô soạn đi theo. */
 @media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
-  .convo { padding: var(--ep-space-2) var(--ep-space-3) 0; }
-  .composer { position: fixed; inset: auto 0 var(--ep-bottom-h) 0; z-index: var(--ep-z-topbar); padding: var(--ep-space-2) max(var(--ep-space-6), env(safe-area-inset-right, 0px)) var(--ep-space-2) max(var(--ep-space-6), env(safe-area-inset-left, 0px)); border-top: 1px solid var(--ep-rule); }
+  .convo {
+    --chat-inset: var(--ep-space-3);
+    padding: var(--ep-space-2) var(--chat-inset) 0;
+  }
+  .composer {
+    /* Cùng cột với tin nhắn: lề Page mobile 16 px + đệm bên trong cuộc trò chuyện. */
+    --chat-composer-inset: calc(var(--ep-space-4) + var(--chat-inset));
+    position: fixed; inset: auto 0 var(--ep-bottom-h) 0; z-index: var(--ep-z-topbar);
+    padding: var(--ep-space-2) max(var(--chat-composer-inset), env(safe-area-inset-right, 0px)) var(--ep-space-2) max(var(--chat-composer-inset), env(safe-area-inset-left, 0px));
+    border-top: 1px solid var(--ep-rule);
+  }
   .thread { padding-bottom: 9rem; } /* chữ cuối không nằm dưới ô soạn */
   .thread > :first-child { margin-top: 0; } /* trang tự cuộn: ít tin thì giữ ở đầu, không đẩy tiêu đề đi */
   .thread > .end { scroll-margin-bottom: calc(var(--ep-bottom-h) + 10rem); } /* cuộn tới tin cuối: dừng trên ô soạn cố định */

@@ -19,16 +19,22 @@ export function Button({ variant = "secondary", size = "md", icon, iconEnd, dang
   const reasonId = useId();
   const blocked = !!disabledReason && !!rest.disabled && !loading;
   const tip = blocked ? disabledReason : hint;
+  const spinner = loading && <span className={s.spinner} data-ep-button-spinner aria-hidden />;
+  const persistent = loading !== undefined;
+  const balance = !persistent ? "" : icon && !iconEnd ? s.balanceEnd : iconEnd && !icon ? s.balanceStart : "";
+  const busyText = persistent && variant === "text" ? s.busyText : "";
+  const classNames = classes(variant, size, danger, `${balance} ${busyText} ${className ?? ""}`);
+  const glyph = (node: ReactNode) => persistent && node ? <span className={s.glyph}>{node}</span> : node;
   const inner = (
     <>
-      {loading ? <span className={s.spinner} aria-hidden /> : icon ?? (loading === false ? <span className={s.spinSlot} aria-hidden /> : null)}
+      {icon ? glyph(loading ? spinner : icon) : loading && !iconEnd && <span className={s.spinnerInset}>{spinner}</span>}
       {children}
-      {iconEnd}
+      {glyph(loading && !icon && iconEnd ? spinner : iconEnd)}
     </>
   );
   if (!tip) {
     return (
-      <button type="button" data-variant={variant} className={classes(variant, size, danger, className)} aria-busy={loading || undefined} {...rest} disabled={rest.disabled || loading}>
+      <button type="button" data-variant={variant} className={classNames} aria-busy={loading || undefined} {...rest} disabled={rest.disabled || loading}>
         {inner}
       </button>
     );
@@ -36,11 +42,11 @@ export function Button({ variant = "secondary", size = "md", icon, iconEnd, dang
   return (
     <span className={s.reasonWrap}>
       {blocked ? (
-        <button {...rest} onClick={undefined} onSubmit={undefined} disabled={undefined} type="button" data-variant={variant} className={classes(variant, size, danger, className)} aria-disabled="true" aria-describedby={reasonId}>
+        <button {...rest} onClick={undefined} onSubmit={undefined} disabled={undefined} type="button" data-variant={variant} className={classNames} aria-disabled="true" aria-describedby={reasonId}>
           {inner}
         </button>
       ) : (
-        <button type="button" data-variant={variant} className={classes(variant, size, danger, className)} aria-busy={loading || undefined} aria-describedby={reasonId} {...rest} disabled={rest.disabled || loading}>
+        <button type="button" data-variant={variant} className={classNames} aria-busy={loading || undefined} aria-describedby={reasonId} {...rest} disabled={rest.disabled || loading}>
           {inner}
         </button>
       )}

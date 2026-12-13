@@ -238,7 +238,7 @@ export function ReportButton() {
       label="Báo cáo bài viết"
       width={240}
       trigger={(p) => (
-        <Button size="sm" variant="ghost" onClick={p.toggle} aria-expanded={p["aria-expanded"]}>
+        <Button size="sm" variant="ghost" onClick={p.toggle} aria-expanded={p["aria-expanded"]} aria-haspopup={p["aria-haspopup"]}>
           Báo cáo
         </Button>
       )}

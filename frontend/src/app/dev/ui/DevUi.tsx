@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check } from "lucide-react";
 import { ButtonLink, Button, Kbd, PageHeader, PrivateMark, Section, SegmentedControl, Drawer, ActionList, ActionRow, DataTable, type Column } from "@/shared/ui";
 import { TrendChart } from "@/shared/ui/Chart";
 import { VerificationState } from "@/shared/domain";
@@ -13,6 +14,13 @@ import { useQueryParam } from "./useQueryParam";
 import s from "./DevUi.module.css";
 
 const WIDTHS = ["375", "900", "1280", "1440"] as const;
+
+function LoadingButton({ size, useIcon }: { size: "md" | "sm"; useIcon: boolean }) {
+  const [loading, setLoading] = useState(false);
+  return <Button size={size} icon={useIcon ? <Check aria-hidden /> : undefined} loading={loading} onClick={() => setLoading(true)}>
+    {`Lưu ${size} ${useIcon ? "có biểu tượng" : "không biểu tượng"}`}
+  </Button>;
+}
 
 function StateCell({ block, st, role }: { block: string; st: (typeof STATES)[number]; role: string }) {
   const [calls, setCalls] = useState(0);
@@ -180,6 +188,12 @@ export default function DevUi() {
         <div className={s.bar}>
           {/* có lý do nhưng KHÔNG khoá: lý do bị bỏ qua, nút bấm bình thường, không có tooltip */}
           <Button variant="primary" disabledReason="Lý do này không được hiện" data-case="reason-not-disabled">Nút có lý do, không khoá</Button>
+        </div>
+        <div className={s.bar} data-part="loading-button-geometry">
+          <LoadingButton size="md" useIcon={false} />
+          <LoadingButton size="sm" useIcon={false} />
+          <LoadingButton size="md" useIcon />
+          <LoadingButton size="sm" useIcon />
         </div>
         <div className={s.long}>
           {[150, -10, Number.NaN, 50].map((v, i) => (

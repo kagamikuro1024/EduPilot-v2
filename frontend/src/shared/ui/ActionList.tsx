@@ -66,11 +66,14 @@ export function ActionRow({
   /** dưới 720 px hành động vẫn nằm cuối cùng hàng (mặc định xuống hàng riêng): cho hành động nhỏ như «⋯» */
   inlineAction?: boolean;
 }) {
+  const dotted = tone === "red" || tone === "amber";
   const body = (
     <>
       {lead}
       <span className={s.text}>
-        <span className={s.title}>{(tone === "red" || tone === "amber") && <span className={`${s.dot} ${s[tone]}`} aria-hidden />}{title}</span>
+        <span className={dotted ? `${s.title} ${s.dotted}` : s.title}>
+          {dotted ? <><span className={`${s.dot} ${s[tone]}`} data-ep-action-dot aria-hidden /><span className={s.titleText}>{title}</span></> : title}
+        </span>
         {context && <span className={s.context}>{context}</span>}
         {meta && <span className={s.meta}>{meta}</span>}
       </span>

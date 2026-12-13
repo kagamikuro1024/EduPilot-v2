@@ -22,12 +22,14 @@
 }
 .action { flex: none; padding-right: var(--ep-space-2); }
 
-.dot { display: inline-block; width: 7px; height: 7px; margin-inline-end: var(--ep-space-2); vertical-align: middle; border-radius: var(--ep-radius-pill); }
+.dot { flex: 0 0 7px; height: 7px; margin-block-start: calc((1.4em - 7px) / 2); border-radius: var(--ep-radius-pill); }
 .red { background: var(--ep-red); }
 .amber { background: var(--ep-amber); }
 
 .text { display: grid; gap: var(--ep-space-1); min-width: 0; }
 .title { font-size: var(--ep-text-item); font-weight: 500; line-height: 1.4; color: var(--ep-ink); }
+.dotted { display: flex; align-items: flex-start; gap: var(--ep-space-2); }
+.titleText { flex: 1; min-width: 0; }
 .context { font-size: var(--ep-text-label); line-height: 1.5; color: var(--ep-ink-2); }
 .meta { font-size: var(--ep-text-meta); font-weight: 400; color: var(--ep-ink-3); font-variant-numeric: tabular-nums; }
 
