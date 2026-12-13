@@ -29,13 +29,14 @@ where s.course_id = sqlc.arg(course_id) and s.student_id = sqlc.arg(student_id):
 order by s.assignment_id, s.version desc;
 
 -- name: ChatMyAssignments :many
--- Chat riêng: bài đã mở cho lớp và bản nộp MATCHED mới nhất của chính người hỏi. Không đọc điểm/nhận xét nháp.
+-- Chat riêng: bài đã mở cho lớp và bản nộp MATCHED mới nhất của chính người hỏi (received_at của đúng bản đó, không phải hạn nộp). Không đọc điểm/nhận xét nháp.
 select a.id, a.title, a.due_at, a.max_score, a.appeal_days, (s.id is not null)::bool as submitted,
        (r.id is not null)::bool as graded, coalesce(r.total, 0)::numeric(5,2) as score,
-       coalesce(r.overall_feedback, '')::text as feedback, coalesce(r.published_at, 'epoch'::timestamptz)::timestamptz as result_at
+       coalesce(r.overall_feedback, '')::text as feedback, coalesce(r.published_at, 'epoch'::timestamptz)::timestamptz as result_at,
+       coalesce(s.received_at, 'epoch'::timestamptz)::timestamptz as received_at
 from assignments a
 left join lateral (
-  select s.id from submissions s
+  select s.id, s.received_at from submissions s
   where s.course_id = a.course_id and s.assignment_id = a.id and s.student_id = sqlc.arg(user_id)::uuid and s.match_status = 'MATCHED'
   order by s.version desc limit 1
 ) s on true

@@ -76,6 +76,12 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	}
 	text := in.Text
 	intent := DetectIntent(text)
+	if intent != IntentCrisis && asksOtherResults(text) {
+		return Classification{Intent: IntentOtherPerson, OtherPerson: true}, nil
+	}
+	if intent != IntentCrisis && in.whatIf != nil {
+		intent = IntentWhatIf
+	}
 	var routed chan routing
 	var dctx context.Context
 	var cancel context.CancelFunc

@@ -266,18 +266,38 @@ func asksPenalty(s string) bool {
 	return reAskPenalty.MatchString(s) || reAskMoreAbsence.MatchString(s)
 }
 
+// attDay: một buổi điểm danh đã quy ra ngày giờ VN (crm đổi múi giờ trước khi đưa vào Facts).
+type attDay struct {
+	No   int    `json:"session_no"`
+	Date string `json:"date"`
+}
+
+// attDays: " (buổi 5 ngày 08/11/2026, ...)"; thêm "gần nhất: " khi danh sách ngắn hơn tổng số buổi; rỗng khi không có buổi nào.
+func attDays(rs []attDay, total int) string {
+	if len(rs) == 0 {
+		return ""
+	}
+	ds := make([]string, len(rs))
+	for i, r := range rs {
+		ds[i] = fmt.Sprintf("buổi %d ngày %s", r.No, viDate(r.Date))
+	}
+	lead := ""
+	if len(rs) < total {
+		lead = "gần nhất: "
+	}
+	return " (" + lead + strings.Join(ds, ", ") + ")"
+}
+
 // attendanceReply: số buổi đã điểm danh của chính người hỏi; penalty ≠ nil khi câu hỏi nhắc tới việc trừ điểm.
 func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, error) {
 	var a struct {
-		Recorded int `json:"recorded"`
-		Present  int `json:"present"`
-		Late     int `json:"late"`
-		Excused  int `json:"excused"`
-		Absent   int `json:"absent"`
-		Recent   []struct {
-			No   int    `json:"session_no"`
-			Date string `json:"date"`
-		} `json:"recent_absent"`
+		Recorded   int      `json:"recorded"`
+		Present    int      `json:"present"`
+		Late       int      `json:"late"`
+		Excused    int      `json:"excused"`
+		Absent     int      `json:"absent"`
+		Recent     []attDay `json:"recent_absent"`
+		RecentLate []attDay `json:"recent_late"`
 	}
 	if err := decodeFacts(f, &a); err != nil {
 		return "", err
@@ -287,22 +307,15 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 	if a.Absent == 0 {
 		parts = append(parts, "Bạn chưa vắng buổi nào")
 	} else {
-		p := fmt.Sprintf("Bạn vắng %d buổi", a.Absent)
-		var ds []string
-		for _, r := range a.Recent {
-			ds = append(ds, fmt.Sprintf("buổi %d ngày %s", r.No, viDate(r.Date)))
-		}
-		if len(ds) > 0 {
-			lead := ""
-			if len(ds) < a.Absent { // chỉ liệt kê được một phần
-				lead = "gần nhất: "
-			}
-			p += " (" + lead + strings.Join(ds, ", ") + ")"
-		}
+		p := fmt.Sprintf("Bạn vắng %d buổi", a.Absent) + attDays(a.Recent, a.Absent)
 		parts = append(parts, p)
 	}
 	if a.Late > 0 {
-		parts = append(parts, fmt.Sprintf("đi muộn %d buổi", a.Late))
+		p := fmt.Sprintf("đi muộn %d buổi", a.Late)
+		if reAskLate.MatchString(s) { // ngày muộn chỉ nêu khi người hỏi nhắc tới muộn; vắng và muộn đếm riêng
+			p += attDays(a.RecentLate, a.Late)
+		}
+		parts = append(parts, p)
 	} else if reAskLate.MatchString(s) {
 		parts = append(parts, "chưa đi muộn buổi nào")
 	}
@@ -320,15 +333,17 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 	if err != nil || !per.IsPositive() {
 		return out, nil
 	}
-	var lead string
+	var lead, tail string
 	remaining := penalty.Free - penalty.Absent
 	absences := grade.AbsencePenalty(penalty.Absent, penalty.Free, per)
 	switch {
 	case reAskMoreAbsence.MatchString(s):
 		if remaining > 0 {
 			lead = fmt.Sprintf("Bạn còn được vắng không phép %d buổi trước khi bị trừ điểm.", remaining)
+			tail = fmt.Sprintf(" Lớp miễn %d buổi, bạn đã vắng %d; từ lần vắng thứ %d mỗi buổi trừ %s điểm.", penalty.Free, penalty.Absent, penalty.Free+1, vi(penalty.Per))
 		} else {
 			lead = "Bạn không còn buổi vắng không phép nào được miễn trừ điểm."
+			tail = fmt.Sprintf(" Lớp miễn %d buổi, bạn đã vắng %d; lần vắng không phép kế tiếp bị trừ %s điểm.", penalty.Free, penalty.Absent, vi(penalty.Per))
 		}
 	case absences.IsPositive():
 		lead = "Hiện bạn bị trừ " + viNum(absences) + " điểm do vắng không phép."
@@ -338,7 +353,13 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 	if total, err := decimal.NewFromString(penalty.Value); err == nil && !total.Equal(absences) {
 		lead += " Tổng điểm trừ đang ghi là " + viNum(total) + "."
 	}
-	out += fmt.Sprintf(" Vắng không phép quá %d buổi thì mỗi buổi trừ %s điểm.", penalty.Free, vi(penalty.Per))
+	if tail == "" {
+		tail = fmt.Sprintf(" Vắng không phép quá %d buổi thì mỗi buổi trừ %s điểm.", penalty.Free, vi(penalty.Per))
+	}
+	out += tail
+	if reAskMoreAbsence.MatchString(s) || reAskLate.MatchString(s) {
+		out += " Đi muộn được ghi riêng, không tính vào số buổi vắng."
+	}
 	if strings.Contains(s, "cam thi") {
 		out += " Dữ liệu điểm danh không xác định bạn có bị cấm thi hay không."
 	}

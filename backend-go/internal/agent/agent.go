@@ -34,7 +34,7 @@ type Generator interface {
 
 // Agent định tuyến tất định: phân loại một lần → Route → (câu mẫu | tool | truy xuất) → đúng MỘT lần sinh chữ.
 type Agent struct {
-	RoutedSchedule func(context.Context, TrustedContext, int, bool) (Facts, bool, error)
+	RoutedSchedule func(context.Context, TrustedContext, ScheduleQuery) (Facts, bool, error)
 	Assignments    func(context.Context, TrustedContext) ([]AssignmentFact, error)
 	Now            func() time.Time
 	StudentCount   func(context.Context, uuid.UUID) (int32, error)
@@ -66,6 +66,7 @@ type Input struct {
 	DocumentID   *uuid.UUID // phiên "Hỏi AI về tài liệu này": giới hạn truy xuất
 	// OnStage (tuỳ chọn) được gọi khi bắt đầu một giai đoạn người dùng thấy được: "searching" trước truy xuất.
 	OnStage func(stage string)
+	whatIf  *WhatIfArgs
 }
 
 type PreviousTurn struct {
@@ -99,6 +100,7 @@ type Outcome struct {
 
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
 func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outcome, error) {
+	in.whatIf = reviseWhatIf(in.Previous, in.Text)
 	prev := ""
 	if !in.Previous.Discard && (in.Previous.Text == "" || DetectIntent(in.Previous.Text) != IntentCrisis) {
 		prev = followUpOf(in) // "" = câu tự đứng được
@@ -142,9 +144,17 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 		return a.personal(ctx, tc, in, out)
 	case IntentWhatIf:
 		return a.whatIf(ctx, tc, in, out)
-	case IntentExamSchedule:
-		return a.tool(ctx, tc, in, out, "get_exam_schedule", nil, "lịch")
-	case IntentUpcoming:
+	case IntentExamSchedule, IntentUpcoming:
+		if a.RoutedSchedule != nil {
+			q := scheduleQuery(in.Text, prev)
+			if q.Kind != "" {
+				out.Canned, err = a.scheduleReply(ctx, tc, q)
+				return out, err
+			}
+		}
+		if cl.Intent == IntentExamSchedule {
+			return a.tool(ctx, tc, in, out, "get_exam_schedule", nil, "lịch")
+		}
 		return a.tool(ctx, tc, in, out, "get_upcoming_events", json.RawMessage(fmt.Sprintf(`{"days":%d}`, UpcomingDays(in.Text))), "lịch")
 	case IntentLibrary:
 		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(in.Text)})
@@ -330,7 +340,16 @@ func (a *Agent) myGrades(ctx context.Context, tc TrustedContext) (m grade.MeGrad
 
 // whatIf: giả định điểm đi qua hàm tính của hệ thống; thiếu thành phần thì hỏi lại.
 func (a *Agent) whatIf(ctx context.Context, tc TrustedContext, in Input, out Outcome) (Outcome, error) {
-	res, err := a.Private.Run(ctx, "what_if_final_grade", tc, whatIfArgs(in.Text))
+	args, _ := parseWhatIf(in.Text)
+	if in.whatIf != nil {
+		args = *in.whatIf
+		if len(args.Assumed) == 0 {
+			out.Canned = "Bạn muốn đổi điểm thành phần nào?"
+			return out, nil
+		}
+	}
+	raw, _ := json.Marshal(args)
+	res, err := a.Private.Run(ctx, "what_if_final_grade", tc, raw)
 	if err != nil {
 		return out, fmt.Errorf("agent: tool what_if_final_grade: %w", err)
 	}

@@ -41,6 +41,45 @@ func TestExamScheduleTool(t *testing.T) {
 	require.Equal(t, "Thi thực hành", evs[1]["title"])
 }
 
+func TestRoutedCalendarFiltersBeforeLimitAndCountsUntilExam(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	for i := 1; i <= 23; i++ {
+		f.event(f.course, "EXAM", fmt.Sprintf("Kiểm tra khác %d", i), time.Duration(i)*time.Hour)
+		f.session(f.course, i, time.Duration(i)*24*time.Hour, "Thực hành")
+	}
+	other := f.newCourse("ACTIVE")
+	f.session(other, 1, 4*time.Hour, "Không thuộc lớp")
+	f.event(other, "EXAM", "Thi cuối kỳ lớp khác", 4*time.Hour)
+	f.event(f.course, "OTHER", "Hạn góp ý cuối kỳ", 4*time.Hour)
+	f.event(f.course, "EXAM", "Thi giữa kỳ", 2*24*time.Hour)
+	f.event(f.course, "EXAM", "THI CUỐI KỲ", 22*24*time.Hour+3*time.Hour)
+
+	ctx := t.Context()
+	got, ok, err := f.svc.RoutedUpcoming(ctx, tcOf(f), agent.ScheduleQuery{Days: 14, Kind: "EXAM", ExamPeriod: "FINAL", CountBeforeExam: true})
+	require.NoError(t, err)
+	require.True(t, ok)
+	evs := got["events"].([]map[string]any)
+	require.Len(t, evs, 1)
+	require.Equal(t, "THI CUỐI KỲ", evs[0]["title"])
+	require.EqualValues(t, 22, got["sessions_before_exam"])
+
+	got, ok, err = f.svc.RoutedUpcoming(ctx, tcOf(f), agent.ScheduleQuery{Days: 14, Kind: "EXAM", ExamPeriod: "MIDTERM"})
+	require.NoError(t, err)
+	require.True(t, ok)
+	evs = got["events"].([]map[string]any)
+	require.Len(t, evs, 1)
+	require.Equal(t, "Thi giữa kỳ", evs[0]["title"])
+
+	got, ok, err = f.svc.RoutedUpcoming(ctx, tcOf(f), agent.ScheduleQuery{Days: 14, Kind: "CLASS_SESSION", Next: true})
+	require.NoError(t, err)
+	require.True(t, ok)
+	evs = got["events"].([]map[string]any)
+	require.Len(t, evs, 1)
+	require.Equal(t, "Buổi 1 · Thực hành", evs[0]["title"])
+	require.Equal(t, "P.301", evs[0]["location"])
+}
+
 // TestUpcomingEventsTool — AC10: mọi nguồn trong `days` ngày tới, theo thứ tự thời gian.
 func TestUpcomingEventsTool(t *testing.T) {
 	t.Parallel()

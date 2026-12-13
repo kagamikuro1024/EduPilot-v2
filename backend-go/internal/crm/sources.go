@@ -25,12 +25,20 @@ func (s *Service) Attendance(ctx context.Context, tc agent.TrustedContext) (agen
 	if err != nil {
 		return nil, false, wrap("buổi vắng gần đây", err)
 	}
+	late, err := q.CrmMyRecentLate(ctx, store.CrmMyRecentLateParams{CourseID: tc.CourseID, StudentID: tc.UserID})
+	if err != nil {
+		return nil, false, wrap("buổi đi muộn gần đây", err)
+	}
 	recent := make([]map[string]any, len(abs))
 	for i, a := range abs {
 		recent[i] = map[string]any{"session_no": int(a.SessionNo), "date": a.StartsAt.In(ict).Format(time.DateOnly)}
 	}
+	recentLate := make([]map[string]any, len(late))
+	for i, a := range late {
+		recentLate[i] = map[string]any{"session_no": int(a.SessionNo), "date": a.StartsAt.In(ict).Format(time.DateOnly)}
+	}
 	x := sums[0]
-	return agent.Facts{"recorded": int(x.Recorded), "present": int(x.Present), "late": int(x.Late), "excused": int(x.Excused), "absent": int(x.Absent), "recent_absent": recent}, true, nil
+	return agent.Facts{"recorded": int(x.Recorded), "present": int(x.Present), "late": int(x.Late), "excused": int(x.Excused), "absent": int(x.Absent), "recent_absent": recent, "recent_late": recentLate}, true, nil
 }
 
 // eventVI: tên loại sự kiện bằng tiếng Việt; mã trong DB không được đưa vào lời nhắc vì model có thể chép lại cho sinh viên.

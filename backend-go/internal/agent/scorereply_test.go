@@ -215,6 +215,45 @@ func TestL39ReportsOtherPenaltyBeyondAbsences(t *testing.T) {
 	}
 }
 
+func TestWhatIfRevisionKeepsOtherAssumptions(t *testing.T) {
+	for _, tc := range []struct {
+		before, current string
+		discard         bool
+		want            map[string]decimal.Decimal
+		clarify         bool
+	}{
+		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Thế nếu được 8,25 thì sao?", false, map[string]decimal.Decimal{"midterm": dec("8.25")}, false},
+		{"Nếu giữa kỳ được 6,5 và cuối kỳ được 7 thì tổng kết mấy điểm?", "Còn cuối kỳ 9 thì sao?", false, map[string]decimal.Decimal{"midterm": dec("6.5"), "final": dec("9")}, false},
+		{"Nếu giữa kỳ được 6,5 và cuối kỳ được 7 thì tổng kết mấy điểm?", "Vậy 9 thì sao?", false, nil, true},
+		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Thế nếu được 8 thì sao?", true, nil, false},
+		{"", "Thế nếu được 8 thì sao?", false, nil, false},
+		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Còn bài số 8 thì sao?", false, nil, false},
+		{"Điểm tổng kết của em là bao nhiêu?", "Thế nếu được 8 thì sao?", false, nil, false},
+	} {
+		t.Run(tc.before+" / "+tc.current, func(t *testing.T) {
+			r, src, _ := scoreRig(t)
+			ctl := useRoute(t, r, "Câu này: "+tc.current, "DIEM_HOC_PHAN")
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.current, Previous: PreviousTurn{Text: tc.before, Discard: tc.discard, Personal: true},
+				RoutingReady: true})
+			require.NoError(t, err)
+			if tc.want == nil && !tc.clarify {
+				require.NotEqual(t, IntentWhatIf, out.Plan)
+				require.Empty(t, src.assumed)
+				return
+			}
+			require.Equal(t, IntentWhatIf, out.Plan)
+			require.Zero(t, ctl.Decisions())
+			if tc.clarify {
+				require.Equal(t, "Bạn muốn đổi điểm thành phần nào?", out.Canned)
+				require.Empty(t, src.assumed)
+			} else {
+				require.Equal(t, tc.want, src.assumed)
+				require.Contains(t, out.Canned, "Tổng kết sẽ là")
+			}
+		})
+	}
+}
+
 // TestWhatIfReadsScoresFromText: Go đọc giả định từ câu chữ; số thứ tự bài / tuần không bị nhầm thành điểm; thiếu thành phần thì hỏi lại.
 func TestWhatIfReadsScoresFromText(t *testing.T) {
 	t.Parallel()
@@ -226,6 +265,8 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 		"giữa kỳ 6.5, hằng tuần 7, cuối kỳ 9 thì điểm học phần bao nhiêu": {"midterm": "6.5", "weekly": "7", "final": "9"},
 		"quá trình 7 mà cuối kỳ 5 thì có qua môn không":                   {"process": "7", "final": "5"},
 		"Giả sử thi cuối kỳ em đạt 10 thì sao":                            {"final": "10"},
+		"Bài cuối tám phẩy năm thì tổng kết được mấy điểm?":               {"final": "8.5"},
+		"Nếu em đạt bảy giữa kỳ và cuối kỳ được sáu thì sao?":             {"midterm": "7", "final": "6"},
 	} {
 		r, src, g := scoreRig(t)
 		require.Equal(t, IntentWhatIf, DetectIntent(text), text)
@@ -238,7 +279,9 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 		}
 		require.Equal(t, want, got, text)
 	}
-	for _, s := range []string{"Điểm kiểm tra tuần 8 của em?", "Bài kiểm tra tuần 9 em được mấy điểm", "Giữa kỳ và cuối kỳ em được mấy điểm", "Chương 8 nói gì về tường lửa"} {
+	for _, s := range []string{"Điểm kiểm tra tuần 8 của em?", "Bài kiểm tra tuần 9 em được mấy điểm", "Giữa kỳ và cuối kỳ em được mấy điểm",
+		"Chương 8 nói gì về tường lửa", "Nếu cuối kỳ 25% thì quy chế tính tổng kết ra sao?", "Giả sử điểm cuối kỳ là -1 thì sao?",
+		"Nếu học vào ngày 7 thì phòng nào?", "Nếu thi cuối kỳ ngày 4 thì khi nào biết điểm?"} {
 		require.NotEqual(t, IntentWhatIf, DetectIntent(s), s)
 	}
 	r, src, _ := scoreRig(t)
@@ -289,7 +332,8 @@ func TestScoreFollowUp(t *testing.T) {
 		"Thế nếu được 9 thì sao?": {"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?", "Tổng kết sẽ là 6,5 (C+).\n\nCách tính:\n\n- Làm tròn đến 0,5: 6,7 → 6,5"},
 	} {
 		r, _, g := scoreRig(t)
-		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, History: []llm.Message{}, Prior: talk(c.prev)})
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, History: []llm.Message{}, Prior: talk(c.prev),
+			Previous: PreviousTurn{Text: c.prev, Personal: true}})
 		require.NoError(t, err)
 		require.Equal(t, c.want, out.Canned, text)
 		require.Zero(t, g.calls.Load(), text)
@@ -310,6 +354,44 @@ func TestAttendanceListsAllAbsences(t *testing.T) {
 	got, err := attendanceReply(f, "Em vắng mấy buổi rồi", nil)
 	require.NoError(t, err)
 	require.Equal(t, "Bạn vắng 2 buổi (buổi 5 ngày 08/11/2026, buổi 3 ngày 25/10/2026). Lớp đã điểm danh 6 buổi.", got)
+}
+
+// TestAttendanceLateDatesAndPenaltyLeft: ngày muộn chỉ nêu khi hỏi về muộn, độc lập với danh sách vắng; câu hỏi còn mấy buổi nêu số miễn, lần trừ kế tiếp, muộn không tính vào vắng.
+func TestAttendanceLateDatesAndPenaltyLeft(t *testing.T) {
+	t.Parallel()
+	f, _, err := factsJSON(`{"recorded":20,"absent":6,"late":7,
+		"recent_absent":[{"session_no":19,"date":"2026-03-09"},{"session_no":17,"date":"2026-03-02"},{"session_no":15,"date":"2026-02-23"},{"session_no":13,"date":"2026-02-16"},{"session_no":11,"date":"2026-02-09"}],
+		"recent_late":[{"session_no":20,"date":"2026-03-12"},{"session_no":18,"date":"2026-03-05"},{"session_no":16,"date":"2026-02-26"},{"session_no":14,"date":"2026-02-19"},{"session_no":12,"date":"2026-02-12"}]}`)
+	require.NoError(t, err)
+	const abs = "Bạn vắng 6 buổi (gần nhất: buổi 19 ngày 09/03/2026, buổi 17 ngày 02/03/2026, buổi 15 ngày 23/02/2026, buổi 13 ngày 16/02/2026, buổi 11 ngày 09/02/2026)"
+	const late = "đi muộn 7 buổi (gần nhất: buổi 20 ngày 12/03/2026, buổi 18 ngày 05/03/2026, buổi 16 ngày 26/02/2026, buổi 14 ngày 19/02/2026, buổi 12 ngày 12/02/2026)"
+	got, err := attendanceReply(f, "Em đi muộn những buổi nào?", nil)
+	require.NoError(t, err)
+	require.Equal(t, abs+", "+late+". Lớp đã điểm danh 20 buổi.", got)
+	got, err = attendanceReply(f, "Em vắng mấy buổi rồi", nil)
+	require.NoError(t, err)
+	require.Equal(t, abs+", đi muộn 7 buổi. Lớp đã điểm danh 20 buổi.", got, "không hỏi muộn thì chỉ đếm muộn")
+
+	pen := func(absent int) *grade.MePenalty {
+		return &grade.MePenalty{Value: "0.5", Absent: absent, Free: 3, Per: "0.5"}
+	}
+	const note = "Đi muộn được ghi riêng, không tính vào số buổi vắng."
+	f2, _, err := factsJSON(`{"recorded":8,"absent":2,"late":4}`)
+	require.NoError(t, err)
+	got, err = attendanceReply(f2, "Em còn được vắng mấy buổi nữa thì bị trừ điểm?", pen(2))
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(got, "Bạn còn được vắng không phép 1 buổi trước khi bị trừ điểm."), got)
+	require.Contains(t, got, "Lớp miễn 3 buổi, bạn đã vắng 2; từ lần vắng thứ 4 mỗi buổi trừ 0,5 điểm.")
+	require.Contains(t, got, note)
+	require.NotContains(t, got, "cấm thi")
+	got, err = attendanceReply(f2, "Em còn được vắng mấy buổi nữa thì bị trừ điểm?", pen(3))
+	require.NoError(t, err)
+	require.True(t, strings.HasPrefix(got, "Bạn không còn buổi vắng không phép nào được miễn trừ điểm."), got)
+	require.Contains(t, got, "Lớp miễn 3 buổi, bạn đã vắng 3; lần vắng không phép kế tiếp bị trừ 0,5 điểm.")
+	require.Contains(t, got, note)
+	got, err = attendanceReply(f2, "Đi muộn có bị trừ điểm không?", pen(2))
+	require.NoError(t, err)
+	require.Contains(t, got, note)
 }
 
 // TestMissingQTMatchesByKey: công thức vừa đổi giữa hai lần đọc (khác thứ tự, thêm thành phần) → ghép theo khoá, thành phần chưa thấy điểm coi là thiếu, không panic.

@@ -452,18 +452,16 @@ func (s *Service) history(ctx context.Context, r *run, routingOn bool) (in agent
 		return in
 	}
 	in.RoutingReady = routingOn
-	if routingOn {
-		for _, row := range rows {
-			if row.Role == store.ChatRoleUSER {
-				if r.user.CreatedAt.Sub(row.CreatedAt) <= 30*time.Minute {
-					if row.OtherPerson {
-						in.Previous.Discard = true
-					} else {
-						in.Previous = agent.PreviousTurn{Text: row.Content, Personal: row.Personal}
-					}
+	for _, row := range rows {
+		if row.Role == store.ChatRoleUSER {
+			if r.user.CreatedAt.Sub(row.CreatedAt) <= 30*time.Minute {
+				if row.OtherPerson {
+					in.Previous.Discard = true
+				} else {
+					in.Previous = agent.PreviousTurn{Text: row.Content, Personal: row.Personal}
 				}
-				break
 			}
+			break
 		}
 	}
 	in.History, in.Prior = make([]llm.Message, 0, len(rows)), make([]llm.Message, 0, len(rows))

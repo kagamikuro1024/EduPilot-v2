@@ -412,6 +412,45 @@ func (q *Queries) CrmMyRecentAbsent(ctx context.Context, arg CrmMyRecentAbsentPa
 	return items, nil
 }
 
+const crmMyRecentLate = `-- name: CrmMyRecentLate :many
+select s.session_no, s.starts_at
+from attendance_records a join class_sessions s on s.course_id = a.course_id and s.id = a.session_id
+where a.course_id = $1 and a.student_id = $2 and a.status = 'LATE'
+order by s.starts_at desc, s.id desc
+limit 5
+`
+
+type CrmMyRecentLateParams struct {
+	CourseID  uuid.UUID
+	StudentID uuid.UUID
+}
+
+type CrmMyRecentLateRow struct {
+	SessionNo int32
+	StartsAt  time.Time
+}
+
+// Tối đa 5 buổi LATE gần nhất của (lớp, sinh viên); lọc status trước LIMIT nên không chiếm chỗ của danh sách ABSENT. Không id, note, marked_by.
+func (q *Queries) CrmMyRecentLate(ctx context.Context, arg CrmMyRecentLateParams) ([]CrmMyRecentLateRow, error) {
+	rows, err := q.db.Query(ctx, crmMyRecentLate, arg.CourseID, arg.StudentID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []CrmMyRecentLateRow{}
+	for rows.Next() {
+		var i CrmMyRecentLateRow
+		if err := rows.Scan(&i.SessionNo, &i.StartsAt); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const crmParticipationByClientEvent = `-- name: CrmParticipationByClientEvent :one
 select id, course_id, student_id, session_id, type, points, note, client_event_id, created_by, created_at
 from participation_events

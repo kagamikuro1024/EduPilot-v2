@@ -1,8 +1,9 @@
 package agent
 
 import (
-	"encoding/json"
 	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/shopspring/decimal"
@@ -59,11 +60,10 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 		}
 	}
 	got = map[string]decimal.Decimal{}
-	numFirst := len(toks) > 0 && toks[0].num != nil
 	for i := 0; i < len(toks); i++ {
-		if i+1 < len(toks) && (toks[i].num != nil) != (toks[i+1].num != nil) && (toks[i].num != nil) == numFirst {
+		if i+1 < len(toks) && (toks[i].num != nil) != (toks[i+1].num != nil) {
 			c, n := toks[i], toks[i+1]
-			if numFirst {
+			if c.num != nil {
 				c, n = n, c
 			}
 			if _, dup := got[c.comp]; !dup {
@@ -80,11 +80,17 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 }
 
 var (
-	reTotalAsk = regexp.MustCompile(`\b(tong ket|tong|hoc phan|qua mon|truot mon|xep loai|diem chu|ca mon)\b`)
-	reHowMuch  = regexp.MustCompile(`\b(bao nhieu|may|the nao|ra sao|khong|chu gi|loai gi|sao)\b`)
-	reIfWord   = regexp.MustCompile(`\b(neu|gia su|gia du|gia dinh|gia nhu|thu)\b`)
-	reLetter   = regexp.MustCompile(`(?i)(?:được|đạt|lấy|lên|để|duoc|dat|lay|len|de|dc|đc)\s+(?:điểm\s+|diem\s+)?(?:chữ\s+|chu\s+)?([A-DF]\+?)(?:$|[^\p{L}\d+])`)
-	reNeedWord = regexp.MustCompile(`\b(can|phai|toi thieu|it nhat|bao nhieu|may diem|muon)\b`)
+	reTotalAsk       = regexp.MustCompile(`\b(tong ket|tong|hoc phan|qua mon|truot mon|xep loai|diem chu|ca mon)\b`)
+	reHowMuch        = regexp.MustCompile(`\b(bao nhieu|may|the nao|ra sao|khong|chu gi|loai gi|sao)\b`)
+	reIfWord         = regexp.MustCompile(`\b(neu|gia su|gia du|gia dinh|gia nhu|thu)\b`)
+	reLetter         = regexp.MustCompile(`(?i)(?:được|đạt|lấy|lên|để|duoc|dat|lay|len|de|dc|đc)\s+(?:điểm\s+|diem\s+)?(?:chữ\s+|chu\s+)?([A-DF]\+?)(?:$|[^\p{L}\d+])`)
+	reNeedWord       = regexp.MustCompile(`\b(can|phai|toi thieu|it nhat|bao nhieu|may diem|muon)\b`)
+	reScoreExcluded  = regexp.MustCompile(`(?:[-−]\s*\d+(?:[.,]\d+)?|\d+(?:[.,]\d+)?\s*%)`)
+	reFinalWhatIf    = regexp.MustCompile(`\b(?:thi cuoi|bai (?:thi )?cuoi)(?: ky)?\b`)
+	reWordScore      = regexp.MustCompile(`\b((?:cuoi ky|giua ky|qua trinh|hang tuan|bai tap|chuyen can)(?: (?:em|minh|toi|duoc|dat|co|bang|la|diem))*) ` + scoreWordNumber + `\b`)
+	reWordScoreFirst = regexp.MustCompile(`\b((?:duoc|dat|co|bang) )` + scoreWordNumber + `((?: diem)? (?:cuoi ky|giua ky|qua trinh|hang tuan|bai tap|chuyen can))\b`)
+	reIfThen         = regexp.MustCompile(`\bthi_\b`)
+	reRevisedScore   = regexp.MustCompile(`^(?:(?:the|vay|con|roi|neu) )*(?:(?:diem )?(?:cuoi ky|giua ky|qua trinh|hang tuan|bai tap|chuyen can) )?(?:(?:em|minh|toi|duoc|dat|la|bang|doi thanh|thay bang) )*(?:[0-9]+(?:\.[0-9]+)?)(?: diem)?(?: (?:thi sao|thi the nao|duoc khong|a|nhe|nha))*$`)
 )
 
 // targetLetter: «cần thi cuối kỳ mấy điểm để được B?» → "B"; không phải câu như vậy → "".
@@ -98,32 +104,81 @@ func targetLetter(text, s string) string {
 	return ""
 }
 
-// asksWhatIf: câu cần hàm tính của hệ thống: giả định một thành phần, tự nêu điểm rồi hỏi tổng kết, hoặc hỏi điểm tối thiểu cho một điểm chữ.
-func asksWhatIf(text string) bool {
-	s := scoreText(text)
-	got, bare := assumedScores(s)
-	switch {
-	case targetLetter(text, s) != "":
-		return true
-	case len(got) == 0:
-		return len(bare) > 0 && reIfWord.MatchString(s) && reTotalAsk.MatchString(s) && asksScore(s)
-	case reIfWord.MatchString(s):
-		return true
-	}
-	return reTotalAsk.MatchString(s) && reHowMuch.MatchString(s)
+const scoreWordNumber = `(muoi|mot|hai|ba|bon|nam|sau|bay|tam|chin|khong)(?: phay (mot|hai|ba|bon|nam|sau|bay|tam|chin|khong))?`
+
+func conditionScoreText(text string) string {
+	s := scoreText(reScoreExcluded.ReplaceAllString(text, " _ "))
+	s = reFinalWhatIf.ReplaceAllString(s, "cuoi ky")
+	s = reIfThen.ReplaceAllString(s, "thi")
+	s = reWordScoreFirst.ReplaceAllStringFunc(s, func(m string) string {
+		p := reWordScoreFirst.FindStringSubmatch(m)
+		return p[1] + scoreWordDigits(p[2], p[3]) + p[4]
+	})
+	return reWordScore.ReplaceAllStringFunc(s, func(m string) string {
+		p := reWordScore.FindStringSubmatch(m)
+		return p[1] + " " + scoreWordDigits(p[2], p[3])
+	})
 }
 
-// whatIfArgs: Go đọc giả định, không LLM. Số không gắn thành phần («nếu được 9 thì sao») là điểm cuối kỳ.
-func whatIfArgs(text string) json.RawMessage {
-	s := scoreText(text)
+func scoreWordDigits(whole, fraction string) string {
+	words := [...]string{"khong", "mot", "hai", "ba", "bon", "nam", "sau", "bay", "tam", "chin", "muoi"}
+	n := strconv.Itoa(slices.Index(words[:], whole))
+	if fraction != "" {
+		n += "." + strconv.Itoa(slices.Index(words[:], fraction))
+	}
+	return n
+}
+
+func asksWhatIf(text string) bool {
+	_, ok := parseWhatIf(text)
+	return ok
+}
+
+// parseWhatIf dùng chung cho chọn đường và args của tool. Một điểm trần trụi chỉ là CK khi câu đã hỏi tổng kết theo giả định.
+func parseWhatIf(text string) (WhatIfArgs, bool) {
+	s := conditionScoreText(text)
 	got, bare := assumedScores(s)
-	if len(got) == 0 && len(bare) == 1 {
+	if len(got) > 0 && (reIfWord.MatchString(s) || reTotalAsk.MatchString(s) && reHowMuch.MatchString(s)) {
+		return WhatIfArgs{Assumed: got}, true
+	}
+	if letter := targetLetter(text, s); letter != "" {
+		return WhatIfArgs{TargetLetter: letter}, true
+	}
+	if len(got) == 0 && len(bare) == 1 && reIfWord.MatchString(s) && reTotalAsk.MatchString(s) && asksScore(s) {
 		got["final"] = bare[0]
+		return WhatIfArgs{Assumed: got}, true
 	}
-	letter := ""
-	if len(got) == 0 {
-		letter = targetLetter(text, s)
+	return WhatIfArgs{}, false
+}
+
+// reviseWhatIf chỉ dùng tin ngay trước đã qua kiểm lịch sử. nil = không phải sửa số; args rỗng = chưa rõ sửa thành phần nào.
+func reviseWhatIf(prev PreviousTurn, text string) *WhatIfArgs {
+	if prev.Discard || !prev.Personal || prev.Text == "" {
+		return nil
 	}
-	b, _ := json.Marshal(WhatIfArgs{Assumed: got, TargetLetter: letter})
-	return b
+	k := conditionScoreText(text)
+	if !reRevisedScore.MatchString(k) {
+		return nil
+	}
+	old, ok := parseWhatIf(prev.Text)
+	if !ok || len(old.Assumed) == 0 {
+		return nil
+	}
+	got, bare := assumedScores(k)
+	if len(got) == 1 {
+		for part, n := range got {
+			old.Assumed[part] = n
+		}
+		return &old
+	}
+	if len(bare) != 1 {
+		return nil
+	}
+	if len(old.Assumed) != 1 {
+		return &WhatIfArgs{}
+	}
+	for part := range old.Assumed {
+		old.Assumed[part] = bare[0]
+	}
+	return &old
 }

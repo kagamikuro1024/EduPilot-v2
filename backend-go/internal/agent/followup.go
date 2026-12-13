@@ -75,14 +75,8 @@ func scoreFollowUp(prev, text string) (Intent, string) {
 		return "", ""
 	}
 	switch p {
-	case IntentWhatIf, IntentGrade:
-		got, bare := assumedScores(s)
-		if len(got)+len(bare) > 0 && reIfWord.MatchString(s) {
-			return IntentWhatIf, text
-		}
-		if p == IntentGrade {
-			return IntentGrade, text
-		}
+	case IntentGrade:
+		return IntentGrade, text
 	case IntentAttendance, IntentParticipation:
 		return p, text
 	}

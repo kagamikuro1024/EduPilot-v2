@@ -75,6 +75,8 @@ func TestChatAssignmentFactsArePublishedAndOwnOnly(t *testing.T) {
 	require.Len(t, before, 1)
 	require.Equal(t, open.ID, before[0].ID)
 	require.True(t, before[0].Submitted)
+	require.WithinDuration(t, at, before[0].ReceivedAt, time.Second, "ngày nhận là received_at của bản nộp, không phải hạn nộp")
+	require.NotEqual(t, before[0].DueAt, before[0].ReceivedAt)
 	require.False(t, before[0].Graded)
 	require.Empty(t, before[0].Feedback)
 	e.exec(`insert into grading_results (course_id, submission_id, run_state, status, criteria, total, ai_total_before_late, overall_feedback)

@@ -26,10 +26,16 @@ select u.src, u.id, u.typ, u.title, u.starts_at, coalesce(u.ends_at, 'epoch'::ti
        else '' end::text as personal_state
 from u
 where u.starts_at < sqlc.arg(to_at)::timestamptz and coalesce(u.ends_at, u.starts_at) >= sqlc.arg(from_at)::timestamptz
-  and (not sqlc.arg(only_exam)::bool or u.typ = 'EXAM')
+  and (not sqlc.arg(starts_only)::bool or u.starts_at >= sqlc.arg(from_at))
+  and (sqlc.arg(event_kind)::text = '' or u.typ = sqlc.arg(event_kind))
+  and (sqlc.arg(exam_title_pattern)::text = '' or (u.typ = 'EXAM' and u.title ~* sqlc.arg(exam_title_pattern)))
   and (sqlc.narg(cursor_at)::timestamptz is null or (u.starts_at, u.id) > (sqlc.narg(cursor_at)::timestamptz, sqlc.narg(cursor_id)::uuid))
 order by u.starts_at, u.id
 limit sqlc.arg(page_limit);
+
+-- name: CalCountSessionsBefore :one
+select count(*)::int from class_sessions
+where course_id = sqlc.arg(course_id) and starts_at >= sqlc.arg(from_at) and starts_at < sqlc.arg(to_at);
 
 -- name: CalFeed :many
 -- Feed ICS: mọi lớp người đó ACTIVE; kèm mã lớp (tiền tố khi ≥ 2 lớp). Giới hạn do người gọi (≤ 2.000).
