@@ -11635,7 +11635,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Unavailable:
-      description: Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`); đăng / sửa bài công khai: chưa kiểm được bài, không lưu (`POST_CHECK_UNAVAILABLE`)
+      description: "Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`); chưa kiểm được bài công khai nên không lưu (`POST_CHECK_UNAVAILABLE`)"
       content:
         application/json:
           schema:
