@@ -65,10 +65,10 @@ type Outcome struct {
 	Plan   Intent
 	Canned string
 	// Lead: phần đã trả lời bằng Go đứng trước Stream (câu ghép điểm + kiến thức). Không nằm trong lời nhắc gửi model.
-	Lead      string
-	Cached    bool
+	Lead   string
+	Cached bool
 	// Replay: nguồn và độ tin cậy của câu phát lại từ cache (chỉ khi Cached).
-	Replay CachedAnswer
+	Replay    CachedAnswer
 	Stream    <-chan llm.Chunk
 	Blocks    []Block
 	Hits      []rag.Hit
