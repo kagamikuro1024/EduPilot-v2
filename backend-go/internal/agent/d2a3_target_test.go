@@ -191,6 +191,7 @@ func TestD2a3PMTitlePhrases(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, tc.want, got, tc.question)
 		if target.kind == "" {
+			checkD2a3GateOffIgnoresUntypedItem(t, tc.question)
 			exam := targetFixture(t)
 			asgn := targetFixture(t)
 			want := exam.ask(t, "DIEM_BAI_THI", tc.question)
@@ -285,16 +286,37 @@ func TestD2a3LongestTitleWinsAcrossBothSources(t *testing.T) {
 	}
 }
 
-func TestD2a3FullTitleWithFillerReachesPublishedExam(t *testing.T) {
-	for _, routed := range []bool{false, true} {
-		const q = "Thầy ơi cho em hỏi điểm bài Mật mã với ạ"
-		r := targetFixture(t)
-		if routed {
-			useRoute(t, r.rig, "Câu này: "+q, "DIEM_BAI_THI")
-		}
-		got := r.respond(t, q)
-		require.Contains(t, got.Canned, "«Kiểm tra tuần 9 — Mật mã» của bạn là 6/10")
+func checkD2a3GateOffIgnoresUntypedItem(t *testing.T, q string) {
+	t.Helper()
+	tr := targetFixture(t)
+	tr.dir.dir.exams = []ExamScore{{Title: "Kiểm tra tuần 4 — Mật mã", Score: dec("6"), Max: dec("10")}}
+	reply, ok, err := tr.a.examScore(t.Context(), tr.tc, q)
+	require.NoError(t, err)
+	require.False(t, ok, q)
+	require.Empty(t, reply, q)
+	require.Zero(t, tr.dir.exams, q)
+	require.Zero(t, tr.asgn, q)
+}
+
+func TestD2a3GateOffLeavesUntypedScoresToOldRoute(t *testing.T) {
+	for _, q := range []string{
+		"Điểm bài Mật mã ứng dụng của em?",
+		"Điểm bài Mật mã của em?",
+		"Điểm bài Mật mã ứng dụng tuần 4 của em?",
+		"Thầy ơi điểm bài tuần 9 của em?",
+		"Điểm bài Lập trình của em?",
+		"Điểm bài tập Mật mã ứng dụng của em?", // tên bài tập chưa bao giờ bị examScore nhận khi cổng tắt
+	} {
+		checkD2a3GateOffIgnoresUntypedItem(t, q)
 	}
+	tr := targetFixture(t)
+	tr.dir.dir.exams = []ExamScore{{Title: "Kiểm tra tuần 4 — Mật mã", Score: dec("6"), Max: dec("10")}}
+	reply, ok, err := tr.a.examScore(t.Context(), tr.tc, "Điểm bài kiểm tra Mật mã của em?")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Contains(t, reply, "«Kiểm tra tuần 4 — Mật mã» của bạn là 6/10")
+	require.Equal(t, 1, tr.dir.exams)
+	require.Zero(t, tr.asgn)
 }
 
 func TestD2a3ItemFollowUpPreservesSource(t *testing.T) {
