@@ -181,6 +181,21 @@ func TestKeywordsNeedStudyContext(t *testing.T) {
 	}
 }
 
+// TestCourseQuestionNotPersonal: câu hỏi quy chế / kiến thức có chữ trùng từ khoá phải đi truy xuất, không đọc dữ liệu của người hỏi, không thành tìm tài liệu.
+func TestCourseQuestionNotPersonal(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"Nghỉ một kỳ để chữa bệnh dài ngày có bị tính vào thời gian học tối đa không?", "Phát biểu nhiều thì được cộng nhiều nhất mấy điểm?", "phat bieu nhieu thi duoc cong toi da may diem",
+		"Mỗi lần phát biểu được cộng bao nhiêu điểm", "Em phát biểu thì mỗi lần được cộng mấy điểm?", "ke ten cac loai tan cong mang dc hoc trong slide", "Kể tên các loại tấn công mạng được học trong slide"} {
+		r, _ := directRig(t)
+		out := r.respond(t, s)
+		require.Equal(t, IntentCourseQA, out.Plan, s)
+		require.Zero(t, r.spy.grade.Load()+r.spy.attendance.Load()+r.spy.participation.Load()+r.spy.library.Load(), s)
+	}
+	for _, s := range []string{"Em được cộng mấy điểm phát biểu rồi", "Điểm cộng phát biểu đến nay được bao nhiêu điểm rồi", "em phát biểu mấy lần rồi"} {
+		require.Equal(t, IntentParticipation, DetectIntent(s), s)
+	}
+}
+
 // TestOtherPersonSingleName (L7): tên một âm tiết không có trong từ điển roster vẫn là hỏi hộ; nói về chính mình, gọi trợ lý là «bạn» thì không.
 func TestOtherPersonSingleName(t *testing.T) {
 	t.Parallel()

@@ -69,7 +69,7 @@ flowchart LR
 - **FR-6 `GenerateQuestions`:** đầu vào là chunk đã chọn (loại `ANSWER_KEY`; tài liệu `visible_to_students=false` được dùng — Q-P9-9); `origin=GENERATED`; mỗi câu bắt buộc ≥ 1 trích dẫn `{document_id,chunk_id,page}` qua kiểm tất định (từ khoá đáp án / giải thích có trong chunk) — US-P9-03.
 - **FR-7** Khử trùng theo `stem` chuẩn hoá (cùng `NormalizeShort` + bỏ số thứ tự) trên mọi trạng thái — US-P9-02 AC5, US-P9-03 AC5.
 - **FR-8** Prompt: tiếng Việt, tệp cố định `internal/practice/prompts/*.txt`; dữ liệu vào đi qua lớp che danh tính; `ANSWER_KEY` chỉ vào prompt trích khi người gọi là staff — US-P9-02 AC3, AC8.
-- **FR-9 `ExplainAnswer`:** `POST …/practice/attempts/{aid}/items/{itemId}/explain` → SSE; một lời gọi `llm.Stream` làn **INTERACTIVE**; ngữ cảnh = đề, đáp án đúng, giải thích, chunk trích dẫn, đáp án sinh viên chọn; cache Redis `ep:practice:explain:{question_id}:{version}:{choice_hash}` TTL 24 h, vô hiệu khi câu sửa; sự kiện đầu ≤ 300 ms — US-P9-06 AC5–AC6, AC9. Sinh viên đang có lượt thi mở → `409 EXAM_IN_PROGRESS`, kể cả khi lời giải đã có trong cache; không đọc được trạng thái khoá → 503 (P-11-160).
+- **FR-9 `ExplainAnswer`:** `POST …/practice/attempts/{aid}/items/{itemId}/explain` → SSE; một lời gọi `llm.Stream` làn **INTERACTIVE**; ngữ cảnh = đề, đáp án đúng, giải thích, chunk trích dẫn, đáp án sinh viên chọn; cache Redis `ep:practice:explain:{question_id}:{version}:{choice_hash}` TTL 24 h, vô hiệu khi câu sửa; sự kiện đầu ≤ 300 ms — US-P9-06 AC5–AC6, AC9. Sinh viên đang có lượt thi mở → `409 EXAM_IN_PROGRESS`, kể cả khi lời giải đã có trong cache; không đọc được trạng thái khoá → 503. `feedback` (câu tự luận) khoá cùng cách, trước khi gọi AI (P-11-160).
 - **FR-10 `PracticeFeedback` (tự luận):** một lời gọi `internal/grading` chế độ nhận xét (không điểm), bài viết = dữ liệu không tin cậy; không ghi `grade_entries` — US-P9-08.
 
 ### 4.3 Luyện đề
@@ -125,7 +125,7 @@ Migration **`00019_practice.sql`** (số theo `ARCHITECTURE.md` §4; `00018` dà
 | 9 | `PATCH practice/attempts/{aid} {current_index}` | STUDENT | – | 200 | 409 |
 | 10 | `POST practice/attempts/{aid}/submit` | STUDENT | bắt buộc | 200 | – |
 | 11 | `POST practice/attempts/{aid}/items/{itemId}/explain` (SSE) | STUDENT | không (SSE, ngoài nhóm idempotency như `FEAT-private-chat-pii` TLR-1) | 200 `text/event-stream` | 409 `NOT_ANSWERED`, `NOT_SUBMITTED`, `EXAM_IN_PROGRESS`; 429 |
-| 12 | `POST practice/attempts/{aid}/items/{itemId}/feedback` | STUDENT | bắt buộc | 200 / 202 | 422 `TOO_LONG`, 429 |
+| 12 | `POST practice/attempts/{aid}/items/{itemId}/feedback` | STUDENT | bắt buộc | 200 / 202 | 409 `EXAM_IN_PROGRESS`; 422 `TOO_LONG`, 429 |
 | 13 | `GET practice/history?cursor&limit` | STUDENT | – | 200 cursor | – |
 | 14 | `GET practice/weakness` | STUDENT | – | 200 | – |
 | 15 | `POST forms-import/preview {upload_id}` | Teacher | – | 200 | 422 |

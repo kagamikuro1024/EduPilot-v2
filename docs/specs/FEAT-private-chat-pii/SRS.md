@@ -146,7 +146,7 @@ flowchart TD
 | `THREAD_SIMILAR_MIN` | 0,75 | cosine tối thiểu để một thread vào `GET …/similar` (`#11`). **Khởi điểm, chỉnh trên dữ liệu seed, không chỉnh trên tập `test` của E1** |
 | `THREAD_SIMILAR_OF_MIN` | 0,90 | cosine tối thiểu để thread mới gán `similar_of` (`#11`). Cùng ghi chú |
 | `CHAT_EXTRACT_HITS` / `CHAT_EXTRACT_CHARS` | 3 / 400 | số đoạn đầu và số ký tự tối đa mỗi đoạn của câu trả lời trích xuất khi mọi provider chết (`#11`). Cùng ghi chú |
-| `RAG_SIM_FLOOR` / `RAG_SIM_CEIL` | 0,25 / 0,65 | chuẩn hoá điểm truy xuất (cosine); dưới sàn = không có ngữ cảnh; đọc từ env ở gateway (chat) và worker (Threads), sàn phải nhỏ hơn trần, sai thì tiến trình không khởi động. **Mặc định là bản tạm, hiệu chỉnh theo bộ nhúng của từng máy chủ** (P-11-156) |
+| `RAG_SIM_FLOOR` / `RAG_SIM_CEIL` | 0,25 / 0,65; máy chủ thật 0,41 / 0,50 (đo 13/12/2026 trên 128 câu, P-11-160) | chuẩn hoá điểm truy xuất (cosine); dưới sàn = không có ngữ cảnh; đọc từ env ở gateway (chat) và worker (Threads), sàn phải nhỏ hơn trần, sai thì tiến trình không khởi động. **Mặc định là bản tạm, hiệu chỉnh theo bộ nhúng của từng máy chủ** (P-11-156) |
 | `PII_PERSONAL_SIM_HIGH` / `LOW` | 0,78 / 0,55 | ngưỡng tương đồng với mẫu cá nhân. **Khởi điểm; chỉnh trên tập `dev` của E1, không trên `test`** |
 | `SUPPORT_RESOURCES_VI` | (rỗng) | thông tin hỗ trợ sinh viên của trường (`ARCHITECTURE.md` §8) |
 

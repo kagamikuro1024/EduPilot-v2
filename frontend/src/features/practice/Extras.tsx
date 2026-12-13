@@ -56,7 +56,7 @@ export function EssayFeedbackBlock({ course, attempt, item }: { course: string; 
   return (
     <div className={s.explainBox}>
       {!res && <div><Button size="sm" loading={busy} onClick={() => void run()}>Nhận xét</Button></div>}
-      {err && (err.status === 429 ? <InlineNotice tone="warning" compact>Bạn đã xin nhận xét quá nhiều lần. Thử lại sau.</InlineNotice> : err.status === 503 ? <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => void run()}>Thử lại</Button>}>Chưa nhận xét được.</InlineNotice> : <ApiErrorNotice error={err} onRetry={() => void run()} />)}
+      {err && (err.code === "EXAM_IN_PROGRESS" ? <InlineNotice tone="warning" compact>Tạm khóa trong lúc bạn làm bài thi.</InlineNotice> : err.status === 429 ? <InlineNotice tone="warning" compact>Bạn đã xin nhận xét quá nhiều lần. Thử lại sau.</InlineNotice> : err.status === 503 ? <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => void run()}>Thử lại</Button>}>Chưa nhận xét được.</InlineNotice> : <ApiErrorNotice error={err} onRetry={() => void run()} />)}
       {res && (
         <>
           <p className={s.tag}>Gợi ý, giảng viên không xem</p>

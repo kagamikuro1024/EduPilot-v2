@@ -226,6 +226,9 @@ type FeedbackOut struct {
 // Feedback nhận xét một câu ESSAY đã trả lời (FR-10, US-P9-08): quá dài → 422 TOO_LONG, quá 10 lần / giờ → 429, cả hai trước khi tốn lời gọi LLM.
 // Bài viết không bao giờ vào log; không ghi `grade_entries`.
 func (s *Service) Feedback(ctx context.Context, userID, courseID, attemptID, itemID uuid.UUID) (FeedbackOut, error) {
+	if err := s.guardExam(ctx, userID); err != nil {
+		return FeedbackOut{}, err
+	}
 	q := store.New(s.Pool)
 	att, err := owned(ctx, q, userID, courseID, attemptID, false)
 	if err != nil {

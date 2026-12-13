@@ -61,7 +61,7 @@ type Service struct {
 	Exam  *exam.Service // duyệt hàng loạt dùng lại Review của PE (nil = bulk không dùng được)
 	Jobs  *jobs.Service // xếp việc trích / sinh câu hỏi (nil = các đường đó không dùng được)
 	Blob  BlobReader    // đọc lại tệp Forms đã tải lên (nil = nhập Forms không dùng được)
-	// Lock: khoá trong giờ thi (DB là nguồn sự thật); chặn «Giải thích thêm» khi sinh viên đang có lượt thi mở. nil = không khoá (job nền, test).
+	// Lock: khoá trong giờ thi (DB là nguồn sự thật); chặn «Giải thích thêm» và «Nhận xét» khi sinh viên đang có lượt thi mở. nil = không khoá (job nền, test).
 	Lock interface {
 		IsLocked(ctx context.Context, userID uuid.UUID) (exam.Lock, bool, error)
 	}

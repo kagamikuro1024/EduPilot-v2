@@ -221,6 +221,8 @@ func TestToolMyParticipation(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, []any{2, "0.50"}, []any{f["speak_count"], f["points_total"]}, "+0,50 cho hai lần phát biểu của CHÍNH mình")
 	require.Len(t, f["recent"], 2)
+	require.Contains(t, fmt.Sprint(f), "phát biểu")
+	require.NotContains(t, fmt.Sprint(f), "SPEAK", "mã trong DB không vào lời nhắc")
 	require.Equal(t, http.StatusCreated, w.speak(w.T, w.students[0].ID, nil).code)
 	f, _, _ = svc.Participation(t.Context(), w.tc(w.students[0].ID))
 	require.Equal(t, "0.75", f["points_total"])

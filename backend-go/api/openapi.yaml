@@ -11326,7 +11326,7 @@ paths:
     post:
       operationId: practiceEssayFeedback
       tags: [practice]
-      summary: "Nhận xét gợi ý cho câu tự luận (Idempotency-Key bắt buộc; không điểm, không vào sổ điểm). 409 NOT_ANSWERED | NOT_SUBMITTED; 422 INVALID_QUESTION | TOO_LONG; 429 RATE_LIMITED (10 lần / giờ)"
+      summary: "Nhận xét gợi ý cho câu tự luận (Idempotency-Key bắt buộc; không điểm, không vào sổ điểm). 409 NOT_ANSWERED | NOT_SUBMITTED | EXAM_IN_PROGRESS (đang có lượt thi mở); 422 INVALID_QUESTION | TOO_LONG; 429 RATE_LIMITED (10 lần / giờ)"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: aid
