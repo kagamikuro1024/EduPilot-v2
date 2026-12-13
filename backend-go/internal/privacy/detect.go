@@ -87,31 +87,44 @@ type Entity struct {
 
 // Entities như Detect nhưng trả khoá thực thể và cờ roster.
 func (d *Detector) Entities(ctx context.Context, courseID uuid.UUID, text string) ([]Entity, error) {
-	var idx *rosterIndex
-	if d != nil && d.Roster != nil && courseID != uuid.Nil {
-		var err error
-		if idx, err = d.Roster.index(ctx, courseID); err != nil {
-			return nil, err
-		}
+	idx, err := d.rosterIndex(ctx, courseID)
+	if err != nil {
+		return nil, err
 	}
-	ms := detectIn(text, idx)
+	return entities(detectIn(text, idx), idx), nil
+}
+
+func (d *Detector) rosterIndex(ctx context.Context, courseID uuid.UUID) (*rosterIndex, error) {
+	if d == nil || d.Roster == nil || courseID == uuid.Nil {
+		return nil, nil
+	}
+	return d.Roster.index(ctx, courseID)
+}
+
+func entities(ms []match, idx *rosterIndex) []Entity {
 	out := make([]Entity, len(ms))
 	for i, m := range ms {
-		out[i] = Entity{Finding: m.Finding, Key: m.key, InRoster: m.Kind == KindName || (m.Kind == KindMSSV && idx != nil && idx.hasCode(m.key))}
+		in := m.Kind == KindName
+		if idx != nil {
+			switch m.Kind {
+			case KindMSSV:
+				in = idx.hasCode(m.key)
+			case KindEmail:
+				_, in = idx.emails[m.key]
+			}
+		}
+		out[i] = Entity{Finding: m.Finding, Key: m.key, InRoster: in}
 	}
-	return out, nil
+	return out
 }
 
 func (d *Detector) detect(ctx context.Context, courseID uuid.UUID, text string) ([]match, error) {
 	if text == "" {
 		return nil, nil
 	}
-	var idx *rosterIndex
-	if d != nil && d.Roster != nil && courseID != uuid.Nil {
-		var err error
-		if idx, err = d.Roster.index(ctx, courseID); err != nil {
-			return nil, err
-		}
+	idx, err := d.rosterIndex(ctx, courseID)
+	if err != nil {
+		return nil, err
 	}
 	return detectIn(text, idx), nil
 }

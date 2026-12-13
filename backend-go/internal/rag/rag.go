@@ -32,7 +32,7 @@ type Query struct {
 	K           int         // 0 = DefaultTopK
 }
 
-// Hit là một đoạn trả về. Cosine luôn có giá trị (cả hai nhánh đều đòi embedding IS NOT NULL).
+// Hit là một đoạn trả về. Đoạn kề bổ sung ở cuối có Cosine và Score bằng 0, không chi phối ngưỡng truy xuất.
 type Hit struct {
 	ChunkID, DocumentID uuid.UUID
 	Title               string

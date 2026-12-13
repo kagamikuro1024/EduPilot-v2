@@ -56,3 +56,49 @@ where (d.course_id = sqlc.arg(course_id) or exists (select 1 from document_cours
   and (not sqlc.arg(exclude_exam_papers)::bool or d.type <> 'EXAM_PAPER')
 order by d.week_no nulls first, d.title, d.id
 limit sqlc.arg(lim);
+
+-- name: LibRoutingVersion :one
+-- Đọc phiên bản của tập tài liệu còn mở ngay trong DB (không chờ document.changed xử lý xong mới thấy ẩn/xoá/chia sẻ).
+select c.name, md5(coalesce(string_agg(d.id::text || ':' || extract(epoch from d.updated_at)::text, ',' order by d.id), ''))::text as revision
+from courses c
+left join lateral (
+  select d.id, d.updated_at
+  from documents d
+  where (d.course_id = c.id or exists (select 1 from document_courses dc where dc.document_id = d.id and dc.course_id = c.id))
+    and d.status = 'READY' and d.use_for_rag and d.visible_to_students and d.type <> 'ANSWER_KEY'
+    and d.category is distinct from 'THREAD_KNOWLEDGE'
+  order by d.week_no nulls last, d.id limit 16
+) d on true
+where c.id = sqlc.arg(course_id)
+group by c.id, c.name;
+
+-- name: LibRoutingScope :many
+-- P-11-184: chỉ metadata của tài liệu lớp đang chat mà sinh viên được phép dùng để hỏi.
+with docs as (
+  select d.id, d.title, d.week_no
+  from documents d
+  where (d.course_id = sqlc.arg(course_id) or exists (select 1 from document_courses dc where dc.document_id = d.id and dc.course_id = sqlc.arg(course_id)))
+    and d.status = 'READY' and d.use_for_rag and d.visible_to_students and d.type <> 'ANSWER_KEY'
+    and d.category is distinct from 'THREAD_KNOWLEDGE'
+  order by d.week_no nulls last, d.id limit 16
+)
+select left(d.title, 160)::text as title, coalesce(h.headings, '')::text as headings
+from docs d
+left join lateral (
+  select string_agg(x.heading, ', ' order by x.first_ord) as headings
+  from (
+    select c.heading, min(c.ord) as first_ord
+    from content_chunks c
+    where c.document_id = d.id and c.course_ids @> array[sqlc.arg(course_id)::uuid]
+      and c.audience = 'ALL' and c.embedding is not null and nullif(c.heading, '') is not null
+    group by c.heading
+    order by min(c.ord), c.heading
+    limit 3
+  ) x
+) h on true
+where exists (
+  select 1 from content_chunks c
+  where c.document_id = d.id and c.course_ids @> array[sqlc.arg(course_id)::uuid] and c.audience = 'ALL' and c.embedding is not null
+)
+order by d.week_no nulls last, d.id
+limit 16;

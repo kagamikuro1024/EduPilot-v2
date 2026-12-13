@@ -142,7 +142,7 @@ Cột **Việc** dùng chữ trong bảng, không thêm dấu chấm, tên ngư�
 | `view` | Xem |
 | `view_observations` | Xem ghi chú |
 
-Ngoài các đối tượng đã liệt kê trong SRS, backend còn ghi `calendar_event` và `grading_regression_cases`. PR-08 vẫn dùng các bộ lọc, bảng **Mục đã đổi**, phân trang và phân quyền đã duyệt trong SRS. Không đưa giá trị trước/sau hoặc nội dung bài vào cột chữ.
+Theo P-11-255, `calendar_event` là «Sự kiện lịch» trong nhóm Lớp học; `grading_regression_cases` là «Ca kiểm thử hồi quy» trong nhóm AI. Hai mục dùng mã nguyên khi lọc, không tăng số nhóm. Phân trang, phân quyền và bảng **Mục đã đổi** theo SRS; không hiện giá trị trước/sau hoặc nội dung bài.
 
 ## Ca đối chiếu khi ghép
 

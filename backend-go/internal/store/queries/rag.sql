@@ -42,13 +42,44 @@ fused AS (
     SELECT x.id, SUM(1.0 / (60 + x.r)) AS s
     FROM (SELECT vec.id, vec.r FROM vec UNION ALL SELECT kw.id, kw.r FROM kw) x
     GROUP BY x.id ORDER BY s DESC LIMIT sqlc.arg(k)
+),
+-- Hai ord hai phía của hit gốc, cùng tài liệu và trang. Gộp các hit trỏ vào cùng đoạn.
+neighbors AS (
+    SELECT n.id, min(abs(n.ord - c.ord)) AS distance, max(f.s) AS seed_score
+    FROM fused f JOIN content_chunks c ON c.id = f.id
+    JOIN content_chunks n ON n.document_id = c.document_id AND n.page_no = c.page_no
+        AND n.ord BETWEEN c.ord - 2 AND c.ord + 2
+    JOIN documents d ON d.id = n.document_id
+    WHERE n.course_ids @> ARRAY[sqlc.arg(course_id)::uuid]
+      AND d.status = 'READY' AND d.use_for_rag AND d.type <> 'ANSWER_KEY'
+      AND (sqlc.arg(student_only)::bool = false OR d.visible_to_students)
+      AND n.audience::text = ANY(sqlc.arg(audiences)::text[]) AND n.embedding IS NOT NULL
+      AND (cardinality(sqlc.arg(document_ids)::text[]::uuid[]) = 0 OR n.document_id = ANY(sqlc.arg(document_ids)::text[]::uuid[]))
+      AND NOT EXISTS (SELECT 1 FROM fused seed WHERE seed.id = n.id)
+    GROUP BY n.id
+),
+neighbor_chars AS (
+    SELECT n.*, length(c.text) + coalesce(length(c.heading), 0) + length(d.title) AS chars
+    FROM neighbors n JOIN content_chunks c ON c.id = n.id JOIN documents d ON d.id = c.document_id
+),
+extra AS (
+    SELECT id, row_number() OVER priority AS supplemental_order, sum(chars) OVER priority AS chars
+    FROM neighbor_chars WHERE chars <= 3200
+    WINDOW priority AS (ORDER BY distance, seed_score DESC, id)
+    ORDER BY supplemental_order LIMIT 4
+),
+hits AS (
+    SELECT id, s, 0::bigint AS supplemental_order FROM fused
+    UNION ALL
+    SELECT id, 0::numeric AS s, supplemental_order FROM extra WHERE chars <= 3200
 )
 SELECT c.id AS chunk_id, c.document_id, d.title, (d.category IS NOT DISTINCT FROM 'THREAD_KNOWLEDGE')::bool AS knowledge,
        -- đoạn tri thức nguồn POST: thread chứa bài AI đã xác nhận (liên kết /threads/{id}); bài ẩn / xoá thì tri thức đã bị gỡ, nên chỉ lọc cho chắc
        coalesce((SELECT p.thread_id FROM knowledge_items k JOIN forum_posts p ON p.id = k.source_id
          WHERE k.chunk_id = c.id AND k.source_type = 'POST' AND p.hidden_at IS NULL AND p.deleted_at IS NULL LIMIT 1), '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS thread_id, -- uuid nil = không phải đoạn POST
        c.page_no, c.heading, c.text,
-       (1 - (c.embedding <=> (SELECT v FROM q)))::float8 AS cosine, f.s::float8 AS score
-FROM fused f JOIN content_chunks c ON c.id = f.id JOIN documents d ON d.id = c.document_id
+       -- Đoạn kề thêm ngữ cảnh, không được nâng cosine dùng cho kiểm phạm vi.
+       (CASE WHEN f.supplemental_order = 0 THEN 1 - (c.embedding <=> (SELECT v FROM q)) ELSE 0 END)::float8 AS cosine, f.s::float8 AS score
+FROM hits f JOIN content_chunks c ON c.id = f.id JOIN documents d ON d.id = c.document_id
 WHERE c.course_ids @> ARRAY[sqlc.arg(course_id)::uuid]
-ORDER BY f.s DESC;
+ORDER BY f.supplemental_order, f.s DESC;

@@ -31,6 +31,22 @@ func mask1(t testing.TB, m *Masker, s Session, text string) string {
 	return out[0]
 }
 
+type waitForRosterContext struct{}
+
+func (waitForRosterContext) Members(ctx context.Context, _ uuid.UUID) ([]Member, error) {
+	<-ctx.Done()
+	return nil, ctx.Err()
+}
+
+func TestMaskRosterRespectsCallerCancellation(t *testing.T) {
+	m := Masker{Detector: &Detector{Roster: &Roster{Src: waitForRosterContext{}}}}
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	got, _, err := m.Mask(ctx, courseA, NewSession(""), []string{"Tên chưa được che"})
+	require.ErrorIs(t, err, context.Canceled)
+	require.Nil(t, got)
+}
+
 func TestMaskStablePerSession(t *testing.T) {
 	t.Parallel()
 	m, _ := newMasker(t)

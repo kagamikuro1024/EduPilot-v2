@@ -110,7 +110,7 @@ func ChunkMarkdown(md string, maxRunes, minRunes int) []Chunk {
 	for _, b := range blocks {
 		for _, piece := range splitLong(b.text, maxRunes) {
 			n := utf8.RuneCountInString(piece)
-			if cur != nil && (cur.Heading != b.heading || curRunes+1+n > maxRunes) {
+			if cur != nil && (cur.PageNo != b.page || cur.Heading != b.heading || curRunes+1+n > maxRunes) {
 				emit()
 			}
 			if cur == nil {

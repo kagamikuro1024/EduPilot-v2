@@ -180,6 +180,42 @@ func (f *fx) doc(o docOpt) uuid.UUID {
 	return id
 }
 
+func TestRoutingScopeUsesStudentVisibility(t *testing.T) {
+	testutil.RequireContainers(t)
+	ctx := t.Context()
+	f := &fx{t: t, pool: testutil.RuntimePoolAt(t, testutil.MigratedPostgresURL(t))}
+	rdb, err := appredis.New(ctx, testutil.RedisURL(t))
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = rdb.Close() })
+	f.teacher = f.user("GV", "TEACHER")
+	f.course = f.newCourse("ACTIVE")
+	other := f.newCourse("ACTIVE")
+	f.svc = &library.Service{Pool: f.pool, ScopeCache: agent.NewRedisKV(rdb)}
+	add := func(opt docOpt, heading string) uuid.UUID {
+		opt.chunks = []string{"Không gửi nội dung đoạn này"}
+		id := f.doc(opt)
+		_, err := f.pool.Exec(t.Context(), `update content_chunks set heading = $1 where document_id = $2`, heading, id)
+		require.NoError(t, err)
+		return id
+	}
+	visible := add(docOpt{title: "Tài liệu mở"}, "Chương được thấy")
+	add(docOpt{title: "Tài liệu ẩn", hidden: true}, "Chương tài liệu ẩn")
+	add(docOpt{title: "Tài liệu đáp án", typ: "ANSWER_KEY"}, "Chương đáp án")
+	add(docOpt{title: "Tài liệu lớp khác", course: other}, "Chương lớp khác")
+	add(docOpt{title: "Tài liệu tri thức", cat: "THREAD_KNOWLEDGE"}, "Chương tri thức")
+	tc := agent.TrustedContext{CourseID: f.course, UserID: f.teacher, Role: "TEACHER"}
+	for range 2 { // cả khi nạp và khi hit cache
+		_, scope, err := f.svc.RoutingScope(ctx, tc)
+		require.NoError(t, err)
+		require.Equal(t, "Tài liệu mở (Chương được thấy)", scope)
+	}
+	_, err = f.pool.Exec(ctx, `update documents set visible_to_students = false where id = $1`, visible)
+	require.NoError(t, err)
+	_, scope, err := f.svc.RoutingScope(ctx, tc)
+	require.NoError(t, err)
+	require.Empty(t, scope, "đổi quyền đọc mất hiệu lực dù outbox chưa chạy")
+}
+
 func (f *fx) list(q library.Filter) []library.Item {
 	f.t.Helper()
 	p, err := f.svc.List(f.t.Context(), f.course, q, httpx.PageParams{Limit: 50})

@@ -161,12 +161,13 @@ func (q *Queries) InsightPracticeTopics(ctx context.Context, arg InsightPractice
 const insightReportGet = `-- name: InsightReportGet :one
 select id, period_from, period_to, payload, data_watermark, generated_by, created_at
 from insight_reports
-where course_id = $1 and kind = 'KNOWLEDGE_GAP' and id = $2 and coalesce((payload ->> 'schema')::int, 1) >= 2
+where course_id = $1 and kind = 'KNOWLEDGE_GAP' and id = $2 and (payload ->> 'schema')::int >= $3::int
 `
 
 type InsightReportGetParams struct {
-	CourseID uuid.UUID
-	ID       uuid.UUID
+	CourseID  uuid.UUID
+	ID        uuid.UUID
+	MinSchema int32
 }
 
 type InsightReportGetRow struct {
@@ -180,7 +181,7 @@ type InsightReportGetRow struct {
 }
 
 func (q *Queries) InsightReportGet(ctx context.Context, arg InsightReportGetParams) (InsightReportGetRow, error) {
-	row := q.db.QueryRow(ctx, insightReportGet, arg.CourseID, arg.ID)
+	row := q.db.QueryRow(ctx, insightReportGet, arg.CourseID, arg.ID, arg.MinSchema)
 	var i InsightReportGetRow
 	err := row.Scan(
 		&i.ID,
@@ -231,10 +232,15 @@ func (q *Queries) InsightReportInsert(ctx context.Context, arg InsightReportInse
 const insightReportLatest = `-- name: InsightReportLatest :many
 select id, period_from, period_to, payload, data_watermark, generated_by, created_at
 from insight_reports
-where course_id = $1 and kind = 'KNOWLEDGE_GAP' and coalesce((payload ->> 'schema')::int, 1) >= 2 -- báo cáo cũ (trước P-11-31/32/34, không có schema) coi như không có
+where course_id = $1 and kind = 'KNOWLEDGE_GAP' and (payload ->> 'schema')::int >= $2::int
 order by created_at desc, id desc
 limit 2
 `
+
+type InsightReportLatestParams struct {
+	CourseID  uuid.UUID
+	MinSchema int32
+}
 
 type InsightReportLatestRow struct {
 	ID            uuid.UUID
@@ -247,8 +253,8 @@ type InsightReportLatestRow struct {
 }
 
 // Hai báo cáo mới nhất của lớp (mới nhất trước): bản hiện tại + bản trước để so sánh.
-func (q *Queries) InsightReportLatest(ctx context.Context, courseID uuid.UUID) ([]InsightReportLatestRow, error) {
-	rows, err := q.db.Query(ctx, insightReportLatest, courseID)
+func (q *Queries) InsightReportLatest(ctx context.Context, arg InsightReportLatestParams) ([]InsightReportLatestRow, error) {
+	rows, err := q.db.Query(ctx, insightReportLatest, arg.CourseID, arg.MinSchema)
 	if err != nil {
 		return nil, err
 	}
@@ -278,7 +284,7 @@ func (q *Queries) InsightReportLatest(ctx context.Context, courseID uuid.UUID) (
 const insightReportLatestFor = `-- name: InsightReportLatestFor :one
 select id, data_watermark
 from insight_reports
-where course_id = $1 and kind = 'KNOWLEDGE_GAP' and (payload ->> 'period_days')::int = $2::int and coalesce((payload ->> 'schema')::int, 1) >= 2
+where course_id = $1 and kind = 'KNOWLEDGE_GAP' and (payload ->> 'period_days')::int = $2::int and (payload ->> 'schema')::int >= $3::int
 order by created_at desc, id desc
 limit 1
 `
@@ -286,6 +292,7 @@ limit 1
 type InsightReportLatestForParams struct {
 	CourseID   uuid.UUID
 	PeriodDays int32
+	MinSchema  int32
 }
 
 type InsightReportLatestForRow struct {
@@ -295,7 +302,7 @@ type InsightReportLatestForRow struct {
 
 // Báo cáo mới nhất cùng period_days (so data_watermark để quyết định `reused`).
 func (q *Queries) InsightReportLatestFor(ctx context.Context, arg InsightReportLatestForParams) (InsightReportLatestForRow, error) {
-	row := q.db.QueryRow(ctx, insightReportLatestFor, arg.CourseID, arg.PeriodDays)
+	row := q.db.QueryRow(ctx, insightReportLatestFor, arg.CourseID, arg.PeriodDays, arg.MinSchema)
 	var i InsightReportLatestForRow
 	err := row.Scan(&i.ID, &i.DataWatermark)
 	return i, err

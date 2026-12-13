@@ -17,6 +17,7 @@ import (
 	"github.com/edupilot/backend-go/internal/notify"
 	"github.com/edupilot/backend-go/internal/privacy"
 	"github.com/edupilot/backend-go/internal/rag"
+	"github.com/edupilot/backend-go/internal/store"
 	"github.com/edupilot/backend-go/internal/thread"
 )
 
@@ -77,17 +78,22 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	if a == nil {
 		return nil
 	}
-	an := &agent.Analyzer{Classifier: a.cl, Detector: a.det, Self: agent.StoreSelf{Pool: d.DB}, Log: d.Log, Embed: a.embed, Decider: a.gw}
-	lib := &library.Service{Pool: d.DB, Log: d.Log, Lock: a.locker(d)}
+	lib := &library.Service{Pool: d.DB, Log: d.Log, Lock: a.locker(d), ScopeCache: agent.NewRedisKV(d.Redis)}
+	an := &agent.Analyzer{Classifier: a.cl, Detector: a.det, Self: agent.StoreSelf{Pool: d.DB}, Log: d.Log, Embed: a.embed, Decider: a.gw, RoutingScope: lib.RoutingScope}
+	dir := agent.StoreDirectory{Pool: d.DB, Docs: lib}
+	cal := calendarService(d)
 	ag := &agent.Agent{
-		Dir: agent.StoreDirectory{Pool: d.DB, Docs: lib},
-		An:  an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, calendarService(d), lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,
+		Dir: dir, Assignments: dir.Assignments, RoutedSchedule: cal.RoutedUpcoming, StudentCount: store.New(d.DB).CountActiveStudents,
+		An: an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, cal, lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,
 		Sim:   agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil},
 		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }, Route: func() string { return a.gw.RouteSignature(llm.TaskChat, llm.TaskEmbedding) }},
 	}
+	if d.Clock != nil {
+		ag.Now = d.Clock.Now
+	}
 	members := course.Resolver{Pool: d.DB}
 	return &chat.Service{
-		Pool: d.DB, Redis: d.Redis, Agent: ag, PII: a.det, Clock: d.Clock, Log: d.Log, Drain: drainC(d),
+		Pool: d.DB, Redis: d.Redis, Agent: ag, RoutingEnabled: an.RoutingEnabled, PII: a.det, Clock: d.Clock, Log: d.Log, Drain: drainC(d),
 		Lock:    a.locker(d),
 		Members: members,
 		Tickets: &escalation.Service{Pool: d.DB, Members: members, Lock: a.locker(d), Log: d.Log, PII: a.det, Clock: d.Clock, Cfg: escalation.ConfigFrom(d.Cfg)},

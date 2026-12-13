@@ -43,7 +43,8 @@ type Service struct {
 	Lock interface {
 		IsLocked(ctx context.Context, userID uuid.UUID) (exam.Lock, bool, error)
 	}
-	Log *slog.Logger
+	Log        *slog.Logger
+	ScopeCache agent.RedisKV // chỉ dùng cho mục lục ngắn của CHAT_ROUTING
 }
 
 // Filter là bộ lọc danh sách.
@@ -275,6 +276,45 @@ func (s *Service) hidePapers(ctx context.Context, tc agent.TrustedContext) bool 
 	}
 	_, locked, err := s.Lock.IsLocked(ctx, tc.UserID)
 	return locked || err != nil
+}
+
+// RoutingScope lọc quyền như sinh viên, kể cả khi vai của người gọi là giảng viên.
+func (s *Service) RoutingScope(ctx context.Context, tc agent.TrustedContext) (string, string, error) {
+	q := store.New(s.Pool)
+	ver, err := q.LibRoutingVersion(ctx, tc.CourseID)
+	if err != nil {
+		return "", "", fmt.Errorf("library: phiên bản mục lục: %w", err)
+	}
+	key := "ep:route:scope:" + tc.CourseID.String() + ":" + ver.Revision
+	if s.ScopeCache != nil {
+		cacheCtx, cancel := context.WithTimeout(ctx, 15*time.Millisecond)
+		raw, ok, err := s.ScopeCache.GetString(cacheCtx, key)
+		cancel()
+		if err == nil && ok {
+			return ver.Name, raw, nil
+		}
+	}
+	rows, err := q.LibRoutingScope(ctx, tc.CourseID)
+	if err != nil {
+		return ver.Name, "", fmt.Errorf("library: mục lục lớp: %w", err)
+	}
+	var b strings.Builder
+	for i, row := range rows {
+		if i > 0 {
+			b.WriteString("; ")
+		}
+		b.WriteString(row.Title)
+		if row.Headings != "" {
+			b.WriteString(" (" + row.Headings + ")")
+		}
+	}
+	scope := agent.Cut(b.String(), 500)
+	if s.ScopeCache != nil {
+		cacheCtx, cancel := context.WithTimeout(ctx, 15*time.Millisecond)
+		_ = s.ScopeCache.SetString(cacheCtx, key, scope, 600)
+		cancel()
+	}
+	return ver.Name, scope, nil
 }
 
 // Titles cài agent.DocLister: tên tài liệu sinh viên được thấy và tổng số.

@@ -191,6 +191,72 @@ func TestChatHistoryExcludesScores(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, []llm.Message{{Role: "user", Content: "hỏi 4"}, {Role: "assistant", Content: "trả lời 4"}}, got.History)
 	require.Len(t, got.Prior, 10)
+	require.Equal(t, agent.PreviousTurn{}, got.Previous, "cổng tắt dùng lịch sử như main")
+}
+
+func TestDecisionPriorUsesOnlyRecentStudentTurn(t *testing.T) {
+	r := newRig(t)
+	r.svc.RoutingEnabled = func(context.Context, agent.TrustedContext) bool { return true }
+	r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+		return agent.Outcome{Plan: agent.IntentGrade, Canned: "Điểm đã công bố của bạn là 8,5."}, nil
+	}
+	_, _, err := r.send(r.student, r.sess, "Điểm bài 3 của em?")
+	require.NoError(t, err)
+	r.svc.Wait()
+
+	var got agent.PreviousTurn
+	r.ag.fn = func(_ context.Context, _ agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
+		got = in.Previous
+		return agent.Outcome{Plan: agent.IntentSmalltalk, Canned: "ok"}, nil
+	}
+	_, _, err = r.send(r.student, r.sess, "Còn bài trước?")
+	require.NoError(t, err)
+	r.svc.Wait()
+	require.Equal(t, agent.PreviousTurn{Text: "Điểm bài 3 của em?", Personal: true}, got)
+
+	_, err = r.pool.Exec(t.Context(), `update chat_messages set created_at = now() - interval '31 minutes' where session_id = $1`, r.sess)
+	require.NoError(t, err)
+	_, _, err = r.send(r.student, r.sess, "Còn bài cuối?")
+	require.NoError(t, err)
+	r.svc.Wait()
+	require.Equal(t, agent.PreviousTurn{}, got)
+}
+
+func TestDecisionPriorDropsDeniedTurnWithoutBacktracking(t *testing.T) {
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("bật=%t", enabled), func(t *testing.T) {
+			r := newRig(t)
+			r.svc.RoutingEnabled = func(context.Context, agent.TrustedContext) bool { return enabled }
+			send := func(text string) {
+				t.Helper()
+				_, _, err := r.send(r.student, r.sess, text)
+				require.NoError(t, err)
+				r.svc.Wait()
+			}
+			send("TCP là gì?")
+			r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+				return agent.Outcome{Plan: agent.IntentOtherPerson, Canned: agent.ReplyOtherPerson}, nil
+			}
+			send("Điểm của bạn Nham là bao nhiêu?")
+
+			var got agent.Input
+			r.ag.fn = func(_ context.Context, _ agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
+				got = in
+				return agent.Outcome{Plan: agent.IntentSmalltalk, Canned: "ok"}, nil
+			}
+			send("Còn câu đó?")
+			want := []llm.Message{
+				{Role: "user", Content: "TCP là gì?"},
+				{Role: "assistant", Content: "Xin chào bạn."},
+			}
+			if !enabled {
+				want = append(want, llm.Message{Role: "user", Content: "Điểm của bạn Nham là bao nhiêu?"}, llm.Message{Role: "assistant", Content: agent.ReplyOtherPerson})
+			}
+			require.Equal(t, agent.PreviousTurn{Discard: enabled}, got.Previous)
+			require.Equal(t, want, got.History)
+			require.Equal(t, want, got.Prior)
+		})
+	}
 }
 
 // TestLeadThenStream: câu ghép phát phần Go dựng trước rồi tới phần model viết, lưu thành một câu trả lời.

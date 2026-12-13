@@ -1,7 +1,7 @@
 # Sprint 11.5: Sửa giao diện
 
 BA soạn 2026-12-14. **APPROVED (PM 14/12/2026). Chủ dự án cho code 14/12.**
-Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.1), `proposals.md`, bản đánh giá `docs/ui-review/README.md`.
+Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.2), `proposals.md`, bản đánh giá `docs/ui-review/README.md`.
 
 **Mục tiêu:** đỏ chỉ ở nút chính và việc khẩn; chữ to hơn; bớt khung; hàng nào bấm được thì nhìn là biết. Không đổi API, migration, nghiệp vụ.
 
@@ -16,7 +16,7 @@ Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.1), `proposals.md`, b�
 | K3 | Soát mã đã đổi (mục 2) | mọi PR |
 | K4 | **Xong:** #47 (`ffd2b16b`, N-1, N-3, N-4) và #48 (`433b6bfb`, N-2) đã lên `main` | – |
 | K4b | #52 có nhánh lỗi L28; [#55](https://github.com/kagamikuro1024/EduPilot-v2/pull/55) làm tiêu đề và khung xương khi chờ danh sách lớp. Sau khi #55 vào `main`, PR-02 chỉ kiểm lại, không làm lại. PR-11 kiểm đủ AC L28 (P-11-211). | PR-02, PR-11 |
-| K5 | Việc AI đụng `RealChat.tsx` đã xong: #47 (gộp #42), A3, D2a, 7b | PR-13 |
+| K5 | #47 (gộp #42) và D2a (#70, `378ea6df`) đã vào `main`; còn chờ A3, 7b. Merge D2a không cho bật cổng trên web thay P-11-246. | PR-13 |
 | K6 | #43 đã lên `main`: **xong** (`4ea50e8a`) | – |
 | K7 | PR-04…PR-13 đã lên web trước khi chụp ảnh sản phẩm; chủ dự án xem ảnh trước/sau trước merge. | PR-15 |
 
@@ -73,7 +73,7 @@ So theo các tệp đổi sau `49333eca` và các chỗ SRS chỉ đích danh. �
 | 10c | **Đã có** ẩn «Hoạt động» và bỏ thanh tab của màn số liệu thật: `analytics/AnalyticsScreen.tsx` dựng thẳng `ExamStats` trong `CourseGate` (#47). Chỉ làm phần bố cục và màu biểu đồ ở S10-23. Thành viên đã có «Tải thêm» (#48); vẫn làm S10-20. |
 | 11 | `StudentAssignmentList` dùng `CourseGate`; nhánh lỗi thuộc #52, nhánh chờ thuộc #55. PR-11 kiểm đủ [AC L28](../../specs/FEAT-assignments/AC-L28.md) và giữ nguyên màn chưa vào lớp. Số phiên theo P-11-179/S11-11: thiết bị này + ba phiên mới nhất. P-11-183 và P-11-204 chốt nút nộp chuyển khi qua hạn; bài quá hạn chỉ là liên kết vào chi tiết. |
 | 12 | **Đã có** `pagination` ở Người dùng (`AdminUsers.tsx:209`) và Lớp học (`AdminCourses.tsx:113`); giữ hồi quy #48. Còn cột trạng thái, hàng trên điện thoại, Quan sát AI và Tích hợp. |
-| 13 | #47 đã vào `main`: vỏ `ChatScreen.tsx` dùng cổng lớp; bản trả lời lại giữ nguồn, độ tin cậy và kiểm tài liệu còn hiện (P-11-164). Không thay đổi hành vi đó trong PR giao diện. K5 vẫn chờ A3, D2a và 7b; giữ bốn sửa của #33. |
+| 13 | #47 đã vào `main`: vỏ `ChatScreen.tsx` dùng cổng lớp; bản trả lời lại giữ nguồn, độ tin cậy và kiểm tài liệu còn hiện (P-11-164). Đã đối chiếu #70 tại `378ea6df` trong [phiếu PR-13](KIEM-PR10C-13-15.md#pr-13--chat-riêng): giữ hợp đồng SSE và đọc lại tin, không thêm logic định tuyến ở UI. K5 vẫn chờ A3 và 7b; giữ bốn sửa của #33. |
 | 14 | #43 **đã có**: mô hình quyết định dùng chung `ProviderSection.tsx` và `ProviderForm.tsx`; không sửa mẫu nhập riêng đã bị xoá khỏi `DecisionSection.tsx`. Còn S14-1…8; nhãn «Test kết nối» nằm ở `ProviderSection.tsx:99`, thử cả cấu hình thường lẫn Jev. Giữ các ca đổi địa chỉ cần nhập lại khoá, không hiện lại khoá và giới hạn lượt mỗi ngày. |
 | 15 | `app/login/LoginForm.tsx:87–95` có `method="post"`, `name` và `autocomplete` từ #31; giữ nguyên. Chụp lại mọi nguồn ảnh sản phẩm đang dùng sau PR-04…13, kể cả `-800.webp`; chủ dự án duyệt ảnh trước/sau theo K7. |
 
@@ -87,22 +87,22 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | --- | --- | :---: | --- | --- |
 | 00 | US-UIR-00 | S | K1. **Không chờ PR nào, không chờ việc AI** | 5 chuỗi trong 4 tệp Go (SRS 4.3) |
 | 01 | US-UIR-01 | L | K1, K3. **Không chờ PR nào, không chờ việc AI** | `shared/styles/*`, `app/layout.tsx`, `shared/ui/*.css`, `shared/shell/*.css`, và CSS có đỏ ở mọi màn |
-| 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp), `RealChat.tsx` và `RealCalendar.tsx` (gỡ prop cũ). Dựng và kiểm `Range` và `EmptyState.hint`; áp vào màn ở 07, 09, 11 theo SRS 5.6/5.8. |
-| 03 | US-UIR-03 | L | 02 | `DataTable.*`, `DataTableVirtual.tsx`, `ActionList.*`, `RealStudents.tsx`, `QueueTab.tsx`, `TodayActions.tsx` (S09-8). Kiểm liên kết tab «Cần xem» qua `rowHref` chung, không sửa Threads. Giữ lưới Điểm danh tới 05 và kết quả thi tới 10a theo SRS 7.4. |
+| 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp), `RealChat.tsx` và `RealCalendar.tsx` (gỡ prop cũ). Dựng và kiểm `Range` và `EmptyState.hint`; áp vào màn ở 07, 09, 11. Sửa Menu dùng chung, kiểm ba bảng một hàng theo SRS 5.9 (P-11-233). |
+| 03 | US-UIR-03 | L | 02 | `DataTable.*`, `DataTableVirtual.tsx`, `ActionList.*`, `RealStudents.tsx`, `QueueTab.tsx`, `TodayActions.tsx` (S09-8); `assignments/AssignmentsTab.tsx`, `grading/UnmatchedTab.tsx` (S10-5, P-11-247). Kiểm liên kết tab «Cần xem» qua `rowHref` chung, không sửa Threads. Giữ lưới Điểm danh tới 05 và kết quả thi tới 10a theo SRS 7.4. |
 | 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts`, `usePostGate.tsx` (chỉ lời khoá). Đổi nút của tab «Câu hỏi» và đưa phân trang tab «Cần xem» vào bảng theo S04-9. |
 | 05 | US-UIR-05 | M | 03 | `features/attendance/*`, `shared/domain/AttendanceGrid.*` |
-| 06 | US-UIR-06 | M | 03 | `features/practice/*` |
+| 06 | US-UIR-06 | M | 03 | `features/practice/PracticeHome.tsx`, `Practice.module.css`. S06-6 chỉ đổi «Lượt gần đây» ở màn đầu; kiểm lịch sử, lượt đang làm và kết quả theo §6.14 (P-11-252). |
 | 07 | US-UIR-07 | M | 02 | `features/members/*Settings*`, `*Section.tsx` |
 | 08 | US-UIR-08 | M | 03 | `features/admin/AdminAudit.tsx`, `auditLabels.ts` |
-| 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx` |
-| 10a | US-UIR-10 | M | 03 | `students`, `grading`, `assignments/AssignmentsTab.tsx`, `questions`, `exam` (phần Staff) |
-| 10b | US-UIR-10 | M | 03 | `gradebook`, `documents`, `calendar` |
-| 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox` |
-| 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security` |
-| 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx` |
-| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`) |
-| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*` |
-| 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7 |
+| 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx`, `app/error.tsx`. Nav desktop đã có nền và vòng focus mới (#64); giữ ca kiểm. Đếm tự phục hồi theo đường dẫn, kiểm xoá dấu khi rời màn hoặc tải được (S09-17). |
+| 10a | US-UIR-10 | M | 03 | `students`, `grading`, `questions`, `exam` (phần Staff). Chỉ soát lại hai tab ở S10-5; kiểm URL bộ lọc theo S10-6. |
+| 10b | US-UIR-10 | M | 03 | `gradebook`, `documents`, `calendar`. Kiểm Sổ điểm theo vai, thả tệp trong vùng nội dung Tài liệu. |
+| 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox`. Kiểm cột «Vào lớp» khi tải thêm/đổi lọc, một dòng tiến độ, biểu đồ và «Gỡ» theo §7.5 (P-11-271…273). |
+| 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm gộp lớp, trùng hạn chọn hàng đứng trước, và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
+| 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối khi tổng quan rỗng. Vai không có quyền thử kết nối: 0 nút theo cả tên cũ và tên mới (§7.5); giữ quyền đồng bộ hiện có. |
+| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Sau K5 và đối chiếu SHA merge D2a, kiểm S13-7; mới chuyển neo đo từ `Panel` sang ngăn hội thoại/thanh dưới (P-11-244, P-11-274). |
+| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau thu gọn và bốn tổ hợp nhà cung cấp. Kiểm mức dùng qua ngưỡng; cả hai hạn mức dùng tỷ lệ ngày, không hạn mức không vẽ thanh. |
+| 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7. Kiểm riêng hai khối số và nguồn ảnh; ở màn tài khoản chỉ đổi chữ và thứ tự Tab, giữ luồng xác thực và câu trả về giống hệt cho email có/không có tài khoản (P-11-275/276). |
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 
@@ -145,7 +145,7 @@ US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 | `features/today/TodayActions.tsx` | 03, 09 | 03 tách liên kết và khối bước; 09 giữ cấu trúc này |
 | `shared/shell/AppShell.*` | 01 (màu), 09 (bố cục) | 01 trước |
 | `features/exam/ExamsHome.tsx`, `examApi.ts` | 02 (ngày giờ), 10a, 11 | 10a trước 11 |
-| `features/assignments/*` | 02, 03, 10a, 11 | 10a trước 11 |
+| `features/assignments/*` | 02, 03, 11 | 02 → 03 (S10-5) → 11; 10a chỉ soát lại S10-5 |
 | `features/members/*` | 07 và 10c, khác tệp | song song được |
 | `scripts/ui-antipatterns.sh` | 01, 02, 03 | đúng thứ tự này |
 | `e2e/support/frame.ts` | 02, 05, 13 | đúng thứ tự này |
@@ -197,7 +197,7 @@ Luật duyệt:
 | 00 | – | – | – | – | – | ✓ | – | ✓ | Chữ, trường và mã lỗi do Go trả |
 | 01 | ✓ | ✓ | – | ✓ | ✓ | – | ✓ | – | Token, tương phản, bóng, vòng focus; G5 chỉ kiểm bóng/viền vừa đổi |
 | 02 | ✓ | ✓ | – | ✓ | ✓ | ✓ | ✓ | ✓ | Thành phần chung, định dạng ngày giờ, cổng lớp chung; cổng của từng màn kiểm khi màn đổi |
-| 03 | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | ✓ | Bảng và hàng, cuộn, đích, phân trang; G6 chỉ chữ tải thêm; có cả hàng thiết lập lớp (S09-8) |
+| 03 | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | ✓ | Bảng và hàng, cuộn, đích, phân trang; G6 chỉ chữ tải thêm; gồm hàng thiết lập lớp (S09-8) và hai tab Chấm bài (S10-5) |
 | 04 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Hỏi đáp |
 | 05 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Điểm danh, lưới, thanh đáy |
 | 06 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Luyện đề |
@@ -213,9 +213,9 @@ Luật duyệt:
 | 14 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Cấu hình LLM và Quyết định nhanh |
 | 15 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Toàn bộ màn thuộc sprint, gồm đăng nhập và trang giới thiệu |
 
-PR-03 chỉ đổi chữ lỗi ở `load-more.spec.ts:82`; giữ kiểm trang 1 và thử lại. Kiểm cả mở hàng bằng chuột và Enter ở `RealStudents` và `QueueTab`. PR-02 thêm ca giờ đóng thi trong `exam.spec.ts` theo SRS 4.2.
+PR-03 chỉ đổi chữ lỗi ở `load-more.spec.ts:82`; giữ kiểm trang 1 và thử lại. Kiểm cả mở hàng bằng chuột và Enter ở `RealStudents` và `QueueTab`. Cổng K6 **≤ 60 dòng trong DOM** là bắt buộc, giữ thêm ca cũ < 80 (P-11-249). Ca không cuộn ngang ở kết quả thi `exam.spec.ts:1425` chỉ đổi tại PR-10a (P-11-248); không lẫn với ca giờ đóng thi của PR-02.
 
-PR-01 ghi kết quả T6: mỗi bản 5 lượt `/` và 5 lượt `/chat` trên cùng máy CI, cùng dữ liệu và phiên của từng trang, cache lạnh mỗi lượt. So trung vị với commit cha và ghi byte phông tải. PR-02 kiểm ô nhập trống chưa focus ở 375 px và ngày lịch trên máy khác múi giờ. PR-03 kiểm hàng không đích và độ lệch đầu bảng lúc bộ lọc đổi chiều cao.
+PR-01 ghi kết quả T6: mỗi bản 5 lượt `/` và 5 lượt `/chat` trên cùng một máy Linux cách ly. Có thể dùng máy thử theo `MAY-THU.md` nội bộ. Giữ dữ liệu, trình duyệt/mạng, phiên của từng trang và cache lạnh mỗi lượt. So trung vị với commit cha theo ngưỡng 5%, ghi byte phông tải. CI vẫn là cổng merge và là nguồn ảnh mốc (P-11-223). PR-02 kiểm ô nhập trống chưa focus ở 375 px và ngày lịch trên máy khác múi giờ. P-11-269 chỉ đổi hai phép kiểm lề 12 → 16 px và hai phần ngày Insights ở §7.5; P-11-270 giao QC 2 sửa điểm dò tooltip, dev không sửa. PR-03 kiểm hàng không đích và độ lệch đầu bảng lúc bộ lọc đổi chiều cao.
 
 Lùi: mỗi PR là một commit gộp, `revert` được riêng. PR-01 lùi thì phải lùi mọi PR sau nó, nên để PR-01 chạy trên web **ít nhất một ngày** trước khi merge PR-02.
 

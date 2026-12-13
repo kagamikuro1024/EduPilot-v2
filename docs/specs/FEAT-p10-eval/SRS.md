@@ -1,5 +1,7 @@
 # SRS FEAT-p10-eval Observation A + B, đánh giá, hoàn thiện
-Phiên bản 1.15 · 2026-11-16 · Trạng thái: **APPROVED** (PM uỷ quyền; Q-E-1, Q-E-4, Q-E-21 theo phương án **an toàn nhất**, PM xác nhận P-11-1 — `QUESTIONS.md`)
+Phiên bản 1.17 · 2026-12-14 · Trạng thái: **APPROVED** (PM uỷ quyền; Q-E-1, Q-E-4, Q-E-21 theo phương án **an toàn nhất**, PM xác nhận P-11-1 — `QUESTIONS.md`)
+
+**v1.17 (P-11-222):** báo cáo phiên bản 3; nhóm không có câu mẫu dùng tên theo hạng và trả danh sách từ khoá rỗng ở mọi hạng, kể cả khi không có LLM (FR-29).
 
 **v1.2 (P-11-2, P-11-5, P-11-6):** US-P10-10 AC1 biểu đồ PNG → SVG; US-P10-08 AC1 trạng thái đo, AC3a đổi chữ, AC6 route trượt ghi Nợ (không FAIL); FR-19, FR-20.
 
@@ -91,9 +93,9 @@ sequenceDiagram
 | `audit_log` ghi lỗi | Cả giao dịch rollback, không trả nội dung | Lỗi chung + `Thử lại` |
 | `generate`, không dữ liệu mới | `200 reused:true`, 0 lời gọi LLM | «Chưa có câu hỏi mới từ ngày …» |
 | `generate`, < 20 câu hỏi | `409 NOT_ENOUGH_DATA` | «Chưa đủ câu hỏi để gom (cần ≥ 20)» |
-| Báo cáo cũ (`payload.schema` < 2) | `latest` / `export` `404`; `generate` tạo bản mới, không `reused` | Như «chưa có báo cáo» (EmptyState + `Tạo báo cáo mới`) |
+| Báo cáo cũ (`payload.schema` thiếu hoặc < 3) | `latest` / `export` → `404`; `generate` không dùng lại, tạo bản mới nếu đủ dữ liệu | Như «chưa có báo cáo» (EmptyState + `Tạo báo cáo mới`) |
 | LLM lỗi khi đặt tên | Tên tạm từ từ khoá cụm, `named_by:"fallback"` | «Chưa đặt được tên chủ đề» |
-| Cụm 0 câu mẫu đạt k ≥ 3 (P-11-117): không gọi LLM | `name` = «Chủ đề {hạng}», `named_by:"fallback"`, `recommendation` = `""` | Hiện «Chủ đề {hạng}», không dòng khuyến nghị |
+| Cụm 0 câu mẫu đạt k ≥ 3, ở mọi hạng và kể cả khi không có LLM (P-11-222) | Không gọi LLM đặt tên. `name` = «Chủ đề {hạng}», `named_by:"fallback"`, `recommendation` = `""`, `keywords = []` | Hiện «Chủ đề {hạng}», không dòng khuyến nghị |
 | Chữ LLM sinh chứa ≥ 6 từ liên tiếp trùng một câu dưới ngưỡng (P-11-32) | `name` = «Chủ đề N», `named_by:"fallback"`; `why` / `recommendation` = `""` | Hiện «Chủ đề N», không dòng vì sao / khuyến nghị |
 | LLM lỗi trước `NAME` | Job `FAILED`, không bản ghi báo cáo | «Chưa tạo được báo cáo. Thử lại.» |
 | `generate` vượt trần | `429 RATE_LIMITED` + `Retry-After` | Thông báo tại chỗ |
@@ -135,7 +137,7 @@ sequenceDiagram
 | FR-26 | *(chuyển sang FEAT-decision-model)*  Áp cascade cho **ba** cổng: tường lửa Threads (chỉ thêm chặn), cờ chèn lệnh (regex OR `Structured` OR decision), định tuyến chat (ngưỡng; dưới ngưỡng giữ kết quả luật; cổng TTFT); tin khủng hoảng **không bao giờ** tới decision / LLM; **không** cho điểm / rubric / escalate | P10-13 AC4…8 |
 | FR-27 | *(chuyển sang FEAT-decision-model)*  Đo + hiển thị tỉ lệ đường nhanh theo tác vụ (Admin), báo cáo `cascade.md`; cờ mặc định tắt | P10-13 AC9, AC13 |
 | FR-28 | `GET /admin/audit` (ADMIN): lọc AND `entity` / `actor_id` / `from`–`to` (không có cả hai → `[now − 7 ngày, now]`; chỉ `from` → `to = now`; chỉ `to` → `from = to − 7 ngày`; tối đa 90 ngày trên khoảng đã áp dụng; tham số rỗng = bỏ qua như `httpx.ParsePageParams`), phân trang con trỏ `(created_at, id)` giảm dần, `limit` 1–100 (mặc định 30), **cursor gắn dấu vân tay `(entity, actor_id, from, to)` đã chuẩn hoá** (`from` / `to` quy về UTC; `Z` và `+07:00` cùng thời điểm = cùng bộ lọc; `entity` / `actor_id` như đã kiểm; thiếu = thiếu, không quy ra mặc định) — khác bộ lọc → `422 INVALID_CURSOR` (mở rộng `cursorJSON` với trường tuỳ chọn `f`; Q-S11-26, Q-S11-27); trả `{id, at, actor_*, entity, entity_id, action, course_id, trace_id, changed_fields[]}` (`before` / `after` không phải đối tượng → `[]`, không `500`), **không bao giờ** `before` / `after`; trong **một giao dịch** ghi `audit_log(entity='audit_log', entity_id=actor_id, action='VIEW_LIST', after={entity, actor_id, from, to (khoảng đã áp dụng), has_cursor, returned})` rồi mới trả (ghi hỏng → `500`, không trả dữ liệu); `Cache-Control: no-store`; migration `00025_audit_log_indexes` thêm hai chỉ mục `(created_at DESC, id DESC)`, `(entity, created_at DESC, id DESC)` | P10-14 |
-| FR-29 | Bước `NAME` chỉ đưa vào lời nhắc từ khoá cụm + câu đạt ngưỡng k ≥ 3 (FR-13); câu dưới ngưỡng không vào lời nhắc. Báo cáo có `payload.schema < 2` (hoặc thiếu) **không phục vụ**: `latest` / `export` → `404`, `generate` không dùng lại (P-11-34; AC17). Kiểm sau sinh trên `name` / `why` / `recommendation`: ≥ 6 từ liên tiếp trùng câu dưới ngưỡng của lớp trong kỳ (chuẩn hoá `vn_fold`; câu ngắn: chứa nguyên câu, bỏ câu < 4 từ) → `name` = «Chủ đề N», `why` / `recommendation` = `""`; chạy trước lưu và trước `export` (P-11-32). **Cụm có 0 câu đạt ngưỡng k ≥ 3 (không có câu mẫu để đưa vào lời nhắc) KHÔNG gọi LLM đặt tên:** `name` = «Chủ đề {hạng}» (hạng 1, 2, 3 … theo xếp hạng §4.1), `recommendation` = `""`, `named_by:"fallback"` (P-11-117) | P10-04 AC15 |
+| FR-29 | Bước `NAME` chỉ đưa vào lời nhắc từ khoá cụm + câu đạt ngưỡng k ≥ 3 (FR-13); câu dưới ngưỡng không vào lời nhắc. Báo cáo có `payload.schema < 3` hoặc thiếu phiên bản **không phục vụ**: `latest` / `export` → `404`, `generate` không dùng lại (P-11-222; AC17). Kiểm sau sinh trên `name` / `why` / `recommendation`: ≥ 6 từ liên tiếp trùng câu dưới ngưỡng của lớp trong kỳ (chuẩn hoá `vn_fold`; câu ngắn: chứa nguyên câu, bỏ câu < 4 từ) → `name` = «Chủ đề N», `why` / `recommendation` = `""`; chạy trước lưu và trước `export` (P-11-32). Cụm có **0 câu mẫu đạt k ≥ 3** ở **mọi hạng**, kể cả khi không có LLM: không gọi LLM đặt tên; trả `name` = «Chủ đề {hạng}» (hạng theo §4.1), `recommendation` = `""`, `named_by:"fallback"` và `keywords = []` (P-11-117, P-11-222). | P10-04 AC15, AC17 |
 | FR-23 | Seed A + B + điểm thi và `check-p10-seed.mjs` idempotent | P10-07 |
 
 ### 4.0 Gắn chương / tuần cho chủ đề (P-11-115)
@@ -145,7 +147,7 @@ Mỗi chủ đề có `chapter` (tên tài liệu) và `week` (`documents.week_n
 Với cụm *c*, mỗi tín hiệu chuẩn hoá về [0, 1] bằng chia cho giá trị lớn nhất trong báo cáo: `score(c) = 0,30·S + 0,20·Q + 0,20·L + 0,15·N + 0,15·P`, trong đó S = số sinh viên khác nhau, Q = số câu hỏi, L = tỷ lệ tự tin thấp / escalate, N = tỷ lệ Not helpful, P = tỷ lệ sai luyện đề của chủ đề tương ứng. Nguồn thiếu → trọng số của nó chia đều cho các tín hiệu còn lại. Hoà → thứ tự ổn định theo `S` rồi `Q`. Hiển thị tối đa 8 chủ đề đầu; còn lại gập «Chủ đề khác».
 
 ## 5. Dữ liệu
-**Không tạo bảng cho báo cáo lỗ hổng:** `insight_reports` đã có (`00015`; `payload` jsonb: `{schema:2,topics:[{rank,name,why,signals(students,questions,…),recommendation,examples,named_by,chapter,week}],uncovered:[],counts,period_days}`; **không** `student_id` / tên / MSSV trong payload).
+**Không tạo bảng cho báo cáo lỗ hổng:** `insight_reports` đã có (`00015`; `payload` jsonb: `{schema:3,topics:[{rank,name,why,signals(students,questions,…),recommendation,examples,keywords,named_by,chapter,week}],uncovered:[],counts,period_days}`; **không** `student_id` / tên / MSSV trong payload). Cụm không có câu mẫu trả `keywords = []` theo FR-29.
 
 **Bảng mới (đề xuất đổi ARCHITECTURE, Q-E-1, PM xác nhận P-11-1):** migration kế tiếp sau migration cuối đã merge (số do dev lấy từ nhánh gốc, goose, không sửa file cũ).
 ```sql

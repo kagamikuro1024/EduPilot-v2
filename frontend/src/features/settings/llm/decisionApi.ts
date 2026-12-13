@@ -17,7 +17,7 @@ export const useDecision = () => useQuery({ queryKey: DECISION_KEY, queryFn: asy
 export const GATES: Array<{ gate: GateId; label: string; range: string; unit: string }> = [
   { gate: "THREADS_PRECHECK", label: "Kiểm duyệt Hỏi đáp công khai", range: "0,01–0,20", unit: "ε" },
   { gate: "INJECTION_FLAG", label: "Cờ chèn lệnh khi chấm", range: "0,30–0,90", unit: "τ" },
-  { gate: "CHAT_ROUTING", label: "Định tuyến câu hỏi chat", range: "0,70–0,99", unit: "τ" },
+  { gate: "CHAT_ROUTING", label: "Định tuyến câu hỏi chat", range: "0,30–0,99", unit: "τ" },
 ];
 
 export const PROVIDER_STATUS: Record<DecisionProvider["status"] | "none", { text: string; tone: "green" | "amber" | "neutral" | "red" }> = {
