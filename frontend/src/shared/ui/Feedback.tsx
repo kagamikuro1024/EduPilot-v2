@@ -41,7 +41,7 @@ export type StatusTone = "red" | "amber" | "green" | "blue" | "neutral";
 export function StatusText({ tone = "neutral", children, chip }: { tone?: StatusTone; children: ReactNode; chip?: boolean }) {
   return (
     <span className={[s.status, chip ? s.chip : "", s[`t_${tone}`]].join(" ")}>
-      <span className={s.statusDot} aria-hidden />
+      {tone !== "neutral" && <span className={s.statusDot} aria-hidden />}
       {children}
     </span>
   );
@@ -49,12 +49,13 @@ export function StatusText({ tone = "neutral", children, chip }: { tone?: Status
 
 /**
  * Trạng thái rỗng (DESIGN.md §23.4): MỘT tiêu đề ngắn nói đang rỗng cái gì + tối đa một nút (chỉ khi màn chưa có nút nào làm việc đó, và là `secondary`).
- * Căn giữa trong vật chứa. Không thân chữ, không icon, không minh hoạ.
+ * Căn trái; chỉ truyền `hint` với câu đã duyệt trong SRS 2.4. Không icon hay minh hoạ.
  */
-export function EmptyState({ title, action }: { title: string; action?: ReactNode }) {
+export function EmptyState({ title, hint, action }: { title: string; hint?: string; action?: ReactNode }) {
   return (
     <div className={s.empty} data-ep-empty>
       <p className="ep-item-title">{title}</p>
+      {hint && <p className={s.emptyHint} data-ep-empty-hint>{hint}</p>}
       {action && <div className={s.emptyAction}>{action}</div>}
     </div>
   );

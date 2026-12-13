@@ -9,7 +9,8 @@ import { useClassCourse } from "@/features/members/classApi";
 import { useSession } from "@/shared/session/session";
 import { useUndoLine } from "@/shared/lib/useUndoLine";
 import { Button, ConfirmIrreversible, EmptyState, Field, InlineNotice, Input, type HeaderAction, Page, PageHeader, PageState, Panel, Skeleton, StatusText, Tabs } from "@/shared/ui";
-import { eKey, ePath, fmtClock, fmtWhen, fromInput, KIND_LABEL, STATUS_LABEL, STATUS_TONE, toInput, type ExamDetail, type Problem } from "./examApi";
+import { formatFull } from "@/shared/lib/datetime";
+import { eKey, ePath, fromInput, KIND_LABEL, STATUS_LABEL, STATUS_TONE, toInput, type ExamDetail, type Problem } from "./examApi";
 import { ExamInfo } from "./ExamInfo";
 import { ExamItems } from "./ExamItems";
 import { ExamPreview } from "./ExamPreview";
@@ -93,7 +94,7 @@ function Editor({ courseId, id, isTeacher }: { courseId: string; id: string; isT
       const r = (await apiClient.post<ExamDetail>(`${base}/schedule`)).data;
       put(r);
       setProblems(null);
-      undo.push(`Đã lên lịch · mở ${r.opens_at ? fmtWhen(r.opens_at) : ""}. Sinh viên sẽ nhận thông báo`, () => void unschedule());
+      undo.push(`Đã lên lịch · mở ${r.opens_at ? formatFull(r.opens_at) : ""}. Sinh viên sẽ nhận thông báo`, () => void unschedule());
     });
   const clone = () =>
     run(async () => {
@@ -145,7 +146,7 @@ function Editor({ courseId, id, isTeacher }: { courseId: string; id: string; isT
         meta={[
           <StatusText key="m0" tone={STATUS_TONE[st]}>{STATUS_LABEL[st]}</StatusText>,
           KIND_LABEL[d.kind],
-          d.opens_at && d.closes_at ? `${fmtClock(d.opens_at)} – ${fmtClock(d.closes_at)}` : undefined,
+          d.opens_at && d.closes_at ? `${formatFull(d.opens_at)} – ${formatFull(d.closes_at)}` : undefined,
           d.attempts.started > 0 ? `${d.attempts.started} sinh viên đã bắt đầu` : undefined,
           d.status === "DRAFT" && !isTeacher ? "Chỉ giảng viên lên lịch được" : undefined,
         ]}
@@ -154,7 +155,7 @@ function Editor({ courseId, id, isTeacher }: { courseId: string; id: string; isT
       />
       {undo.node}
       {err !== null && <ApiErrorNotice error={err} showTechnical onRetry={undefined} />}
-      {extending && <Panel><Extend base={base} detail={d} onDone={(r) => { put(r); setExtending(false); undo.push(`Đã gia hạn đến ${r.closes_at ? fmtClock(r.closes_at) : ""}`); }} onCancel={() => setExtending(false)} /></Panel>}
+      {extending && <Panel><Extend base={base} detail={d} onDone={(r) => { put(r); setExtending(false); undo.push(`Đã gia hạn đến ${r.closes_at ? formatFull(r.closes_at) : ""}`); }} onCancel={() => setExtending(false)} /></Panel>}
 
       <Tabs<Tab>
         label="Phần của bài thi"

@@ -32,6 +32,8 @@ export const REGISTRY: BlockSpec[] = [
   { name: "Field", states: [D, H, F, X, E, R], na: { selected: "A", loading: "D" } },
   { name: "Checkbox", states: [D, H, F, S, X, R], na: { loading: "D", empty: "B" } },
   { name: "Switch", states: [D, H, F, S, X, L], na: { empty: "B", error: "C" } },
+  { name: "Range", states: [D, H, F, X], na: { selected: "A", loading: "D", empty: "B", error: "C" } },
+  { name: "SettingRow", states: [D, H, F, S, X, L, R], na: { empty: "B" } },
   { name: "Tabs", states: [D, H, F, S, X], na: { loading: "D", empty: "B", error: "C" } },
   { name: "SegmentedControl", states: [D, H, F, S, X], na: { loading: "D", empty: "B", error: "C" } },
   { name: "FilterChips", states: [D, H, F, S, X], na: { loading: "D", empty: "B", error: "C" } },

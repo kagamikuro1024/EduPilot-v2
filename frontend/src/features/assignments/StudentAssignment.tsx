@@ -7,7 +7,7 @@ import { checkSubmissionFile, uploadSubmissionFile } from "@/shared/data/uploadF
 import { Markdown } from "@/shared/domain";
 import { useSession } from "@/shared/session/session";
 import { Button, DefinitionList, InlineNotice, Page, PageHeader, PageState, Panel, PanelSection, Skeleton } from "@/shared/ui";
-import { WD, dayLabel, fmtDM, fmtHM, fmtLong } from "@/features/calendar/calendarApi";
+import { formatFull, formatWhen } from "@/shared/lib/datetime";
 import { AppealBlock } from "./AppealBlock";
 import { completeSubmission, dueLabel, mineKey, useMine, vi, type MineOut, type MineResult } from "./assignmentApi";
 import s from "./StudentAssignment.module.css";
@@ -25,9 +25,6 @@ function readResume(key: string): Resume | null {
   }
 }
 
-/** "08:10 Thứ Sáu, 23/10" — dấu thời gian của MÁY CHỦ, giờ Việt Nam. */
-const at = (iso: string) => `${fmtHM(iso)} ${WD[new Date(dayLabel(iso)).getUTCDay()]}, ${fmtDM(dayLabel(iso))}`;
-
 /** Bài tập của sinh viên: đề bài, tiêu chí, nộp bài (US-P7-03). Không có mục sidebar: vào từ "Hôm nay", Lịch, `/me`. */
 export function StudentAssignment({ courseId, id }: { courseId: string; id: string }) {
   const q = useMine(courseId, id);
@@ -37,7 +34,7 @@ export function StudentAssignment({ courseId, id }: { courseId: string; id: stri
     <Page kind="read">
       <PageHeader
         title={a?.title ?? "Bài tập"}
-        meta={a ? [<span key="m0">{fmtLong(a.due_at)}</span>, <span key="m1" data-part="due-left">{dueLabel(a.due_at, now)}</span>] : undefined}
+        meta={a ? [<span key="m0">{formatFull(a.due_at)}</span>, <span key="m1" data-part="due-left">{dueLabel(a.due_at, now)}</span>] : undefined}
       />
       <Panel fault={q.isError ? <ApiErrorNotice error={q.error} onRetry={() => void q.refetch()} /> : null}>
         <PageState query={{ isPending: q.isPending, isError: q.isError, error: q.error, data: q.data, refetch: q.refetch }} loading={<Skeleton lines={8} />}>
@@ -107,14 +104,14 @@ function Mine({ courseId, id, data, now }: { courseId: string; id: string; data:
   const lateTag = sub && sub.late_days > 0 ? ` · Nộp muộn ${sub.late_days} ngày` : "";
   // Xác nhận vừa nộp (AC3) chỉ giữ tới khi bài có điểm; từ đó dòng trạng thái là «Đã có điểm».
   const status = receipt && data.state !== "GRADED"
-    ? `Đã nhận bài lúc ${at(receipt.at)}${receipt.late > 0 ? ` · Nộp muộn ${receipt.late} ngày` : ""}`
+    ? `Đã nhận bài lúc ${formatWhen(receipt.at)}${receipt.late > 0 ? ` · Nộp muộn ${receipt.late} ngày` : ""}`
     : data.state === "NOT_SUBMITTED" || !sub
       ? "Chưa nộp"
       : data.state === "GRADING"
         ? `Đang chấm${lateTag}`
         : data.state === "GRADED"
           ? "Đã có điểm"
-          : `Đã nộp ${fmtLong(sub.received_at)}${lateTag}`;
+          : `Đã nộp ${formatWhen(sub.received_at)}${lateTag}`;
 
   function choose(list: FileList | null) {
     const files = Array.from(list ?? []);

@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { ApiError, ApiErrorNotice, useCursorList, useIdempotentMutation } from "@/shared/data";
-import { fmtWhen } from "@/features/exam/examApi";
+import { formatFull, formatWhen } from "@/shared/lib/datetime";
 import { ActionList, ActionRow, Button, ButtonLink, EmptyState, Field, Input, Page, PageHeader, PageState, Panel, Section, Skeleton, Tabs } from "@/shared/ui";
 import { getOverview, MIN_COUNT, newTabId, pKey, pPath, startPractice, useStudentCourse, type Mode, type PAttempt, type PHistoryRow, type POverview } from "./practiceApi";
 import { HEAD, HomeShell, IdleTabs } from "./PracticeShell";
@@ -64,7 +64,7 @@ function Home({ courseId }: { courseId: string }) {
                   tone="amber"
                   title={o.mode === "MOCK" ? "Thi thử" : o.topic}
                   context={`Dừng ở câu ${Math.min(o.current_index + 1, o.item_count)}/${o.item_count}`}
-                  meta={o.deadline_at ? `Hết giờ lúc ${fmtWhen(o.deadline_at)}` : undefined}
+                  meta={o.deadline_at ? `Hết giờ lúc ${formatFull(o.deadline_at)}` : undefined}
                   action={<ButtonLink href={href(o.id, courseId)} variant="primary">Tiếp tục</ButtonLink>}
                 />
               ))}
@@ -122,7 +122,7 @@ function Home({ courseId }: { courseId: string }) {
                   href={href(r.id, courseId)}
                   title={r.mode === "MOCK" ? "Thi thử" : r.topic}
                   context={r.status === "IN_PROGRESS" ? "Đang làm" : `Đúng ${r.correct ?? 0}/${r.item_count}`}
-                  meta={fmtWhen(r.started_at)}
+                  meta={formatWhen(r.started_at)}
                 />
               ))}
             </ActionList>

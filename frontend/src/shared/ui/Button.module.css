@@ -17,7 +17,7 @@
 }
 .btn:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.97); } /* phản hồi bấm (US-04 AC1) */
 .btn svg { width: 16px; height: 16px; flex: none; stroke-width: 2; }
-.sm { min-height: 30px; padding: var(--ep-space-1) var(--ep-space-3); font-size: var(--ep-text-meta); }
+.sm { min-height: 32px; padding: var(--ep-space-1) var(--ep-space-3); font-size: var(--ep-text-meta); }
 
 .primary { background: var(--ep-primary); color: var(--ep-on-primary); }
 @media (hover: hover) and (pointer: fine) { .primary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ep-primary-hover); } }
@@ -28,8 +28,11 @@
 .ghost { background: transparent; color: var(--ep-ink-2); }
 @media (hover: hover) and (pointer: fine) { .ghost:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ep-surface-subtle); color: var(--ep-ink); } }
 
-.text { background: transparent; color: var(--ep-ink); padding: var(--ep-space-1); min-height: 30px; }
+.text { background: transparent; color: var(--ep-ink); padding: var(--ep-space-1); }
 @media (hover: hover) and (pointer: fine) { .text:hover:not(:disabled, [aria-disabled="true"]) { text-decoration: underline; text-underline-offset: 3px; } }
+
+.btn.danger { color: var(--ep-red); }
+@media (hover: hover) and (pointer: fine) { .btn.danger:hover:not(:disabled, [aria-disabled="true"]) { color: var(--ep-red-hover); } }
 
 /* khoá = nền trung tính, không đỏ mờ (đỏ chỉ mang nghĩa; M6, 11/2026) */
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--ep-surface-subtle); color: var(--ep-ink-3); border-color: var(--ep-rule); }
@@ -67,12 +70,11 @@
 @media (hover: hover) and (pointer: fine) { .iconBtn:hover:not(:disabled) { background: var(--ep-surface-subtle); color: var(--ep-ink); } }
 .iconBtn:disabled { opacity: 0.45; cursor: not-allowed; }
 .iconBtn svg { width: 18px; height: 18px; stroke-width: 1.8; }
-.iconSm { width: 30px; height: 30px; }
+.iconSm { width: 32px; height: 32px; }
 .iconSm svg { width: 16px; height: 16px; }
 
+.spinSlot, .spinner { width: 16px; height: 16px; flex: none; }
 .spinner {
-  width: 14px;
-  height: 14px;
   border-radius: var(--ep-radius-pill);
   border: 2px solid currentColor;
   border-right-color: transparent;

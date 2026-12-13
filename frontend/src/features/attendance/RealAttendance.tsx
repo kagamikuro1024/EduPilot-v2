@@ -8,8 +8,7 @@ import { useUndoLine } from "@/shared/lib/useUndoLine";
 import { ActionList, ActionRow, Button, ButtonLink, ConfirmIrreversible, Drawer, EmptyState, FilterChips, InlineNotice, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Toolbar, type HeaderAction } from "@/shared/ui";
 import { ApiError } from "@/shared/data";
 import { useSchemeStatus, useSchemes } from "../gradebook/gradeApi";
-import { formatWhen } from "@/shared/lib/datetime";
-import { dayLabel, fmtDM, fmtHM } from "../calendar/calendarApi";
+import { formatDay, formatFull, formatTime } from "@/shared/lib/datetime";
 import { sessionsKey, useSessions, type SessionRow } from "../calendar/sessionsApi";
 import { gridKey, labelOf, useGrid, type Grid } from "./attendanceApi";
 import { CheckinWindowLine } from "./CheckinWindowLine";
@@ -58,7 +57,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
       <Select data-part="att-session-select" value={current.id} onChange={(e) => router.replace(`/attendance?session=${e.target.value}`)}>
         {sessions.map((x) => (
           <option key={x.id} value={x.id}>
-            {`Buổi ${x.session_no} · ${fmtDM(dayLabel(x.starts_at))} · ${x.attendance?.done_at ? "Đã điểm danh" : "Chưa điểm danh"}`}
+            {`Buổi ${x.session_no} · ${formatDay(x.starts_at)} · ${x.attendance?.done_at ? "Đã điểm danh" : "Chưa điểm danh"}`}
           </option>
         ))}
       </Select>
@@ -190,7 +189,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     const chips: Array<{ label: string; tone: "warn" | "neutral" }> = [...e.flags.values()].map((label) => ({ label, tone: "warn" as const }));
     if (e.unverified) chips.push({ label: "Chưa xác minh", tone: "warn" });
     if (e.code) chips.push({ label: "Nhập mã", tone: "neutral" });
-    return { ...r, checkin: { at: fmtHM(e.at), chips, review: e.flags.size > 0 ? () => void review(r.id) : undefined } };
+    return { ...r, checkin: { at: formatTime(e.at), chips, review: e.flags.size > 0 ? () => void review(r.id) : undefined } };
   });
 
   // cửa sổ vừa đóng (người khác đóng / hết giờ / sweep): bản ghi có mặt - muộn do máy chủ ghi lúc đóng, tải lại lưới
@@ -277,7 +276,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     a.conflicts.length > 0 || a.fatal ? <StatusText tone="amber">Chưa lưu</StatusText>
     : q.status === "offline" ? <StatusText tone="amber">Chờ mạng · {q.pending} thay đổi</StatusText>
     : q.status === "pending" ? <StatusText tone="neutral">Đang lưu…</StatusText>
-    : q.savedAt ? <StatusText tone="green">Đã lưu {fmtHM(q.savedAt)}</StatusText>
+    : q.savedAt ? <StatusText tone="green">Đã lưu {formatTime(new Date(q.savedAt))}</StatusText>
     : <StatusText tone="neutral">Chưa có thay đổi</StatusText>;
 
   const present = rows.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
@@ -297,7 +296,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     <div className={s.sheet}>
       <PageHeader
         title="Điểm danh"
-        meta={[`Buổi ${st.session_no} · ${formatWhen(st.starts_at)}–${fmtHM(st.ends_at)}${st.room ? ` · ${st.room}` : ""}`]}
+        meta={[`Buổi ${st.session_no} · ${formatFull(st.starts_at)}–${formatTime(st.ends_at)}${st.room ? ` · ${st.room}` : ""}`]}
         primary={{ label: saved ? "Đã lưu" : "Lưu điểm danh", disabled: locked, onClick: () => void complete(), docked: true }}
         secondary={[selfCheckin && !hasWindow ? { label: "Mở điểm danh", onClick: () => void openWindow(), busy: acts.open.isPending } : undefined]}
         more={moreActions}

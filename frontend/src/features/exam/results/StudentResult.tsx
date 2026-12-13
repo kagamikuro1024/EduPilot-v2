@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiErrorNotice, apiClient, useIdempotentMutation } from "@/shared/data";
 import { Button, Field, InlineNotice, PanelSection, Skeleton, Textarea } from "@/shared/ui";
-import { fmtWhen } from "../examApi";
+import { formatFull } from "@/shared/lib/datetime";
 import { ResultItems, resultSummary } from "./ResultItems";
 import { resPath, vnum, type StudentResult } from "./resultsApi";
 import s from "./Results.module.css";
@@ -43,7 +43,7 @@ function Appeal({ res, canAppeal, onAsk }: { res: StudentResult; canAppeal: bool
   return (
     <div className={s.bar}>
       <Button onClick={onAsk}>Gửi yêu cầu xem lại</Button>
-      {res.exam.appeal_open_until && <span className={s.muted}>Còn hạn đến {fmtWhen(res.exam.appeal_open_until)}.</span>}
+      {res.exam.appeal_open_until && <span className={s.muted}>Còn hạn đến {formatFull(res.exam.appeal_open_until)}.</span>}
     </div>
   );
 }

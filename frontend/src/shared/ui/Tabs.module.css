@@ -10,9 +10,12 @@
   background: transparent;
   color: var(--ep-ink-2);
   font-size: var(--ep-text-label);
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
+.tabLabel { display: inline-grid; }
+.tabLabel > span { grid-area: 1 / 1; }
+.tabSizer { visibility: hidden; font-weight: 500; }
 @media (hover: hover) and (pointer: fine) { .tab:hover { color: var(--ep-ink); } }
 .tab[aria-selected="true"] { color: var(--ep-ink); font-weight: 500; }
 .tab[aria-selected="true"]::after {
@@ -25,25 +28,24 @@
   background: var(--ep-ink);
 }
 
-.segmented { display: flex; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 2px; border: 1px solid var(--ep-rule); border-radius: var(--ep-radius-md); background: var(--ep-surface); }
+.segmented { display: flex; width: fit-content; max-width: 100%; overflow-x: auto; scrollbar-width: none; padding: 2px; border-radius: var(--ep-radius-md); background: var(--ep-surface-subtle); }
 .segment {
   display: inline-flex;
   align-items: center;
   gap: var(--ep-space-2);
   flex: none;
-  min-height: 30px;
+  min-height: 32px;
   padding: 0 var(--ep-space-2);
-  border: 0;
+  border: 1px solid transparent;
   border-radius: var(--ep-radius-sm);
   background: transparent;
   color: var(--ep-ink-2);
   font-size: var(--ep-text-label);
-  font-weight: 500;
+  font-weight: 400;
   white-space: nowrap;
 }
 @media (hover: hover) and (pointer: fine) { .segment:hover { color: var(--ep-ink); } }
-.segment[aria-checked="true"] { background: var(--ep-ink); color: var(--ep-surface); }
-.segment[aria-checked="true"] .count { color: inherit; opacity: 0.75; }
+.segment[aria-checked="true"] { background: var(--ep-surface); color: var(--ep-ink); border-color: var(--ep-control-border); font-weight: 500; }
 
 /* Mép mờ báo còn nội dung cuộn được (useScrollRow đặt data-fade); min-width: 0 để hàng co theo khung cha, không nới cả trang */
 .tabs, .segmented, .chips { min-width: 0; }

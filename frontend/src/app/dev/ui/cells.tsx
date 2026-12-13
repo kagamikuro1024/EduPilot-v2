@@ -6,7 +6,7 @@ import { useState, type ReactNode } from "react";
 import { Box, Download, Search } from "lucide-react";
 import {
   ActionList, ActionRow, Button, Checkbox, Composer, ConfirmIrreversible, DataTable, DefinitionList, Dialog, Drawer, EmptyState, FilterChips, Input, InlineNotice,
-  MenuList, Page, Popover, SegmentedControl, Section, Select, Skeleton, StatusText, Switch, Tabs, Textarea, Toolbar, UndoLine, Field, type Column,
+  MenuList, Page, Popover, Range, SegmentedControl, Section, Select, SettingRow, Skeleton, StatusText, Switch, Tabs, Textarea, Toolbar, UndoLine, Field, type Column,
 } from "@/shared/ui";
 import { CommandPalette } from "@/shared/ui/CommandPalette";
 import { CitationList, LLMRouteTable, VerificationState, type ModelGroup, type RouteRow } from "@/shared/domain";
@@ -141,9 +141,15 @@ export const CELLS: Record<string, Cell> = {
     </Button>
   ),
   Field: (st, act) => (
-    <Field label="Họ và tên" helper={st === "empty" ? "Chưa nhập. Ghi đúng như trên thẻ sinh viên." : undefined} error={st === "error" ? "Họ và tên không được để trống. Nhập tên đầy đủ." : undefined} required>
-      {(id, d) => <Input id={id} aria-describedby={d} disabled={st === "disabled"} invalid={st === "error"} defaultValue={st === "empty" || st === "error" ? "" : FIX.nameLong} onChange={act} />}
-    </Field>
+    <>
+      <Field label="Họ và tên" error={st === "error" ? "Họ và tên không được để trống. Nhập tên đầy đủ." : undefined} required>
+        {(id, d) => <Input id={id} aria-describedby={d} disabled={st === "disabled"} invalid={st === "error"} defaultValue={st === "empty" || st === "error" ? "" : FIX.nameLong} onChange={act} />}
+      </Field>
+      {st === "empty" && <>
+        <Field label="Vai trò">{(id) => <Select id={id} defaultValue=""><option value="">Chọn vai trò</option><option value="ta">Trợ giảng</option></Select>}</Field>
+        <Field label="Ghi chú">{(id) => <Textarea id={id} />}</Field>
+      </>}
+    </>
   ),
   Checkbox: (st, act) => (
     <div>
@@ -152,6 +158,10 @@ export const CELLS: Record<string, Cell> = {
     </div>
   ),
   Switch: (st, act) => <SwitchDemo st={st} act={act} />,
+  Range: (st, act) => <RangeDemo st={st} act={act} />,
+  SettingRow: (st, act) => st === "error" ? (
+    <div><SettingDemo st={st} failure={409} act={act} /><SettingDemo st={st} failure={500} act={act} /></div>
+  ) : <SettingDemo st={st} act={act} />,
   Tabs: (st, act) => <TabsDemo st={st} act={act} kind="tabs" />,
   SegmentedControl: (st, act) => <TabsDemo st={st} act={act} kind="segmented" />,
   FilterChips: (st, act) => <TabsDemo st={st} act={act} kind="chips" />,
@@ -185,7 +195,7 @@ export const CELLS: Record<string, Cell> = {
     );
   },
   Popover: (st, act) => (
-    <div style={{ minHeight: 170 }}>
+    <div style={{ minHeight: 170 }} aria-busy={st === "loading" || undefined}>
       <Popover
         label="Bộ lọc"
         defaultOpen={st === "loading" || st === "empty"}
@@ -237,7 +247,7 @@ export const CELLS: Record<string, Cell> = {
       </InlineNotice>
     ),
   StatusText: (st) => (st === "error" ? <StatusText tone="red">Quá hạn 2 ngày</StatusText> : <StatusText tone="green">Đã chấm</StatusText>),
-  EmptyState: (_st, act) => emptyOne(act),
+  EmptyState: (st, act) => st === "focus" ? emptyOne(act) : <EmptyState title="Chưa có lớp nào" hint="Hỏi giảng viên để lấy mã lớp." />,
   Skeleton: (st) => <Skeleton lines={st === "loading" ? 4 : 3} />,
   UndoLine: (st, act) => (st === "error" ? <InlineNotice tone="danger" compact action={retry(act)}>Không hoàn tác được. Thử lại.</InlineNotice> : <UndoLine message="Đã đánh vắng 3 sinh viên" onUndo={act} onDone={noop} />),
   Layout: (st, act) => {
@@ -249,7 +259,7 @@ export const CELLS: Record<string, Cell> = {
           <Toolbar end={<Button size="sm" onClick={act}>Chỉnh sửa</Button>}>
             <StatusText tone="green">Đang mở</StatusText>
           </Toolbar>
-          <DefinitionList items={[{ term: "Học phần", value: "Lập trình hướng đối tượng" }, { term: "Sĩ số", value: FIX.bigNumber }]} />
+          <DefinitionList columns={2} items={[{ term: "Học phần", value: "Lập trình hướng đối tượng" }, { term: "Sĩ số", value: FIX.bigNumber }]} />
         </Section>
       </Page>
     );
@@ -297,9 +307,40 @@ function SwitchDemo({ st, act }: { st: UiState; act: () => void }) {
   const [on, setOn] = useState(st === "selected");
   return (
     <div aria-busy={st === "loading" || undefined}>
-      <Switch label="Cho phép nộp muộn" description={st === "loading" ? "Đang lưu…" : undefined} checked={on} disabled={st === "disabled" || st === "loading"} onChange={(n) => { setOn(n); act(); }} />
+      <Switch label="Cho phép nộp muộn" checked={on} disabled={st === "disabled" || st === "loading"} onChange={(n) => { setOn(n); act(); }} />
     </div>
   );
+}
+
+function RangeDemo({ st, act }: { st: UiState; act: () => void }) {
+  const [value, setValue] = useState(3);
+  return <SettingRow label="Số buổi vắng" value={`${value} buổi`}>
+    {(id) => <Range id={id} min={1} max={6} value={value} disabled={st === "disabled"} aria-valuetext={`${value} buổi`}
+      onChange={(e) => { setValue(e.currentTarget.valueAsNumber); act(); }} />}
+  </SettingRow>;
+}
+
+function SettingDemo({ st, act, failure }: { st: UiState; act: () => void; failure?: 409 | 500 }) {
+  const [value, setValue] = useState(false);
+  const [status, setStatus] = useState<"saving" | "saved" | "error" | undefined>(st === "loading" ? "saving" : st === "selected" ? "saved" : st === "error" ? "error" : undefined);
+  function save(next: boolean, error?: 409 | 500) {
+    const previous = value;
+    setValue(next);
+    setStatus("saving");
+    setTimeout(() => {
+      if (error) { setValue(previous); setStatus("error"); }
+      else setStatus("saved");
+    }, 200);
+    act();
+  }
+  return <SettingRow label={failure ? `Cho nộp muộn (${failure})` : "Cho nộp muộn"}
+    locked={st === "disabled" ? "Chỉ giảng viên được sửa" : undefined}
+    {...(status === "error" ? { status, onRetry: () => save(!value) } : { status })}
+  >
+    {(id, describedBy) => <Switch id={id} aria-describedby={describedBy} checked={value}
+      disabled={st === "disabled" || status === "saving"}
+      onChange={(next) => save(next, failure)} />}
+  </SettingRow>;
 }
 
 function TabsDemo({ st, act, kind }: { st: UiState; act: () => void; kind: "tabs" | "segmented" | "chips" }) {

@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Kiểm phản mẫu giao diện: docs/design/DESIGN.md §21, docs/design/INTEGRATION.md mục 5, docs/specs/FEAT-ui-foundation/SRS.md 4.1 + 4.3, docs/specs/FEAT-ui-panels/SRS.md 4.3.
-# 34 phép; mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
+# 35 phép; mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
 # Danh sách trắng: thêm chú thích `ui-allow: <lý do>` trên CÙNG dòng (trần 10 chỗ — QC đếm).
 # `--selftest`: sao frontend/src sang thư mục tạm (UI_SRC), gieo từng vi phạm, mong `✗`, in số phép bắt được.
 # Chạy ở gốc repo. UI_SRC đổi thư mục nguồn (dùng cho --selftest).
@@ -33,6 +33,8 @@ if [ "${1:-}" = "--selftest" ]; then
     "Token / bí mật ghi vào storage|features/_selftest/r.ts|export const r = () => localStorage.setItem(\"access_token\", \"x\");"
     "Tailwind / @theme|features/_selftest/s.css|@theme { --x: 1; }"
     "Độ đậm ngoài 400, 500, 600|features/_selftest/weight.module.css|.w { font-weight: 700; }"
+    "Ngày giờ tự định dạng|features/_selftest/clock.ts|export const t = new Intl.DateTimeFormat(\"vi-VN\");"
+    "Ngày giờ tự định dạng|features/_selftest/clock-locale.ts|export const t = new Date().toLocaleString(\"vi-VN\","$'\n'"{ hour: \"2-digit\" });"
     "Câu mô tả tĩnh dưới tiêu đề|features/_selftest/desc.tsx|export const D = () => <PageHeader title=\"x\" description=\"Câu giải thích rất dài nằm dưới tiêu đề của trang này đấy\" />;"
     "Panel lồng Panel (cùng tệp)|features/_selftest/nest.tsx|export const N = () => (<Panel"$'\n'"  aria-label=\"a\">"$'\n'"<Panel>x</Panel></Panel>);"
     "Khung tự đặt độ rộng|features/_selftest/w.module.css|.a { max-width: 840px; }"
@@ -60,6 +62,9 @@ if [ "${1:-}" = "--selftest" ]; then
     if ! grep -qF "✗ $name" <<<"$res"; then echo "KHÔNG bắt được: $name ($path)"; miss=$((miss + 1)); fi
     if [ -f "$tmp/bak" ]; then mv "$tmp/bak" "$tmp/src/$path"; else rm -f "$tmp/src/$path"; fi
   done
+  printf '%s' 'export const t = (1234).toLocaleString("vi-VN", { maximumFractionDigits: 1 });' >"$tmp/src/features/_selftest/number.ts"
+  res=$(UI_SRC="$tmp/src" bash "$self" 2>&1 || true)
+  if ! grep -qFx '✓ Ngày giờ tự định dạng' <<<"$res"; then echo "Bắt nhầm: Ngày giờ tự định dạng (features/_selftest/number.ts)"; miss=$((miss + 1)); fi
   # Một phép có thể có nhiều hạt giống, chỉ đếm một lần trong tổng.
   total=$(grep -o '||' <<<"$names" | wc -l | tr -d ' '); total=$((total + 1))
   echo "$((total - miss)) / $total phép bắt được"
@@ -218,4 +223,14 @@ report "Màn mô phỏng ngoài CourseGate" "$out"
 out=$(grep -rnoE 'font-weight[[:space:]]*:[^;}]+' "$SRC" --include=*.css 2>/dev/null | grep -v 'features/landing/' \
   | grep -vE 'font-weight[[:space:]]*:[[:space:]]*(400|500|600|inherit)[[:space:]]*(!important)?[[:space:]]*$' || true)
 report "Độ đậm ngoài 400, 500, 600" "$out"
+
+# 38: chữ ngày giờ đến từ datetime.ts; toLocaleString của số vẫn hợp lệ.
+out=$(find "$SRC" -type f \( -name '*.ts' -o -name '*.tsx' \) ! -path '*/shared/lib/datetime.ts' -exec perl -0777 -ne '
+  my $parts = qr/(?:weekday|era|year|month|day|hour|minute|second|timeZone|timeZoneName|dateStyle|timeStyle|hourCycle|hour12)/;
+  while (/\b(?:toLocale(?:Date|Time)String\s*\(|new\s+Intl\s*\.\s*DateTimeFormat\b|toLocaleString\s*\([^)]*?\{\s*[^}]*?\b$parts\s*:)/g) {
+    my $line = 1 + (substr($_, 0, $-[0]) =~ tr/\n/\n/);
+    print "$ARGV:$line:$&\n";
+  }
+' {} +) || exit 1
+report "Ngày giờ tự định dạng" "$out"
 exit $FAIL

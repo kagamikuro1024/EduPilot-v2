@@ -3,10 +3,10 @@ import { useId, type ComponentProps, type ReactNode } from "react";
 import s from "./Button.module.css";
 
 export type ButtonVariant = "primary" | "secondary" | "ghost" | "text";
-type Common = { variant?: ButtonVariant; size?: "md" | "sm"; icon?: ReactNode; iconEnd?: ReactNode };
+type Common = { variant?: ButtonVariant; size?: "md" | "sm"; icon?: ReactNode; iconEnd?: ReactNode; danger?: boolean };
 
-function classes(variant: ButtonVariant, size: "md" | "sm", extra?: string) {
-  return [s.btn, s[variant], size === "sm" ? s.sm : "", extra ?? ""].join(" ");
+function classes(variant: ButtonVariant, size: "md" | "sm", danger?: boolean, extra?: string) {
+  return [s.btn, s[variant], size === "sm" ? s.sm : "", danger && variant !== "primary" ? s.danger : "", extra ?? ""].join(" ");
 }
 
 /**
@@ -15,20 +15,20 @@ function classes(variant: ButtonVariant, size: "md" | "sm", extra?: string) {
  * `onClick` bị chặn, lý do hiện khi rê chuột / focus / chạm (đọc được qua `aria-describedby`). Không có `disabled` thì bỏ qua lý do.
  * `hint` (US-UX91-01 AC5): một câu ≤ 12 từ về hệ quả / cú pháp của một nút đang dùng được; cùng cách hiện với lý do khoá, nút vẫn bấm bình thường.
  */
-export function Button({ variant = "secondary", size = "md", icon, iconEnd, loading, className, children, disabledReason, hint, ...rest }: Common & ComponentProps<"button"> & { loading?: boolean; disabledReason?: string; hint?: string }) {
+export function Button({ variant = "secondary", size = "md", icon, iconEnd, danger, loading, className, children, disabledReason, hint, ...rest }: Common & ComponentProps<"button"> & { loading?: boolean; disabledReason?: string; hint?: string }) {
   const reasonId = useId();
   const blocked = !!disabledReason && !!rest.disabled && !loading;
   const tip = blocked ? disabledReason : hint;
   const inner = (
     <>
-      {loading ? <span className={s.spinner} aria-hidden /> : icon}
+      {loading ? <span className={s.spinner} aria-hidden /> : icon ?? (loading === false ? <span className={s.spinSlot} aria-hidden /> : null)}
       {children}
       {iconEnd}
     </>
   );
   if (!tip) {
     return (
-      <button type="button" data-variant={variant} className={classes(variant, size, className)} aria-busy={loading || undefined} {...rest} disabled={rest.disabled || loading}>
+      <button type="button" data-variant={variant} className={classes(variant, size, danger, className)} aria-busy={loading || undefined} {...rest} disabled={rest.disabled || loading}>
         {inner}
       </button>
     );
@@ -36,11 +36,11 @@ export function Button({ variant = "secondary", size = "md", icon, iconEnd, load
   return (
     <span className={s.reasonWrap}>
       {blocked ? (
-        <button {...rest} onClick={undefined} onSubmit={undefined} disabled={undefined} type="button" data-variant={variant} className={classes(variant, size, className)} aria-disabled="true" aria-describedby={reasonId}>
+        <button {...rest} onClick={undefined} onSubmit={undefined} disabled={undefined} type="button" data-variant={variant} className={classes(variant, size, danger, className)} aria-disabled="true" aria-describedby={reasonId}>
           {inner}
         </button>
       ) : (
-        <button type="button" data-variant={variant} className={classes(variant, size, className)} aria-busy={loading || undefined} aria-describedby={reasonId} {...rest} disabled={rest.disabled || loading}>
+        <button type="button" data-variant={variant} className={classes(variant, size, danger, className)} aria-busy={loading || undefined} aria-describedby={reasonId} {...rest} disabled={rest.disabled || loading}>
           {inner}
         </button>
       )}
@@ -49,9 +49,9 @@ export function Button({ variant = "secondary", size = "md", icon, iconEnd, load
   );
 }
 
-export function ButtonLink({ variant = "secondary", size = "md", icon, iconEnd, className, children, ...rest }: Common & ComponentProps<typeof Link>) {
+export function ButtonLink({ variant = "secondary", size = "md", icon, iconEnd, danger, className, children, ...rest }: Common & ComponentProps<typeof Link>) {
   return (
-    <Link data-variant={variant} className={classes(variant, size, className)} {...rest}>
+    <Link data-variant={variant} className={classes(variant, size, danger, className)} {...rest}>
       {icon}
       {children}
       {iconEnd}

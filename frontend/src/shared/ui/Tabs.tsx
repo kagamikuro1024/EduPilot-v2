@@ -36,7 +36,10 @@ export function Tabs<V extends string>({ value, onChange, options, label }: { va
             if (e.key === "ArrowLeft") onChange(options[(i - 1 + options.length) % options.length].value);
           }}
         >
-          {o.label}
+          <span className={s.tabLabel}>
+            <span aria-hidden className={s.tabSizer}>{o.label}</span>
+            <span>{o.label}</span>
+          </span>
           {o.count !== undefined && <span className={s.count}>{o.count}</span>}
         </button>
       ))}
@@ -48,10 +51,23 @@ export function Tabs<V extends string>({ value, onChange, options, label }: { va
 export function SegmentedControl<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: Option<V>[]; label: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useScrollRow(ref, options.length);
+  const current = options.some((o) => o.value === value && !o.disabled) ? value : options.find((o) => !o.disabled)?.value;
   return (
-    <div role="radiogroup" aria-label={label} className={s.segmented} ref={ref}>
+    <div role="radiogroup" aria-label={label} className={s.segmented} ref={ref}
+      onKeyDown={(e) => {
+        const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+        if (!delta) return;
+        const available = options.filter((o) => !o.disabled);
+        if (!available.length) return;
+        e.preventDefault();
+        const at = available.findIndex((o) => o.value === current);
+        const to = (at + delta + available.length) % available.length;
+        onChange(available[to].value);
+        e.currentTarget.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")[to]?.focus();
+      }}
+    >
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" aria-checked={o.value === value} className={s.segment} disabled={o.disabled} title={o.title} onClick={() => onChange(o.value)}>
+        <button key={o.value} type="button" role="radio" tabIndex={o.value === current ? 0 : -1} aria-checked={o.value === value} className={s.segment} disabled={o.disabled} title={o.title} onClick={() => onChange(o.value)}>
           {o.label}
           {o.count !== undefined && <span className={s.count}>{o.count}</span>}
         </button>

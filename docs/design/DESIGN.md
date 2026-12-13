@@ -150,7 +150,7 @@ The logo retains the brand red. In the interface, red marks the primary action, 
 - High contrast text.
 - Thin rules.
 - Small radii.
-- Disciplined panels: each working region is one Panel on white (`--ep-canvas` = `--ep-surface` = `#FFFFFF`). Use a 1 px `--ep-panel-border` with no shadow. Put the region title outside the panel. No nested panels or KPI walls.
+- Disciplined panels: each working region is one Panel on white (`--ep-canvas` = `--ep-surface` = `#FFFFFF`). Use a 1 px `--ep-panel-border` from 720 px; no frame below 720 px. No shadow. Put the region title outside the panel. No nested panels or KPI walls.
 - Inside a Panel, use whitespace and 1 px rules before any further container.
 - Use proximity before borders.
 - Use hierarchy before color.
@@ -250,7 +250,7 @@ Semantic use:
 - `24`: related group gap.
 - `32`: section internal gap.
 - `48`: major section separation.
-- `64`: large route separation / empty state breathing room.
+- `64`: large route separation.
 
 Rules:
 - More space above a heading than below it.
@@ -391,8 +391,7 @@ Examples:
 
 ### 10.6 StatusText / StatusChip
 
-Prefer plain status text with a small dot for ordinary state.
-Use pill chip only when the item must remain recognizable while scanning dense data.
+Omit default states from rows. Use plain neutral text with no dot; use a dot for red, amber, green, or blue. Use a pill only when a dense table needs it.
 
 Examples:
 - `Đã xác nhận` green dot.
@@ -405,11 +404,11 @@ Use for 2–4 mutually exclusive modes:
 - Tuần / Tháng / Danh sách.
 - Theo chủ đề / Thi thử.
 
-Do not use tabs when the control changes a local view rather than navigation.
+Use the segmented control to filter one list. The selected item has a white fill and a visible control border on the subtle track.
 
 ### 10.8 Tabs
 
-Use when switching major peer subviews within one object.
+Use when switching views of the same object. The active tab has an ink underline; reserve the selected label's width so the row does not shift.
 Example student profile: Tổng quan / Chuyên cần / Điểm / Hoạt động.
 
 ### 10.9 Field
@@ -417,6 +416,8 @@ Example student profile: Tổng quan / Chuyên cần / Điểm / Hoạt động.
 Label above control.
 Helper/error below only when needed.
 Required state expressed in text or semantic marker, not only color.
+
+Use `SettingRow` for inline settings: a label on the left, a control on the right, and no descriptive line. Use the native `Range` with a unit in `aria-valuetext`.
 
 ### 10.10 Drawer
 
@@ -457,12 +458,12 @@ Use shape-matched skeletons, not centered spinners.
 `frontend/src/shared/ui/Panel.tsx` (D59 "disciplined panels"; a Server Component, pure CSS, 0 bytes of JS).
 
 - One working region = ONE `Panel` on `--ep-canvas`. The region title (`h2.ep-section-title`) and the page `h1` sit OUTSIDE the panel.
-- `Panel`: `as` `div | section`, `aria-label?`; neither `padding` nor `className` is accepted. One padding (`--ep-space-6`; `--ep-space-4` below 720 px); flush content only through `Split` (§23.3). Use `--ep-surface`, 1 px `--ep-panel-border`, `--ep-radius-lg`, and no shadow.
+- `Panel`: `as` `div | section`, `aria-label?`; no `padding` or `className`. From 720 px: white, 1 px `--ep-panel-border`, `--ep-radius-lg`, 24 px padding, and no shadow. `Split` may use flush content (§23.3).
 - `PanelSection` (`title?` → `h3`, `action?`, `tone`): groups inside a panel. Two adjacent sections are separated by one 1 px `--ep-rule` plus `--ep-space-6` of whitespace; no border, shadow or radius of its own.
 - `tone="strong"` is an emphasis cell (`--ep-surface-strong`, `--ep-radius-md`, no border, no shadow): only for key numbers or states, at most 3 per panel, never containing a `Panel` or `PanelSection`. 4+ side by side is a KPI wall.
 - No `Panel` inside `Panel`, and none inside `Dialog` / `Drawer` / `Popover` (use `PanelSection`). Enforced by `ui-antipatterns.sh` check 22 (same file) and the DOM assertion `[data-ep-panel] [data-ep-panel]` = 0 in `e2e/panels.spec.ts` (across components).
 - Inside a panel the roots of `DataTable`, `ActionList`, `Tabs` and `DefinitionList` have no border-top, shadow or radius. Rows are separated by rules and the table header uses `--ep-surface-subtle`. `Composer` keeps its border and radius without a shadow. `InlineNotice` keeps its light border.
-- Mobile (< 720 px): the page padding is 12 px (`--ep-space-3`); the panel has no margin and 16 px padding.
+- Below 720 px: 16 px page padding. No panel border, radius, background, or padding. Leave 32 px between adjacent panels.
 - Dark mode is not built (D59); every colour goes through the tokens so it can be added later.
 
 ---
@@ -541,6 +542,8 @@ Translate technical system concepts into user intent:
 | RAG source | Nguồn tham khảo | Nguồn dùng để trả lời |
 | Fallback model | — | Model dự phòng |
 | Trace | — | Chi tiết yêu cầu |
+| AI answer author | Trợ lý AI | Trợ lý AI |
+| Pending review | Chờ giảng viên xác nhận | Chờ xác nhận |
 | Verify | Đã được giảng viên xác nhận | Xác nhận |
 | Reject | Không hiển thị | Loại khỏi tri thức |
 
@@ -1162,7 +1165,7 @@ Every interactive component and route must support:
 
 ### Empty states
 
-State the fact in a short title; at most one button, and only when no visible control already does that (§23.4). The UI text rule of the project owner (09/10/2026) beats the old "teach the next action".
+State the fact in a short title. Add at most one button if an existing control does not do the same job. Add one approved sentence only when the user would not know what to do next (§23.4).
 
 Bad:
 > Không có dữ liệu.
@@ -1372,7 +1375,7 @@ Every signed-in route is built from the same frame. A route chooses a **kind** a
 | `work` | The body holds a table, a list with row actions, a grid, or two panes | fills the main area, capped at `--ep-page-work` (100 rem) | x 240 → 1416, width 1176 |
 | `read` | The body is one column: a report, a form, a settings page, a document, a single task | `--ep-page-read` (50 rem) | x 428 → 1228, width 800 |
 
-- The page is always centered in the main area (`margin-inline: auto`). Side padding is `--ep-space-6` (`--ep-space-3` below 720 px). Top padding `--ep-space-10`, bottom `--ep-space-20`.
+- The page is always centered in the main area (`margin-inline: auto`). Side padding is `--ep-space-6` (`--ep-space-4` below 720 px). Top padding `--ep-space-10`, bottom `--ep-space-20`.
 - Below 1100 px both kinds are the same: full width minus side padding.
 - Decision rule, in order: (1) a `DataTable`, a grid (calendar, attendance, gradebook) or a `Split` → `work`; (2) otherwise → `read`. A route never mixes kinds between its states (data, empty, loading, error). `/` is a different screen per role, so its kind is set per role.
 - `--ep-page-work` and `--ep-page-read` are read only by `shared/ui/Layout.module.css`. `Page` accepts no `className` and no width prop.
@@ -1401,8 +1404,8 @@ meta · meta · meta                                          row 2, optional, o
 
 ## 23.3 Body: sections and panels
 
-- One working region = one `Panel`. A `Panel` is always as wide as the page column, as tall as its content, with one padding (`--ep-space-6`; `--ep-space-4` below 720 px). `Panel` has no `padding` and no `className` prop.
-- The page ground and panel are both white (`--ep-canvas` = `--ep-surface`). Use a 1 px `--ep-panel-border`, not a shadow, to separate the surfaces.
+- One working region = one `Panel`, as wide as the page column and as tall as its content. It has no `padding` or `className` prop.
+- From 720 px, separate the white surfaces with a 1 px `--ep-panel-border` and use `--ep-space-6` padding. Below 720 px, the panel has no frame or padding. Neither has a shadow.
 - A page with one region has no `h2`: the `h1` names it. A page with two or more regions gives each a `Section` whose `h2.ep-section-title` sits outside the panel. `h2` is rendered only by `Section`.
 - A section title has no second line. `Section` has `title` and at most one `action`; the `description` prop does not exist. Data that used to live there moves into the panel or into the header meta.
 - Section → section gap `--ep-space-12`; title → panel gap `--ep-space-4`.
@@ -1417,12 +1420,12 @@ meta · meta · meta                                          row 2, optional, o
 
 ## 23.4 EmptyState: one pattern
 
-- A short title (≤ 40 characters, no full stop) and at most one button. Centered horizontally in its container, vertical padding `--ep-space-16`. No body text, no icon, no illustration.
+- A short title (≤ 40 characters, no full stop), at most one button, and one approved sentence if needed. Align left with `--ep-space-6` vertical padding. No icon or illustration.
 - The button exists only when no control already visible on the screen does the same thing. It is never the header's primary action, never a duplicate of a tab or filter, and is always `variant="secondary"`.
 - The title states the fact ("Chưa có câu hỏi", "Không có câu hỏi khớp bộ lọc"). It does not explain the feature.
 - A reason the user needs in order not to make a mistake (why an action is locked) goes into the tooltip of that control, per the UI text rule.
 - The container keeps its frame: same panel, same width, content height. A panel is never stretched to fill the screen around an empty state.
-- `EmptyState` takes `title` and `action`; it has no `children` and no `icon`. `PageState.empty` takes the same two fields as data.
+- `EmptyState` takes `title`, optional `hint` (SRS 2.4), and optional `action`. No `children` or `icon`.
 
 ## 23.5 Loading and error
 
@@ -1437,7 +1440,7 @@ Fixed values; a route does not override them.
 | Thing | Value |
 |---|---|
 | Control height (button, input, select) | 36 px; 44 px below 720 px or on coarse pointers |
-| Small button | 30 px (inside rows and notices only) |
+| Small button | 32 px; 44 px below 720 px or on coarse pointers |
 | Table row | 48 px; `dense` 44 px |
 | List row (`ActionList`) | min 56 px |
 | Text sizes in `main` | the seven roles of §5, nothing else |

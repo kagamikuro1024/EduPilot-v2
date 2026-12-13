@@ -40,6 +40,20 @@ export function formatDay(v: Input, now: Date = new Date()): string {
   return p.y === parts(now).y ? `${p.d}/${p.m}` : `${p.d}/${p.m}/${p.y}`;
 }
 
+/** Lịch và hạn luôn hiện đủ thứ, ngày và giờ, kể cả trong hôm nay. */
+export function formatFull(v: Input, now: Date = new Date()): string {
+  const d = toDate(v);
+  if (!d) return DASH;
+  const p = parts(d);
+  return `${p.wd}, ${p.d}/${p.m}${p.y === parts(now).y ? "" : `/${p.y}`} · ${p.hh}:${p.mm}`;
+}
+
+/** Chuỗi ngày lịch từ API, không phải nửa đêm ở múi giờ của máy. */
+export function formatCalendarDay(day: string): string {
+  const date = toDate(`${day}T00:00:00Z`);
+  return date ? longDate(date) : DASH;
+}
+
 /** Ngày + giờ theo quy ước ở đầu tệp. */
 export function formatWhen(v: Input, now: Date = new Date()): string {
   const d = toDate(v);
@@ -51,8 +65,7 @@ export function formatWhen(v: Input, now: Date = new Date()): string {
   if (days === 1) return `Hôm qua, ${hm}`;
   if (days === -1) return `Ngày mai, ${hm}`;
   if (days >= -6 && days <= 6) return `${p.wd}, ${hm}`;
-  const sameYear = p.y === parts(now).y;
-  return `${p.wd}, ${p.d}/${p.m}${sameYear ? "" : `/${p.y}`} · ${hm}`;
+  return `${p.wd}, ${p.d}/${p.m}${p.y === parts(now).y ? "" : `/${p.y}`} · ${hm}`;
 }
 
 /** "Thứ Tư, 14/10": tiêu đề ngày của "Hôm nay". */

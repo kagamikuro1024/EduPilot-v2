@@ -169,7 +169,7 @@ func TestAIConfirmProviderStaffOnly(t *testing.T) {
 		require.Equal(t, "4 câu trả lời AI chờ xác nhận · 2 câu hỏi AI chưa trả lời được · lớp 761975", items[0]["title"], name)
 		require.Equal(t, "/threads?state=pending&course="+c1.sid(), items[0]["href"], name)
 		require.Equal(t, c1.sid(), items[0]["course"].(map[string]any)["id"], name)
-		require.Contains(t, items[0]["reason"], "6 giờ", name+": nêu thread cũ nhất")
+		require.Equal(t, "Câu hỏi cũ nhất đã chờ 6 giờ.", items[0]["reason"], name+": nêu câu hỏi cũ nhất")
 	}
 	require.Empty(t, aiConfirm(r.tget(other, "/me/today")), "Staff lớp khác không thấy")
 	res := r.tget(svSess, "/me/today")

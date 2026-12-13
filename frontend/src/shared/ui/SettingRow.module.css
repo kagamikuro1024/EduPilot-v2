@@ -1,0 +1,22 @@
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(8rem, 40%);
+  align-items: center;
+  gap: var(--ep-space-3);
+  min-height: 48px;
+  padding-block: var(--ep-space-1);
+  border-bottom: 1px solid var(--ep-rule);
+}
+.row:last-child { border-bottom: 0; }
+.label { font-size: var(--ep-text-label); font-weight: 500; overflow-wrap: anywhere; }
+.status { display: flex; align-items: center; gap: var(--ep-space-1); grid-column: 2; color: var(--ep-ink-3); font-size: var(--ep-text-meta); }
+.error { color: var(--ep-red); }
+.control { display: flex; align-items: center; justify-content: flex-end; gap: var(--ep-space-2); grid-column: 3; position: relative; min-width: 0; }
+.value { flex: 0 0 64px; text-align: end; font-size: var(--ep-text-label); font-variant-numeric: tabular-nums; }
+.control > [role="tooltip"] { left: auto; right: 0; }
+.row[data-locked]:not([data-hide-reason]):focus-within [role="tooltip"] { opacity: 1; }
+@media (hover: hover) and (pointer: fine) { .row[data-locked]:not([data-hide-reason]):hover [role="tooltip"] { opacity: 1; } }
+@media (max-width: 719px) {
+  .row { grid-template-columns: minmax(0, 1fr) auto auto; }
+  .row:has(.control input[type="range"], .control textarea) .control { grid-column: 1 / -1; }
+}

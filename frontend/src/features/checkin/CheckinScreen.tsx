@@ -4,7 +4,7 @@ import { Check } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ApiError, apiClient } from "@/shared/data";
-import { fmtHM } from "@/features/calendar/calendarApi";
+import { formatTime } from "@/shared/lib/datetime";
 import { useSession } from "@/shared/session/session";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { Button, Field, InlineNotice, Input, Page, PageHeader, Panel, Skeleton, StatusText, type HeaderAction } from "@/shared/ui";
@@ -189,7 +189,7 @@ export function CheckinScreen() {
           ...(device ? { device } : {}),
           ...(geo ? { geo } : {}),
         }, { signal: ctrl.signal });
-        setView({ k: "done", at: fmtHM(data.checked_in_at) });
+        setView({ k: "done", at: formatTime(data.checked_in_at) });
       } catch (e) {
         // Phiên mất giữa lúc gửi (401 / SESSION_REVOKED): máy chủ chưa dùng token ⇒ giữ lại cho lượt sau đăng nhập (DEF-MOB-13, qc3 iOS SES-12)
         keepStash = e instanceof ApiError && (e.status === 401 || e.code === "SESSION_REVOKED");

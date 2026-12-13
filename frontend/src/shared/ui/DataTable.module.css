@@ -72,6 +72,9 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
   .table th { width: var(--wm); }
   .tableOnly { display: none; }
   .list { display: block; }
+  .item { position: relative; }
+  .item:has([data-ep-overflow]) .itemMain { padding-inline-end: 44px; }
+  .item [data-ep-overflow] { position: absolute; inset-block-start: var(--ep-space-1); inset-inline-end: 0; }
   /* 03-AC7: bảng cuộn ngang giữ cột tên dính trái và nói trước là cuộn được. */
   .scrollHint { display: block; margin-bottom: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
   .scroll[data-scroll-x] .frozen { border-right: 1px solid var(--ep-ink-3); }

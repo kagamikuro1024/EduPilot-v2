@@ -59,9 +59,9 @@ export function Textarea({ className, invalid, ...rest }: ComponentProps<"textar
   return <textarea className={[s.control, s.textarea, className ?? ""].join(" ")} aria-invalid={invalid || undefined} {...rest} />;
 }
 
-export function Select({ className, children, ...rest }: ComponentProps<"select">) {
+export function Select({ className, children, invalid, ...rest }: ComponentProps<"select"> & { invalid?: boolean }) {
   return (
-    <select className={[s.control, s.select, className ?? ""].join(" ")} {...rest}>
+    <select className={[s.control, s.select, className ?? ""].join(" ")} aria-invalid={invalid || undefined} {...rest}>
       {children}
     </select>
   );
@@ -76,47 +76,51 @@ export function Checkbox({ label, className, ...rest }: ComponentProps<"input"> 
   );
 }
 
+/** Thanh trượt gốc; `aria-valuetext` luôn kèm đơn vị của giá trị. */
+export function Range({ className, ...rest }: Omit<ComponentProps<"input">, "type"> & { "aria-valuetext": string }) {
+  return <input className={[s.range, className ?? ""].join(" ")} {...rest} type="range" />;
+}
+
 /** Công tắc bật/tắt cho cài đặt có hiệu lực ngay. */
 export function Switch({
   checked,
   onChange,
   label,
-  description,
+  id: givenId,
   disabled,
   title,
+  "aria-describedby": describedBy,
 }: {
   checked: boolean;
   onChange: (next: boolean) => void;
-  label: ReactNode;
-  description?: ReactNode;
   disabled?: boolean;
-  /** lý do công tắc bị khoá — tooltip đặt trên chính nhãn và công tắc (không dòng mô tả) */
+  /** Lý do công tắc bị khoá khi không nằm trong SettingRow. */
   title?: string;
-}) {
-  const id = useId();
+  "aria-describedby"?: string;
+} & ({ label: ReactNode; id?: string } | { label?: never; id: string })) {
+  const autoId = useId();
+  const id = givenId ?? autoId;
   const tipId = useId();
   const [tipOpen, setTipOpen] = useState(false);
   const [dismissed, setDismissed] = useState(false); // Esc: đóng lý do dù còn focus / rê chuột (WCAG 1.4.13)
   // Khoá có lý do: dùng aria-disabled (không `disabled`) để công tắc vẫn nhận focus bàn phím và chạm → mở được lý do; bấm không đổi giá trị
-  const locked = Boolean(disabled && title);
+  const locked = Boolean(disabled && (title || describedBy));
   return (
     <div className={s.switchRow} data-tip-open={tipOpen ? "" : undefined} data-tip-dismissed={dismissed ? "" : undefined} onMouseLeave={() => setDismissed(false)}>
-      <div>
-        <label htmlFor={id} className={s.label}>
-          {label}
-        </label>
-        {description && <p className={s.helper}>{description}</p>}
-      </div>
+      {label && <label htmlFor={id} className={s.label}>{label}</label>}
       <button
         id={id}
         type="button"
         role="switch"
         aria-checked={checked}
-        aria-describedby={title ? tipId : undefined}
+        aria-describedby={title ? tipId : describedBy}
         disabled={disabled && !locked}
         aria-disabled={locked || undefined}
         className={s.switch}
-        onClick={() => (locked ? setTipOpen((v) => !v) : onChange(!checked))}
+        onClick={() => {
+          if (!locked) onChange(!checked);
+          else if (title) setTipOpen((v) => !v);
+        }}
         onBlur={() => { setTipOpen(false); setDismissed(false); }}
         onKeyDown={(e) => { if (e.key === "Escape" && title) { setTipOpen(false); setDismissed(true); } }}
       >

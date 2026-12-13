@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
-import { fmtLong } from "@/features/calendar/calendarApi";
+import { formatFull } from "@/shared/lib/datetime";
 import { useSession } from "@/shared/session/session";
 import { Button, type Column, DataTable, EmptyState, PageState, Panel, Skeleton, StatusText } from "@/shared/ui";
 import { AssignmentDrawer } from "./AssignmentDrawer";
@@ -54,7 +54,7 @@ export function AssignmentsTab({ courseId, teacher, creating, onCreatingChange }
         </Link>
       ),
     },
-    { key: "due", header: "Hạn", render: (a) => <span className={s.due}>{fmtLong(a.due_at)}</span> },
+    { key: "due", header: "Hạn", render: (a) => <span className={s.due}>{formatFull(a.due_at)}</span> },
     {
       key: "state",
       header: "Trạng thái",

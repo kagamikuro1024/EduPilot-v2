@@ -70,7 +70,7 @@ export function DevicesSection() {
         {otherList.length === 0 ? (
           <p className={s.empty}>Không có thiết bị nào khác.</p>
         ) : (
-          <Button variant="text" onClick={() => setConfirm(true)}>
+          <Button variant="text" danger onClick={() => setConfirm(true)}>
             Đăng xuất mọi thiết bị khác
           </Button>
         )}

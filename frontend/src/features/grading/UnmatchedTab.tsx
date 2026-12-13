@@ -5,7 +5,7 @@ import { ApiError, useCursorList } from "@/shared/data";
 import { Button, type Column, DataTable, EmptyState, Field, InlineNotice, Input, PageState, Panel, PanelSection, Select, Skeleton, UndoLine } from "@/shared/ui";
 import { classKey, type Member } from "@/features/members/classApi";
 import { useAssignments } from "@/features/assignments/assignmentApi";
-import { fmtLong } from "@/features/calendar/calendarApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import { MAIL_REASON_TEXT, SOURCE_LABEL, dismissSubmission, matchSubmission, submissionFileUrl, undismissSubmission, useIgnoredMail, useStudentVersions, useUnmatched, type MailInbound, type Unmatched } from "./submissionApi";
 import s from "./Unmatched.module.css";
 
@@ -69,7 +69,7 @@ export function UnmatchedTab({ courseId }: { courseId: string }) {
       ),
     },
     { key: "source", header: "Nguồn", render: (r) => SOURCE_LABEL[r.source] ?? r.source },
-    { key: "at", header: "Nhận lúc", render: (r) => <span className={s.at}>{fmtLong(r.received_at)}</span> },
+    { key: "at", header: "Nhận lúc", render: (r) => <span className={s.at}>{formatWhen(r.received_at)}</span> },
     { key: "reason", header: "Lý do", render: (r) => r.reason_text },
     { key: "suggest", header: "Gợi ý", render: (r) => r.suggestion?.full_name ?? "" },
   ];
@@ -143,7 +143,7 @@ function IgnoredMail({ courseId }: { courseId: string }) {
   const columns: Column<MailInbound>[] = [
     { key: "from", header: "Người gửi", primary: true, render: (m) => m.from_email },
     { key: "subject", header: "Tiêu đề", render: (m) => m.subject },
-    { key: "at", header: "Giờ nhận", render: (m) => <span className={s.at}>{fmtLong(m.received_at)}</span> },
+    { key: "at", header: "Giờ nhận", render: (m) => <span className={s.at}>{formatWhen(m.received_at)}</span> },
     { key: "reason", header: "Lý do", render: (m) => (m.reason ? MAIL_REASON_TEXT[m.reason] ?? m.reason : "") },
   ];
 

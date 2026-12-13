@@ -499,7 +499,7 @@ test("exam editor: tạo bài, lỗi lên lịch có danh sách, chọn câu, đ
   await expect(extend.getByText("Giờ đóng mới phải muộn hơn giờ đóng hiện tại.")).toBeVisible();
   await extend.getByRole("button", { name: "+30 phút" }).click();
   await extend.getByRole("button", { name: "Gia hạn" }).click();
-  await expect(page.getByText(/Đã gia hạn đến 10:30 01\/12/)).toBeVisible();
+  await expect(page.getByText(/Đã gia hạn đến Thứ Ba, 01\/12 · 10:30/)).toBeVisible();
   expect(ex.calls.extend.at(-1)).toBe("2026-12-01T03:30:00.000Z");
 });
 
@@ -779,6 +779,20 @@ const startExam = async (page: Page) => {
   await page.getByRole("button", { name: "Bắt đầu làm bài" }).click();
   await expect(page.getByText("Câu 1/3")).toBeVisible();
 };
+
+test("take: còn 7 phút trước giờ đóng, cảnh báo chỉ hiện giờ Việt Nam", async ({ page }) => {
+  await studentSetup(page, []);
+  await page.clock.setFixedTime(new Date("2026-10-30T03:58:00Z"));
+  await page.route(new RegExp(`/api/v1/courses/${C1}/exams/${E1}/attempts/mine`), (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    return r.fulfill({
+      headers: cors,
+      json: { attempt: null, exam: { id: E1, title: "Tuần 9", kind: "MCQ", duration_minutes: 45, max_score: "10.00", status: "OPEN", opens_at: "2026-10-30T03:00:00Z", closes_at: "2026-10-30T04:05:00Z", my_attempt: null, my_score: null } },
+    });
+  });
+  await page.goto(`/exams/${E1}/take?course=${C1}`);
+  await expect(page.getByText("Bài thi đóng lúc 11:05, bạn chỉ còn 7 phút.", { exact: true })).toBeVisible();
+});
 
 test("take: clock skew — máy lệch 5 phút vẫn hiện đúng thời gian còn lại", async ({ page }) => {
   const f = fakeTake({ skewMs: 5 * 60_000 }); // máy chủ nhanh hơn máy khách 5 phút

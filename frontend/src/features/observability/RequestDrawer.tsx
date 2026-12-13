@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Check, Copy, ExternalLink } from "lucide-react";
 import { ApiError } from "@/shared/data";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
+import { formatWhen } from "@/shared/lib/datetime";
 import { Button, DefinitionList, Drawer, Field, IconButton, InlineNotice, Textarea } from "@/shared/ui";
 import { type RequestRow, secs, STATUS_LABEL, TASK_LABEL, useOpenRequest } from "./api";
 import s from "./observability.module.css";
@@ -27,7 +28,7 @@ export function RequestDrawer({ row, onClose }: { row: RequestRow; onClose: () =
   const d = open.data;
   const expired = open.error instanceof ApiError && open.error.code === "PAYLOAD_EXPIRED";
   return (
-    <Drawer open onClose={onClose} title={`${TASK_LABEL[row.task] ?? row.task} · ${row.id.slice(0, 8)}`} description={`${new Date(row.at).toLocaleString("vi-VN")} · ${row.model ?? "—"}`}>
+    <Drawer open onClose={onClose} title={`${TASK_LABEL[row.task] ?? row.task} · ${row.id.slice(0, 8)}`} description={`${formatWhen(row.at)} · ${row.model ?? "—"}`}>
       {!d ? (
         <div className={s.gate}>
           <InlineNotice tone="privacy" title="Nội dung là câu hỏi của sinh viên">Tên và mã số đã được thay bằng nhãn. Lý do của bạn được ghi vào nhật ký kiểm toán.</InlineNotice>

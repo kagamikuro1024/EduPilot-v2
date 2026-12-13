@@ -4,14 +4,12 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, newIdempotencyKey, useAutosaveDraft } from "@/shared/data";
 import { Button, Checkbox, Field, InlineNotice, PanelSection, Textarea } from "@/shared/ui";
-import { WD, dayLabel, fmtDM, fmtHM } from "@/features/calendar/calendarApi";
+import { formatDay, formatWhen } from "@/shared/lib/datetime";
 import { fileAppeal, mineKey, type MineOut } from "./assignmentApi";
 import s from "./StudentAssignment.module.css";
 
 const MIN = 10;
 const MAX = 1000;
-const at = (iso: string) => `${WD[new Date(dayLabel(iso)).getUTCDay()]}, ${fmtHM(iso)}`;
-const closeDate = (iso: string) => fmtDM(dayLabel(iso));
 
 /**
  * Yêu cầu xem lại điểm của sinh viên (US-P7-10 AC1, AC9): chọn tiêu chí theo TÊN + lý do 10–1.000 ký tự.
@@ -47,7 +45,7 @@ export function AppealBlock({ courseId, id, data, userId, now }: { courseId: str
   if (ap.state === "OPEN" || sentAt) {
     return (
       <PanelSection title="Yêu cầu xem lại">
-        <p className={s.status} data-part="appeal-sent">{`Đã gửi yêu cầu xem lại${sentAt ? ` · ${at(sentAt)}` : ""}`}</p>
+        <p className={s.status} data-part="appeal-sent">{`Đã gửi yêu cầu xem lại${sentAt ? ` · ${formatWhen(sentAt)}` : ""}`}</p>
       </PanelSection>
     );
   }
@@ -84,7 +82,7 @@ export function AppealBlock({ courseId, id, data, userId, now }: { courseId: str
     <PanelSection title="Yêu cầu xem lại">
       {!open ? (
         <div className={s.actions}>
-          <Button onClick={() => setOpen(true)} title={ap.closes_at ? `Hạn ${closeDate(ap.closes_at)}` : undefined}>
+          <Button onClick={() => setOpen(true)} title={ap.closes_at ? `Hạn ${formatDay(ap.closes_at)}` : undefined}>
             Yêu cầu xem lại
           </Button>
         </div>

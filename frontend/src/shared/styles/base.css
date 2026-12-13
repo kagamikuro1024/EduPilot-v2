@@ -17,6 +17,19 @@ button { cursor: pointer; }
   summary { box-sizing: border-box; min-height: 44px; padding-block: max(0px, calc((44px - 1lh) / 2)); cursor: pointer; }
 }
 button:disabled, input:disabled, textarea:disabled, select:disabled, [aria-disabled="true"] { cursor: not-allowed; }
+input[type="radio"] {
+  appearance: none;
+  width: 16px;
+  height: 16px;
+  border: 1px solid var(--ep-control-border);
+  border-radius: var(--ep-radius-pill);
+  background-color: var(--ep-surface);
+}
+input[type="radio"]:checked {
+  border-color: var(--ep-ink);
+  background-image: radial-gradient(circle, var(--ep-ink) 0 4px, transparent 4px);
+}
+@media (forced-colors: active) { input[type="radio"] { appearance: auto; } }
 table { border-collapse: collapse; }
 
 a { color: inherit; text-decoration: none; }

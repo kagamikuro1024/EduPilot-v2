@@ -1,13 +1,16 @@
 "use client";
 
 import { Check, MoreHorizontal } from "lucide-react";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import s from "./Menu.module.css";
 
-/**
- * Popover neo vào nút kích hoạt: đóng khi bấm ra ngoài hoặc Esc, trả focus về nút.
- * Dùng cho menu tràn, bộ chọn lớp, thông báo.
- */
+function portalHost(el: HTMLElement) {
+  // Ở cùng dialog gốc để không bị backdrop chặn focus.
+  return el.closest("dialog") ?? el.ownerDocument.body;
+}
+
+/** Lớp nổi neo vào nút, không bị khung bảng cắt; đóng khi bấm ngoài, Esc hoặc cuộn. */
 export function Popover({
   trigger,
   children,
@@ -24,41 +27,65 @@ export function Popover({
   /** mở sẵn (trang mẫu /dev/ui) */
   defaultOpen?: boolean;
 }) {
+  const [root, setRoot] = useState<HTMLDivElement | null>(null);
   const [open, setOpen] = useState(defaultOpen);
-  const root = useRef<HTMLDivElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const close = useCallback(() => {
+    setOpen(false);
+    root?.querySelector<HTMLElement>("[aria-haspopup]")?.focus({ preventScroll: true });
+  }, [root]);
+
+  useLayoutEffect(() => {
+    const box = panel.current;
+    const anchor = root?.querySelector<HTMLElement>("[aria-haspopup]")?.getBoundingClientRect();
+    if (!box || !anchor) return;
+    const gap = 6;
+    const edge = 8;
+    const below = Math.max(0, document.documentElement.clientHeight - anchor.bottom - gap - edge);
+    const above = Math.max(0, anchor.top - gap - edge);
+    const up = box.offsetHeight > below && above > below;
+    const left = align === "start" ? anchor.left : anchor.right - box.offsetWidth;
+    box.style.left = `${Math.max(edge, Math.min(left, document.documentElement.clientWidth - box.offsetWidth - edge))}px`;
+    box.style.setProperty("--popover-room", `${up ? above : below}px`);
+    box.style.top = up ? "" : `${anchor.bottom + gap}px`;
+    box.style.bottom = up ? `${document.documentElement.clientHeight - anchor.top + gap}px` : "";
+  }, [root, open, align, width]);
 
   useEffect(() => {
     if (!open) return;
-    const onDown = (e: MouseEvent) => {
-      if (root.current && !root.current.contains(e.target as Node)) setOpen(false);
+    const insidePanel = (target: EventTarget | null) => target instanceof Node && panel.current?.contains(target);
+    const onDown = (e: PointerEvent) => {
+      if (!insidePanel(e.target) && !root?.contains(e.target as Node)) setOpen(false);
     };
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
-      setOpen(false);
-      (root.current?.querySelector("[aria-haspopup]") as HTMLElement | null)?.focus();
+      if (e.key !== "Escape" || e.defaultPrevented) return;
+      e.preventDefault();
+      close();
     };
-    document.addEventListener("mousedown", onDown);
+    const onScroll = (e: Event) => {
+      if (insidePanel(e.target)) return;
+      if (insidePanel(document.activeElement)) close();
+      else setOpen(false);
+    };
+    document.addEventListener("pointerdown", onDown);
     document.addEventListener("keydown", onKey);
+    window.addEventListener("scroll", onScroll, true);
+    window.addEventListener("resize", close);
     return () => {
-      document.removeEventListener("mousedown", onDown);
+      document.removeEventListener("pointerdown", onDown);
       document.removeEventListener("keydown", onKey);
+      window.removeEventListener("scroll", onScroll, true);
+      window.removeEventListener("resize", close);
     };
-  }, [open]);
+  }, [root, open, close]);
 
-  // Chọn một mục: trả focus về nút gốc (mục vừa bấm bị gỡ cùng menu), để hộp thoại mà mục đó mở trả focus về đúng nút này.
-  const close = () => {
-    setOpen(false);
-    (root.current?.querySelector("[aria-haspopup]") as HTMLElement | null)?.focus();
-  };
   return (
-    <div className={s.root} ref={root}>
-      {trigger({ open, toggle: () => setOpen((o) => !o), "aria-expanded": open, "aria-haspopup": "true" })}
-      {open && (
-        <div className={[s.panel, align === "start" ? s.start : s.end].join(" ")} style={{ width }} role="dialog" aria-label={label}>
-          {/* `close` chỉ chạy trong sự kiện bấm: đọc ref lúc đó an toàn */}
-          {/* eslint-disable-next-line react-hooks/refs */}
+    <div className={s.root} ref={setRoot}>
+      {trigger({ open, toggle: () => setOpen((v) => !v), "aria-expanded": open, "aria-haspopup": "true" })}
+      {open && root && createPortal(
+        <div ref={panel} className={s.panel} style={{ width }} role="dialog" aria-label={label}>
           {typeof children === "function" ? children(close) : children}
-        </div>
+        </div>, portalHost(root)
       )}
     </div>
   );
@@ -73,7 +100,7 @@ export function OverflowMenu({ items, label = "Thêm hành động" }: { items: 
       label={label}
       width={220}
       trigger={(p) => (
-        <button type="button" className={s.dots} aria-label={label} title={label} onClick={p.toggle} aria-expanded={p["aria-expanded"]} aria-haspopup="true">
+        <button type="button" className={s.dots} aria-label={label} title={label} onClick={p.toggle} aria-expanded={p["aria-expanded"]} aria-haspopup="true" data-ep-overflow>
           <MoreHorizontal aria-hidden />
         </button>
       )}
@@ -88,7 +115,7 @@ export function MenuList({ items, onPicked, autoFocus }: { items: MenuItem[]; on
   const ref = useRef<HTMLUListElement>(null);
   const enabled = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []);
   useEffect(() => {
-    if (autoFocus) enabled()[0]?.focus();
+    if (autoFocus) enabled()[0]?.focus({ preventScroll: true });
   }, [autoFocus]);
   function onKeyDown(e: React.KeyboardEvent) {
     const list = enabled();

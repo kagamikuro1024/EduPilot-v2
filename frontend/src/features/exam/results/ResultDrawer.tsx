@@ -4,7 +4,8 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiErrorNotice, apiClient, useCursorList } from "@/shared/data";
 import { Button, DefinitionList, Drawer, Field, Input, InlineNotice, Skeleton, StatusText, Textarea } from "@/shared/ui";
-import { fmtClock, type ExamDetail } from "../examApi";
+import { formatWhen } from "@/shared/lib/datetime";
+import type { ExamDetail } from "../examApi";
 import { OverridePanel } from "./OverridePanel";
 import { ResultItems } from "./ResultItems";
 import { REASON_VI, resPath, STATUS_VI, VERDICT_VI, vnum, type Detail } from "./resultsApi";
@@ -68,7 +69,7 @@ function Score({ d, e, teacher, course, exam, onSaved }: { d: Detail; e: ExamDet
         items={[
           { term: "Điểm chính thức", value: <strong>{vnum(d.score)} / {vnum(e.max_score)}</strong> },
           { term: "Điểm máy chấm", value: vnum(d.auto_score) },
-          { term: "Nộp lúc", value: d.submitted_at ? `${fmtClock(d.submitted_at)}${d.submit_reason ? ` · ${REASON_VI[d.submit_reason] ?? d.submit_reason}` : ""}` : "—" },
+          { term: "Nộp lúc", value: d.submitted_at ? `${formatWhen(d.submitted_at)}${d.submit_reason ? ` · ${REASON_VI[d.submit_reason] ?? d.submit_reason}` : ""}` : "—" },
         ]}
       />
       {d.adjust && <InlineNotice compact>Đã sửa tay thành {vnum(d.adjust.score)}: {d.adjust.reason}</InlineNotice>}
@@ -99,7 +100,7 @@ function Submissions({ d }: { d: Detail }) {
           {d.submissions.filter((x) => x.item_id === it.item_id).map((x, i) => (
             <details key={x.id}>
               <summary>
-                Lần {i + 1} · {fmtClock(x.created_at)} · {x.verdict ? VERDICT_VI[x.verdict] ?? x.verdict : x.status}{x.tests_stale && " · Chấm theo bộ test cũ"}
+                Lần {i + 1} · {formatWhen(x.created_at)} · {x.verdict ? VERDICT_VI[x.verdict] ?? x.verdict : x.status}{x.tests_stale && " · Chấm theo bộ test cũ"}
               </summary>
               {x.tests.length > 0 && (
                 <p className={s.muted}>
@@ -133,7 +134,7 @@ function Integrity({ d, course, exam, attempt }: { d: Detail; course: string; ex
       />
       {list.items.length > 0 && (
         <ul className={s.opts}>
-          {list.items.map((x) => <li key={x.id} className={s.opt}><span>{EVENT_VI[x.type] ?? x.type}</span><span className={s.tag}>{fmtClock(x.occurred_at)}</span></li>)}
+          {list.items.map((x) => <li key={x.id} className={s.opt}><span>{EVENT_VI[x.type] ?? x.type}</span><span className={s.tag}>{formatWhen(x.occurred_at)}</span></li>)}
         </ul>
       )}
       {list.hasNextPage && <div><Button onClick={() => void list.fetchNextPage()} loading={list.isFetchingNextPage}>Xem thêm</Button></div>}

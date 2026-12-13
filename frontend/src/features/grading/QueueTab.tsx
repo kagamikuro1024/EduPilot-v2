@@ -11,7 +11,7 @@ import { Button, type Column, type HeaderAction, ConfirmIrreversible, DataTable,
 import { useAssignments, vi } from "@/features/assignments/assignmentApi";
 import { guidanceKey, regradeStale, useGuidance } from "@/features/assignments/guidanceApi";
 import { useSchemes } from "@/features/gradebook/gradeApi";
-import { fmtLong } from "@/features/calendar/calendarApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import { SOURCE_LABEL } from "./submissionApi";
 import { FAILED_TEXT, FLAG_TEXT, gradeAll, importSubmissions, publishResults, reviewStateText, syncFromTeams, useQueue, type QueueFilter, type QueueRow, type QueueStatus, type TeamsSyncResult } from "./gradingApi";
 import s from "./Grading.module.css";
@@ -420,7 +420,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
       width: "170px",
       render: (r) => (
         <span className={s.sub}>
-          {fmtLong(r.received_at)}
+          {formatWhen(r.received_at)}
           {r.late_days > 0 ? ` · muộn ${r.late_days} ngày` : ""}
         </span>
       ) },

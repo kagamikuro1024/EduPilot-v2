@@ -18,14 +18,12 @@
 .section.strong + .section, .section + .section.strong { border-top: 0; margin-top: var(--ep-space-3); padding-top: var(--ep-space-4); }
 .section.strong + .section:not(.strong) { padding-top: var(--ep-space-6); border-top: 0; }
 
-/* Mobile < 720 px: không margin; lề 12 px tới mép viewport do .page; padding trong panel ≥ --ep-space-4. */
 @media (max-width: 719px) {
-  .panel, .lg { padding: var(--ep-space-4); }
-  .none { padding: 0; }
+  .panel { border: 0; border-radius: 0; background: transparent; padding: 0; }
+  .panel + .panel { margin-top: var(--ep-space-8); }
 }
-/* Màn hẹp + cảm ứng: bỏ khung (M9 /chat) — vùng làm việc toàn cột, không hộp */
-@media (max-width: 719px), (max-height: 500px) and (pointer: coarse) {
-  .bareMobile { border: 0; border-radius: 0; box-shadow: none; background: transparent; }
+@media (max-height: 500px) and (pointer: coarse) {
+  .panel:has(> [data-ep-split="list-detail"] [data-part="chat-inner"]) { border: 0; border-radius: 0; background: transparent; }
 }
 @media (forced-colors: active) {
   .panel { border-color: CanvasText; }
