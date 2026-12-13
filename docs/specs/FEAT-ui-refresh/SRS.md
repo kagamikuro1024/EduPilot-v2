@@ -202,7 +202,8 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 ### 2.1 Mỗi PR phải có
 
 - Ảnh trước và sau ở 1440 và 390 cho mọi màn PR chạm tới.
-- axe 0 lỗi trên các màn đó, `bash scripts/ui-antipatterns.sh` sạch.
+- Kiểm các cổng G áp dụng theo [plan mục 6](../../sprints/11.5/plan.md#6-điều-kiện-merge-mọi-pr) trên phần PR sửa. Với phần chưa đến lượt, không được sinh vi phạm mới so với commit cha. PR-15 kiểm đủ G1–G8 trên toàn bộ màn thuộc sprint (P-11-186).
+- `bash scripts/ui-antipatterns.sh` sạch với các phép đang bật; phép mới chỉ quét toàn kho ở PR ghi trong 7.4 (P-11-187).
 - Ảnh mốc lấy từ CI, không sinh trên máy dev.
 - Không nới assertion cho xanh. Assertion ghim giá trị cũ chỉ đổi theo bảng ở mục 7, ghi mã mục trong commit.
 
@@ -387,21 +388,28 @@ Một nguồn: `shared/lib/datetime.ts`. Cấm `toLocaleDateString`, `toLocaleTi
 | Hàm | Ra | Dùng khi |
 | --- | --- | --- |
 | `formatWhen` (có sẵn) | «Hôm nay, 09:20», «Hôm qua, 16:40», «Thứ Hai, 14:00», «Thứ Hai, 21/09 · 14:00» | việc đã xảy ra: gửi, nộp, sửa, đăng nhập, nhật ký |
-| `formatFull` (**mới**) | luôn đủ: «Thứ Hai, 21/09 · 14:00»; khác năm thì thêm năm | hạn nộp, giờ thi, buổi học: người đọc cần ngày cụ thể |
+| `formatFull` (**mới**) | luôn đủ: «Thứ Hai, 21/09 · 14:00»; khác năm thì thêm năm | lịch, hạn: cần cả ngày và giờ, trừ cảnh báo giờ đóng bài trong `ExamTake` |
 | `formatDay`, `formatTime`, `longDate` (có sẵn) | «21/09», «09:20», «Thứ Tư, 14/10» | chỉ ngày; chỉ giờ; tiêu đề ngày |
 
 | Phải đổi | Sang |
 | --- | --- |
-| `examApi.ts` `fmtWhen` («Chủ nhật, 23:39 13/12»), `fmtClock` («23:39 13/12») và mọi nơi gọi | `formatFull`; xoá hai hàm và bảng `DOW` |
-| `calendarApi.ts` `fmtLong` và mọi nơi gọi | `formatFull`; xoá `fmtLong`, giữ hàm tính lưới tuần |
-| `StudentAssignment.tsx:29`, `AppealBlock.tsx:13` | `formatWhen` |
+| `ExamTake.tsx`: «Bài thi đóng lúc …, bạn chỉ còn … phút» | `formatTime(closes_at)`, bỏ `.slice(0, 5)` (P-11-189) |
+| `ExamEditor.tsx`: lịch mở, khoảng mở–đóng, hạn gia hạn; `ExamPreview.tsx`: hạn đóng; `ExamsHome.tsx`: mở đến, mở lúc; `examApi.ts`: `windowLine` | `formatFull` |
+| `ExamTake.tsx`: bài đã lên lịch mở lúc nào, đóng với cả lớp lúc nào; `StudentResult.tsx`: hạn phúc khảo; `PracticeHome.tsx`: `deadline_at` | `formatFull` |
+| `ResultDrawer.tsx`: lúc nộp, lần chạy, thời điểm sự kiện; `ResultsPage.tsx`: cột «Nộp lúc»; `AppealsPanel.tsx`: lúc gửi; `SimilarityPage.tsx`: lúc duyệt | `formatWhen` |
+| `StudentAssignment.tsx`: `at`, lúc nộp; `StudentAssignmentList.tsx`: lúc nộp; `AppealBlock.tsx`: lúc gửi; `AppealPanel.tsx`, `QueueTab.tsx`, `SubmissionReview.tsx`, `UnmatchedTab.tsx`: lúc gửi, nộp hoặc nhận | `formatWhen` |
+| `AssignmentDrawer.tsx`, `AssignmentsTab.tsx`, `StudentAssignment.tsx`, `StudentAssignmentList.tsx`, `RealMe.tsx`: hạn nộp; `RealCalendar.tsx`: ngày và giờ bắt đầu; `RealAttendance.tsx`: ngày và giờ bắt đầu buổi | `formatFull`; nếu ngày đã hiện, giờ kết thúc dùng `formatTime` |
+| `RealAttendance.tsx`: giờ điểm danh và giờ lưu tại buổi đang xem; `RealCalendar.tsx`: giờ trong ô ngày; `SessionsDrawer.tsx`: cột «Giờ» và giờ trong ngày đã chọn; `CheckinScreen.tsx` và `RealMe.tsx`: giờ điểm danh riêng | `formatTime` vì ngày đã có trong ngữ cảnh |
+| `IntegrationsSettings.tsx`: lần kiểm tra đã chạy | `formatWhen` |
 | `AdminAudit.tsx:22` | `formatWhen`; bỏ giây |
 | `AdminView.tsx:19,46`, `RequestDrawer.tsx:30` | `longDate`, `formatWhen` |
 | `KnowledgeGap.tsx:14–15` | `formatDay`, `formatTime` |
 
 Số: giữ `toLocaleString("vi-VN")` cho số đếm. Ô `type="date"` và `datetime-local` giữ bộ chọn của trình duyệt (F-31 trong bảng truy vết).
 
-Kiểm: `datetime.test` thêm `formatFull` ở hôm nay, khác năm, chuỗi rỗng (`—`), và máy đặt múi giờ khác Việt Nam.
+Xoá `fmtWhen`, `fmtClock`, `DOW` ở `examApi.ts` sau khi đổi nơi gọi. Xoá `fmtLong`, `fmtHM` ở `calendarApi.ts` sau khi đổi nơi gọi; giữ hàm tính lưới tuần và giá trị của bộ chọn ngày giờ.
+
+Kiểm: `datetime.test` thêm `formatFull` ở hôm nay, khác năm, chuỗi rỗng (`—`), và máy đặt múi giờ khác Việt Nam. `exam.spec.ts`: khi bài thi còn 7 phút tới 11:05 giờ Việt Nam, thời lượng 45 phút, trước khi bắt đầu phải hiện «Bài thi đóng lúc 11:05, bạn chỉ còn 7 phút.»; không có tên thứ hay ngày trong chỗ giờ đóng.
 
 ### 4.3 PR-00: đổi chữ ở backend
 
@@ -458,7 +466,7 @@ Khi nào **không** cần Panel: một vùng chỉ có một danh sách hoặc m
 
 | Trạng thái | Mới |
 | --- | --- |
-| Cuộn | bảng cao theo nội dung, **cuộn cùng trang**. Xoá `stickyHeight`. `virtual` đổi nghĩa: ảo hoá theo cửa sổ (`useWindowVirtualizer` của `@tanstack/react-virtual`, thư viện đã có) |
+| Cuộn | bảng cao theo nội dung, **cuộn cùng trang**. PR-03 đổi `virtual` sang ảo hoá theo cửa sổ (`useWindowVirtualizer` của `@tanstack/react-virtual`, thư viện đã có). PR-05 bỏ `stickyHeight` khi chuyển lưới Điểm danh; bỏ prop và chỗ chuyển tiếp sau khi hết nơi dùng. |
 | Đầu bảng | nền `surface-subtle`, 13 / 500 `ink-2`, dính dưới thanh trên: `top: var(--ep-topbar-safe)` |
 | Bảng rộng hơn khung | chỉ lúc đó (`data-scroll-x`) mới có `overflow-x: auto`; khi ấy đầu bảng không dính, cột đầu vẫn dính trái. Không đặt `overflow` khi chưa cần, vì nó làm mất dính |
 | **Ngoại lệ: Sổ điểm** | giữ khung cuộn hai chiều riêng (`virtual={{ height }}`): nhiều cột, sửa trong ô, cần cả đầu bảng lẫn cột tên cùng dính. Xem Q-UI-12 |
@@ -477,7 +485,9 @@ Khi nào **không** cần Panel: một vùng chỉ có một danh sách hoặc m
 | Cả hàng ở máy tính | `onClick` trên `<tr>` cho chuột; bỏ qua khi bấm vào `a, button, input, select, label` và khi đang bôi đen chữ. **Bỏ `tabIndex` trên `<tr>`**: bàn phím đi qua liên kết hoặc nút ở ô đầu |
 | Dấu hiệu | cột cuối tự thêm `›` 16 px `ink-3`, `aria-hidden`; `chevron={false}` để tắt |
 | Danh sách `< 720` | `<li>` là khung; liên kết hoặc nút ở dòng tên phủ cả hàng bằng `::after { inset: 0 }`; điều khiển khác nằm trên (`position: relative; z-index: 1`). **Xoá** `div role="button"` và `<Link>` bọc cả hàng |
-| Nơi gọi | ô `primary` không được tự trả về `<a>` hay `<button>`. Phải sửa: `AssignmentsTab.tsx`, `UnmatchedTab.tsx`, `RealDocuments.tsx`, `AdminAudit.tsx` |
+| Nơi gọi | Ô `primary` không tự trả về `<a>` hay `<button>`. Sửa các nơi gọi có tương tác: `AssignmentsTab.tsx`, `UnmatchedTab.tsx`, `RealDocuments.tsx`, `AdminAudit.tsx` theo PR của màn. Riêng `RealStudents.tsx`, `QueueTab.tsx` và `DataTableVirtual.tsx` chuyển cùng PR-03 (P-11-190). |
+
+PR-03 truyền `rowHref` tới `DataTableVirtual.tsx`, cùng hành vi mở hàng như bảng thường: một liên kết thật cho trang đích hoặc một nút cho ngăn kéo, không dùng cả hai cho cùng đích. `RealStudents.tsx` dùng liên kết tới hồ sơ; `QueueTab.tsx` dùng liên kết tới bài cần duyệt, bỏ liên kết «Duyệt» trùng ở cuối hàng. Không đổi đích hoặc tương tác riêng trong ô Sổ điểm.
 
 `< 720`, dạng danh sách: dòng 1 là tên 16 / 500; dòng 2 là các giá trị 14 `ink-2` cách nhau bằng « · », **không tiền tố «Email:», «Vai trò:»**. Cột nào cần nhãn mới hiểu được (ví dụ điểm) thì đặt `mobileLabel`.
 
@@ -568,9 +578,9 @@ Chưa chọn một lớp cụ thể, áp cho mọi màn theo lớp:
 
 | # | Kiểm | Đạt khi |
 | --- | --- | --- |
-| K1 | `/dev/ui` ở 1440 và 390 | mọi ô trạng thái ở 5.1–5.9 có mặt; axe 0 lỗi |
-| K2 | Panel, mọi route trong `frame.spec.ts` | không `box-shadow`; `< 720`: viền 0, đệm 0, mép nội dung 16 |
-| K3 | Không phần tử tương tác lồng nhau | quét mọi route × vai × 390: không `a, button, [role=button], input` nằm trong `a, button, [role=button]` |
+| K1 | `/dev/ui` ở 1440 và 390 | có đủ trạng thái của thành phần PR sửa ở 5.1–5.9; axe 0 lỗi |
+| K2 | Panel, route PR sửa trong `frame.spec.ts` | không `box-shadow`; `< 720`: viền 0, đệm 0, mép nội dung 16 |
+| K3 | Không phần tử tương tác lồng nhau | quét phần PR sửa ở 390 theo vai: không `a, button, [role=button], input` nằm trong `a, button, [role=button]`; PR-15 quét toàn bộ route thuộc sprint |
 | K4 | Hàng có `rowHref` | Ctrl / ⌘ + bấm tên mở tab mới; Tab đi qua mỗi hàng đúng một lần; Enter mở; trình đọc màn hình thấy liên kết |
 | K5 | Bấm nút trong hàng, bôi đen chữ trong hàng | không mở hàng |
 | K6 | Bảng 1.000 dòng | ≤ 60 dòng trong DOM, trang cuộn được, đầu bảng dính ngay dưới thanh trên |
@@ -586,7 +596,7 @@ Chưa chọn một lớp cụ thể, áp cho mọi màn theo lớp:
 - **Mã đối chiếu: `main` @ `49333eca` (14/12/2026).** Số dòng và tên lớp CSS trong mục 5, 6, 7 đúng ở commit này. Khi bắt đầu code, chạy phép soát ở `docs/sprints/11.5/plan.md` mục 2 trước; chỗ nào đã đổi thì làm theo **ý của dòng**, không theo số dòng.
 - Đường dẫn tính từ `frontend/src/features/`, trừ khi ghi khác.
 - Ảnh trước: `docs/ui-review/anh/<vai>__<đường dẫn>__<desktop|mobile>.webp`. Cột «Ảnh trước» ghi phần `<vai>__<đường dẫn>`; không có thì dev chụp.
-- Mỗi màn còn phải đạt **tiêu chí chung G1–G8** dưới đây; bảng của màn chỉ ghi phần riêng.
+- Bảng của màn chỉ ghi phần riêng. Tiêu chí chung G1–G8 áp theo phạm vi trong [bảng G × PR](../../sprints/11.5/plan.md#bảng-g-theo-pr); PR-15 kiểm đủ trên mọi màn thuộc sprint.
 - Chữ in trong «…» là nguyên văn trên giao diện. Không thêm câu nào ngoài bảng 2.4.
 
 | # | Tiêu chí chung, mọi màn PR chạm tới |
@@ -825,8 +835,8 @@ Một PR lớn, được tách thành **ba PR con** theo nhóm, vì không chạ
 | --- | --- | --- | --- | --- |
 | S10-1 (F-51) | `students/RealStudents.tsx` | «0 · +0,00», «100 phút · 0 câu hỏi» gộp một ô | tách: Phát biểu (số lần) · Điểm cộng · Phút học · Câu hỏi; số canh phải, 0 hiện «0», không đo thì «—». `title` ở đầu cột «Phút học»: «7 ngày gần nhất»; «Câu hỏi»: «Tuần trước». Bài đăng: bỏ khỏi bảng, có ở hồ sơ | `teacher__students` |
 | S10-2 (F-52) | như trên | chip lọc dạt phải | chip đứng ngay sau ô tìm, cách 12 | như trên |
-| S10-3 (F-50) | như trên | khung cuộn 560 | `rowHref` + ảo hoá theo trang (PR-03 đổi thành phần, đây bỏ `height`) | như trên |
-| S10-4 (F-57) | `grading/QueueTab.tsx` | «Đã công bố» lặp; liên kết «Duyệt» cuối hàng; khung cuộn 560 | trạng thái chỉ hiện khi khác «Đã công bố»; bỏ chữ «Duyệt», hàng có `›`; cuộn cùng trang | `teacher__grading` |
+| S10-3 (F-50) | như trên | khung cuộn 560 | `rowHref` + ảo hoá theo trang làm ở PR-03 (P-11-190); PR-10a chỉ soát lại sau khi đổi cột và bộ lọc | như trên |
+| S10-4 (F-57) | `grading/QueueTab.tsx` | «Đã công bố» lặp; liên kết «Duyệt» cuối hàng; khung cuộn 560 | Bỏ liên kết «Duyệt» trùng, dùng đích của hàng và cuộn cùng trang ở PR-03 (P-11-190). PR-10a chỉ ẩn trạng thái «Đã công bố». | `teacher__grading` |
 | S10-5 (F-18) | `assignments/AssignmentsTab.tsx`, `grading/UnmatchedTab.tsx` | liên kết, nút trong ô đầu | ô đầu là chữ, `rowHref` / `onRowClick`; mở tệp gốc chuyển vào ngăn kéo hoặc menu «⋯» | `teacher__assignments` |
 | S10-6 (F-58) | `questions/QuestionBank.tsx` | 5 ô chọn và ô tìm trải ngang | ô tìm + nút «Bộ lọc» mở `Popover` (`< 720`: `Drawer`) chứa 5 ô; bộ lọc đang áp hiện thành chip có «×» dưới thanh công cụ; «Bỏ lọc» khi ≥ 2 chip. Bộ lọc ghi lên URL (DESIGN §23.3; hiện chỉ `review_status` đọc từ URL) | `teacher__questions` |
 | S10-7 | như trên | nút «Xem thêm» riêng, ô tích 16 px | `pagination`; cả ô cột là vùng bấm | như trên |
@@ -1064,17 +1074,19 @@ Người sửa: 7.1 BA đã sửa; PM sửa 7.2, 7.3 (hoặc giao dev trong PR t
 
 Ở mã đối chiếu có 34 phép; #47 thêm phép 35 (màn mô phỏng và `@/mock` ngoài `CourseGate`) thành **35**. Sprint **bớt 2, thêm 5**, còn **38**. Sửa số trong chú thích đầu tệp và câu của `--selftest`. Mọi phép mới có hạt giống. Trần `ui-allow:` giữ 10 chỗ.
 
-| Phép | Sửa | PR |
+Chỉ bật quét toàn kho khi PR xử lý vi phạm cuối cùng của phép đó (P-11-187). Trước đó giữ phép cũ và kiểm phần đổi không sinh vi phạm mới. Không thêm ngoại lệ để trì hoãn việc sửa.
+
+| Phép | Sửa | PR bật toàn kho |
 | --- | --- | --- |
-| 5 Bóng | danh sách được phép: chỉ `Popover`, `Dialog`, `Menu`, `Drawer`, lý do nút khoá. Bỏ `Composer`, `Panel`. Bắt thêm chuỗi `--ep-elevation-1`, `--ep-shadow-composer` ở mọi tệp | 01 |
-| 20 Elevation ngoài Panel | **xoá**: phép 5 đã gồm | 01 |
+| 5 Bóng | danh sách được phép: chỉ `Popover`, `Dialog`, `Menu`, `Drawer`, lý do nút khoá. Bỏ bóng `Composer`, `Panel` và hai token bóng ở 01; trang giới thiệu bỏ bóng ảnh ở 15. | 15 (mở rộng phép 5) |
+| 20 Elevation ngoài Panel | **xoá** khi xoá token, không còn chuỗi phải quét | 01 |
 | 21 Bo góc panel | **xoá** phép cũ, vì token không còn | 01 |
-| 33 Chữ hiển thị | thêm `Thread` đơn, `Test kết nối`, `p95`, `p50`; bỏ qua `data-part`, tên biến, chú thích | 02 |
+| 33 Chữ hiển thị | thêm `Thread` đơn, `Test kết nối`, `p95`, `p50` trong nhãn hiển thị; không quét `data-part`, tên biến, chú thích. Nhãn cũ lần lượt dọn ở Hỏi đáp, Lỗ hổng, Tích hợp/Quan sát, Cấu hình LLM và trang giới thiệu. | 15 (mở rộng phép 33) |
 | mới 36 Độ đậm | `font-weight` khác 400, 500, 600 ngoài `features/landing/` | 01 |
-| mới 37 Đỏ ngoài chỗ cho phép | `--ep-red` (không tính `-soft`, `-hover`) ngoài danh sách tệp và lớp «Giữ» ở 3.2; danh sách nằm trong `scripts/ui-red-allow.txt`, mỗi dòng `tệp:lớp` và nghĩa | 02 |
+| mới 37 Đỏ ngoài chỗ cho phép | `--ep-red` (không tính `-soft`, `-hover`) ngoài danh sách tệp và lớp «Giữ» ở 3.2; danh sách nằm trong `scripts/ui-red-allow.txt`, mỗi dòng `tệp:lớp` và nghĩa. Dọn đỏ trang trí trang giới thiệu ở 15. | 15 |
 | mới 38 Ngày giờ tự định dạng | `toLocaleDateString`, `toLocaleTimeString`, `new Intl.DateTimeFormat` ngoài `shared/lib/datetime.ts` | 02 |
-| mới 39 Khung cuộn trong trang | prop `stickyHeight` ở mọi nơi; `virtual={{ height` ngoài `Gradebook.tsx`. CSS thì không bắt bằng chữ, vì ô code và danh sách lỗi nhập tệp cuộn là đúng; phần này do K7 đo trên trang | 03 |
-| mới 40 Hàng giả nút | `role="button"` trên `div`, `li`, `tr` ngoài `shared/ui/` và `/attendance/display` | 03 |
+| mới 39 Khung cuộn trong trang | `stickyHeight` hết ở 05 (`RealAttendance.tsx` → `AttendanceGrid.tsx`); `virtual={{ height` hết ở 10a (`ResultsPage.tsx`), trừ `Gradebook.tsx`. CSS kiểm theo K7, không quét từ khoá. | 10a |
+| mới 40 Hàng giả nút | `role="button"` trên `div`, `li`, `tr`; PR-03 sửa `DataTable`, PR-10b bỏ đích giả nút ở `RealDocuments.tsx`. Không cấm nút thật. | 10b |
 
 Số cuối ghi theo `--selftest`, không theo tài liệu này.
 
@@ -1099,6 +1111,7 @@ Luật: chỉ đổi **giá trị** theo bảng này, ghi mã mục SRS trong co
 | `dev-ui.spec.ts` 37–89 | hover, focus | giữ; thêm thành phần mới vào `registry.ts` | 02 |
 | `dev-ui.spec.ts` 201–290 | `[data-part=virtual-scroll]` cuộn trong khung | cuộn cửa sổ; **giữ** mọi con số (44–52 px, < 80 dòng, < 1 s, giữ vị trí khi đóng ngăn kéo) | 03 |
 | `dev-ui.spec.ts` 505–518 | hàng `tr[tabindex=0]` có vòng focus | liên kết hoặc nút ở ô đầu nhận focus, vòng vẽ quanh hàng | 03 |
+| `load-more.spec.ts:82` | «Chưa tải được trang kế.» | «Chưa tải được». Giữ 30 dòng trang 1, nút «Thử lại» và kiểm thử lại tải được dòng 31. | 03 (P-11-188) |
 | `a11y.spec.ts` 153, 167; `exam.spec.ts` 1425; `assignment-lifecycle.spec.ts` 671; `students.spec.ts` 101, 120 | `virtual-scroll` | cuộn cửa sổ | 03 |
 | `gradebook.spec.ts` 398–417 | khung cuộn | **giữ** (Q-UI-12) | – |
 | `gradebook.spec.ts` 428, 503 | dải và nút khi chưa có công thức | theo S10-10, S10-11 | 10b |

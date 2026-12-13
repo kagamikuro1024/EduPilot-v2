@@ -88,7 +88,7 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 00 | US-UIR-00 | S | K1. **Không chờ PR nào, không chờ việc AI** | 5 chuỗi trong 4 tệp Go (SRS 4.3) |
 | 01 | US-UIR-01 | L | K1, K3. **Không chờ PR nào, không chờ việc AI** | `shared/styles/*`, `app/layout.tsx`, `shared/ui/*.css`, `shared/shell/*.css`, và CSS có đỏ ở mọi màn |
 | 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp) |
-| 03 | US-UIR-03 | L | 02 | `shared/ui/DataTable.*`, `ActionList.*`, mọi nơi gọi `DataTable` có `stickyHeight`, `virtual`, `onRowClick` |
+| 03 | US-UIR-03 | L | 02 | `DataTable.*`, `DataTableVirtual.tsx`, `ActionList.*`, `RealStudents.tsx`, `QueueTab.tsx`, nơi gọi bị chạm; giữ lưới Điểm danh tới 05 và kết quả thi tới 10a theo SRS 7.4 |
 | 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts` |
 | 05 | US-UIR-05 | M | 03 | `features/attendance/*`, `shared/domain/AttendanceGrid.*` |
 | 06 | US-UIR-06 | M | 03 | `features/practice/*` |
@@ -179,13 +179,40 @@ Luật duyệt:
 
 | # | Điều kiện |
 | --- | --- |
-| 1 | Tiêu chí của story đạt, G1–G8 đạt |
-| 2 | CI xanh: lint, build, e2e bốn shard, Lighthouse, `ui-antipatterns.sh` và `--selftest` |
+| 1 | Tiêu chí story đạt; cổng trong bảng dưới đạt trên phần PR sửa; không có vi phạm G mới so với commit cha (P-11-186). |
+| 2 | CI xanh: lint, build, e2e bốn shard, Lighthouse, `ui-antipatterns.sh` và `--selftest`; bật phép mới đúng PR ở SRS 7.4 (P-11-187). |
 | 3 | Assertion đổi đúng theo SRS 7.5, không hơn |
 | 4 | Ảnh trước và sau ở 1440, 390 trong mô tả PR |
 | 5 | DESIGN.md, UX.md sửa dòng của PR đó (SRS 7.2, 7.3) |
 | 6 | Không chữ mới ngoài bảng 2.4 và bảng 4.1 |
 | 7 | Lên web xong, PM mở màn đó ở 1440 và 375 |
+
+### Bảng G theo PR
+
+`✓` là cổng phải đạt trên phần PR sửa; `–` không buộc sửa lỗi có sẵn ở phần khác. Cả hai đều không được sinh thêm vi phạm. Không bỏ test đang xanh. Với thành phần dùng chung, kiểm ở màn dùng thành phần đó nhưng chỉ chấm phần thay đổi; ví dụ PR-01 không phải sửa hàng lồng nút và khung hẹp của PR-02/03. PR-00 chỉ đổi chữ máy chủ; đối chiếu năm chuỗi và giữ hợp đồng. PR-15 kiểm toàn bộ màn thuộc sprint, kể cả màn chưa có ảnh cũ ở SRS 6.14.
+
+| PR | G1 | G2 | G3 | G4 | G5 | G6 | G7 | G8 | Phần kiểm trước khi merge |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 00 | – | – | – | – | – | ✓ | – | ✓ | Chữ, trường và mã lỗi do Go trả |
+| 01 | ✓ | ✓ | – | ✓ | ✓ | – | ✓ | – | Token, tương phản, bóng, vòng focus; G5 chỉ kiểm bóng/viền vừa đổi |
+| 02 | ✓ | ✓ | – | ✓ | ✓ | ✓ | ✓ | ✓ | Thành phần chung, định dạng ngày giờ, cổng lớp chung; cổng của từng màn kiểm khi màn đổi |
+| 03 | ✓ | ✓ | ✓ | – | ✓ | ✓ | ✓ | ✓ | Bảng và hàng, cuộn, đích, phân trang; G6 chỉ chữ tải thêm |
+| 04 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Hỏi đáp |
+| 05 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Điểm danh, lưới, thanh đáy |
+| 06 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Luyện đề |
+| 07 | ✓ | ✓ | – | ✓ | ✓ | ✓ | ✓ | ✓ | Cài đặt lớp, tự lưu |
+| 08 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Nhật ký, lọc, phân trang |
+| 09 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Khung ứng dụng, Hôm nay, tham gia lớp |
+| 10a | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Sinh viên, chấm bài, đề thi phía staff |
+| 10b | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Sổ điểm, tài liệu, lịch |
+| 10c | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Thành viên, lỗ hổng, số liệu, hộp thư |
+| 11 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Màn sinh viên, bảo mật tài khoản |
+| 12 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Quản trị và Tích hợp |
+| 13 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Chat riêng và khung chat |
+| 14 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Cấu hình LLM và Quyết định nhanh |
+| 15 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Toàn bộ màn thuộc sprint, gồm đăng nhập và trang giới thiệu |
+
+PR-03 chỉ đổi chữ lỗi ở `load-more.spec.ts:82`; giữ kiểm trang 1 và thử lại. Kiểm cả mở hàng bằng chuột và Enter ở `RealStudents` và `QueueTab`. PR-02 thêm ca giờ đóng thi trong `exam.spec.ts` theo SRS 4.2.
 
 Lùi: mỗi PR là một commit gộp, `revert` được riêng. PR-01 lùi thì phải lùi mọi PR sau nó, nên để PR-01 chạy trên web **ít nhất một ngày** trước khi merge PR-02.
 

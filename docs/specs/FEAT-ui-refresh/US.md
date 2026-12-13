@@ -92,7 +92,7 @@ Tiêu chí nghiệm thu ở mục 6. «PR» là số thứ tự trong kế hoạ
 
 ## 6. Tiêu chí nghiệm thu
 
-**Áp cho mọi story:** G1–G8 ở SRS 6.0 và điều kiện PR ở SRS 2.1. Dưới đây chỉ ghi phần riêng. «Kiểm» là lệnh hoặc cách thử. Mã đối chiếu: `main` @ `49333eca`.
+**Áp cho mọi story:** cổng của phần PR sửa theo [bảng G × PR](../../sprints/11.5/plan.md#bảng-g-theo-pr), không sinh vi phạm mới. PR-15 chạy đủ G1–G8 trên mọi màn thuộc sprint (P-11-186). Dưới đây chỉ ghi phần riêng. «Kiểm» là lệnh hoặc cách thử. Mã đối chiếu: `main` @ `49333eca`.
 
 ### US-UIR-00: Chữ do máy chủ sinh cũng theo bảng từ
 Cỡ S · PR-00
@@ -103,23 +103,24 @@ Cỡ S · PR-00
 Cỡ L · PR-01
 - AC1. T1–T6 (SRS 3.5) đạt.
 - AC2 (một token cho nút chính). Given đổi `--ep-primary` thành `var(--ep-ink)` When xem mọi màn Then chỉ nút chính và nút Gửi đổi màu.
-- AC3 (đỏ đúng chỗ). Given 121 chỗ `--ep-red` hiện có When xong PR-01 và PR-02 Then mọi chỗ ở bảng «Bỏ» của 3.2 đã đổi; phép «Đỏ ngoài chỗ cho phép» sạch.
+- AC3 (đỏ đúng chỗ). Trong phần PR-01 sửa, mọi chỗ ở bảng «Bỏ» của 3.2 phải đổi đúng token, không thêm đỏ ngoài chỗ cho phép. Bật quét toàn kho ở PR-15 sau khi bỏ đỏ trang trí ở trang giới thiệu (P-11-187).
 - AC4 (không đổi bố cục). Given ảnh trước và sau When so Then khác nhau về màu, cỡ và độ đậm chữ, bo góc, bóng; không khối nào đổi chỗ, đổi thứ tự hay biến mất. Chữ to hơn làm hàng cao hơn là đúng.
 
 ### US-UIR-02: Thành phần dùng chung một kiểu
 Cỡ L · PR-02
 - AC1. K1, K2, K7, K9, K10 đạt; `/dev/ui` đủ trạng thái của mục 5.
 - AC2 (rỗng). Given trạng thái rỗng ở mọi màn Then căn trái, một tiêu đề, tối đa một nút; câu `hint` chỉ ở hai chỗ C-1, C-2. Kiểm: quét `hint=` trong mã ra đúng các chỗ đó.
-- AC3 (chưa có lớp). Bảng 6.1 đạt ở mọi màn đã liệt kê.
-- AC4 (ngày giờ). Given một thời điểm When hiện ở hai màn khác nhau với cùng mục đích Then cùng một chuỗi; phép «Ngày giờ tự định dạng» sạch.
+- AC3 (chưa có lớp). PR-02 sửa thành phần dùng chung theo 6.1. Từng PR của màn kiểm các trạng thái 6.1 trên màn đó.
+- AC4 (ngày giờ). Cùng mục đích, cùng cách định dạng. `ExamTake` cảnh báo giờ đóng chỉ hiện giờ Việt Nam, không hiện thứ/ngày; lịch và hạn dùng `formatFull`, việc đã xảy ra dùng `formatWhen`. Kiểm theo 4.2.
 - AC5 (không vỡ chỗ cũ). Given prop bị xoá (`bareMobile`, `noDot`, `description` của `Switch`) When build Then mọi nơi gọi đã sửa, không để lại prop vô tác dụng.
 
 ### US-UIR-03: Hàng nào bấm được thì nhìn là biết, và bấm được bằng mọi cách
 Cỡ L · PR-03
 - AC1. K3, K4, K5, K6, K8 đạt.
 - AC2 (Chấm bài trên điện thoại). Given `/grading?tab=assignments` ở 390 When quét axe Then 0 lỗi `nested-interactive` (trước: có).
-- AC3 (trang 2). Given danh sách 45 dòng When bấm «Tải thêm» Then thấy dòng 31–45, vị trí cuộn giữ; lỗi trang 2 báo tại chỗ, 30 dòng đầu còn.
+- AC3 (trang 2). Given danh sách 45 dòng When bấm «Tải thêm» Then thấy dòng 31–45, vị trí cuộn giữ. Lỗi trang 2 hiện «Chưa tải được», 30 dòng đầu còn, bấm «Thử lại» tiếp tục tải (P-11-188).
 - AC4 (quay lại). Given mở một hàng ở dòng 60 rồi bấm lùi Then về đúng vị trí cũ.
+- AC5 (bảng ảo). Cả `RealStudents` và `QueueTab` mở đúng trang một lần khi bấm hàng hoặc Enter trên liên kết của hàng. `QueueTab` không còn liên kết «Duyệt» trùng ở cuối hàng. Điều khiển riêng trong ô Sổ điểm giữ hành vi (P-11-190).
 
 ### US-UIR-04: Sinh viên đọc Hỏi đáp trên điện thoại không bị tràn và hiểu câu nào đã được xác nhận
 Cỡ M · PR-04 · làm trước Sprint 12
