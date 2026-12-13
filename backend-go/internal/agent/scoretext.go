@@ -225,7 +225,8 @@ func scoreOutOfRange(d decimal.Decimal) bool {
 
 var (
 	reTotalAsk       = regexp.MustCompile(`\b(tong ket|tong|hoc phan|qua mon|truot mon|xep loai|diem chu|ca mon)\b`)
-	reHowMuch        = regexp.MustCompile(`\b(bao nhieu|may|the nao|ra sao|khong|wscore0|chu gi|loai gi|sao)\b`)
+	reHowMuch        = regexp.MustCompile(`\b(bao nhieu|may|the nao|ra sao|chu gi|loai gi|sao)\b`)
+	rePassQuestion   = regexp.MustCompile(`\b(?:qthen|thi) (?:co )?(?:qua|truot) mon (?:khong|wscore0)\b`)
 	reIfWord         = regexp.MustCompile(`\b(neu|gia su|gia du|gia dinh|gia nhu|thu)\b`)
 	reLetter         = regexp.MustCompile(`(?i)(?:được|đạt|lấy|lên|để|duoc|dat|lay|len|de|dc|đc)\s+(?:điểm\s+|diem\s+)?(?:chữ\s+|chu\s+)?([A-DF]\+?)(?:$|[^\p{L}\d+])`)
 	reNeedWord       = regexp.MustCompile(`\b(can|phai|toi thieu|it nhat|bao nhieu|may diem|muon)\b`)
@@ -304,17 +305,14 @@ func parseWhatIf(text string) (WhatIfArgs, bool) {
 	s := conditionScoreText(text)
 	letter := targetLetter(text, s)
 	conditional := reIfWord.MatchString(s)
-	total := reTotalAsk.MatchString(s) && reHowMuch.MatchString(s)
-	if letter != "" || conditional || total || strings.Contains(s, " diem ") {
+	total := reTotalAsk.MatchString(s) && (reHowMuch.MatchString(s) || rePassQuestion.MatchString(s))
+	if letter != "" || conditional || total {
 		if letter == "" && !total && reNonGradeAsk.MatchString(s) {
 			return WhatIfArgs{}, false
 		}
 		got, bare, invalid, ambiguous, brokenUnit := assumedScores(s)
 		if brokenUnit {
 			return WhatIfArgs{clarify: replyWhatIfClarify}, true
-		}
-		if letter == "" && !conditional && !total {
-			return WhatIfArgs{}, false
 		}
 		if ambiguous {
 			if conditional || total {
@@ -350,7 +348,8 @@ func reviseWhatIf(prev PreviousTurn, text string) *WhatIfArgs {
 	if prev.Discard || !prev.Personal || prev.Text == "" {
 		return nil
 	}
-	k := reScoreIntro.ReplaceAllString(strings.TrimSuffix(conditionScoreText(text), " qsep"), "")
+	raw := strings.TrimSuffix(conditionScoreText(text), " qsep")
+	k := reScoreIntro.ReplaceAllString(raw, "")
 	ws := strings.Fields(k)
 	start, _ := scoreBridge(ws, 0)
 	part := whatIfPart(ws, start)
@@ -366,12 +365,23 @@ func reviseWhatIf(prev PreviousTurn, text string) *WhatIfArgs {
 	if end < len(ws) && ws[end] == "diem" {
 		end++
 	}
-	if !reRevisionTail.MatchString(strings.Join(ws[end:], " ")) {
-		return nil
+	complete := reRevisionTail.MatchString(strings.Join(ws[end:], " "))
+	if !complete {
+		alternative := false
+		if end+1 < len(ws) && ws[end] == "hoac" {
+			_, after, ok := scoreAt(ws, end+1, true)
+			alternative = ok && scoreEnd(ws, after)
+		}
+		if !alternative && !strings.HasPrefix(raw, "doi thanh ") && !strings.HasPrefix(raw, "thay bang ") {
+			return nil
+		}
 	}
 	old, ok := parseWhatIf(prev.Text)
 	if !ok || len(old.Assumed) == 0 {
 		return nil
+	}
+	if !complete {
+		return &WhatIfArgs{clarify: replyWhatIfClarify}
 	}
 	if scoreOutOfRange(value) {
 		return &WhatIfArgs{clarify: replyWhatIfRange}

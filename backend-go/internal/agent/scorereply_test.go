@@ -370,11 +370,42 @@ func TestWhatIfDoesNotCalculateThroughUnknownWords(t *testing.T) {
 
 func TestWhatIfClarifiesUnrecognizedTextAfterScoreUnit(t *testing.T) {
 	for _, on := range []bool{false, true} {
-		for _, text := range []string{"Cuối kỳ 7 điểm hoặc 9 điểm", "Nếu được 7 điểm hoặc 9 điểm thì tổng kết mấy?"} {
+		for _, text := range []string{"Nếu cuối kỳ 7 điểm hoặc 9 điểm thì tổng kết mấy?", "Nếu được 7 điểm hoặc 9 điểm thì tổng kết mấy?", "Cuối kỳ 7 điểm hoặc 9 điểm thì tổng kết mấy?"} {
 			r, src, _ := scoreRig(t)
 			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
 			require.NoError(t, err, text)
 			require.Equal(t, replyWhatIfClarify, out.Canned, text)
+			require.Empty(t, src.assumed, text)
+		}
+		r, src, _ := scoreRig(t)
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Cuối kỳ 7 điểm hoặc 9 điểm", RoutingReady: on,
+			Previous: PreviousTurn{Text: "Nếu cuối kỳ được 6 điểm thì tổng kết mấy?", Personal: true}})
+		require.NoError(t, err)
+		require.Equal(t, replyWhatIfClarify, out.Canned)
+		require.Empty(t, src.assumed)
+	}
+}
+
+func TestWhatIfDoesNotClarifyOrdinaryQuestionsWithScoreUnits(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"Cuối kỳ 10 điểm chia mấy câu?",
+		"Chuyên cần 10 điểm gồm những gì?",
+		"Bài tập 10 điểm chấm theo tiêu chí nào?",
+		"Thi cuối kỳ được 4 điểm trở lên mới qua môn à?",
+		"Thi cuối kỳ được 4 điểm trở lên mới qua môn phải không?",
+		"Giữa kỳ 10 điểm có bao nhiêu câu trắc nghiệm?",
+		"Chuyên cần 10 điểm chiếm bao nhiêu phần trăm?",
+		"Cuối kỳ 7 điểm hoặc 9 điểm",
+	} {
+		for _, on := range []bool{false, true} {
+			r, src, _ := scoreRig(t)
+			if on {
+				useRoute(t, r, "Câu này: "+text, "QUY_CHE")
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+			require.NoError(t, err, text)
+			require.NotEqual(t, IntentWhatIf, out.Plan, text)
 			require.Empty(t, src.assumed, text)
 		}
 	}
