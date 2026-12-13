@@ -164,6 +164,21 @@ test("chat unavailable (DEF-R6-U6): 503 CHAT_UNAVAILABLE hiện «Chat chưa dù
   await expect(page.getByText("Chat chưa dùng được lúc này. Thử lại sau ít phút.").first()).toBeVisible();
 });
 
+test("hết câu hỏi trong ngày và tin quá dài: đúng một câu kèm số của máy chủ, giữ nguyên chữ đã gõ", async ({ page, context }) => {
+  const err = (code: string, status: number, limit: number) => json({ code, message: "m", trace_id: "b".repeat(32), details: { limit }, ...(status === 429 ? { retry_after: 3600 } : {}) }, status);
+  let next = err("DAILY_LIMIT_REACHED", 429, 30);
+  await open(page, context, { "GET /chat/sessions": json({ items: [session()], next_cursor: null }), "POST /chat/sessions": json(session(), 201), [`GET /chat/sessions/${SID}/messages`]: json({ items: [], next_cursor: null }), [`POST /chat/sessions/${SID}/messages`]: (r) => r.fulfill(next) });
+  const alert = page.locator("[data-part=chat-composer]").getByRole("alert");
+  await composer(page).fill("câu thứ 31");
+  await composer(page).press("Enter");
+  await expect(alert).toHaveText("Bạn đã dùng hết 30 câu hỏi hôm nay.");
+  await expect(alert.getByRole("button")).toHaveCount(0); // gửi lại ngay cũng vô ích
+  await expect(composer(page)).toHaveValue("câu thứ 31");
+  next = err("MESSAGE_TOO_LONG", 422, 1000);
+  await composer(page).press("Enter");
+  await expect(alert).toContainText("Tin nhắn dài quá 1.000 ký tự.");
+});
+
 for (const [w, h] of [[1440, 900], [375, 812]] as const) test(`removed source @${w} (DEF-R6-D1, SRS FEAT-docs-calendar 105): mở lại phiên có trích dẫn tài liệu đã xoá → «Nguồn đã gỡ», không tên cũ, không nút mở, không «Xem tài liệu»`, async ({ page, context }) => {
   await page.setViewportSize({ width: w, height: h });
   await asDemo(context, "student", { person: "sv-2", expIn: 366 * 86400 });

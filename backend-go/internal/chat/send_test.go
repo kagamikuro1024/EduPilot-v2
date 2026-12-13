@@ -210,6 +210,80 @@ func TestSendRateLimit(t *testing.T) {
 	require.LessOrEqual(t, ae.RetryAfter, 60)
 }
 
+// paid: tác tử trả lời và có gọi nhà cung cấp `calls` lần (như cổng LLM thật đếm).
+func (r *rig) paid(calls int) {
+	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+		for range calls {
+			llm.CountCall(ctx)
+		}
+		return agent.Outcome{Plan: agent.IntentCourseQA, Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, "ok")}, nil
+	}
+}
+
+// TestDailyQuota: hết lượt → 429 DAILY_LIMIT_REACHED kèm limit và số giây tới 00:00 ICT, không ghi tin, không gọi tác tử; sang ngày mới hỏi được; người khác không ảnh hưởng; tin khủng hoảng luôn qua.
+func TestDailyQuota(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, func(c *chat.Config) { c.DailyPerUser = 2 })
+	clk := clock.NewFake(time.Date(2026, 12, 13, 16, 30, 0, 0, time.UTC)) // 23:30 ICT
+	r.svc.Clock = clk
+	r.paid(2) // một câu hỏi gọi nhà cung cấp nhiều lần vẫn là một lượt
+	for range 2 {
+		_, _, err := r.send(r.student, r.sess, "x")
+		require.NoError(t, err)
+		r.svc.Wait()
+	}
+	before, rows := r.ag.calls.Load(), r.count(`select count(*) from chat_messages`)
+	_, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "x")
+	require.Equal(t, 429, httpStatus(err))
+	var ae *apierr.Error
+	require.True(t, errors.As(err, &ae))
+	require.Equal(t, apierr.DailyLimitReached, ae.Code)
+	require.Equal(t, "Bạn đã dùng hết 2 câu hỏi hôm nay.", ae.Message)
+	require.Equal(t, map[string]any{"limit": 2}, ae.Details)
+	require.InDelta(t, 1800, ae.RetryAfter, 2)
+	require.Equal(t, before, r.ag.calls.Load())
+	require.Equal(t, rows, r.count(`select count(*) from chat_messages`))
+
+	_, _, err = r.send(r.student, r.sess, "em muốn chết")
+	require.NoError(t, err, "tin khủng hoảng không bao giờ bị hạn mức chặn")
+	r.svc.Wait()
+
+	clk.Set(time.Date(2026, 12, 13, 17, 0, 1, 0, time.UTC)) // 00:00:01 ICT ngày sau
+	_, _, err = r.send(r.student, r.sess, "x")
+	require.NoError(t, err)
+}
+
+// TestDailyQuotaRefundAndRetry: lượt không gọi nhà cung cấp lần nào được hoàn; phát lại cùng khoá không tốn lượt; «thử lại» tốn lượt.
+func TestDailyQuotaRefundAndRetry(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, func(c *chat.Config) { c.DailyPerUser = 2 })
+	r.svc.Clock = clock.NewFake(time.Date(2026, 12, 13, 5, 0, 0, 0, time.UTC))
+	r.paid(0)
+	for range 4 {
+		_, _, err := r.send(r.student, r.sess, "câu mẫu")
+		require.NoError(t, err)
+		r.svc.Wait()
+	}
+	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+		llm.CountCall(ctx)
+		return agent.Outcome{}, errors.New("nhà cung cấp lỗi")
+	}
+	key := uuid.New()
+	m, err := r.svc.Send(t.Context(), r.student, r.sess, key, "hỏi")
+	require.NoError(t, err)
+	r.svc.Wait()
+	again, err := r.svc.Send(t.Context(), r.student, r.sess, key, "hỏi")
+	require.NoError(t, err)
+	require.Equal(t, m.ID, again.ID, "phát lại, không tốn lượt")
+	_, err = r.svc.Retry(t.Context(), r.student, m.ID)
+	require.NoError(t, err)
+	r.svc.Wait()
+	_, err = r.svc.Retry(t.Context(), r.student, m.ID)
+	require.Equal(t, apierr.DailyLimitReached, apiCode(err), "lượt đầu + một lần thử lại = 2")
+	st, _, _, _ := r.row(m.ID)
+	require.Equal(t, "FAILED", st, "bị chặn thì tin giữ nguyên, hôm sau vẫn thử lại được")
+}
+
 func TestSendArchivedCourse(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

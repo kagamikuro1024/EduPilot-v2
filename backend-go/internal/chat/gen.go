@@ -18,6 +18,7 @@ import (
 	"github.com/edupilot/backend-go/internal/escalation"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/privacy"
+	"github.com/edupilot/backend-go/internal/quota"
 	"github.com/edupilot/backend-go/internal/rag"
 	"github.com/edupilot/backend-go/internal/store"
 )
@@ -40,6 +41,7 @@ type run struct {
 	text string
 	busy string // giá trị khoá CHAT_BUSY của lượt này
 	free sync.Once
+	day  quota.Ticket // lượt của hạn mức ngày đã giữ; hoàn lại nếu lượt này không gọi nhà cung cấp lần nào
 
 	// điền khi start
 	cancel context.CancelCauseFunc
@@ -109,6 +111,12 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	mid, att := r.asst.ID, r.asst.Attempt
 	tc := agent.TrustedContext{UserID: a.UserID, CourseID: r.sess.CourseID, Role: string(a.Role), SessionID: r.sess.ID, TraceID: a.TraceID}
 	defer s.release(ctx, a, r)
+	ctx, calls := llm.CountCalls(ctx)
+	defer func() {
+		if calls.Load() == 0 {
+			s.refundDay(ctx, r.day)
+		}
+	}()
 
 	in := agent.Input{Text: r.text, History: s.history(ctx, r), DocumentID: r.sess.DocumentID,
 		OnStage: func(st string) { s.emit(ctx, mid, att, EvStatus, map[string]any{"message_id": mid, "stage": st}) }}

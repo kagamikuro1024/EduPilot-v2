@@ -11615,7 +11615,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     RateLimited:
-      description: Quá hạn mức (`RATE_LIMITED`, `SSE_LIMIT_REACHED`); kèm `Retry-After`
+      description: Quá hạn mức (`RATE_LIMITED`, `SSE_LIMIT_REACHED`, `DAILY_LIMIT_REACHED` = hết lượt của ngày, `details.limit`); kèm `Retry-After`
       headers:
         Retry-After:
           required: true
@@ -14319,6 +14319,7 @@ components:
             - IDEMPOTENCY_KEY_REQUIRED
             - RATE_LIMITED
             - SSE_LIMIT_REACHED
+            - DAILY_LIMIT_REACHED
             - INTERNAL
             - SERVICE_UNAVAILABLE
             - NOT_READY

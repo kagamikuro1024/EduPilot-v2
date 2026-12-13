@@ -288,6 +288,7 @@ func withRetry[T any](c *call, op func(ctx context.Context) (T, int, error)) att
 	var res attemptResult[T]
 	for n := 0; ; n++ {
 		res.attempts++
+		CountCall(c.ctx)
 		v, tokens, err := op(c.ctx)
 		if err == nil {
 			res.val, res.tokens, res.kind, res.perr = v, tokens, "", nil
