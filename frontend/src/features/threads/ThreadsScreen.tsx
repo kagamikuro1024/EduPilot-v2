@@ -1,6 +1,6 @@
 "use client";
 
-import { useSession } from "@/shared/session/session";
+import { CourseGate } from "@/shared/session/CourseGate";
 import dynamic from "next/dynamic";
 import { Suspense } from "react";
 
@@ -10,10 +10,10 @@ const loadRealThreads = () => import("./RealThreads").then((m) => m.RealThreads)
 if (typeof window !== "undefined") void loadRealThreads();
 const RealThreads = dynamic(loadRealThreads, { loading: () => null });
 
-/** Phiên đăng nhập thật có lớp → Threads thật; phiên mô phỏng (demo) → bản mô phỏng cũ. */
 export function ThreadsScreen() {
-  const { realCourseId, role, realPending } = useSession();
-  if (realPending) return null;
-  if (realCourseId && realCourseId !== "all" && role !== "admin") return <Suspense fallback={null}><RealThreads courseId={realCourseId} /></Suspense>;
-  return <DemoThreadsScreen />;
+  return (
+    <CourseGate title="Hỏi đáp công khai" kind="work" demo={<DemoThreadsScreen />}>
+      {(id) => <Suspense fallback={null}><RealThreads courseId={id} /></Suspense>}
+    </CourseGate>
+  );
 }
