@@ -56,7 +56,7 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 
 | # | Mức | Phát hiện | Kiểm với `main` | Quyết | Ghi chú | PR |
 | --- | --- | --- | --- | --- | --- | --- |
-| F-18 | Cao | `nested-interactive` ở Chấm bài trên điện thoại | Đúng: tab Bài tập đặt `<a>` trong `<div role="button">`. Tab «Chưa khớp» có nút trong hàng bấm được, cùng lỗi | **Làm** | Sửa ở `DataTable`, không vá từng màn | 03 |
+| F-18 | Cao | `nested-interactive` ở Chấm bài trên điện thoại | Đúng: tab Bài tập đặt `<a>` trong `<div role="button">`. Tab «Chưa khớp» có nút trong hàng bấm được, cùng lỗi | **Làm** | Sửa gốc ở `DataTable` và chuyển hai nơi gọi theo S10-5 (P-11-247) | 03 |
 | F-19 | TB | 97 và 121 vùng bấm < 32 px ở Điểm danh | **Sai**: ô nằm trong `<label>` 44 × 44 | **Bỏ (sai / đã có)** | – | – |
 | F-20 | TB | Vùng bấm nhỏ ở Nhật ký 33, Ngân hàng câu hỏi 21, Cấu hình LLM 12 | Đúng: nút `sm` 30 px, ô tích 16 px trong cột 40 | **Làm** | `sm` lên 32; cả ô bảng nhận bấm | 02, 03 |
 | F-21 | TB | Vòng focus màu đỏ | Đúng | **Làm** | Vòng màu mực | 01 |
@@ -488,7 +488,7 @@ Khi nào **không** cần Panel: một vùng chỉ có một danh sách hoặc m
 | Cả hàng ở máy tính | `onClick` trên `<tr>` cho chuột; bỏ qua khi bấm vào `a, button, input, select, label` và khi đang bôi đen chữ. **Bỏ `tabIndex` trên `<tr>`**: bàn phím đi qua liên kết hoặc nút ở ô đầu |
 | Dấu hiệu | chỉ hàng có đích mới có `›` 16 px `ink-3`, `aria-hidden`; `chevron={false}` có thể ẩn trên hàng có đích. Hàng không có đích không bấm được, không sinh link hoặc nút mở hàng; ví dụ kết quả thi không có `attempt_id` (P-11-191). |
 | Danh sách `< 720` | `<li>` là khung; liên kết hoặc nút ở dòng tên phủ cả hàng bằng `::after { inset: 0 }`; điều khiển khác nằm trên (`position: relative; z-index: 1`). **Xoá** `div role="button"` và `<Link>` bọc cả hàng |
-| Nơi gọi | Ô `primary` không tự trả về `<a>` hay `<button>`. Sửa các nơi gọi có tương tác: `AssignmentsTab.tsx`, `UnmatchedTab.tsx`, `RealDocuments.tsx`, `AdminAudit.tsx` theo PR của màn. Riêng `RealStudents.tsx`, `QueueTab.tsx` và `DataTableVirtual.tsx` chuyển cùng PR-03 (P-11-190). |
+| Nơi gọi | Ô `primary` không tự trả về `<a>` hay `<button>`. PR-03 chuyển `RealStudents.tsx`, `QueueTab.tsx`, `DataTableVirtual.tsx` (P-11-190), `AssignmentsTab.tsx` và `UnmatchedTab.tsx` (S10-5, P-11-247); PR-10a chỉ soát lại hai tab của S10-5. `RealDocuments.tsx`, `AdminAudit.tsx` vẫn theo PR của màn. |
 
 PR-03 truyền `rowHref` tới `DataTableVirtual.tsx`, cùng hành vi mở hàng như bảng thường: một liên kết thật cho trang đích hoặc một nút cho ngăn kéo, không dùng cả hai cho cùng đích. `RealStudents.tsx` dùng liên kết tới hồ sơ; `QueueTab.tsx` dùng liên kết tới bài cần duyệt, bỏ liên kết «Duyệt» trùng ở cuối hàng. Không đổi đích hoặc tương tác riêng trong ô Sổ điểm.
 
@@ -839,7 +839,7 @@ Một PR lớn, được tách thành **ba PR con** theo nhóm, vì không chạ
 | S10-2 (F-52) | như trên | chip lọc dạt phải | chip đứng ngay sau ô tìm, cách 12 | như trên |
 | S10-3 (F-50) | như trên | khung cuộn 560 | `rowHref` + ảo hoá theo trang làm ở PR-03 (P-11-190); PR-10a chỉ soát lại sau khi đổi cột và bộ lọc | như trên |
 | S10-4 (F-57) | `grading/QueueTab.tsx` | «Đã công bố» lặp; liên kết «Duyệt» cuối hàng; khung cuộn 560 | Bỏ liên kết «Duyệt» trùng, dùng đích của hàng và cuộn cùng trang ở PR-03 (P-11-190). PR-10a chỉ ẩn trạng thái «Đã công bố». | `teacher__grading` |
-| S10-5 (F-18) | `assignments/AssignmentsTab.tsx`, `grading/UnmatchedTab.tsx` | liên kết, nút trong ô đầu | ô đầu là chữ, `rowHref` / `onRowClick`; mở tệp gốc chuyển vào ngăn kéo hoặc menu «⋯» | `teacher__assignments` |
+| S10-5 (F-18, P-11-247) | `assignments/AssignmentsTab.tsx`, `grading/UnmatchedTab.tsx` | liên kết, nút trong ô đầu | **PR-03** thực hiện: ô đầu là chữ, `rowHref` / `onRowClick`; giữ liên kết sâu của tab Bài tập; lối mở tệp gốc chuyển vào ngăn kéo hoặc menu «⋯». Quét hai tab ở 390 px: không còn `nested-interactive`. **PR-10a** chỉ soát lại. | `teacher__assignments` |
 | S10-6 (F-58, P-11-236) | `questions/QuestionBank.tsx` | 5 ô chọn và ô tìm trải ngang | Nút «Bộ lọc» mở `Popover` (`< 720`: `Drawer`) cho 5 bộ lọc: trạng thái duyệt, loại, độ khó, nguồn, chủ đề. Bộ lọc đang áp có chip «×». Ô tìm lưu trên URL nhưng không tính là chip. Từ hai chip có «Bỏ lọc»: xoá 5 bộ lọc, giữ chữ tìm và tham số khác. Giữ lối mở bằng `review_status`; tải lại, Back và Forward đọc lại từ URL. Dùng truy vấn danh sách hiện có. | `teacher__questions` |
 | S10-7 | như trên | nút «Xem thêm» riêng, ô tích 16 px | `pagination`; cả ô cột là vùng bấm | như trên |
 | S10-8 (F-59) | `exam/ExamsHome.tsx` (Staff) | cột hẹp, «Xem kết quả» trôi phải | `kind="work"`; hàng là liên kết có `›`; bỏ chữ «Xem kết quả»; ngày `formatFull`. Sinh viên vẫn `read` | `teacher__exams` |

@@ -118,7 +118,7 @@ Cỡ L · PR-02
 ### US-UIR-03: Hàng nào bấm được thì nhìn là biết, và bấm được bằng mọi cách
 Cỡ L · PR-03
 - AC1. K3, K4, K5, K6, K8 đạt.
-- AC2 (Chấm bài trên điện thoại). Given `/grading?tab=assignments` ở 390 When quét axe Then 0 lỗi `nested-interactive` (trước: có).
+- AC2 (Chấm bài trên điện thoại). PR-03 làm S10-5. Ở 390 px, quét axe trên `/grading?tab=assignments` và tab «Chưa khớp»: 0 lỗi `nested-interactive`. Tab Bài tập giữ liên kết sâu; tab «Chưa khớp» vẫn mở được tệp gốc. PR-10a chỉ soát lại (P-11-247).
 - AC3 (trang 2). Bảng thường có 45 dòng, bấm «Tải thêm» để thấy dòng 31–45 mà không mất vị trí cuộn. Bảng ảo cuộn gần cuối để tự tải, không có nút «Tải thêm». Khi trang 2 lỗi, cả hai giữ 30 dòng đầu, hiện «Chưa tải được» ở chân bảng và tải tiếp được bằng «Thử lại» (P-11-188, P-11-216).
 - AC4 (cuộn, quay lại). Mở hàng ở dòng 60 rồi bấm lùi về đúng vị trí. Khi bộ lọc phía trên đổi chiều cao, bảng vẫn cuộn đúng ở 375 px; kiểm giới hạn 1.000 dòng và ngoại lệ bảng rộng theo K6.
 - AC5 (bảng ảo). Cả `RealStudents` và `QueueTab` mở đúng trang một lần khi bấm hàng hoặc Enter trên liên kết của hàng. `QueueTab` không còn liên kết «Duyệt» trùng ở cuối hàng. Điều khiển riêng trong ô Sổ điểm giữ hành vi (P-11-190).
@@ -169,7 +169,7 @@ Cỡ L · PR-09
 
 ### US-UIR-10: Các màn của giảng viên và trợ giảng theo cùng một kiểu
 Cỡ L, tách 10a, 10b, 10c · PR-10
-- AC1. S10-1…S10-24 đạt.
+- AC1. S10-1…S10-24 đạt; PR-10a chỉ soát lại S10-5 đã làm ở PR-03 (P-11-247).
 - AC2 (Sổ điểm). Chưa có bản công thức: giảng viên thấy một lối thiết lập, trợ giảng không có nút. Có bản nháp: «Xác nhận công thức» của giảng viên mở màn công thức, không xác nhận ngay; «Chốt điểm» vẫn khoá. Trợ giảng chỉ có lối xem công thức (P-11-237).
 - AC3 (Tài liệu). Lệnh ở menu giữ quyền từng mục. Đáp án ở lớp gốc vẫn đổi loại được nhưng không bật hiển thị cho sinh viên; tài liệu chia sẻ không cho sửa ở lớp nhận. Lệnh khoá không gửi PATCH, «Hoàn tác» dùng version mới, lỗi trả lại giá trị cũ. Dùng phím được trong menu con. Thả một tệp hợp lệ vào vùng nội dung Tài liệu chỉ tải một lần; thả tệp sai không gọi upload (P-11-238).
 - AC4 (bộ lọc). Ngân hàng câu hỏi có chữ tìm và hai bộ lọc: thấy hai chip, gỡ được từng chip. «Bỏ lọc» xoá chip nhưng giữ chữ tìm. Tải lại và Back/Forward khôi phục theo URL; lối mở bằng `review_status` vẫn dùng được (P-11-236).
