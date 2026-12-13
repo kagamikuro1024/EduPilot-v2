@@ -173,25 +173,35 @@ func TestChatHistoryExcludesStaffMessages(t *testing.T) {
 
 // TestChatHistoryExcludesScores: lượt về điểm / chuyên cần (cả câu hỏi lẫn câu trả lời) không vào lời nhắc của lượt sau; chỉ nằm ở Prior để nhận ra câu nối tiếp.
 func TestChatHistoryExcludesScores(t *testing.T) {
-	r := newRig(t)
-	for i, in := range []agent.Intent{agent.IntentGrade, agent.IntentAttendance, agent.IntentParticipation, agent.IntentWhatIf, agent.IntentCourseQA} {
-		r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
-			return agent.Outcome{Plan: in, Canned: fmt.Sprintf("trả lời %d", i)}, nil
-		}
-		_, _, err := r.send(r.student, r.sess, fmt.Sprintf("hỏi %d", i))
-		require.NoError(t, err)
-		r.svc.Wait()
+	for _, enabled := range []bool{false, true} {
+		t.Run(fmt.Sprintf("bật=%t", enabled), func(t *testing.T) {
+			r := newRig(t)
+			r.svc.RoutingEnabled = func(context.Context, agent.TrustedContext) bool { return enabled }
+			var wantPrior []llm.Message
+			for i, intent := range []agent.Intent{agent.IntentGrade, agent.IntentAttendance, agent.IntentParticipation, agent.IntentWhatIf, agent.IntentCourseQA} {
+				question, reply := fmt.Sprintf("hỏi %d", i), fmt.Sprintf("trả lời %d", i)
+				r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+					return agent.Outcome{Plan: intent, Canned: reply}, nil
+				}
+				_, _, err := r.send(r.student, r.sess, question)
+				require.NoError(t, err)
+				r.svc.Wait()
+				wantPrior = append(wantPrior, llm.Message{Role: "user", Content: question}, llm.Message{Role: "assistant", Content: reply})
+			}
+			var got agent.Input
+			r.ag.fn = func(_ context.Context, _ agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
+				got = in
+				return agent.Outcome{Plan: agent.IntentSmalltalk, Canned: "ok"}, nil
+			}
+			_, _, err := r.send(r.student, r.sess, "câu cuối")
+			require.NoError(t, err)
+			r.svc.Wait()
+			require.Equal(t, []llm.Message{{Role: "user", Content: "hỏi 4"}, {Role: "assistant", Content: "trả lời 4"}}, got.History)
+			require.Len(t, got.Prior, 10)
+			require.Equal(t, wantPrior, got.Prior)
+			require.Equal(t, agent.PreviousTurn{Text: "hỏi 4"}, got.Previous)
+		})
 	}
-	var got agent.Input
-	r.ag.fn = func(_ context.Context, _ agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
-		got = in
-		return agent.Outcome{Plan: agent.IntentSmalltalk, Canned: "ok"}, nil
-	}
-	_, _, err := r.send(r.student, r.sess, "câu cuối")
-	require.NoError(t, err)
-	require.Equal(t, []llm.Message{{Role: "user", Content: "hỏi 4"}, {Role: "assistant", Content: "trả lời 4"}}, got.History)
-	require.Len(t, got.Prior, 10)
-	require.Equal(t, agent.PreviousTurn{}, got.Previous, "cổng tắt dùng lịch sử như main")
 }
 
 func TestDecisionPriorUsesOnlyRecentStudentTurn(t *testing.T) {
@@ -252,7 +262,7 @@ func TestDecisionPriorDropsDeniedTurnWithoutBacktracking(t *testing.T) {
 			if !enabled {
 				want = append(want, llm.Message{Role: "user", Content: "Điểm của bạn Nham là bao nhiêu?"}, llm.Message{Role: "assistant", Content: agent.ReplyOtherPerson})
 			}
-			require.Equal(t, agent.PreviousTurn{Discard: enabled}, got.Previous)
+			require.Equal(t, agent.PreviousTurn{Discard: true}, got.Previous)
 			require.Equal(t, want, got.History)
 			require.Equal(t, want, got.Prior)
 		})

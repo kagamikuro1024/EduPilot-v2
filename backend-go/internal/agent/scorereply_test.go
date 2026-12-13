@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -289,11 +290,8 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 	for _, s := range []string{"Điểm kiểm tra tuần 8 của em?", "Bài kiểm tra tuần 9 em được mấy điểm", "Giữa kỳ và cuối kỳ em được mấy điểm",
 		"Chương 8 nói gì về tường lửa", "Nếu cuối kỳ 25% thì quy chế tính tổng kết ra sao?",
 		"Nếu học vào ngày 7 thì phòng nào?", "Nếu thi cuối kỳ ngày 4 thì khi nào biết điểm?",
-		"Nếu em thi cuối kỳ sau 2 tuần thì ôn gì?", "Nếu em thi cuối kỳ sau Tết thì cần ôn gì?", "Nếu cuối kỳ không được 8 thì sao?",
-		"Nếu điểm cuối kỳ không phải 8 mà là 9 thì sao?",
-		"neu ck khong dat tam diem thi tong ket ra sao", "neu ck sau thi tong ket may",
-		"Nếu điểm cuối kỳ năm học này chưa có thì tổng kết sao?", "Giữa kỳ không biết điểm thì sao?",
-		"Nếu bài tập một tuần nữa mới có điểm thì sao?", "Nếu cuối kỳ bay về quê thì điểm nhận ở đâu?"} {
+		"Nếu em thi cuối kỳ sau 2 tuần thì ôn gì?", "Nếu em thi cuối kỳ sau Tết thì cần ôn gì?",
+		"Giữa kỳ không biết điểm thì sao?", "Cuối kỳ năm nay được 8 sao?", "Điểm giữa kỳ khoảng 8, cuối kỳ cần mấy điểm?"} {
 		r, src, _ := scoreRig(t)
 		out := r.respond(t, s)
 		require.NotEqual(t, IntentWhatIf, out.Plan, s)
@@ -305,6 +303,16 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 		require.Empty(t, src.assumed, text)
 		require.Empty(t, src.letter, text)
 		require.Zero(t, g.calls.Load(), text)
+	}
+	for _, text := range []string{
+		"Nếu cuối kỳ không được 8 thì sao?", "Nếu điểm cuối kỳ không phải 8 mà là 9 thì sao?",
+		"Nếu điểm cuối kỳ năm học này chưa có thì tổng kết sao?", "Nếu bài tập một tuần nữa mới có điểm thì sao?",
+		"Nếu cuối kỳ không đủ, 8 thì điểm tổng kết mấy?", "neu ck khong dat tam diem thi tong ket ra sao",
+	} {
+		r, src, _ := scoreRig(t)
+		require.Equal(t, replyWhatIfClarify, r.respond(t, text).Canned, text)
+		require.Empty(t, src.assumed, text)
+		require.Empty(t, src.letter, text)
 	}
 	r, src, _ := scoreRig(t)
 	_ = r.respond(t, "Nếu cuối kỳ em được 8 và giữa kỳ không có điểm thì sao?")
@@ -323,6 +331,67 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 	require.Equal(t, map[string]decimal.Decimal{"midterm": dec("8")}, src.assumed)
 	src.what = `{"reachable":false}`
 	require.Equal(t, "Với điểm quá trình hiện tại, cuối kỳ được 10 cũng chưa tới A.", r.respond(t, "em phai thi cuoi ky may diem de dc A").Canned)
+}
+
+func TestWhatIfDoesNotCalculateThroughUnknownWords(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		for _, part := range []string{"giữa kỳ", "cuối kỳ", "quá trình", "hằng tuần", "chuyên cần", "bài tập"} {
+			r, src, _ := scoreRig(t)
+			for _, gap := range []string{"không đủ", "dưới", "trên", "hơn", "chưa", "sau", "trước", "khoảng", "lệch", "gần"} {
+				for _, value := range []string{"8", "7,5", "tám", "tám phẩy hai"} {
+					text := fmt.Sprintf("Nếu %s %s %s và hằng tuần đạt 7 thì điểm học phần mấy?", part, gap, value)
+					out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+					require.NoError(t, err, text)
+					require.Equal(t, replyWhatIfClarify, out.Canned, text)
+					require.Empty(t, src.assumed, text)
+					require.Empty(t, src.letter, text)
+				}
+			}
+			for _, suffix := range []string{"2 tiếng", "2 tuần", "tám ngày", "năm nay", "ba tiết"} {
+				text := "Nếu " + part + " " + suffix + " và hằng tuần đạt 7 thì điểm học phần mấy?"
+				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+				require.NoError(t, err, text)
+				require.Equal(t, replyWhatIfClarify, out.Canned, text)
+				require.Empty(t, src.assumed, text)
+			}
+		}
+	}
+}
+
+func TestGateOffPreviousOnlyChangesWhatIfOrDenialFollowUp(t *testing.T) {
+	t.Parallel()
+	for _, previous := range []PreviousTurn{
+		{Text: "Giải thích MAC là gì?"},
+		{Text: "Nếu cuối kỳ được 7 thì tổng kết bao nhiêu?", Personal: true},
+		{Text: "Em không muốn sống nữa."},
+	} {
+		for _, text := range []string{"Còn ví dụ khác?", "Điểm giữa kỳ của em bao nhiêu?", "Chào bạn"} {
+			r, _, _ := scoreRig(t)
+			in := Input{Text: text, Prior: []llm.Message{{Role: "user", Content: previous.Text}}}
+			want, err := r.a.Respond(t.Context(), r.tc, in)
+			require.NoError(t, err)
+			in.Previous = previous
+			got, err := r.a.Respond(t.Context(), r.tc, in)
+			require.NoError(t, err)
+			require.Equal(t, want.Plan, got.Plan, text)
+			require.Equal(t, want.Canned, got.Canned, text)
+			require.Equal(t, want.Request.Messages, got.Request.Messages, text)
+		}
+	}
+	r, src, _ := scoreRig(t)
+	in := Input{Text: "Thế nếu được 8 thì sao?", Previous: PreviousTurn{Text: "Nếu cuối kỳ được 7 thì tổng kết bao nhiêu?", Personal: true}}
+	out, err := r.a.Respond(t.Context(), r.tc, in)
+	require.NoError(t, err)
+	require.Equal(t, IntentWhatIf, out.Plan)
+	require.Equal(t, map[string]decimal.Decimal{"final": dec("8")}, src.assumed)
+
+	r, _, _ = scoreRig(t)
+	in = Input{Text: "Còn cuối kỳ thì sao?", Prior: []llm.Message{{Role: "user", Content: "Điểm cuối kỳ của em bao nhiêu?"}}, Previous: PreviousTurn{Discard: true}}
+	out, err = r.a.Respond(t.Context(), r.tc, in)
+	require.NoError(t, err)
+	require.NotEqual(t, IntentGrade, out.Plan)
+	require.NotContains(t, fmt.Sprint(out.Request.Messages), in.Prior[0].Content)
 }
 
 // TestModelNeverSeesScores: câu ghép điểm + kiến thức chỉ gửi model phần kiến thức; không con số điểm nào, không nhãn dữ liệu nào trong lời nhắc.

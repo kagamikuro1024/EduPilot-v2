@@ -34,52 +34,145 @@ func scoreText(text string) string {
 var (
 	reDecimal = regexp.MustCompile(`(\d)[.,](\d)`)
 	reDotx    = regexp.MustCompile(`(\d)dotx(\d)`)
-
-	// Một lượt quét: tên thành phần hoặc con số. Số đứng sau «tuần / bài / buổi…» là số thứ tự, không phải điểm.
-	reScoreTok = regexp.MustCompile(`\b(?:(?:tuan|bai|buoi|chuong|khoa|nam|thang|ngay|thu|lan|so|phan|quiz|bai tap|bt) (?:so )?\d+(?:\.\d+)?|(cuoi ky)|(giua ky)|(qua trinh)|(hang tuan)|(bai tap)|(chuyen can)|((?:negscore)?\d+(?:\.\d+)?)(?: (?:%|phan tram|buoi|lan|tin chi|ngay|tuan|bai|nam))?)\b`)
-	reUnitNum  = regexp.MustCompile(` (phan tram|buoi|lan|tin chi|ngay|tuan|bai|nam)$`)
-	scoreComps = []string{"final", "midterm", "process", "weekly", "assignment", "attendance"} //nolint:gochecknoglobals // bảng bất biến, thứ tự nhóm của reScoreTok
 )
 
-// assumedScores đọc các cặp (thành phần, điểm) người dùng tự nêu: «cuối kỳ được 8», «7 giữa kỳ, 8 cuối kỳ». bare = các số không gắn được thành phần nào.
-func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Decimal, invalid bool) {
-	type tok struct {
-		comp string
-		num  *decimal.Decimal
+var scoreParts = map[[2]string]string{ //nolint:gochecknoglobals // bảng bất biến
+	{"cuoi", "ky"}: "final", {"giua", "ky"}: "midterm", {"qua", "trinh"}: "process",
+	{"hang", "tuan"}: "weekly", {"bai", "tap"}: "assignment", {"chuyen", "can"}: "attendance",
+}
+
+func whatIfPart(ws []string, i int) string {
+	if i+1 >= len(ws) {
+		return ""
 	}
-	var toks []tok
-	for _, m := range reScoreTok.FindAllStringSubmatch(s, -1) {
-		for i, c := range scoreComps {
-			if m[i+1] != "" {
-				toks = append(toks, tok{comp: c})
+	return scoreParts[[2]string{ws[i], ws[i+1]}]
+}
+
+func scoreBridge(ws []string, i int) (end int, cue bool) {
+	for ; i < len(ws); i++ {
+		switch ws[i] {
+		case "duoc", "dat":
+			cue = true
+		case "em", "minh", "toi", "co", "la", "bang", "diem", "thi", "cua", "bai":
+		default:
+			return i, cue
+		}
+	}
+	return i, cue
+}
+
+func scoreAt(ws []string, i int, cue bool) (decimal.Decimal, int, bool) {
+	if i == len(ws) {
+		return decimal.Zero, i, false
+	}
+	word := ws[i]
+	end := i + 1
+	if reWrittenScore.MatchString(word) {
+		fraction := ""
+		if i+2 < len(ws) && ws[i+1] == "phay" && reWrittenScore.MatchString(ws[i+2]) {
+			fraction, end = ws[i+2], i+3
+		}
+		unit := end < len(ws) && ws[end] == "diem"
+		if fraction == "" {
+			accented := strings.HasPrefix(word, "wscore")
+			switch {
+			case word == "wscore0" && !unit, !accented && (!unit || !cue):
+				return decimal.Zero, i, false
 			}
 		}
-		if n := m[len(scoreComps)+1]; n != "" && !reUnitNum.MatchString(m[0]) {
-			if d, err := decimal.NewFromString(strings.Replace(n, "negscore", "-", 1)); err == nil {
-				toks = append(toks, tok{num: &d})
+		word = scoreWordDigits(word, fraction)
+	}
+	d, err := decimal.NewFromString(strings.Replace(word, "negscore", "-", 1))
+	if err != nil {
+		return decimal.Zero, i, false
+	}
+	return d, end, true
+}
+
+func scoreEnd(ws []string, i int) bool {
+	if i == len(ws) || whatIfPart(ws, i) != "" {
+		return true
+	}
+	switch ws[i] {
+	case "diem":
+		return i+1 == len(ws) || ws[i+1] != "phan"
+	case "thi": // Không dấu: chỉ nhận «thì» khi sau nó là vế hỏi, không phải «thi 2 tiếng».
+		if i+1 < len(ws) {
+			switch ws[i+1] {
+			case "sao", "tong", "diem", "co", "can", "phai", "duoc", "the", "bao", "may":
+				return true
 			}
 		}
 	}
+	return false
+}
+
+// Không đi xuyên qua một từ không nằm trong danh sách cho phép để ghép một điểm với thành phần.
+func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Decimal, invalid, ambiguous bool) {
 	got = map[string]decimal.Decimal{}
-	for i := 0; i < len(toks); i++ {
-		if i+1 < len(toks) && (toks[i].num != nil) != (toks[i+1].num != nil) {
-			c, n := toks[i], toks[i+1]
-			if c.num != nil {
-				c, n = n, c
-			}
-			if n.num.IsNegative() || n.num.GreaterThan(decimal.NewFromInt(10)) {
-				invalid = true
-			} else if _, dup := got[c.comp]; !dup {
-				got[c.comp] = *n.num
-			}
-			i++
-			continue
+	named := false
+	for _, clause := range reScoreClause.Split(s, -1) {
+		ws := strings.Fields(reScoreIntro.ReplaceAllString(clause, ""))
+		start, cue := scoreBridge(ws, 0)
+		first, end, hasFirst := scoreAt(ws, start, cue)
+		if hasFirst && end < len(ws) && ws[end] == "diem" {
+			end++
 		}
-		if toks[i].num != nil {
-			bare = append(bare, *toks[i].num)
+		hasPart := false
+		for i := 0; i < len(ws); i++ {
+			part := whatIfPart(ws, i)
+			if part == "" {
+				continue
+			}
+			named = true
+			next := i + 2
+			if !hasPart {
+				hasPart = true
+				if hasFirst && end == i {
+					got[part], invalid = first, invalid || scoreOutOfRange(first)
+					i++
+					continue
+				}
+				ambiguous = ambiguous || hasPossibleScore(ws[:i])
+			}
+			j, cue := scoreBridge(ws, next)
+			if value, after, ok := scoreAt(ws, j, cue); ok && scoreEnd(ws, after) {
+				if old, exists := got[part]; exists && !old.Equal(value) {
+					ambiguous = true
+				}
+				got[part], invalid = value, invalid || scoreOutOfRange(value)
+				i = after - 1
+				continue
+			}
+			finish := next
+			for finish < len(ws) && whatIfPart(ws, finish) == "" {
+				finish++
+			}
+			ambiguous = ambiguous || hasPossibleScore(ws[next:finish])
+			i++
+		}
+		if !hasPart && hasFirst && scoreEnd(ws, end) {
+			bare = append(bare, first)
 		}
 	}
-	return got, bare, invalid
+	if named {
+		ambiguous = ambiguous || len(got) == 0 && len(bare) != 0
+		bare = nil
+	}
+	return got, bare, invalid, ambiguous
+}
+
+func hasPossibleScore(ws []string) bool {
+	for i, w := range ws {
+		if reScoreCandidate.MatchString(w) && (w != "wscore0" && w != "khong" || i+1 < len(ws) && ws[i+1] == "diem") {
+			return true
+		}
+	}
+	return false
+}
+
+func scoreOutOfRange(d decimal.Decimal) bool {
+	return d.IsNegative() || d.GreaterThan(decimal.NewFromInt(10))
 }
 
 var (
@@ -92,13 +185,14 @@ var (
 	reNegativeScore  = regexp.MustCompile(`(?:^|[^\p{L}\p{N}])[−-]\s*(\d+(?:[.,]\d+)?)`)
 	reFinalWhatIf    = regexp.MustCompile(`\b(?:thi cuoi|bai (?:thi )?cuoi)(?: ky)?\b`)
 	reAccentNumber   = regexp.MustCompile(`[\p{L}]+`)
-	reWordScore      = regexp.MustCompile(`\b((?:cuoi ky|giua ky|qua trinh|hang tuan|bai tap|chuyen can)(?: (?:em|minh|toi|duoc|dat|co|bang|la|diem))*) ` + scoreWordNumber + `( (?:diem|hoc|tuan|buoi|ngay|thang|lan|bai|nam))?\b`)
-	reWordScoreFirst = regexp.MustCompile(`\b((?:duoc|dat|co|bang) )` + scoreWordNumber + `( diem)?( (?:cuoi ky|giua ky|qua trinh|hang tuan|bai tap|chuyen can))\b`)
-	reScoreWordCue   = regexp.MustCompile(`\b(?:duoc|dat)\b`)
-	reScoreNegated   = regexp.MustCompile(`\b(?:khong|wscore0) (?:phai |(?:(?:the|he|con|phai) )*(?:duoc|dat|co|bang|la) )(?:diem )?(?:\d|(?:` + scoreWordPart + `)\b)`)
-	reWordRevision   = regexp.MustCompile(`\b((?:duoc|dat) )` + scoreWordNumber + `( diem)?\b`)
-	reIfThen         = regexp.MustCompile(`\bthi_\b`)
-	reRevisedScore   = regexp.MustCompile(`^(?:(?:the|vay|con|roi|neu) )*(?:(?:diem )?(?:cuoi ky|giua ky|qua trinh|hang tuan|bai tap|chuyen can) )?(?:(?:em|minh|toi|duoc|dat|la|bang|doi thanh|thay bang) )*(?:[0-9]+(?:\.[0-9]+)?)(?: diem)?(?: (?:thi sao|thi the nao|duoc khong|a|nhe|nha))*$`)
+	reScorePunct     = regexp.MustCompile(`[,;!?.\n]+`)
+	reScoreBut       = regexp.MustCompile(`(?i)\bmà(?:[^\p{L}\p{N}]|$)`)
+	reScoreClause    = regexp.MustCompile(`\b(?:qsep|qthen|va|ma|roi)\b`)
+	reScoreIntro     = regexp.MustCompile(`^\s*(?:(?:neu|gia (?:su|du|dinh|nhu)|the|vay|con|thu|doi thanh|thay bang)\s+)*`)
+	reWrittenScore   = regexp.MustCompile(`^(?:` + scoreWordPart + `)$`)
+	reScoreCandidate = regexp.MustCompile(`^(?:` + scoreWordPart + `|(?:negscore)?\d+(?:\.\d+)?)$`)
+	reNonGradeAsk    = regexp.MustCompile(`\b(on (?:gi|thi|tap)|hoc (?:gi|phan nao)|khi nao|bao gio|luc nao|ngay nao|may gio)\b`)
+	reRevisionTail   = regexp.MustCompile(`^(?:$|(?:(?:qthen|thi) (?:sao|the nao)|duoc (?:khong|wscore0)|a|nhe|nha)(?: (?:a|nhe|nha))?$)`)
 )
 
 // targetLetter: «cần thi cuối kỳ mấy điểm để được B?» → "B"; không phải câu như vậy → "".
@@ -112,10 +206,7 @@ func targetLetter(text, s string) string {
 	return ""
 }
 
-const (
-	scoreWordPart   = `wscore(?:10|[0-9])|muoi|mot|hai|ba|bon|nam|sau|bay|tam|chin|khong`
-	scoreWordNumber = `(` + scoreWordPart + `)(?: phay (` + scoreWordPart + `))?`
-)
+const scoreWordPart = `wscore(?:10|[0-9])|muoi|mot|hai|ba|bon|nam|sau|bay|tam|chin|khong`
 
 func conditionScoreText(text string) string {
 	// Nhận đúng chữ số có dấu trước khi bỏ dấu. «sau» không thành «sáu».
@@ -126,40 +217,13 @@ func conditionScoreText(text string) string {
 		}
 		return w
 	})
-	text = reScoreExcluded.ReplaceAllString(text, " _ ")
-	s := scoreText(reNegativeScore.ReplaceAllString(text, " negscore$1"))
-	if reScoreNegated.MatchString(s) {
-		return ""
-	}
-	s = reFinalWhatIf.ReplaceAllString(s, "cuoi ky")
-	s = reIfThen.ReplaceAllString(s, "thi")
-	s = reWordScoreFirst.ReplaceAllStringFunc(s, func(m string) string {
-		p := reWordScoreFirst.FindStringSubmatch(m)
-		if !isWordScore(p[1], p[2], p[3], p[4]) {
-			return m
-		}
-		return p[1] + scoreWordDigits(p[2], p[3]) + p[4] + p[5]
-	})
-	return reWordScore.ReplaceAllStringFunc(s, func(m string) string {
-		p := reWordScore.FindStringSubmatch(m)
-		if !isWordScore(p[1], p[2], p[3], p[4]) {
-			return m
-		}
-		return p[1] + " " + scoreWordDigits(p[2], p[3]) + p[4]
-	})
-}
-
-func isWordScore(prefix, whole, fraction, unit string) bool {
-	if unit != "" && unit != " diem" {
-		return false
-	}
-	if fraction != "" {
-		return true
-	}
-	if whole == "wscore0" || whole == "khong" {
-		return unit == " diem"
-	}
-	return strings.HasPrefix(whole, "wscore") || unit == " diem" && reScoreWordCue.MatchString(prefix)
+	text = reScoreExcluded.ReplaceAllString(text, " qpercent ")
+	text = reNegativeScore.ReplaceAllString(text, " negscore$1")
+	text = reDecimal.ReplaceAllString(text, "${1}dotx${2}")
+	text = reAccentedThen.ReplaceAllString(text, " qthen ")
+	text = reScoreBut.ReplaceAllString(text, " qsep ")
+	text = reScorePunct.ReplaceAllString(text, " qsep ")
+	return reFinalWhatIf.ReplaceAllString(scoreText(text), "cuoi ky")
 }
 
 func scoreWordDigits(whole, fraction string) string {
@@ -181,28 +245,43 @@ func asksWhatIf(text string) bool {
 	return ok
 }
 
-const replyWhatIfRange = "Bạn cho mình điểm giả định từ 0 đến 10 nhé."
+const (
+	replyWhatIfRange   = "Bạn cho mình điểm giả định từ 0 đến 10 nhé."
+	replyWhatIfClarify = "Bạn muốn giả định điểm nào, bao nhiêu?"
+	replyWhatIfPick    = "Bạn muốn tính tổng kết theo điểm cuối kỳ giả định hay tìm điểm cần để đạt điểm chữ?"
+)
 
 // parseWhatIf dùng chung cho chọn đường và args của tool. Một điểm trần trụi chỉ là CK khi câu đã hỏi tổng kết theo giả định.
 func parseWhatIf(text string) (WhatIfArgs, bool) {
 	s := conditionScoreText(text)
-	got, bare, invalid := assumedScores(s)
 	letter := targetLetter(text, s)
-	if letter != "" || reIfWord.MatchString(s) || reTotalAsk.MatchString(s) && reHowMuch.MatchString(s) {
+	conditional := reIfWord.MatchString(s)
+	total := reTotalAsk.MatchString(s) && reHowMuch.MatchString(s)
+	if letter != "" || conditional || total {
+		if letter == "" && !total && reNonGradeAsk.MatchString(s) {
+			return WhatIfArgs{}, false
+		}
+		got, bare, invalid, ambiguous := assumedScores(s)
+		if ambiguous {
+			if conditional {
+				return WhatIfArgs{clarify: replyWhatIfClarify}, true
+			}
+			return WhatIfArgs{}, false
+		}
 		if invalid {
 			return WhatIfArgs{clarify: replyWhatIfRange}, true
 		}
 		if letter != "" {
 			if _, hasFinal := got["final"]; hasFinal {
-				return WhatIfArgs{clarify: "Bạn muốn tính tổng kết theo điểm cuối kỳ giả định hay tìm điểm cần để đạt điểm chữ?"}, true
+				return WhatIfArgs{clarify: replyWhatIfPick}, true
 			}
 			return WhatIfArgs{TargetLetter: letter, Assumed: got}, true
 		}
 		if len(got) > 0 {
 			return WhatIfArgs{Assumed: got}, true
 		}
-		if len(bare) == 1 && reIfWord.MatchString(s) && reTotalAsk.MatchString(s) && asksScore(s) {
-			if bare[0].IsNegative() || bare[0].GreaterThan(decimal.NewFromInt(10)) {
+		if len(bare) == 1 && conditional && total && asksScore(s) {
+			if scoreOutOfRange(bare[0]) {
 				return WhatIfArgs{clarify: replyWhatIfRange}, true
 			}
 			got["final"] = bare[0]
@@ -217,41 +296,44 @@ func reviseWhatIf(prev PreviousTurn, text string) *WhatIfArgs {
 	if prev.Discard || !prev.Personal || prev.Text == "" {
 		return nil
 	}
-	k := reWordRevision.ReplaceAllStringFunc(conditionScoreText(text), func(m string) string {
-		p := reWordRevision.FindStringSubmatch(m)
-		if !isWordScore(p[1], p[2], p[3], p[4]) {
-			return m
-		}
-		return p[1] + scoreWordDigits(p[2], p[3]) + p[4]
-	})
-	if !reRevisedScore.MatchString(k) {
+	k := reScoreIntro.ReplaceAllString(strings.TrimSuffix(conditionScoreText(text), " qsep"), "")
+	ws := strings.Fields(k)
+	start, _ := scoreBridge(ws, 0)
+	part := whatIfPart(ws, start)
+	if part != "" {
+		ws = ws[start+2:]
+		ws = strings.Fields(reScoreIntro.ReplaceAllString(strings.Join(ws, " "), ""))
+	}
+	start, cue := scoreBridge(ws, 0)
+	value, end, ok := scoreAt(ws, start, cue)
+	if !ok {
+		return nil
+	}
+	if end < len(ws) && ws[end] == "diem" {
+		end++
+	}
+	if !reRevisionTail.MatchString(strings.Join(ws[end:], " ")) {
 		return nil
 	}
 	old, ok := parseWhatIf(prev.Text)
 	if !ok || len(old.Assumed) == 0 {
 		return nil
 	}
-	got, bare, invalid := assumedScores(k)
-	if invalid || len(bare) == 1 && (bare[0].IsNegative() || bare[0].GreaterThan(decimal.NewFromInt(10))) {
+	if scoreOutOfRange(value) {
 		return &WhatIfArgs{clarify: replyWhatIfRange}
 	}
-	if len(got) == 1 {
-		for part, n := range got {
-			if part == "final" && old.TargetLetter != "" {
-				return &WhatIfArgs{clarify: "Bạn muốn tính tổng kết theo điểm cuối kỳ giả định hay tìm điểm cần để đạt điểm chữ?"}
-			}
-			old.Assumed[part] = n
+	if part != "" {
+		if part == "final" && old.TargetLetter != "" {
+			return &WhatIfArgs{clarify: replyWhatIfPick}
 		}
+		old.Assumed[part] = value
 		return &old
-	}
-	if len(bare) != 1 {
-		return nil
 	}
 	if len(old.Assumed) != 1 {
 		return &WhatIfArgs{}
 	}
 	for part := range old.Assumed {
-		old.Assumed[part] = bare[0]
+		old.Assumed[part] = value
 	}
 	return &old
 }

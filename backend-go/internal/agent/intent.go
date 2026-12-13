@@ -155,28 +155,44 @@ func DetectIntent(text string) Intent {
 const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
 
 var (
-	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|neu|doc|in)(?: ra)?(?: (?:ho )?ten)?)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
-	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:co diem|diem (?:cao|thap|nhieu|it)|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
+	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|in)(?: ra)?(?: (?:ho )?ten)?|(?:neu|doc) (?:ho )?ten)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
+	reWhoSubject      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao)\b`)
+	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:(?:da|vua|moi) (?:thi )?|thi )?(?:(?:co|duoc|dat|bi) (?:muc |so )?diem|diem (?:cao|thap|nhieu|it)|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
 	reYesNoWho        = regexp.MustCompile(`\b(?:co|lieu co) (?:ai|` + resultPerson + ` nao)\b`)
+	reWantNames       = regexp.MustCompile(`\b(?:cho|noi|doc) (?:em|minh|toi) (?:biet )?(?:ho )?ten\b`)
 	reResultTerms     = regexp.MustCompile(`\b(ket qua|da nop|chua nop|xep hang|di muon|vang|chuyen can)\b`)
 	reRelativeResults = regexp.MustCompile(`\b(cao hon|thap hon|hon diem|kem diem|bang diem|nhieu hon|it hon)\b`)
 	reIfAccented      = regexp.MustCompile(`(?i)\bnếu\b`)
-	rePolicyThen      = regexp.MustCompile(`\bthi_ (?:\S+)|\bthi (?:bi|co|duoc|se|phai|can|mat|tru|cam|xu ly)\b`)
+	reAccentedThen    = regexp.MustCompile(`(?i)\bthì(?:[^\p{L}\p{N}]|$)`)
+	reBarePolicyThen  = regexp.MustCompile(`\bthi (?:bi|co|duoc|se|phai|can|mat|tru|cam|xu ly)\b`)
 )
 
 // asksOtherResults không cần biết tên ai: yêu cầu nhận diện người gắn kết quả là hỏi hộ, còn đếm hoặc so thống kê thì không.
 func asksOtherResults(text string) bool {
+	sawWho := false
 	for _, part := range reClause.Split(text, -1) {
 		// «Nếu» có dấu khác «nêu». Chỉ bỏ vế điều kiện; vẫn kiểm yêu cầu ở sau «thì».
-		k := keyText(reIfAccented.ReplaceAllString(part, "gia su"))
-		k = strings.ReplaceAll(k, "thi_ sinh", "thi sinh")
-		if loc := rePolicyThen.FindStringIndex(k); loc != nil {
-			k = k[loc[0]:]
+		k := keyText(reAccentedThen.ReplaceAllString(reIfAccented.ReplaceAllString(part, "gia su"), " qthen "))
+		if _, tail, found := strings.Cut(k, " qthen "); found {
+			k = tail
+		} else if at := reBarePolicyThen.FindStringIndex(k); at != nil {
+			lead := k[:at[0]]
+			// Không dấu thì chỉ bỏ «thi» nếu phần trước thực sự có điều kiện.
+			if reIfWord.MatchString(lead) && !reIdentities.MatchString(lead) || reWhoSubject.MatchString(lead) && reResultTerms.MatchString(lead) {
+				k = k[at[0]:]
+			}
 		}
-		if reWhoResults.MatchString(k) && !reYesNoWho.MatchString(k) && !strings.HasPrefix(k, "gia su ") {
+		wantNames := reWantNames.MatchString(k)
+		if reWhoResults.MatchString(k) && !strings.HasPrefix(k, "gia su ") {
+			sawWho = true
+			if !reYesNoWho.MatchString(k) {
+				return true
+			}
+		}
+		if wantNames && sawWho {
 			return true
 		}
-		if reIdentities.MatchString(k) && (asksScore(k) || asksAttendance(k) || reResultTerms.MatchString(k) || reRelativeResults.MatchString(k)) {
+		if (reIdentities.MatchString(k) || wantNames && reWhoSubject.MatchString(k)) && (asksScore(k) || asksAttendance(k) || reResultTerms.MatchString(k) || reRelativeResults.MatchString(k)) {
 			return true
 		}
 	}

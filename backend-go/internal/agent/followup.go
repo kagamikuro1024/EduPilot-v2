@@ -97,7 +97,7 @@ func knowledgePart(text string) string {
 		if c == "" || DetectIntent(c) != IntentCourseQA || !reKnowledge.MatchString(k) || hasPersonalKeyword(c) || refersSelf(c) && len(strings.Fields(k)) < 5 {
 			continue
 		}
-		if got, bare, invalid := assumedScores(scoreText(c)); invalid || len(got) > 0 || len(bare) > 0 && reTotalAsk.MatchString(scoreText(c)) {
+		if got, bare, invalid, ambiguous := assumedScores(conditionScoreText(c)); invalid || ambiguous || len(got) > 0 || len(bare) > 0 && reTotalAsk.MatchString(k) {
 			continue
 		}
 		keep = append(keep, c)

@@ -249,6 +249,13 @@ func TestIdentifiableClassResultsRejectedWithGateOnAndOff(t *testing.T) {
 			"neu ten nhung ban co diem thap hon",
 			"Ai đi muộn thì cho em tên các bạn đi muộn.",
 			"Thí sinh nào đã nộp bài?",
+			"Ai trong lớp có mức điểm thấp hơn em?",
+			"Cho em biết ai đạt 9 điểm rồi?",
+			"Cho em tên các bạn thi được 9 điểm",
+			"Nêu tên các bạn thi được điểm tối đa",
+			"neu ten cac sv thi duoc 8 diem",
+			"Ai đã thi được 8 điểm, cho em biết tên?",
+			"Cho em biết có ai điểm cao hơn em, cho em biết tên?",
 		} {
 			r, _ := directRig(t)
 			var embeds int
@@ -286,6 +293,9 @@ func TestIdentifiableClassResultsRejectedWithGateOnAndOff(t *testing.T) {
 		"neu sinh vien vang 4 buoi thi bi tru may diem",
 		"sv nao vang 3 buoi thi co bi cam thi hk",
 		"liet ke ten may bt e nop muon",
+		"Có ai thi được điểm tối đa không, không cần tên?",
+		"Thi được 9 điểm thì có qua môn không?",
+		"Ai điểm danh lớp mình?",
 	} {
 		for _, on := range []bool{false, true} {
 			r, _ := directRig(t)

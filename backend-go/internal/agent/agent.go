@@ -101,9 +101,14 @@ type Outcome struct {
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
 func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outcome, error) {
 	prev := ""
-	if !in.Previous.Discard && (in.Previous.Text == "" || DetectIntent(in.Previous.Text) != IntentCrisis) {
-		in.whatIf = reviseWhatIf(in.Previous, in.Text)
-		prev = followUpOf(in) // "" = câu tự đứng được
+	if !in.Previous.Discard {
+		crisis := in.Previous.Text != "" && DetectIntent(in.Previous.Text) == IntentCrisis
+		if !crisis {
+			in.whatIf = reviseWhatIf(in.Previous, in.Text)
+		}
+		if !in.RoutingReady || !crisis {
+			prev = followUpOf(in) // "" = câu tự đứng được
+		}
 	}
 	cl, err := a.An.analyze(ctx, tc, in, prev != "")
 	if err != nil {
