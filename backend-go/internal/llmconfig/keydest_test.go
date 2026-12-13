@@ -91,15 +91,15 @@ func TestStoredKeyNeverReachesNewHost(t *testing.T) {
 	id := x.obj(t)["id"].(string)
 	for _, skip := range []bool{false, true} {
 		y := r.do(t, adm, "PUT", "/admin/llm/providers/"+id, map[string]any{"type": "openai_compatible", "name": "Cũ", "base_url": other.URL + "/v1", "skip_verify": skip, "version": 1})
-		require.Equal(t, 422, y.code, y.body)
+		require.Equal(t, 422, y.status, string(y.body))
 		require.Contains(t, string(y.body), "Đổi địa chỉ thì nhập lại khoá.")
 		require.Contains(t, string(y.body), `"api_key"`)
 	}
 	z := r.do(t, adm, "POST", "/admin/llm/providers/"+id+"/test", map[string]any{"base_url": other.URL + "/v1"})
-	require.Equal(t, 422, z.code, z.body)
+	require.Equal(t, 422, z.status, string(z.body))
 	require.Zero(t, hits.Load(), "không lời gọi nào tới máy chủ mới")
 	// có khoá mới thì được thử
 	w := r.do(t, adm, "POST", "/admin/llm/providers/"+id+"/test", map[string]any{"base_url": other.URL + "/v1", "api_key": "khoá mới"})
-	require.Equal(t, 200, w.code, w.body)
+	require.Equal(t, 200, w.status, string(w.body))
 	require.Positive(t, hits.Load())
 }

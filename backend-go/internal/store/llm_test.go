@@ -26,7 +26,7 @@ func TestLLMSchema(t *testing.T) {
 		"llm_providers": {
 			"id": idCol, "type": {"text", nn, ""}, "name": {"text", nn, ""}, "base_url": {"text", nl, ""},
 			"api_key_enc": {"bytea", nl, ""}, "enabled": {"boolean", nn, "true"},
-			"rpm_limit": {"integer", nl, ""}, "tpm_limit": {"integer", nl, ""},
+			"rpm_limit": {"integer", nl, ""}, "tpm_limit": {"integer", nl, ""}, "daily_call_limit": {"integer", nl, ""},
 			"last_test_ok": {"boolean", nl, ""}, "last_test_at": {ts, nl, ""}, "last_test_error": {"text", nl, ""},
 			"version": {"integer", nn, "1"}, "created_at": created, "updated_at": created,
 		},
