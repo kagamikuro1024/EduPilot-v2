@@ -77,7 +77,7 @@ So theo các tệp đổi sau `49333eca` và các chỗ SRS chỉ đích danh. �
 | 14 | #43 **đã có**: mô hình quyết định dùng chung `ProviderSection.tsx` và `ProviderForm.tsx`; không sửa mẫu nhập riêng đã bị xoá khỏi `DecisionSection.tsx`. Còn S14-1…8; nhãn «Test kết nối» nằm ở `ProviderSection.tsx:99`, thử cả cấu hình thường lẫn Jev. Giữ các ca đổi địa chỉ cần nhập lại khoá, không hiện lại khoá và giới hạn lượt mỗi ngày. |
 | 15 | Không đổi tệp đăng nhập hay trang giới thiệu từ mốc gốc. `app/login/LoginForm.tsx:87–95` đã có `method="post"`, `name` và `autocomplete` từ #31; giữ nguyên. Vẫn cần 8 ảnh sau PR-04…12 và duyệt ảnh trước/sau trước khi merge theo K7. |
 
-**Cổng CI:** workflow hiện chạy `ui-antipatterns.sh` và `lint-selftest.sh`, không gọi `ui-antipatterns.sh --selftest`. Điều kiện merge mục 6 vẫn cần kết quả lệnh `--selftest` riêng trên Linux; không dùng kết quả lint thay thế.
+**Cổng CI:** workflow chạy `ui-antipatterns.sh` trên mã thật. Bước `lint-selftest.sh` gọi `ui-antipatterns.sh --selftest` và kiểm đủ số phép. Đọc kết quả bước này trên CI Linux; lượt soát chỉ có số đo Mac ở trên.
 
 ## 3. Các PR
 
