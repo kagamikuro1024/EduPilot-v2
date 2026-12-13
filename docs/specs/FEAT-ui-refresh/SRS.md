@@ -259,8 +259,8 @@ Giữ tên `--ep-*`. Chỉ `shared/styles/tokens.css` được ghi mã màu. T�
 | `--ep-ink` | `#231F20` | giữ | 16,3 / 15,0 / 14,2 | chữ chính |
 | `--ep-ink-2` | ≈ `#514443` | `#4D4D4D` | 8,5 / 7,8 / 7,4 | chữ phụ |
 | `--ep-ink-3` | ≈ `#746968` | `#666666` | 5,7 / 5,3 / 5,0 | meta, placeholder |
-| `--ep-rule` | ≈ `#E3D8D7` | `#DEDEDE` | trang trí | đường kẻ, viền ô nhập |
-| `--ep-control-border` | chưa có | `#858585` | 3,7 / 3,4 / 3,2 (cần ≥ 3) | viền ô tích, nút tròn, rãnh công tắc tắt, viền mục đang chọn của bộ chọn |
+| `--ep-rule` | ≈ `#E3D8D7` | `#DEDEDE` | trang trí | đường kẻ và viền không dùng để nhận biết điều khiển |
+| `--ep-control-border` | chưa có | `#858585` | 3,7 / 3,4 / 3,2 (cần ≥ 3) | viền ô nhập, ô tích, nút tròn, rãnh công tắc tắt, viền mục đang chọn của bộ chọn (P-11-192) |
 | `--ep-primary` | chưa có | `var(--ep-red)` | chữ trắng 5,6 | nền nút chính. **Chỗ duy nhất phải sửa** nếu muốn nút màu mực (khi đó 16,3) |
 | `--ep-primary-hover` | chưa có | `var(--ep-red-hover)` | chữ trắng 7,6 | |
 | `--ep-on-primary` | chưa có | `#FFFFFF` | – | chữ trên nút chính |
@@ -315,7 +315,7 @@ Hiện có 121 chỗ `var(--ep-red)`. Sau PR-01 và PR-02, danh sách **Giữ** 
 
 | Token / lớp | Cũ | Mới |
 | --- | --- | --- |
-| `app/layout.tsx` `weight` | 400, 600, 700 | **400, 500, 600**. Vẫn ba tệp phông, không nặng thêm |
+| `app/layout.tsx` `weight` | 400, 600, 700 | **400, 500, 600**. Ghi số byte phông thực tải theo T4; không suy từ số mức độ đậm. |
 | `--ep-text-page` / `.ep-page-title` | 28 / 680 / −0,02em | 28 / 600 / −0,01em |
 | `--ep-text-section` / `.ep-section-title` | 20 / 600 / −0,01em | 20 / 600 / 0 |
 | `--ep-text-item` / `.ep-item-title` | 16 / 600 | 16 / **500** |
@@ -355,11 +355,11 @@ Không đổi: khoảng cách, bề rộng trang (đọc 800, làm việc tối 
 | # | Kiểm | Đạt khi |
 | --- | --- | --- |
 | T1 | Màu tính được của token | khớp bảng 3.1; `surface-subtle`, `surface-strong`, `rule`, `ink-2`, `ink-3` có R = G = B |
-| T2 | `contrast.spec.ts` | thêm `amber-text`, `on-primary / primary`, `control-border` (≥ 3) trên ba nền |
+| T2 | `contrast.spec.ts` | thêm `amber-text`, `on-primary / primary`, `control-border` (≥ 3:1) trên ba nền; PR-02 kiểm thêm màu viền thực của ô trống chưa focus theo 5.6 |
 | T3 | Đổi `--ep-primary` sang `var(--ep-ink)` trong test | nút chính, nút Gửi, nút trang giới thiệu đổi theo, không chỗ nào khác đổi |
-| T4 | Phông | nạp 400, 500, 600; không gọi Google; chữ 500 khác chữ 400 |
+| T4 | Phông | nạp 400, 500, 600; không gọi Google; chữ 500 khác chữ 400. Ghi tổng byte phông thực tải của `/` và `/chat` ở bản mốc và bản PR trong lượt T6. |
 | T5 | Một màn thường (Sinh viên, không có cảnh báo) | điểm đỏ chỉ ở logo, số trên chuông và cột Rủi ro |
-| T6 | LCP trang chủ và `/chat` | không chậm hơn bản trước quá 5 % |
+| T6 | LCP `/` chưa đăng nhập và `/chat` đã đăng nhập | Từng trang: trung vị 5 lượt của PR không chậm hơn trung vị 5 lượt ở commit cha quá 5%. Cùng máy CI, dữ liệu, cấu hình trình duyệt/mạng, phiên của từng trang và cache lạnh mỗi lượt. Ghi SHA hai bản, trung vị mỗi trang và byte phông (P-11-195). |
 
 ## 4. Bảng từ và ngày giờ
 
@@ -402,7 +402,8 @@ Một nguồn: `shared/lib/datetime.ts`. Cấm `toLocaleDateString`, `toLocaleTi
 | `RealAttendance.tsx`: giờ điểm danh và giờ lưu tại buổi đang xem; `RealCalendar.tsx`: giờ trong ô ngày; `SessionsDrawer.tsx`: cột «Giờ» và giờ trong ngày đã chọn; `CheckinScreen.tsx` và `RealMe.tsx`: giờ điểm danh riêng | `formatTime` vì ngày đã có trong ngữ cảnh |
 | `IntegrationsSettings.tsx`: lần kiểm tra đã chạy | `formatWhen` |
 | `AdminAudit.tsx:22` | `formatWhen`; bỏ giây |
-| `AdminView.tsx:19,46`, `RequestDrawer.tsx:30` | `longDate`, `formatWhen` |
+| `AdminView.tsx`: cột «Ngày» (`day`, dạng `YYYY-MM-DD`) | Định dạng ngày lịch trong `datetime.ts`; giữ nguyên ngày ghi trong chuỗi. Không dựng nửa đêm theo giờ máy rồi đổi múi giờ (P-11-193). |
+| `AdminView.tsx`: giờ của yêu cầu, `RequestDrawer.tsx`: giờ chi tiết | `formatWhen` |
 | `KnowledgeGap.tsx:14–15` | `formatDay`, `formatTime` |
 
 Số: giữ `toLocaleString("vi-VN")` cho số đếm. Ô `type="date"` và `datetime-local` giữ bộ chọn của trình duyệt (F-31 trong bảng truy vết).
@@ -455,7 +456,7 @@ Nơi gọi phải thêm `danger`: `KnowledgeBox.tsx:64` (Gỡ), `ProfileNotes.ts
 | --- | --- |
 | ≥ 720 | nền trắng, viền 1 px `rule`, bo 12, đệm 24, **không bóng** |
 | `< 720` | **không viền, không bo, không nền, đệm 0**; nội dung nằm thẳng trên trang. Lề trang 12 → **16** |
-| `bareMobile` | xoá prop, vì thành mặc định. Giữ luật màn thấp cảm ứng (`max-height: 500px`) cho `/chat` |
+| `bareMobile`, `Split.barePanel` | PR-02 gỡ cả prop, CSS cũ, đường chuyển tiếp trong `Layout.tsx` và nơi dùng trong `RealChat.tsx`. PR-13 mới bỏ khung ngoài của chat ở mọi bề rộng (P-11-194); giữ luật màn thấp cảm ứng (`max-height: 500px`). |
 | Lồng nhau | cấm. `InlineNotice` nằm trong Panel mà chỉ để báo rỗng thì thay bằng `EmptyState` |
 | Hai Panel liền nhau `< 720` | cách 32 px, không thêm đường kẻ: tiêu đề mục đã tách |
 | `fault`, `Split`, `PanelSection` | giữ |
@@ -483,7 +484,7 @@ Khi nào **không** cần Panel: một vùng chỉ có một danh sách hoặc m
 | Nơi đến là một trang | `rowHref`. Nội dung ô `primary` được bọc trong **một `<a>` thật**: mở tab mới, trình đọc màn hình đọc được |
 | Mở ngăn kéo, khung tại chỗ | `onRowClick`. Ô `primary` được bọc trong một `<button>` |
 | Cả hàng ở máy tính | `onClick` trên `<tr>` cho chuột; bỏ qua khi bấm vào `a, button, input, select, label` và khi đang bôi đen chữ. **Bỏ `tabIndex` trên `<tr>`**: bàn phím đi qua liên kết hoặc nút ở ô đầu |
-| Dấu hiệu | cột cuối tự thêm `›` 16 px `ink-3`, `aria-hidden`; `chevron={false}` để tắt |
+| Dấu hiệu | chỉ hàng có đích mới có `›` 16 px `ink-3`, `aria-hidden`; `chevron={false}` có thể ẩn trên hàng có đích. Hàng không có đích không bấm được, không sinh link hoặc nút mở hàng; ví dụ kết quả thi không có `attempt_id` (P-11-191). |
 | Danh sách `< 720` | `<li>` là khung; liên kết hoặc nút ở dòng tên phủ cả hàng bằng `::after { inset: 0 }`; điều khiển khác nằm trên (`position: relative; z-index: 1`). **Xoá** `div role="button"` và `<Link>` bọc cả hàng |
 | Nơi gọi | Ô `primary` không tự trả về `<a>` hay `<button>`. Sửa các nơi gọi có tương tác: `AssignmentsTab.tsx`, `UnmatchedTab.tsx`, `RealDocuments.tsx`, `AdminAudit.tsx` theo PR của màn. Riêng `RealStudents.tsx`, `QueueTab.tsx` và `DataTableVirtual.tsx` chuyển cùng PR-03 (P-11-190). |
 
@@ -492,6 +493,8 @@ PR-03 truyền `rowHref` tới `DataTableVirtual.tsx`, cùng hành vi mở hàng
 `< 720`, dạng danh sách: dòng 1 là tên 16 / 500; dòng 2 là các giá trị 14 `ink-2` cách nhau bằng « · », **không tiền tố «Email:», «Vai trò:»**. Cột nào cần nhãn mới hiểu được (ví dụ điểm) thì đặt `mobileLabel`.
 
 ### 5.4 ActionRow
+
+PR-02 gỡ `noDot` ở `ActionList.tsx` và nơi gọi trong `RealCalendar.tsx`; việc dùng dòng lịch theo mục 6 vẫn thuộc PR của màn (P-11-194).
 
 | | Mới |
 | --- | --- |
@@ -532,7 +535,7 @@ Không có chỗ cho câu mô tả. Không kèm chữ «Bật / Tắt» cạnh c
 | `Switch` | bật: mực (giữ). Tắt: rãnh `--ep-control-border` (cũ `rule`, gần như không thấy). Nhãn của `Switch` dùng bố cục `SettingRow`. Xoá prop `description` |
 | `Checkbox`, nút tròn | viền `control-border`, chọn: mực |
 | `Range` (mới, trong `Field.tsx`) | thay `.range` ở Cài đặt lớp; `accent-color: var(--ep-ink)`; hộp bấm 36, cảm ứng 44; `aria-valuetext` có đơn vị |
-| `Input`, `Select`, `Textarea` | cỡ 16; viền `rule`, rê `ink-3`, focus viền mực + vòng focus; lỗi viền đỏ + câu lỗi 13 |
+| `Input`, `Select`, `Textarea` | cỡ 16; viền `control-border`, rê `ink-3`, focus viền mực + vòng focus; lỗi viền đỏ + câu lỗi 13. Kiểm tương phản ≥ 3:1 của viền thực trên ô trống chưa focus so với nền kề, gồm 375 px (P-11-192). |
 | `Field.helper` | giữ prop, nhưng chỉ cho câu có trong bảng 2.4 hoặc luật nhập mà thiếu thì nhập sai (ví dụ độ dài mật khẩu). «Để trống nếu không giới hạn.» → placeholder «Không giới hạn» |
 
 ### 5.7 SegmentedControl và Tabs
@@ -551,6 +554,8 @@ Không có chỗ cho câu mô tả. Không kèm chữ «Bật / Tắt» cạnh c
 | `title` | 16 / 500, ≤ 40 ký tự, không dấu chấm cuối |
 | `hint` (mới) | một câu 14 `ink-2`. **Chỉ dùng cho câu có trong bảng 2.4** |
 | `action` | tối đa một nút `secondary`; không trùng nút ở đầu trang |
+
+Khi quét `hint`, chỉ kiểm prop của `EmptyState` trong mã giao diện, không đếm prop cùng tên của nút hay ví dụ trong `/dev/ui`. Chỉ C-1 và C-2 được dùng ở màn người dùng (P-11-193).
 
 Căn **trái**, đệm dọc 24 (cũ: giữa, 64). Nằm đúng chỗ nội dung sẽ hiện. Không icon. Trạng thái rỗng do lọc: tiêu đề «Không có … khớp» + «Bỏ lọc».
 
@@ -581,9 +586,9 @@ Chưa chọn một lớp cụ thể, áp cho mọi màn theo lớp:
 | K1 | `/dev/ui` ở 1440 và 390 | có đủ trạng thái của thành phần PR sửa ở 5.1–5.9; axe 0 lỗi |
 | K2 | Panel, route PR sửa trong `frame.spec.ts` | không `box-shadow`; `< 720`: viền 0, đệm 0, mép nội dung 16 |
 | K3 | Không phần tử tương tác lồng nhau | quét phần PR sửa ở 390 theo vai: không `a, button, [role=button], input` nằm trong `a, button, [role=button]`; PR-15 quét toàn bộ route thuộc sprint |
-| K4 | Hàng có `rowHref` | Ctrl / ⌘ + bấm tên mở tab mới; Tab đi qua mỗi hàng đúng một lần; Enter mở; trình đọc màn hình thấy liên kết |
+| K4 | Hàng có đích | Mỗi đích của hàng có một điểm Tab để Enter mở; ô tích, menu và nút độc lập vẫn Tab tới được. Link thật mở tab mới bằng Ctrl / ⌘ + bấm. Hàng không đích không có mũi tên và không có điểm Tab để mở hàng. |
 | K5 | Bấm nút trong hàng, bôi đen chữ trong hàng | không mở hàng |
-| K6 | Bảng 1.000 dòng | ≤ 60 dòng trong DOM, trang cuộn được, đầu bảng dính ngay dưới thanh trên |
+| K6 | Bảng 1.000 dòng | ≤ 60 dòng trong DOM, cuộn cùng trang, đầu bảng dính dưới thanh trên trừ bảng rộng ở 5.3. Tính lại độ lệch đầu bảng khi kích thước đổi, kể cả khi bộ lọc phía trên đổi chiều cao. Kiểm mở dòng 60 rồi quay lại, đổi bộ lọc và bề rộng 375 px: không nhảy sang hàng khác. |
 | K7 | Không khung cuộn dọc trong trang | trừ Sổ điểm, ô `Split` (Hộp thư, Chat, duyệt bài), `Drawer`, ô code |
 | K8 | `pagination` ở bảng thường | có «Tải thêm»; lỗi trang 2 không làm mất trang 1 |
 | K9 | `SettingRow` | lưu xong thấy «Đã lưu» rồi mất; lỗi 409 và 500 quay về giá trị cũ, có «Thử lại» |
@@ -601,7 +606,7 @@ Chưa chọn một lớp cụ thể, áp cho mọi màn theo lớp:
 
 | # | Tiêu chí chung, mọi màn PR chạm tới |
 | --- | --- |
-| G1 | 1440 và 390: không tràn ngang; `frame.spec.ts` 0 sai lệch ở bốn trạng thái có dữ liệu, rỗng, đang tải, lỗi |
+| G1 | 1440 và 390: `frame.spec.ts` 0 sai lệch ở bốn trạng thái có dữ liệu, rỗng, đang tải, lỗi. Kiểm không tràn ngang ở 1440, 390 và 375 trước merge; cho cuộn ngang **bên trong** bảng rộng theo 5.3. |
 | G2 | axe 0 lỗi ở hai bề rộng, gồm khi menu, ngăn kéo, hộp thoại đang mở |
 | G3 | Không phần tử tương tác lồng nhau (K3) |
 | G4 | Đỏ chỉ ở chỗ có trong danh sách «Giữ» của 3.2; tối đa một nút chính mỗi vùng làm việc |
@@ -906,7 +911,7 @@ Tệp: `chat/RealChat.tsx`, `ChatSessionSheet.tsx`, `ChatScreen.module.css`, `Re
 
 | # | Lỗi | Sửa thành | Kiểm |
 | --- | --- | --- | --- |
-| S13-1 (F-72) | Khung bao cả hai ngăn | bỏ khung ở mọi bề rộng: `Split` có `barePanel` thì không vẽ `Panel` (hiện prop này chỉ bỏ khung ở điện thoại, `Layout.tsx:255`); chỉ `/chat` dùng. Cột phiên nền `surface-subtle`, ngăn bằng kẻ 1 px; cột hội thoại nền trắng | 1440 và 1100 |
+| S13-1 (F-72) | Khung bao cả hai ngăn | `/chat` không bọc `Panel` ở mọi bề rộng. Không đưa lại `barePanel` hoặc `bareMobile` đã gỡ ở PR-02. Cột phiên nền `surface-subtle`, ngăn bằng kẻ 1 px; cột hội thoại nền trắng. | 1440 và 1100 |
 | S13-2 | Phiên đang mở: vạch đỏ | nền `surface-strong`, chữ 500, bỏ vạch, `aria-current` | |
 | S13-3 (F-73) | Gợi ý là danh sách có kẻ ngang | chip **dưới** ô soạn: viền `rule`, bo pill, cao 36 (cảm ứng 44), tối đa 3, tự xuống dòng. Bấm thì điền vào ô, không gửi. Giữ `data-part="chat-suggestions"` | |
 | S13-4 (F-74) | – | giữ nguyên văn «Phiên chat này chỉ bạn đọc được.» | |
@@ -1084,7 +1089,7 @@ Chỉ bật quét toàn kho khi PR xử lý vi phạm cuối cùng của phép �
 | 33 Chữ hiển thị | thêm `Thread` đơn, `Test kết nối`, `p95`, `p50` trong nhãn hiển thị; không quét `data-part`, tên biến, chú thích. Nhãn cũ lần lượt dọn ở Hỏi đáp, Lỗ hổng, Tích hợp/Quan sát, Cấu hình LLM và trang giới thiệu. | 15 (mở rộng phép 33) |
 | mới 36 Độ đậm | `font-weight` khác 400, 500, 600 ngoài `features/landing/` | 01 |
 | mới 37 Đỏ ngoài chỗ cho phép | `--ep-red` (không tính `-soft`, `-hover`) ngoài danh sách tệp và lớp «Giữ» ở 3.2; danh sách nằm trong `scripts/ui-red-allow.txt`, mỗi dòng `tệp:lớp` và nghĩa. Dọn đỏ trang trí trang giới thiệu ở 15. | 15 |
-| mới 38 Ngày giờ tự định dạng | `toLocaleDateString`, `toLocaleTimeString`, `new Intl.DateTimeFormat` ngoài `shared/lib/datetime.ts` | 02 |
+| mới 38 Ngày giờ tự định dạng | `toLocaleDateString`, `toLocaleTimeString`, `new Intl.DateTimeFormat`, `toLocaleString` có tuỳ chọn ngày/giờ ngoài `shared/lib/datetime.ts`. Không bắt `toLocaleString` của số. Hạt giống có ca sai dùng `toLocaleString` cho ngày và ca số không bị bắt. | 02 |
 | mới 39 Khung cuộn trong trang | `stickyHeight` hết ở 05 (`RealAttendance.tsx` → `AttendanceGrid.tsx`); `virtual={{ height` hết ở 10a (`ResultsPage.tsx`), trừ `Gradebook.tsx`. CSS kiểm theo K7, không quét từ khoá. | 10a |
 | mới 40 Hàng giả nút | `role="button"` trên `div`, `li`, `tr`; PR-03 sửa `DataTable`, PR-10b bỏ đích giả nút ở `RealDocuments.tsx`. Không cấm nút thật. | 10b |
 

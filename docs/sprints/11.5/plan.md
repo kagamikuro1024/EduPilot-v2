@@ -87,7 +87,7 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | --- | --- | :---: | --- | --- |
 | 00 | US-UIR-00 | S | K1. **Không chờ PR nào, không chờ việc AI** | 5 chuỗi trong 4 tệp Go (SRS 4.3) |
 | 01 | US-UIR-01 | L | K1, K3. **Không chờ PR nào, không chờ việc AI** | `shared/styles/*`, `app/layout.tsx`, `shared/ui/*.css`, `shared/shell/*.css`, và CSS có đỏ ở mọi màn |
-| 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp) |
+| 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp), `RealChat.tsx` và `RealCalendar.tsx` (gỡ prop cũ) |
 | 03 | US-UIR-03 | L | 02 | `DataTable.*`, `DataTableVirtual.tsx`, `ActionList.*`, `RealStudents.tsx`, `QueueTab.tsx`, nơi gọi bị chạm; giữ lưới Điểm danh tới 05 và kết quả thi tới 10a theo SRS 7.4 |
 | 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts` |
 | 05 | US-UIR-05 | M | 03 | `features/attendance/*`, `shared/domain/AttendanceGrid.*` |
@@ -185,7 +185,7 @@ Luật duyệt:
 | 4 | Ảnh trước và sau ở 1440, 390 trong mô tả PR |
 | 5 | DESIGN.md, UX.md sửa dòng của PR đó (SRS 7.2, 7.3) |
 | 6 | Không chữ mới ngoài bảng 2.4 và bảng 4.1 |
-| 7 | Lên web xong, PM mở màn đó ở 1440 và 375 |
+| 7 | Kiểm tràn ở 375 px trước merge trên phần PR sửa; lên web xong PM mở lại ở 1440 và 375 (P-11-195). |
 
 ### Bảng G theo PR
 
@@ -213,6 +213,8 @@ Luật duyệt:
 | 15 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Toàn bộ màn thuộc sprint, gồm đăng nhập và trang giới thiệu |
 
 PR-03 chỉ đổi chữ lỗi ở `load-more.spec.ts:82`; giữ kiểm trang 1 và thử lại. Kiểm cả mở hàng bằng chuột và Enter ở `RealStudents` và `QueueTab`. PR-02 thêm ca giờ đóng thi trong `exam.spec.ts` theo SRS 4.2.
+
+PR-01 ghi kết quả T6: mỗi bản 5 lượt `/` và 5 lượt `/chat` trên cùng máy CI, cùng dữ liệu và phiên của từng trang, cache lạnh mỗi lượt. So trung vị với commit cha và ghi byte phông tải. PR-02 kiểm ô nhập trống chưa focus ở 375 px và ngày lịch trên máy khác múi giờ. PR-03 kiểm hàng không đích và độ lệch đầu bảng lúc bộ lọc đổi chiều cao.
 
 Lùi: mỗi PR là một commit gộp, `revert` được riêng. PR-01 lùi thì phải lùi mọi PR sau nó, nên để PR-01 chạy trên web **ít nhất một ngày** trước khi merge PR-02.
 

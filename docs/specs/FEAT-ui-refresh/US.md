@@ -108,18 +108,18 @@ Cỡ L · PR-01
 
 ### US-UIR-02: Thành phần dùng chung một kiểu
 Cỡ L · PR-02
-- AC1. K1, K2, K7, K9, K10 đạt; `/dev/ui` đủ trạng thái của mục 5.
-- AC2 (rỗng). Given trạng thái rỗng ở mọi màn Then căn trái, một tiêu đề, tối đa một nút; câu `hint` chỉ ở hai chỗ C-1, C-2. Kiểm: quét `hint=` trong mã ra đúng các chỗ đó.
+- AC1. K1, K2, K7, K9, K10 đạt trên phần sửa; `/dev/ui` đủ trạng thái của thành phần đã đổi. Viền ô trống chưa focus đạt tương phản 3:1 ở 375 px theo 5.6.
+- AC2 (rỗng). `EmptyState` căn trái, một tiêu đề, tối đa một nút. Chỉ kiểm `EmptyState.hint` trên màn người dùng: đúng hai chỗ C-1, C-2; prop cùng tên của thành phần khác không tính.
 - AC3 (chưa có lớp). PR-02 sửa thành phần dùng chung theo 6.1. Từng PR của màn kiểm các trạng thái 6.1 trên màn đó.
-- AC4 (ngày giờ). Cùng mục đích, cùng cách định dạng. `ExamTake` cảnh báo giờ đóng chỉ hiện giờ Việt Nam, không hiện thứ/ngày; lịch và hạn dùng `formatFull`, việc đã xảy ra dùng `formatWhen`. Kiểm theo 4.2.
-- AC5 (không vỡ chỗ cũ). Given prop bị xoá (`bareMobile`, `noDot`, `description` của `Switch`) When build Then mọi nơi gọi đã sửa, không để lại prop vô tác dụng.
+- AC4 (ngày giờ). Cùng mục đích, cùng cách định dạng, kể cả khi máy ở múi giờ khác. `ExamTake` chỉ hiện giờ Việt Nam ở cảnh báo sắp đóng; lịch và hạn dùng `formatFull`, việc đã xảy ra dùng `formatWhen`, ngày lịch không dịch ngày. Kiểm theo 4.2.
+- AC5 (không vỡ chỗ cũ). Xoá `bareMobile`, `barePanel`, `noDot` và `Switch.description`, gồm đường chuyển tiếp và nơi gọi trong PR-02. Khung chat bỏ hẳn ở PR-13. Không để lại prop vô tác dụng.
 
 ### US-UIR-03: Hàng nào bấm được thì nhìn là biết, và bấm được bằng mọi cách
 Cỡ L · PR-03
 - AC1. K3, K4, K5, K6, K8 đạt.
 - AC2 (Chấm bài trên điện thoại). Given `/grading?tab=assignments` ở 390 When quét axe Then 0 lỗi `nested-interactive` (trước: có).
 - AC3 (trang 2). Given danh sách 45 dòng When bấm «Tải thêm» Then thấy dòng 31–45, vị trí cuộn giữ. Lỗi trang 2 hiện «Chưa tải được», 30 dòng đầu còn, bấm «Thử lại» tiếp tục tải (P-11-188).
-- AC4 (quay lại). Given mở một hàng ở dòng 60 rồi bấm lùi Then về đúng vị trí cũ.
+- AC4 (cuộn, quay lại). Mở hàng ở dòng 60 rồi bấm lùi về đúng vị trí. Khi bộ lọc phía trên đổi chiều cao, bảng vẫn cuộn đúng ở 375 px; kiểm giới hạn 1.000 dòng và ngoại lệ bảng rộng theo K6.
 - AC5 (bảng ảo). Cả `RealStudents` và `QueueTab` mở đúng trang một lần khi bấm hàng hoặc Enter trên liên kết của hàng. `QueueTab` không còn liên kết «Duyệt» trùng ở cuối hàng. Điều khiển riêng trong ô Sổ điểm giữ hành vi (P-11-190).
 
 ### US-UIR-04: Sinh viên đọc Hỏi đáp trên điện thoại không bị tràn và hiểu câu nào đã được xác nhận

@@ -38,3 +38,13 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | P-11-188 (R03) | `load-more.spec.ts:82` ghim câu cũ nhưng chưa được phép đổi. | Đổi riêng câu thành «Chưa tải được»; giữ trang 1, «Thử lại» và kết quả tải tiếp. | PR-03, US-UIR-03 AC3, SRS 7.5. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-189 (R04) | Đổi mọi `fmtClock` thành `formatFull` làm cảnh báo giờ đóng mất giờ khi cắt chuỗi, và trình bày lần nộp như hạn. | `formatTime` cho cảnh báo giờ đóng, `formatWhen` cho việc đã xảy ra, `formatFull` cho lịch/hạn; kiểm giờ đóng thi. | PR-02, US-UIR-02 AC4, SRS 4.2. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-190 (R05) | Bảng ảo chưa nhận `rowHref`, bỏ lối mở cũ sẽ mất chuột/Enter; hàng chờ có hai đích trùng. | Đổi `DataTableVirtual.tsx`, `RealStudents`, `QueueTab` cùng PR-03; mỗi hàng một lối mở cho cùng đích, bỏ «Duyệt» trùng. | PR-03 nhận phần điều hướng của P-11-172 từ 10a; US-UIR-03 AC5, SRS 5.3/6.8. | **CHẤP NHẬN** 14/12/2026 |
+
+## Review Tech Lead: R06–R10
+
+| # | Vấn đề | Chốt | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-191 (R06) | Tab đếm cả điều khiển phụ, hàng thiếu đích vẫn có mũi tên; đầu bảng có thể lệch khi lọc. | Một điểm Tab cho đích hàng, giữ điểm Tab của điều khiển độc lập. Không đích thì không mũi tên, không bấm. Tính lại độ lệch đầu bảng, kiểm dòng 60, lọc, 375 px, 1.000 dòng và bảng rộng. | PR-03, SRS 5.3/K4/K6, US-UIR-03 AC4. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-192 (R07) | Viền `rule` không đủ để nhận biết ô nhập trên nền trắng. | Viền ô nhập dùng `control-border` đạt ≥ 3:1; `rule` chỉ trang trí. Kiểm viền thực ở trạng thái trống chưa focus, cả 375 px. | PR-01 token, PR-02 ô nhập; SRS 3.1/3.5/5.6, US-UIR-02 AC1. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-193 (R08) | Quét nhầm `hint` của nút, bỏ lọt ngày dùng `toLocaleString`; đổi múi giờ có thể lệch ngày lịch. | Chỉ kiểm `EmptyState.hint`; bắt ngày/giờ, không bắt số. Giữ ngày lịch từ API, kiểm trên máy đặt múi giờ khác. | PR-02, SRS 4.2/5.8/7.4, US-UIR-02 AC2/AC4. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-194 (R09) | Xoá `bareMobile` còn prop chuyển tiếp và nơi gọi; `noDot` còn ở lịch. | Gỡ props và mọi nơi gọi ở PR-02. Bỏ khung chat ở PR-13, không đưa prop cũ trở lại. | PR-02/13, SRS 5.2/5.4/6.11, US-UIR-02 AC5. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-195 (R10) | Không có bản mốc và phép đo cố định; chưa kiểm tràn 375 trước merge. | So trung vị 5 lượt `/` và `/chat` với commit cha trên cùng máy CI, ghi byte phông. Kiểm tràn 375 trước merge. | PR-01 T4/T6, G1 và plan §6. | **CHẤP NHẬN** 14/12/2026 |
