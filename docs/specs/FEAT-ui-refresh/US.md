@@ -1,7 +1,7 @@
 # FEAT-ui-refresh: Sửa giao diện theo bản đánh giá (Sprint 11.5)
 
-Phiên bản 0.2 (M2) · 2026-12-14 · Trạng thái: **DRAFT**, chờ PM duyệt. **Chưa code.**
-Nguồn: `docs/ui-review/README.md` + 61 ảnh (PR #39, đã merge), kiểm lại với `main` @ `49333eca`.
+Phiên bản 0.3 (M3) · 2026-12-14 · Trạng thái: **DRAFT**, chờ PM duyệt. **Chỉ làm tài liệu; code để hôm khác** (chủ dự án chốt 14/12).
+Nguồn: `docs/ui-review/README.md` + 61 ảnh (PR #39, đã merge), kiểm lại với `main` @ `49333eca`. Mọi số dòng và tên tệp trong hai tài liệu đúng ở commit này; khi bắt đầu code thì soát lại theo `docs/sprints/11.5/plan.md` mục 2.
 PM duyệt M1 ngày 14/12: Q-UI-1…10 theo đề xuất, Q-UI-11 theo đề xuất kèm điều kiện. Đi kèm: `SRS.md` (bảng truy vết, token, thành phần, từng màn), `docs/sprints/11.5/plan.md` (M4).
 
 ## 1. Mục tiêu
@@ -47,7 +47,7 @@ Phát hiện **sai** đáng chú ý: công tắc không hề đỏ; ô điểm d
 
 **PM chốt 14/12: Q-UI-1…11 theo đề xuất.** Ghi thêm của PM: Q-UI-4, người trả lời ghi «Trợ lý AI» ở mọi nơi. Q-UI-5, đặc tả Sprint 12 đã sửa (`a28d1701`). Q-UI-6, danh sách chữ cũ → mới ở SRS 4.3. Q-UI-11, PR-15 chỉ merge khi chủ dự án đã xem ảnh trước / sau. Q-UI-1, Q-UI-2: dev làm ngay, trước sprint (SRS 2.5).
 
-**Còn chờ PM:** Q-UI-12.
+**PM chốt tiếp 14/12: Q-UI-12 đồng ý** (Sổ điểm là ngoại lệ duy nhất của D3), **Q-UI-13, Q-UI-14 như cột đề xuất.** Không còn câu nào chờ ở mục này. PM còn phải chấp nhận bảng tiêu chí cũ phải đổi ở SRS 7.1.
 
 | Mã | Câu hỏi | Đề xuất của BA |
 | --- | --- | --- |
@@ -62,12 +62,13 @@ Phát hiện **sai** đáng chú ý: công tắc không hề đỏ; ô điểm d
 | Q-UI-9 | Quan sát AI: «24 giờ qua» đổi thành 4 ô số lớn? DESIGN và INTEGRATION (dòng 10) cấm tường KPI | Đổi chuỗi chữ thành **lưới nhãn / giá trị** (`DefinitionList`), chữ 16, không ô số 28 px. Cần sửa US-UX91-17 AC3 |
 | Q-UI-10 | Nhật ký: «TS. A ghi điểm cộng cho B» và gộp hàng giống nhau | Sprint này **dịch mã sang tiếng Việt ở frontend** («Điểm cộng · Thêm»). Tên người bị tác động không có trong API; gộp khi phân trang dễ sai số đếm. Cả hai bỏ |
 | Q-UI-11 | Trang giới thiệu: chủ dự án đã duyệt bản v2 (P-91). Được bỏ dải đen và viết lại mục kỹ thuật không? | Bỏ dải đen (thành nền xám), giữ 9 mục; mục kỹ thuật đổi sang lợi ích cho lớp học, số đo giữ nguyên. **Cần chủ dự án xem ảnh** trước khi merge PR-15 |
-
 | Q-UI-12 | D3 ghi «bảng không cuộn riêng». Sổ điểm có nhiều cột, sửa trong ô, cần cả đầu bảng lẫn cột tên cùng dính | Cho **một ngoại lệ là Sổ điểm**. Trình duyệt không cho một bảng vừa cuộn ngang trong khung, vừa dính đầu bảng theo trang. Các bảng khác đều cuộn cùng trang |
+| Q-UI-13 | Sprint 12 vẽ vạch đỏ 1 px ở bài mở từ chuông, với nghĩa «đang ở đâu». D1 bỏ nghĩa này | Đổi sang vạch mực. Đặc tả Sprint 12 đã sửa (`071ac199`) |
+| Q-UI-14 | Nút tròn của Muộn, Vắng phép, Vắng ở Điểm danh giữ đỏ? | **Giữ**, theo US-UX91-12 |
 
 ## 5. Danh sách story
 
-Tiêu chí nghiệm thu của từng story viết ở M3. «PR» là số thứ tự trong kế hoạch, không phải số PR trên GitHub.
+Tiêu chí nghiệm thu ở mục 6. «PR» là số thứ tự trong kế hoạch, không phải số PR trên GitHub.
 
 | Story | Nội dung | PR |
 | --- | --- | --- |
@@ -84,7 +85,128 @@ Tiêu chí nghiệm thu của từng story viết ở M3. «PR» là số thứ 
 | US-UIR-10 | Các màn còn lại của giảng viên và trợ giảng | PR-10 |
 | US-UIR-11 | Các màn còn lại của sinh viên | PR-11 |
 | US-UIR-12 | Các màn còn lại của quản trị | PR-12 |
-| US-UIR-13 | Chat riêng (sau #40) | PR-13 |
-| US-UIR-14 | Cấu hình LLM (sau #40) | PR-14 |
+| US-UIR-13 | Chat riêng (sau việc AI) | PR-13 |
+| US-UIR-14 | Cấu hình LLM (sau #43) | PR-14 |
 | US-UIR-15 | Đăng nhập và trang giới thiệu | PR-15 |
 | US-UIR-16 | Dev chụp và rà các màn bản đánh giá chưa xem được | theo PR của màn đó |
+
+## 6. Tiêu chí nghiệm thu
+
+**Áp cho mọi story:** G1–G8 ở SRS 6.0 và điều kiện PR ở SRS 2.1. Dưới đây chỉ ghi phần riêng. «Kiểm» là lệnh hoặc cách thử. Mã đối chiếu: `main` @ `49333eca`.
+
+### US-UIR-00: Chữ do máy chủ sinh cũng theo bảng từ
+Cỡ S · PR-00
+- AC1. Given năm chuỗi ở SRS 4.3 When đổi Then đúng từng chữ cột «Mới»; không trường, khoá, mã lỗi nào đổi. Kiểm: `go test ./internal/{today,crm,decision,mail}/...`, contract test không đổi.
+- AC2. Given lớp mới mở When giảng viên xem Hôm nay Then hàng thiết lập ghi «Xong 0/4 bước.» và vẫn mở được bốn bước.
+
+### US-UIR-01: Màu, chữ, bóng đổi ở một nơi, cả ứng dụng đổi theo
+Cỡ L · PR-01
+- AC1. T1–T6 (SRS 3.5) đạt.
+- AC2 (một token cho nút chính). Given đổi `--ep-primary` thành `var(--ep-ink)` When xem mọi màn Then chỉ nút chính và nút Gửi đổi màu.
+- AC3 (đỏ đúng chỗ). Given 121 chỗ `--ep-red` hiện có When xong PR-01 và PR-02 Then mọi chỗ ở bảng «Bỏ» của 3.2 đã đổi; phép 36 sạch.
+- AC4 (không đổi bố cục). Given ảnh trước và sau When so Then khác nhau về màu, cỡ và độ đậm chữ, bo góc, bóng; không khối nào đổi chỗ, đổi thứ tự hay biến mất. Chữ to hơn làm hàng cao hơn là đúng.
+
+### US-UIR-02: Thành phần dùng chung một kiểu
+Cỡ L · PR-02
+- AC1. K1, K2, K7, K9, K10 đạt; `/dev/ui` đủ trạng thái của mục 5.
+- AC2 (rỗng). Given trạng thái rỗng ở mọi màn Then căn trái, một tiêu đề, tối đa một nút; câu `hint` chỉ ở hai chỗ C-1, C-2. Kiểm: quét `hint=` trong mã ra đúng các chỗ đó.
+- AC3 (chưa có lớp). Bảng 6.1 đạt ở mọi màn đã liệt kê.
+- AC4 (ngày giờ). Given một thời điểm When hiện ở hai màn khác nhau với cùng mục đích Then cùng một chuỗi; phép 37 sạch.
+- AC5 (không vỡ chỗ cũ). Given prop bị xoá (`bareMobile`, `noDot`, `description` của `Switch`) When build Then mọi nơi gọi đã sửa, không để lại prop vô tác dụng.
+
+### US-UIR-03: Hàng nào bấm được thì nhìn là biết, và bấm được bằng mọi cách
+Cỡ L · PR-03
+- AC1. K3, K4, K5, K6, K8 đạt.
+- AC2 (Chấm bài trên điện thoại). Given `/grading?tab=assignments` ở 390 When quét axe Then 0 lỗi `nested-interactive` (trước: có).
+- AC3 (trang 2). Given danh sách 45 dòng When bấm «Tải thêm» Then thấy dòng 31–45, vị trí cuộn giữ; lỗi trang 2 báo tại chỗ, 30 dòng đầu còn.
+- AC4 (quay lại). Given mở một hàng ở dòng 60 rồi bấm lùi Then về đúng vị trí cũ.
+
+### US-UIR-04: Sinh viên đọc Hỏi đáp trên điện thoại không bị tràn và hiểu câu nào đã được xác nhận
+Cỡ M · PR-04 · làm trước Sprint 12
+- AC1. S04-1…S04-11 đạt.
+- AC2 (hai vai). Given câu trả lời chưa duyệt When sinh viên và giảng viên cùng xem Then lần lượt thấy «Chờ giảng viên xác nhận» và «Chờ xác nhận» ở cả danh sách, bộ lọc và trang chi tiết; người viết ghi «Trợ lý AI».
+- AC3 (không mất chữ). Given đang gõ bình luận When tải lại Then chữ còn.
+
+### US-UIR-05: Giảng viên điểm danh một lượt, nút việc tiếp theo luôn ở cùng chỗ
+Cỡ M · PR-05
+- AC1. S05-1…S05-6 và bảng năm trạng thái đạt ở 1440 và 390.
+- AC2 (một nút chính). Given mỗi trạng thái của buổi Then có nhiều nhất một nút đỏ trên màn.
+- AC3 (60 giây). US-UX91-12 AC10 vẫn đạt: 30 sinh viên, 2 vắng, 375 px, dưới 60 giây.
+- AC4 (bàn phím). Phím 1–4, `P`, mũi tên như trước; ô đang chọn không bị thanh đáy che khi đi bằng mũi tên.
+- AC5 (mất mạng, xung đột). US-UX91-12 AC7, AC8 không đổi.
+
+### US-UIR-06: Sinh viên mở Luyện đề là biết nên bấm gì
+Cỡ M · PR-06
+- AC1. S06-1…S06-7 đạt.
+- AC2 (một nút đỏ). Given 13 chủ đề, 5 chủ đề thiếu câu When mở Then đúng một nút đỏ trong vùng danh sách, không nút khoá nào.
+- AC3 (bấm đúp). Given bấm đúp một chủ đề Then đúng một lượt được tạo.
+
+### US-UIR-07: Giảng viên đổi cài đặt lớp mà không phải nhớ bấm lưu
+Cỡ M · PR-07
+- AC1. S07-1…S07-12 đạt.
+- AC2 (không mất thay đổi). Given đổi ba cài đặt ở ba mục trong một giây When tải lại trang Then cả ba còn nguyên.
+- AC3 (giá trị sai). Given nhập sĩ số «abc» rồi rời ô Then báo lỗi tại ô, không yêu cầu nào được gửi, giá trị đang lưu không đổi.
+- AC4 (máy chủ từ chối). Given máy chủ trả `422` hoặc `500` Then dòng đó báo «Chưa lưu được», điều khiển về giá trị cũ, các dòng khác không bị ảnh hưởng.
+
+### US-UIR-08: Quản trị đọc nhật ký mà không cần biết mã
+Cỡ M · PR-08
+- AC1. S08-1…S08-7 đạt.
+- AC2 (mã lạ). Given một dòng có `entity` và `action` chưa có trong bảng Then hiện nguyên mã, không trống, không lỗi.
+- AC3 (không lộ thêm). Given phản hồi của API Then giao diện không hiện gì ngoài các trường đang hiện.
+
+### US-UIR-09: Mở ứng dụng là thấy việc nào làm trước
+Cỡ L · PR-09
+- AC1. S09-1…S09-16 đạt ở bốn vai.
+- AC2 (một nút đỏ). Given 9 việc ở ba nhóm Then đúng một nút đỏ; tám hàng còn lại bấm được cả hàng; nhãn nút nói đúng việc, không còn «Mở».
+- AC3 (thanh bên). Given giảng viên có 16 mục ở 1440 × 900 Then thấy đủ, không cuộn; mục đang chọn phân biệt được khi ảnh chuyển thang xám.
+- AC4 (quản trị ở 360). Thanh trên và thanh đáy mỗi nhãn một dòng.
+
+### US-UIR-10: Các màn của giảng viên và trợ giảng theo cùng một kiểu
+Cỡ L, tách 10a, 10b, 10c · PR-10
+- AC1. S10-1…S10-24 đạt.
+- AC2 (Sổ điểm chưa có công thức). Given lớp mới When mở Then đúng một lời mời làm việc trên màn.
+- AC3 (Tài liệu). Given đổi «Dùng cho Trợ lý AI» qua menu Then hàng đổi ngay, có «Hoàn tác», lỗi thì trả lại; kéo tệp vào bất kỳ đâu trên trang đều tải lên được.
+- AC4 (bộ lọc). Given chọn hai bộ lọc ở Ngân hàng câu hỏi Then hai chip hiện, gỡ từng chip được, tải lại trang vẫn còn.
+
+### US-UIR-11: Các màn của sinh viên theo cùng một kiểu
+Cỡ M · PR-11
+- AC1. S11-1…S11-12 đạt.
+- AC2 (không lộ). Given bài thi chưa công bố điểm, bài tập còn nháp Then không điểm, không đáp án, không nhãn rủi ro nào hiện ra (quét DOM và phản hồi API).
+- AC3 (375 px). Mọi màn dùng được một tay, vùng bấm ≥ 44.
+
+### US-UIR-12: Các màn của quản trị theo cùng một kiểu
+Cỡ M · PR-12
+- AC1. S12-1…S12-10 đạt.
+- AC2 (mỗi số một chỗ). Given Quan sát AI Then mỗi chỉ số của 24 giờ qua hiện đúng một lần, có nhãn riêng.
+
+### US-UIR-13: Chat riêng thoáng hơn
+Cỡ M · PR-13 · sau A3, D2 và các PR đụng `RealChat.tsx`
+- AC1. S13-1…S13-7 đạt.
+- AC2 (không lùi). Bốn lỗi đã sửa ở #33 không quay lại: ô soạn có viền, cột 820, phiên trống nằm giữa, chữ gợi ý không bị cắt ở 375.
+
+### US-UIR-14: Cấu hình AI đọc được trong một lượt
+Cỡ M · PR-14 · sau #43
+- AC1. S14-1…S14-8 đạt, gồm khối nhập khoá do #43 thêm.
+- AC2 (khoá). Không khoá nào hiện lại sau khi lưu; ô khoá luôn trống khi mở.
+
+### US-UIR-15: Trang đăng nhập và trang giới thiệu cùng diện mạo với ứng dụng
+Cỡ M · PR-15 · merge khi chủ dự án đã xem ảnh
+- AC1. S15-1…S15-9 đạt.
+- AC2 (trình duyệt lưu mật khẩu). Given biểu mẫu mới When đăng nhập trên Chrome và Safari Then vẫn hỏi lưu mật khẩu như sau #31.
+- AC3 (tốc độ). LCP, JS, CLS trong hạn mức DESIGN §11.1.
+
+### US-UIR-16: Không còn màn nào chưa ai nhìn
+Cỡ M, rải trong các PR
+- AC1. Given bảng SRS 6.14 When hết sprint Then mỗi dòng có ảnh 1440 và 390 cùng kết quả trong `docs/sprints/11.5/ra-man.md`.
+- AC2. Lỗi tìm thấy: đã sửa, hoặc có dòng nợ trong `PROGRESS.md`.
+
+### Ngoài phạm vi, ghi nợ
+
+| Nợ | Vì sao không làm ở đây |
+| --- | --- |
+| Số liệu thật cho tab «Hoạt động» | cần backend |
+| Xoá hẳn `Demo*` và phần `@/mock` chỉ nó dùng | dọn mã, không đổi giao diện |
+| Tên người bị tác động, gộp hàng ở Nhật ký | cần API mới |
+| Danh sách chủ đề của lớp cho ô lọc Hỏi đáp | cần API mới |
+| Quay lại video giới thiệu | cần giao diện ổn định; làm sau khi cả sprint lên web |
+| Giao diện tối | D59 chưa làm |
