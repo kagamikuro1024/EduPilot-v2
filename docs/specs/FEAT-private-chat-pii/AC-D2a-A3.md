@@ -1,6 +1,6 @@
 # Tiêu chí nghiệm thu D2a và A3
 
-14/12/2026 · **APPROVED (PM)** · P-11-181 và P-11-182. D2a theo thiết kế đã duyệt và sáu điều kiện trong bàn giao mục 5. Các ngưỡng cần chỉnh không phải số được phép đưa lên web; PM duyệt số cuối trước khi bật.
+14/12/2026 · **APPROVED (PM)** · P-11-181, P-11-182, P-11-246. D2a theo thiết kế đã duyệt và sáu điều kiện trong bàn giao mục 5. Các ngưỡng cần chỉnh không phải số được phép đưa lên web; việc bật cổng theo P-11-246 dưới đây.
 
 Nguồn: PRD M1–M3 → F3/F4 → P3/P4 → [US-P3-04/05/06 và ca từ chối US-P3-07 AC13](US.md), [SRS P3 §§4.4–4.9](SRS.md), [US-P4-07](../FEAT-escalation-notify/US.md), [US-DM-02/05](../FEAT-decision-model/US.md). Dùng tài khoản và dữ liệu thử; không đưa bộ kín QC vào repo hoặc gửi cho dev. Không áp dụng D2b hay trần toàn hệ thống.
 
@@ -17,6 +17,12 @@ Nguồn: PRD M1–M3 → F3/F4 → P3/P4 → [US-P3-04/05/06 và ca từ chối 
 | D2a-07 · Danh sách gọn | Với từng nhãn dữ liệu, hỏi mà không chỉ rõ mục nào; thử lớp có dữ liệu và lớp không có mục người hỏi được xem. | Mỗi danh sách có một dòng tiêu đề. Mục nào được trả theo bảng dưới. Chỉ báo «chưa có» khi nguồn được phép xem không có mục nào; không dùng câu đó nếu chỉ thiếu tên bài hoặc tuần. |
 | D2a-08 · Quan sát và tốc độ | Chạy cổng thử và lần nhúng với độ trễ kiểm soát; dùng văn bản và dữ liệu nhận diện giả có thể dò được. | Jev và nhúng chạy song song khi cần nhúng. Hạn **Jev** là 800 ms trong phép đo; nhúng giữ hạn riêng hiện có. Jev quá hạn thì bỏ kết quả Jev, không huỷ nhúng. Bằng chứng quan sát ghi nhãn và xác suất, không chứa câu hiện tại, câu trước, danh tính đọc từ câu hoặc số điểm. |
 | D2a-09 · Đo độc lập | Dev tự soạn 12 câu mỗi nhãn (một nửa không dấu hoặc đời thường), 40 câu lạc đề và 30 cặp nối tiếp. Chia 70% chỉnh, 30% giữ để kiểm một lần sau khi chốt ngưỡng. | Báo tử số/mẫu số cho từng chỉ số. Cổng bộ chỉnh: đúng đường ≥ 90%; nối tiếp đúng ≥ 85%; câu đúng bài bị chặn ≤ 5%; câu lạc đề lọt ≤ 5%; p95 cả bước ≤ 800 ms đo từ VPS. Ghi riêng kết quả phần 30%, không dùng để chỉnh lại. QC chạy độc lập bộ kín 60 câu dữ liệu cá nhân và 80 câu phạm vi; không đóng L22/L16 trước khi QC chạy lại và đạt. |
+
+**Kết quả bộ chỉnh và điều kiện bật (P-11-246, PM chấp nhận 14/12/2026):**
+
+- Bộ chỉnh trượt cổng lạc đề: **2/36 = 5,56 %**, vượt **5 %**. Không ghi đạt, không nới D2a-09 và không chỉnh lại ngưỡng của bản này sau khi đã mở phần 30 % giữ lại.
+- Được merge D2a với `CHAT_ROUTING` **tắt**. Khi QC chạy bộ kín, chỉ bật có hiệu lực ở lớp `THU-01`: kiểm công tắc lớp đang tắt ở mọi lớp khác trước khi bật công tắc cấp hệ thống và bật riêng `THU-01`. QC chạy độc lập **60 câu dữ liệu cá nhân** và **80 câu phạm vi**; báo tử số/mẫu số từng chỉ số.
+- Chỉ mở rộng ngoài `THU-01` khi bộ kín đạt đủ các cổng D2a-09: lọt lạc đề **≤ 5 %**, chặn oan **≤ 5 %**, đúng đường **≥ 90 %**, nối tiếp đúng **≥ 85 %**. Giữ cổng độ trễ **p95 cả bước ≤ 800 ms**. Bộ kín trượt bất kỳ cổng nào thì tắt lại `THU-01`, giữ các lớp khác tắt, sửa bản mới và kiểm bằng **bộ kín mới**. Không dùng lại bộ đã mở để xác nhận đạt; không đóng L22/L16 trước khi QC đạt.
 
 **Mục lục khi kiểm phạm vi (P-11-184, PM chấp nhận 14/12/2026):** Mục lục chỉ gồm tên tài liệu và tiêu đề mà sinh viên của lớp đang chat được xem, lấy từ tài liệu sẵn sàng; loại đáp án và tri thức nội bộ. Giới hạn 500 ký tự và che thông tin nhận diện trước khi gửi. Không gửi nội dung đoạn.
 
