@@ -118,8 +118,8 @@ func TestScoreAnswersBuiltByGo(t *testing.T) {
 		require.False(t, esc, text)
 	}
 	r, src, _ := scoreRig(t)
-	src.summary = `{"status":"FINAL","components":[],"qt":"7.75","final":{"numeric_grade":"6.50","letter":"F","failed_reason":"Điểm thi cuối kỳ dưới 3,0"}}`
-	require.Equal(t, "Tổng kết: 6,5 (F). Điểm thi cuối kỳ dưới 3,0.", r.respond(t, "Em có qua môn không, điểm tổng kết ấy").Canned)
+	src.summary = `{"status":"FINAL","components":[],"qt":"7.75","final":{"numeric_grade":"6.50","letter":"F","failed_reason":"Điểm thi cuối kỳ dưới 3,0"},"final_exam_score":"2.75"}`
+	require.Equal(t, "Tổng kết: 6,5 (F). Điểm thi cuối kỳ 2,75, dưới 3,0.", r.respond(t, "Với điểm hiện tại em có qua môn không?").Canned)
 }
 
 // TestWhatIfReadsScoresFromText: Go đọc giả định từ câu chữ; số thứ tự bài / tuần không bị nhầm thành điểm; thiếu thành phần thì hỏi lại.
@@ -235,8 +235,9 @@ func TestTotalBeforeLock(t *testing.T) {
 	asks := []string{"Với điểm hiện tại em có qua môn không?", "voi diem hien tai em co qua mon k", "Tổng kết môn này em được mấy, xếp chữ gì?", "dtk mon nay cua e dc may"}
 	for extra, want := range map[string]string{
 		`"provisional":{"hp":"6","letter":"C"}`: "Tính theo điểm đã công bố, tổng kết là 6 (C). Giảng viên chưa chốt.",
-		`"provisional":{"hp":"6.5","letter":"F","failed":"Điểm thi cuối kỳ dưới 3"},"final_failed":"Điểm thi cuối kỳ dưới 3"`: "Tính theo điểm đã công bố, tổng kết là 6,5 (F): không đạt. Điểm thi cuối kỳ dưới 3. Giảng viên chưa chốt.",
-		`"final_failed":"Điểm thi cuối kỳ dưới 3"`: "Điểm thi cuối kỳ dưới 3 nên học phần không đạt. Lớp chưa chốt điểm tổng kết.",
+		`"provisional":{"hp":"6.5","letter":"F","failed":"Điểm thi cuối kỳ dưới 3,0"},"final_failed":"Điểm thi cuối kỳ dưới 3,0","final_exam_score":"2.75"`: "Tính theo điểm đã công bố, tổng kết là 6,5 (F): không đạt. Điểm thi cuối kỳ 2,75, dưới 3,0. Giảng viên chưa chốt.",
+		`"final_failed":"Điểm thi cuối kỳ dưới 3,0","final_exam_score":"2.75"`:                                                                              "Điểm thi cuối kỳ 2,75, dưới 3,0 nên học phần không đạt. Lớp chưa chốt điểm tổng kết.",
+		`"provisional":{"hp":"6.5","letter":"F","failed":"Vắng từ 7 buổi trở lên"},"final_exam_score":"2.75"`:                                               "Tính theo điểm đã công bố, tổng kết là 6,5 (F): không đạt. Vắng từ 7 buổi trở lên. Giảng viên chưa chốt.",
 		`"qt":"7"`: "Lớp chưa chốt điểm tổng kết.",
 	} {
 		for _, text := range asks {

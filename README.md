@@ -154,12 +154,10 @@ Trước mọi lời gọi tới AI, họ tên và MSSV được thay bằng mã
 <td align="center"><sub>Hồ sơ sinh viên và cảnh báo nguy cơ theo tuần.</sub></td>
 </tr>
 <tr>
-<td><img src="docs/assets/readme/so-lieu-lop-hoc.webp" alt="Số liệu lớp học: hoạt động hỏi đáp và chủ đề được hỏi nhiều nhất"></td>
-<td><img src="docs/assets/readme/luyen-de.webp" alt="Luyện đề theo chủ đề của sinh viên"></td>
+<td colspan="2" align="center"><img src="docs/assets/readme/luyen-de.webp" width="50%" alt="Luyện đề theo chủ đề của sinh viên"></td>
 </tr>
 <tr>
-<td align="center"><sub>Số liệu lớp học: lớp hỏi gì nhiều nhất trong tuần.</sub></td>
-<td align="center"><sub>Sinh viên luyện đề theo chủ đề và thi thử.</sub></td>
+<td colspan="2" align="center"><sub>Sinh viên luyện đề theo chủ đề và thi thử.</sub></td>
 </tr>
 </table>
 

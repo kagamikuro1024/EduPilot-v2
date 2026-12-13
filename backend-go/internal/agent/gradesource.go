@@ -97,6 +97,9 @@ func (a GradeAdapter) Summary(ctx context.Context, tc TrustedContext) (Facts, bo
 	if m.FinalFailed != "" {
 		f["final_failed"] = m.FinalFailed
 	}
+	if m.FinalExamScore != "" {
+		f["final_exam_score"] = m.FinalExamScore
+	}
 	return f, true, nil
 }
 

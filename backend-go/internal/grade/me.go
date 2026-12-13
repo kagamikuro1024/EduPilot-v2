@@ -77,8 +77,9 @@ type (
 		OfficialNote string        `json:"official_note,omitempty"`
 		// Chỉ cho trợ lý chat, không ra HTTP. Provisional: tổng kết engine tính trên điểm ĐÃ CÔNG BỐ khi mọi thành phần đã công bố mà lớp chưa chốt.
 		// FinalFailed: cuối kỳ đã công bố và dưới ngưỡng trượt, kể cả khi còn thiếu thành phần khác.
-		Provisional *MeProvisional `json:"-"`
-		FinalFailed string         `json:"-"`
+		Provisional    *MeProvisional `json:"-"`
+		FinalFailed    string         `json:"-"`
+		FinalExamScore string         `json:"-"` // điểm cuối kỳ dùng để giải thích điều kiện liệt trong chat
 	}
 	// MeProvisional là tổng kết tạm tính (chưa chốt).
 	MeProvisional struct {
@@ -227,7 +228,7 @@ func (s *Service) MeGrades(ctx context.Context, courseID, user uuid.UUID) (MeGra
 		out.Components = append(out.Components, mc)
 	}
 	if ckPublished {
-		out.FinalFailed = finalFailed(conf.Scheme, in)
+		out.FinalFailed, out.FinalExamScore = finalFailed(conf.Scheme, in)
 		if qtPublished && rc.Status == StatusComplete {
 			out.Provisional = &MeProvisional{HP: rc.HP.String(), Letter: rc.Letter}
 			if strings.HasPrefix(rc.Verdict, "LIET") {
@@ -256,16 +257,16 @@ func (s *Service) MeGrades(ctx context.Context, courseID, user uuid.UUID) (MeGra
 	return out, nil
 }
 
-// finalFailed: câu lý do khi điểm cuối kỳ đã công bố dưới ngưỡng trượt; "" = không. Điểm quá trình và số buổi vắng không ảnh hưởng luật này nên được thay bằng 0
-// để engine chạy tới bước xét điều kiện dù còn thiếu thành phần quá trình.
-func finalFailed(s Scheme, in Input) string {
+// finalFailed: lý do và điểm cuối kỳ đã công bố khi dưới ngưỡng trượt. Thay điểm quá trình và số buổi vắng bằng 0
+// để engine chạy tới bước xét điều kiện cuối kỳ dù còn thiếu thành phần quá trình.
+func finalFailed(s Scheme, in Input) (reason, score string) {
 	zero := decimal.Zero
 	as, ain := WhatIfInput{AssumedQT: &zero}.assume(s, in)
 	ain.Absent = 0
 	if r := Compute(as, ain); strings.HasPrefix(r.Verdict, "LIET:final<") {
-		return lietText(r.Verdict)
+		return lietText(r.Verdict), r.CK.String()
 	}
-	return ""
+	return "", ""
 }
 
 // meText: câu cho sinh viên; bản chốt cũ (trước P-11-15) chưa lưu `text` thì dùng «nhãn: giá trị» — không bao giờ lộ `expr`.
@@ -314,6 +315,9 @@ func meFinal(out MeGrades, sn store.GradeSnapshotsForStudentsRow, version int32,
 	if sn.FailedReason != nil {
 		t := lietText(*sn.FailedReason)
 		f.FailedReason = &t
+		if strings.HasPrefix(*sn.FailedReason, "LIET:final<") {
+			out.FinalExamScore = bd.CK
+		}
 	}
 	for _, l := range bd.Lines {
 		out.Calculation = append(out.Calculation, MeLine{Label: l.Label, Text: meText(l.Text, l.Label, l.Value), Detail: l.Detail, Value: l.Value, SourceQuote: l.SourceQuote, Page: l.Page})

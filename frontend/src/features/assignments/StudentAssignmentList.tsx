@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { ApiErrorNotice } from "@/shared/data";
 import { withCourse } from "@/shared/lib/courseHref";
-import { useSession } from "@/shared/session/session";
+import { CourseGate } from "@/shared/session/CourseGate";
 import { ActionList, ActionRow, ButtonLink, EmptyState, Page, PageHeader, Section } from "@/shared/ui";
 import { fmtLong } from "@/features/calendar/calendarApi";
 import { dueLabel, useMyAssignments, type StudentListItem } from "./assignmentApi";
@@ -31,10 +31,11 @@ const GROUPS: Array<{ title: string; part: string; of: (a: StudentListItem) => b
 
 /** `/assignments` của sinh viên (P-11-14, US-P7-03 AC11): ba nhóm, mỗi nhóm một Panel; dữ liệu của `GET …/assignments` (đã công bố, không rubric / đáp án). */
 export function StudentAssignmentList() {
-  const { identity, realCourseId, realPending } = useSession();
-  const courseId = realPending ? null : realCourseId;
-  if (!identity || !courseId || courseId === "all") return <Page kind="work"><PageHeader title="Bài tập" /></Page>;
-  return <List courseId={courseId} />;
+  return (
+    <CourseGate title="Bài tập" kind="work" demo={null}>
+      {(courseId) => <List courseId={courseId} />}
+    </CourseGate>
+  );
 }
 
 function List({ courseId }: { courseId: string }) {
