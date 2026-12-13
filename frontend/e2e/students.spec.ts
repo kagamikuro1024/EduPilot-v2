@@ -98,7 +98,7 @@ test("students virtual mobile: khung cuộn ngang của bảng ảo hoá có dat
   test.skip(info.project.name !== "mobile", "đo ở 390 px");
   await open(page, () => pageOf(Array.from({ length: 12 }, (_, i) => stu(i + 1)), null, 12));
   await expect(page.getByText("12 sinh viên")).toBeVisible();
-  const scroller = page.locator("[data-part=virtual-scroll]");
+  const scroller = page.locator("[data-part=virtual-page]");
   expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await expect(scroller).toHaveAttribute("data-scroll-x", "");
   const { AUDIT_SRC } = await loadAudit();
@@ -117,15 +117,187 @@ test("students virtual cursor: 1.000 dòng chỉ dựng phần nhìn thấy, cu�
   });
   await expect(page.getByText("250 sinh viên")).toBeVisible();
   expect(await rows(page).count()).toBeLessThan(60); // ảo hoá: không dựng đủ 100 dòng
-  const scroller = page.locator("[data-part=virtual-scroll]");
-  await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const scroller = page.locator("[data-part=virtual-page]");
+  await scroller.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight));
   await expect.poll(() => api.calls.map((c) => c.get("cursor"))).toContain("100");
   await expect
     .poll(async () => {
-      await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight)); // trang mới dựng xong thì đáy dịch xuống: cuộn lại tới khi xin trang kế
+      await scroller.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight)); // trang mới dựng xong thì đáy dịch xuống
       return api.calls.map((c) => c.get("cursor"));
     })
     .toContain("200");
+});
+
+test("K6/K8: đổi chiều cao và thay cùng số dòng bằng bộ lọc; con trỏ cũ vẫn tải đúng trang mới", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo hai bề rộng trong một ngữ cảnh");
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const api = await open(page, (q) => {
+    const start = q.get("filter") ? 100 : 0;
+    return q.get("cursor") ? pageOf([stu(start + 31)]) : pageOf(Array.from({ length: 30 }, (_, i) => stu(start + i + 1)), "c2", 31);
+  });
+  const table = page.locator("[data-part=virtual-page]");
+  const exhaust = () => table.evaluate(e => window.scrollBy(0, e.getBoundingClientRect().bottom - innerHeight));
+  await expect(table.getByRole("link", { name: /Sinh Viên 001/ })).toBeVisible();
+  await exhaust();
+  await expect.poll(() => api.calls.filter(q => q.get("cursor")).map(q => q.get("cursor"))).toEqual(["c2"]);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.getByRole("button", { name: "Vắng nhiều" }).click();
+  await expect(table.getByRole("link", { name: /Sinh Viên 101/ })).toBeInViewport();
+  await expect(table.getByRole("link", { name: /Sinh Viên 001/ })).toHaveCount(0);
+  expect(api.calls.filter(q => q.get("cursor"))).toHaveLength(1);
+  await exhaust();
+  await expect.poll(() => api.calls.filter(q => q.get("cursor")).map(q => q.get("cursor"))).toEqual(["c2", "c2"]);
+  await exhaust();
+  await expect(table.getByRole("link", { name: /Sinh Viên 131/ })).toBeInViewport();
+});
+
+test("PR-03: tìm Sinh viên khi ở đáy rút bảng dài còn đúng hai dòng", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo một lần");
+  await open(page, (q) => pageOf(Array.from({ length: q.has("q") ? 2 : 100 }, (_, i) => stu(i + 1))));
+  const frame = page.locator("[data-part=virtual-page]");
+  await expect(frame.getByRole("link", { name: /^Sinh Viên 001\b/ })).toBeVisible();
+  await frame.evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().bottom - innerHeight, behavior: "instant" }));
+  await expect(frame.getByRole("link", { name: /^Sinh Viên 100\b/ })).toBeInViewport();
+  const search = page.getByRole("searchbox");
+  await search.evaluate((el) => (el as HTMLInputElement).focus({ preventScroll: true }));
+  await page.keyboard.type("001");
+  await expect(page).toHaveURL(/q=001/);
+  await expect(frame.getByRole("link", { name: /^Sinh Viên 002\b/ })).toBeInViewport();
+  await expect(frame.locator("[data-index]")).toHaveCount(2);
+  await expect.poll(() => frame.evaluate(el => el.getBoundingClientRect().height)).toBeLessThanOrEqual(150);
+});
+
+test("PR-03: giữ scrollY của trang Sinh viên khi bảng ảo gắn sau lúc cuộn", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo một lần");
+  await page.addInitScript(() => {
+    const read = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function () {
+      // Cuộn ở ranh giới React đã render nhưng bảng chưa đăng ký bộ theo dõi cuộn.
+      if (this.matches('[data-part="virtual-page"] tbody')) {
+        Element.prototype.getBoundingClientRect = read;
+        window.scrollTo(0, 220);
+        document.documentElement.dataset.pr03ScrollAtAttach = String(window.scrollY);
+      }
+      return read.call(this);
+    };
+  });
+  await open(page, () => pageOf(Array.from({ length: 100 }, (_, i) => stu(i + 1))));
+  await expect(page.getByRole("grid")).toBeVisible();
+  await expect(page.locator("html")).toHaveAttribute("data-pr03-scroll-at-attach", "220");
+  await expect.poll(() => page.evaluate(() => new Promise<number>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(window.scrollY)))))).toBe(220);
+});
+
+test("K4/K6: mở sinh viên dòng 60 bằng Enter, quay lại đúng dòng và vị trí", async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === "mobile" ? 375 : 1440, height: 900 });
+  await open(page, () => pageOf(Array.from({ length: 100 }, (_, i) => stu(i + 1))));
+  const table = page.locator("[data-part=virtual-page]");
+  await expect(table.getByRole("row", { name: /Sinh Viên 001/ })).toBeVisible();
+  await table.locator("tbody").evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top + 59 * 48 - 120));
+  const target = table.getByRole("link", { name: /Sinh Viên 060/ });
+  await expect(target).toBeInViewport();
+  await target.evaluate((e: HTMLAnchorElement) => e.focus({ preventScroll: true }));
+  const where = (await target.boundingBox())!.y;
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/students\/00000000-0000-7000-8000-00000000d060$/);
+  await page.goBack();
+  await expect(target).toBeInViewport();
+  await expect.poll(async () => Math.abs((await target.boundingBox())!.y - where)).toBeLessThanOrEqual(1);
+  expect(await page.evaluate(() => Object.hasOwn(history.state ?? {}, "eduTableAnchor"))).toBe(false);
+});
+
+test("PR-03: Tab thật tới link sinh viên, phím mũi tên chuyển focus sang link liền kề", async ({ page, browserName }, info) => {
+  test.skip(info.project.name !== "desktop", "đo một lần");
+  await open(page, () => pageOf(Array.from({ length: 3 }, (_, i) => stu(i + 1))));
+  const grid = page.getByRole("grid");
+  const link = (n: string) => grid.getByRole("link", { name: new RegExp(`^Sinh Viên ${n}\\b`) });
+  await expect(link("001")).toBeVisible();
+  await page.getByRole("button", { name: "Ít hoạt động" }).focus();
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(link("001")).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(link("002")).toBeFocused();
+  await page.keyboard.press("ArrowUp");
+  await expect(link("001")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/students\/00000000-0000-7000-8000-00000000d001$/);
+});
+
+for (const gesture of ["wheel", "touchstart", "pointerdown", "keydown"] as const) {
+  test(`PR-03: ${gesture} dừng khôi phục Back và không khôi phục lại khi danh sách đổi`, async ({ page }, info) => {
+    test.skip(info.project.name !== "desktop", "đo ở 375");
+    await page.setViewportSize({ width: 375, height: 900 });
+    await page.addInitScript((gesture) => {
+      const scrollTo = window.scrollTo.bind(window);
+      const probe = window as Window & { __armed?: boolean; __writes?: number };
+      window.scrollTo = (...args: [ScrollToOptions?] | [number, number]) => {
+        if (typeof args[0] === "number") scrollTo(args[0], args[1]!);
+        else scrollTo(args[0]);
+        if (!probe.__armed || location.pathname !== "/students" || typeof args[0] !== "object" || args[0].behavior !== "instant") return;
+        probe.__writes = (probe.__writes ?? 0) + 1;
+        if (probe.__writes === 1) {
+          const event = gesture === "keydown"
+            ? new KeyboardEvent(gesture, { key: "PageDown", bubbles: true })
+            : new Event(gesture, { bubbles: true });
+          document.body.dispatchEvent(event);
+          window.scrollBy({ top: 240, behavior: "instant" });
+        }
+      };
+    }, gesture);
+    await open(page, (q) => pageOf(Array.from({ length: q.get("filter") ? 30 : 100 }, (_, i) => stu(i + 1))));
+    const target = page.getByRole("link", { name: /^Sinh Viên 060\b/ });
+    const first = page.getByRole("link", { name: /^Sinh Viên 001\b/ });
+    await expect(first).toBeVisible();
+    await page.getByRole("grid").locator("tbody").evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top + 59 * 48 - 120));
+    await expect(target).toBeInViewport();
+    await target.evaluate(el => (el as HTMLElement).focus({ preventScroll: true }));
+    await page.evaluate(() => { history.scrollRestoration = "manual"; history.replaceState({ ...history.state, pr03Sentinel: true }, ""); });
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/students\/00000000-0000-7000-8000-00000000d060$/);
+    await page.evaluate(() => { (window as Window & { __armed?: boolean }).__armed = true; });
+    await page.goBack();
+    const readProbe = () => page.evaluate(() => ({ writes: (window as Window & { __writes?: number }).__writes, anchor: Boolean(history.state?.eduTableAnchor), sentinel: history.state?.pr03Sentinel }));
+    await expect.poll(readProbe).toEqual({ writes: 1, anchor: false, sentinel: true });
+    await page.evaluate(() => window.scrollTo(0, 0));
+    const filter = page.getByRole("button", { name: "Vắng nhiều" });
+    await filter.click();
+    await expect(page.getByText("30 sinh viên")).toBeVisible();
+    await filter.click();
+    await expect(page.getByText("100 sinh viên")).toBeVisible();
+    await expect(first).toBeInViewport();
+    expect((await readProbe()).writes).toBe(1);
+    await page.reload();
+    await expect(first).toBeInViewport();
+  });
+}
+
+test("PR-03: Back không quét trang tìm neo thiếu, cũng không nhảy tới neo khi cuộn tải trang sau", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo một lần");
+  const api = await open(page, (q) => q.has("cursor")
+    ? pageOf(Array.from({ length: 20 }, (_, i) => stu(i + 101)), null, 120)
+    : pageOf(Array.from({ length: 100 }, (_, i) => stu(i + 1)), "next", 120));
+  const first = page.getByRole("link", { name: /^Sinh Viên 001\b/ });
+  await expect(first).toBeVisible();
+  await page.evaluate((missingId) => {
+    const replace = history.replaceState;
+    history.replaceState = (state, title, url) => {
+      if (!state?.eduTableAnchor) return replace.call(history, state, title, url);
+      // Mô phỏng ID đã mở trước đó nay chỉ có ở trang hai, ngay khi lưu neo trước điều hướng.
+      history.replaceState = replace;
+      replace.call(history, { ...state, eduTableAnchor: { ...state.eduTableAnchor, key: missingId } }, title, url);
+    };
+  }, stu(105).student.id);
+  await first.click();
+  await expect(page).toHaveURL(/\/students\/00000000-0000-7000-8000-00000000d001$/);
+  await page.goBack();
+  await expect(first).toBeInViewport();
+  await expect.poll(() => page.evaluate(() => history.state?.eduTableAnchor)).toBeUndefined();
+  expect(api.calls.filter((q) => q.has("cursor"))).toHaveLength(0);
+  const grid = page.getByRole("grid");
+  await grid.locator("tbody").evaluate((el) => window.scrollBy({ top: el.getBoundingClientRect().bottom - innerHeight, behavior: "instant" }));
+  await expect.poll(() => api.calls.filter((q) => q.has("cursor")).length).toBe(1);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(first).toBeInViewport();
 });
 
 test("students no real class: không còn màn mô phỏng (AC10), chưa có lớp → câu rỗng và không gọi API sinh viên", async ({ page }, info) => {

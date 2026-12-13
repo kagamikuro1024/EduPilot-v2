@@ -80,17 +80,18 @@ export function AdminUsers() {
 
   const columns: Column<AdminUser>[] = [
     { key: "name", header: "Họ tên", frozen: true, render: (u) => <span className={s.name}>{u.full_name}</span> },
-    { key: "email", header: "Email", render: (u) => <span className={s.sub}>{u.email}</span> },
-    { key: "role", header: "Vai trò", render: (u) => ROLE_TEXT[u.role] },
+    { key: "email", header: "Email", mobileLabel: "", render: (u) => <span className={s.sub}>{u.email}</span> },
+    { key: "role", header: "Vai trò", mobileLabel: "", render: (u) => ROLE_TEXT[u.role] },
     {
       key: "state",
       header: "Trạng thái",
+      mobileLabel: "",
       render: (u) => {
         const st = STATUS_TEXT[over[u.id] ?? u.status];
         return <StatusText tone={st.tone}>{st.text}</StatusText>;
       },
     },
-    { key: "last", header: "Lần cuối", render: (u) => <span className={s.sub}>{lastSeen(u.last_login_at)}</span> },
+    { key: "last", header: "Lần cuối", render: (u) => <span className={`${s.sub} ${s.lastSeen}`}>{lastSeen(u.last_login_at)}</span> },
     {
       key: "action",
       header: "",

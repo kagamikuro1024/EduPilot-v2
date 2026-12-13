@@ -28,6 +28,7 @@ export type HeaderAction = {
   icon?: ReactNode;
   onClick?: () => void;
   href?: string;
+  prefetch?: boolean;
   disabled?: boolean;
   /** lý do khoá: hiện trên chính nút khi `disabled` */
   reason?: string;
@@ -45,7 +46,7 @@ export type HeaderAction = {
 function ActionButton({ a, variant }: { a: HeaderAction; variant: ButtonVariant }) {
   if (a.href && !a.disabled) {
     return (
-      <ButtonLink href={a.href} variant={variant} icon={a.icon}>
+      <ButtonLink href={a.href} prefetch={a.prefetch} variant={variant} icon={a.icon}>
         {a.label}
       </ButtonLink>
     );

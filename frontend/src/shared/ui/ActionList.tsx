@@ -43,6 +43,7 @@ export function ActionRow({
   context,
   meta,
   action,
+  expanded,
   href,
   redThread,
   selected,
@@ -56,6 +57,7 @@ export function ActionRow({
   context?: ReactNode;
   meta?: ReactNode;
   action?: ReactNode;
+  expanded?: ReactNode;
   href?: string;
   redThread?: boolean;
   selected?: boolean;
@@ -67,31 +69,26 @@ export function ActionRow({
   inlineAction?: boolean;
 }) {
   const dotted = tone === "red" || tone === "amber";
-  const body = (
-    <>
-      {lead}
-      <span className={s.text}>
-        <span className={dotted ? `${s.title} ${s.dotted}` : s.title}>
-          {dotted ? <><span className={`${s.dot} ${s[tone]}`} data-ep-action-dot aria-hidden /><span className={s.titleText}>{title}</span></> : title}
-        </span>
-        {context && <span className={s.context}>{context}</span>}
-        {meta && <span className={s.meta}>{meta}</span>}
-      </span>
-    </>
-  );
+  const titleClass = dotted ? `${s.title} ${s.dotted}` : s.title;
+  const label = dotted ? (
+    <><span className={`${s.dot} ${s[tone]}`} data-ep-action-dot aria-hidden /><span className={s.titleText}>{title}</span></>
+  ) : title;
   return (
     <li className={[s.row, selected ? s.selected : "", inlineAction ? s.inline : ""].join(" ")} {...data}>
-      {href ? (
-        <Link href={href} prefetch={false} className={s.main} onClick={(e) => redThread && markRedThread(e.currentTarget)}>
-          {body}
-        </Link>
-      ) : onSelect ? (
-        <button type="button" className={s.main} onClick={onSelect} aria-pressed={selected}>
-          {body}
-        </button>
-      ) : (
-        <div className={s.main}>{body}</div>
-      )}
+      <div className={s.main}>
+        {lead}
+        <div className={s.text}>
+          {href ? (
+            <Link href={href} prefetch={false} className={s.target} onClick={(e) => redThread && markRedThread(e.currentTarget)} aria-current={selected ? "true" : undefined}><span className={titleClass}>{label}</span></Link>
+          ) : onSelect ? (
+            <button type="button" className={s.target} onClick={onSelect} aria-pressed={selected}><span className={titleClass}>{label}</span></button>
+          ) : <span className={titleClass}>{label}</span>}
+          {context && <div className={s.context}>{context}</div>}
+          {meta && <span className={s.meta}>{meta}</span>}
+          {expanded && <div className={s.expanded}>{expanded}</div>}
+        </div>
+        {!action && (href || onSelect) && <span className={s.chevron} aria-hidden>›</span>}
+      </div>
       {action && <span className={s.action}>{action}</span>}
     </li>
   );

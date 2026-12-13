@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, useCursorList } from "@/shared/data";
-import { Button, type Column, DataTable, EmptyState, Field, InlineNotice, Input, PageState, Panel, PanelSection, Select, Skeleton, UndoLine } from "@/shared/ui";
+import { Button, type Column, DataTable, Drawer, EmptyState, Field, InlineNotice, Input, PageState, Panel, PanelSection, Select, Skeleton, UndoLine } from "@/shared/ui";
 import { classKey, type Member } from "@/features/members/classApi";
 import { useAssignments } from "@/features/assignments/assignmentApi";
 import { formatWhen } from "@/shared/lib/datetime";
@@ -50,28 +50,22 @@ export function UnmatchedTab({ courseId }: { courseId: string }) {
     }
   }
 
+  const warning = notice && (
+    <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => setNotice(null)}>Đã hiểu</Button>}>
+      {notice}
+    </InlineNotice>
+  );
   const columns: Column<Unmatched>[] = [
     {
       key: "file",
       header: "Tệp",
       primary: true,
-      render: (r) => (
-        <Button
-          variant="text"
-          size="sm"
-          onClick={(e) => {
-            e.stopPropagation();
-            void openFile(r);
-          }}
-        >
-          {r.file_name}
-        </Button>
-      ),
+      render: (r) => r.file_name,
     },
     { key: "source", header: "Nguồn", render: (r) => SOURCE_LABEL[r.source] ?? r.source },
     { key: "at", header: "Nhận lúc", render: (r) => <span className={s.at}>{formatWhen(r.received_at)}</span> },
     { key: "reason", header: "Lý do", render: (r) => r.reason_text },
-    { key: "suggest", header: "Gợi ý", render: (r) => r.suggestion?.full_name ?? "" },
+    { key: "suggest", header: "Gợi ý", render: (r) => r.suggestion?.full_name },
   ];
 
   return (
@@ -83,11 +77,7 @@ export function UnmatchedTab({ courseId }: { courseId: string }) {
       showTechnical
     >
       <Panel>
-        {notice && (
-          <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => setNotice(null)}>Đã hiểu</Button>}>
-            {notice}
-          </InlineNotice>
-        )}
+        {!open && warning}
         {line && <UndoLine key={line.text} message={line.text} onUndo={line.undo} onDone={() => setLine(null)} />}
         <DataTable
           caption="Bài nộp chưa khớp"
@@ -105,30 +95,36 @@ export function UnmatchedTab({ courseId }: { courseId: string }) {
             </Button>
           </div>
         )}
-        {open && (
-          <AssignBox
-            key={open.id}
-            courseId={courseId}
-            row={open}
-            assignments={assignments.items.map((a) => ({ id: a.id, title: a.title }))}
-            onDone={(kind) => {
-              setGone((g) => new Set([...g, open.id]));
-              setOpenId(null);
-              setNotice(null);
-              if (kind === "dismiss") {
-                setLine({
-                  text: "Đã bỏ qua",
-                  undo: () => {
-                    setGone((g) => new Set([...g].filter((x) => x !== open.id)));
-                    undismissSubmission(courseId, open.id).then(() => void list.refetch(), fail);
-                  },
-                });
-              }
-              void list.refetch();
-            }}
-            onError={fail}
-          />
-        )}
+        <Drawer open={open !== null} onClose={() => setOpenId(null)} title={open ? `Gán ${open.file_name}` : ""}>
+          {open && (
+            <>
+              {warning}
+              <Button variant="text" onClick={() => void openFile(open)}>Mở tệp gốc</Button>
+              <AssignBox
+                key={open.id}
+                courseId={courseId}
+                row={open}
+                assignments={assignments.items.map((a) => ({ id: a.id, title: a.title }))}
+                onDone={(kind) => {
+                  setGone((g) => new Set([...g, open.id]));
+                  setOpenId(null);
+                  setNotice(null);
+                  if (kind === "dismiss") {
+                    setLine({
+                      text: "Đã bỏ qua",
+                      undo: () => {
+                        setGone((g) => new Set([...g].filter((x) => x !== open.id)));
+                        undismissSubmission(courseId, open.id).then(() => void list.refetch(), fail);
+                      },
+                    });
+                  }
+                  void list.refetch();
+                }}
+                onError={fail}
+              />
+            </>
+          )}
+        </Drawer>
         <IgnoredMail courseId={courseId} />
       </Panel>
     </PageState>
@@ -215,7 +211,6 @@ function AssignBox({ courseId, row, assignments, onDone, onError }: {
   }
 
   return (
-    <PanelSection title={`Gán ${row.file_name}`}>
       <div className={s.form} data-part="assign-box">
         <Field label="Bài tập">
           {(id) => (
@@ -268,6 +263,5 @@ function AssignBox({ courseId, row, assignments, onDone, onError }: {
           )}
         </div>
       </div>
-    </PanelSection>
   );
 }

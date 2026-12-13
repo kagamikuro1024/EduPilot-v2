@@ -1,10 +1,12 @@
 "use client";
 
-import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
+import { observeWindowOffset, useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from "react";
+import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { useScrollRow } from "@/shared/lib/useScrollRow";
-import type { CellNav, Column, Pagination } from "./DataTable";
+import type { Column, VirtualProps } from "./DataTable";
 import { InlineNotice } from "./Feedback";
+import { followRow, MobileRow, primaryColumn, RowChevron, RowTarget } from "./TableRow";
 import s from "./DataTable.module.css";
 
 const ROW_H = 48; // 44–52 px (US-PU-02 AC5)
@@ -20,46 +22,83 @@ export default function VirtualTable<T>({
   rows,
   rowKey,
   onRowClick,
+  canOpenRow,
+  rowHref,
+  rowLabel,
+  chevron,
+  dense,
+  mobile,
   activeKey,
   caption,
   height,
   cellNav,
   rowAttrs,
   pagination,
-}: {
-  columns: Column<T>[];
-  rows: T[];
-  rowKey: (row: T) => string;
-  onRowClick?: (row: T) => void;
-  activeKey?: string;
-  caption: string;
-  height: number;
-  cellNav?: CellNav<T>;
-  rowAttrs?: (row: T) => Record<string, string>;
-  pagination?: Pagination;
-}) {
+}: VirtualProps<T>) {
   const parentRef = useRef<HTMLDivElement>(null);
-  useScrollRow(parentRef, columns.length); // khung cuộn ngang thật mang data-scroll-x (AUDIT không tính là chữ bị cắt), mép mờ như bảng thường
+  const bodyRef = useRef<HTMLElement | null>(null);
+  const setBody = useCallback((node: HTMLElement | null) => { bodyRef.current = node; }, []);
+  const local = height != null;
+  const wide = useMinWidth(720);
+  const list = !local && mobile === "list" && !wide;
+  const primary = primaryColumn(columns);
+  useScrollRow(parentRef, list ? 0 : columns.length + rows.length);
   const [cursorIdx, setCursorIdx] = useState(-1);
+  const [margin, setMargin] = useState(0);
+  useLayoutEffect(() => {
+    if (local || !bodyRef.current) return;
+    const body = bodyRef.current;
+    const measure = () => setMargin(body.getBoundingClientRect().top + window.scrollY);
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(document.body);
+    if (parentRef.current) observer.observe(parentRef.current);
+    return () => observer.disconnect();
+  }, [local, list]);
   const requested = useRef<string | null>(null);
   const footer = Boolean(pagination && (pagination.nextCursor !== null || pagination.error));
   const count = rows.length;
-  // eslint-disable-next-line react-hooks/incompatible-library -- useVirtualizer trả hàm không memo được; bảng này không dùng React Compiler
-  const v = useVirtualizer({ count, getScrollElement: () => parentRef.current, estimateSize: () => ROW_H, overscan: 8 });
+  const estimateSize = () => list ? 82 : dense ? 44 : ROW_H;
+  const getItemKey = useCallback((index: number) => rowKey(rows[index]), [rowKey, rows]);
+  // eslint-disable-next-line react-hooks/incompatible-library -- TanStack trả hàm không tự memo được
+  const localRows = useVirtualizer({ count, enabled: local, getScrollElement: () => parentRef.current, estimateSize, overscan: 8, getItemKey });
+  const windowRows = useWindowVirtualizer({
+    count, enabled: !local, estimateSize, overscan: 6, getItemKey, scrollMargin: margin,
+    // Giữ phần lẻ của chiều cao mục để tổng đệm không lớn hơn danh sách thật.
+    measureElement: list ? (el, entry) => entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height : undefined,
+    observeElementOffset(instance, onOffset) {
+      // Có thể đã cuộn trong lúc bảng nạp lười. Đồng bộ offset khi gắn, trước khi TanStack ghi lại offset đã đọc lúc render.
+      onOffset(window.scrollY, false);
+      return observeWindowOffset(instance, onOffset);
+    },
+  });
+  const v = local ? localRows : windowRows;
+  const previousList = useRef(list);
+  useLayoutEffect(() => {
+    if (list === previousList.current) return;
+    previousList.current = list;
+    v.measure(); // Số đo của dòng bảng không dùng lại cho mục danh sách, và ngược lại.
+  }, [list, v]);
+  const origin = local ? 0 : margin;
   const items = v.getVirtualItems();
-  const padTop = items.length ? items[0].start : 0;
-  const padBottom = items.length ? v.getTotalSize() - items[items.length - 1].end : 0;
-  const last = items.length ? items[items.length - 1].index : -1;
+  const totalHeight = v.getTotalSize();
+  const padTop = items.length ? items[0].start - origin : 0;
+  const padBottom = items.length ? totalHeight - (items[items.length - 1].end - origin) : totalHeight;
+  const scroll = v.scrollOffset ?? 0;
+  const viewport = v.scrollRect?.height ?? 0;
+  const nearEnd = items.some((item) =>
+    item.index >= count - LOAD_AHEAD && item.start < scroll + viewport && item.end > scroll
+  );
 
   // Xin trang kế đúng một lần cho mỗi con trỏ (cuộn nhanh không gọi trùng).
   const next = pagination?.nextCursor ?? null;
   useEffect(() => {
     if (!pagination || next === null || pagination.loading || pagination.error) return;
-    if (last >= count - LOAD_AHEAD && requested.current !== next) {
+    if (nearEnd && requested.current !== next) {
       requested.current = next;
       pagination.onLoadMore(next);
     }
-  }, [last, count, next, pagination]);
+  }, [nearEnd, next, pagination]);
 
   // Di chuyển ô nhập (Enter / Tab): dòng đích có thể đang ngoài cửa sổ ảo → cuộn tới rồi lấy focus sau khi dựng.
   const pendingFocus = useRef<{ idx: number; col: string } | null>(null);
@@ -133,7 +172,71 @@ export default function VirtualTable<T>({
   // aria-activedescendant chỉ được trỏ tới dòng ĐANG có trong DOM: dòng ngoài cửa sổ ảo thì bỏ thuộc tính (scrollToIndex dựng dòng đó ngay sau phím).
   const activeRendered = activeIdx >= 0 && items.some((it) => it.index === activeIdx);
 
-  function onKeyDown(e: KeyboardEvent<HTMLTableElement>) {
+  // Back giữ vị trí của dòng có kích thước đã đo, không giữ pixel tuyệt đối của các dòng ước lượng.
+  const findAnchorIndex = useEffectEvent((key: string) => rows.findIndex((row) => rowKey(row) === key));
+  useLayoutEffect(() => {
+    if (local) return;
+    const history = window.history;
+    const { eduTableAnchor: anchor, ...state } = (history.state ?? {}) as {
+      eduTableAnchor?: { caption: string; url: string; key: string; top: number; documentStart: number };
+    };
+    if (anchor?.caption !== caption || anchor.url !== window.location.href) return;
+    history.replaceState(state, ""); // tiêu thụ đúng một lần, kể cả khi dòng đã bị xoá
+    if (anchor.documentStart !== performance.timeOrigin) return;
+    const index = findAnchorIndex(anchor.key);
+    if (index < 0) return;
+    const { top } = anchor;
+    const cancel = new AbortController();
+    const options = { capture: true, passive: true, signal: cancel.signal };
+    let remaining = 12;
+    let stable = false;
+    const selector = `[id="${CSS.escape(`vt-${anchor.key}`)}"]`;
+    let frame = requestAnimationFrame(restore);
+    function stop() {
+      cancel.abort();
+      cancelAnimationFrame(frame);
+    }
+    for (const event of ["wheel", "touchstart", "pointerdown"]) window.addEventListener(event, stop, options);
+    window.addEventListener("keydown", (e) => {
+      if ([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) stop();
+    }, options);
+    function restore() {
+      const current = bodyRef.current?.querySelector(selector)?.getBoundingClientRect().top;
+      const offset = current === undefined ? v.getOffsetForIndex(index, "start")?.[0] : window.scrollY + current;
+      const settled = current !== undefined && Math.abs(current - top) <= 1;
+      if ((settled && stable) || --remaining === 0) { stop(); return; }
+      stable = settled;
+      if (!settled && offset !== undefined) window.scrollTo({ top: offset - top, behavior: "instant" });
+      // Cửa sổ ảo đo lại các dòng mới sau cuộn; căn lại sau lần đo cuối.
+      if (!cancel.signal.aborted) frame = requestAnimationFrame(restore);
+    }
+    return stop;
+  }, [caption, local, v]);
+
+  function rememberRow(key: string, index: number) {
+    const el = bodyRef.current?.querySelector(`[data-index="${index}"]`);
+    if (el) window.history.replaceState({ ...window.history.state, eduTableAnchor: {
+      caption, url: window.location.href, key, top: el.getBoundingClientRect().top, documentStart: performance.timeOrigin,
+    } }, "");
+  }
+
+  const pendingRowFocus = useRef<number | null>(null);
+  function focusRow(index: number) {
+    const opener = bodyRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [data-row-target]`);
+    pendingRowFocus.current = opener ? null : index;
+    opener?.focus({ preventScroll: true });
+  }
+  useLayoutEffect(() => {
+    if (pendingRowFocus.current !== null) focusRow(pendingRowFocus.current);
+  });
+  function onFocus(e: FocusEvent<HTMLElement>) {
+    const row = (e.target as HTMLElement).closest("[data-row-target]")?.closest<HTMLElement>("[data-index]");
+    if (row) {
+      pendingRowFocus.current = null;
+      setCursorIdx(Number(row.dataset.index));
+    }
+  }
+  function navigateLocal(e: KeyboardEvent<HTMLElement>) {
     if (e.target !== e.currentTarget) return;
     const move = (i: number) => {
       const n = Math.max(0, Math.min(count - 1, i));
@@ -145,14 +248,80 @@ export default function VirtualTable<T>({
     else if (e.key === "ArrowUp") move(activeIdx < 0 ? 0 : activeIdx - 1);
     else if (e.key === "Home") move(0);
     else if (e.key === "End") move(count - 1);
-    else if (e.key === "Enter" && activeIdx >= 0 && onRowClick) {
-      onRowClick(rows[activeIdx]);
+    else if (e.key === "Enter" && activeIdx >= 0 && canOpenRow?.(rows[activeIdx]) !== false) {
+      const href = rowHref?.(rows[activeIdx]);
+      if (href) {
+        parentRef.current?.querySelector<HTMLElement>(`[id="${CSS.escape(`vt-${rowKey(rows[activeIdx])}`)}"] [data-row-target]`)?.click();
+      } else {
+        onRowClick?.(rows[activeIdx]);
+      }
       e.preventDefault();
     } else if (e.key === "Escape") {
       setCursorIdx(-1);
       e.currentTarget.blur();
     }
   }
+
+  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
+    if (local) { navigateLocal(e); return; }
+    const opener = (e.target as HTMLElement).closest<HTMLElement>("[data-row-target]");
+    if (!opener || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const index = Number(opener.closest<HTMLElement>("[data-index]")?.dataset.index);
+    const move = (i: number, step: 1 | -1) => {
+      e.preventDefault();
+      for (let n = i; n >= 0 && n < count; n += step) {
+        const row = rows[n];
+        if (canOpenRow?.(row) === false || (!onRowClick && !rowHref?.(row))) continue;
+        const element = bodyRef.current?.querySelector<HTMLElement>(`[data-index="${n}"]`);
+        const bounds = element?.getBoundingClientRect();
+        if (!bounds || bounds.top < 0 || bounds.bottom > window.innerHeight) {
+          // Căn giữa dòng, không dùng "end" của bộ cuộn vì cuối trang có thể nằm sau bảng.
+          v.scrollToIndex(n, { align: "center" });
+        }
+        focusRow(n);
+        return;
+      }
+    };
+    if (e.key === "ArrowDown") move(index + 1, 1);
+    else if (e.key === "ArrowUp") move(index < 0 ? 0 : index - 1, -1);
+    else if (e.key === "Home") move(0, 1);
+    else if (e.key === "End") move(count - 1, -1);
+    else if (e.key === "Escape") {
+      pendingRowFocus.current = null;
+      setCursorIdx(-1);
+      opener.blur();
+    }
+  }
+
+  const nextPage = pagination?.error ? (
+    <InlineNotice tone="danger" compact action={
+      <button type="button" className={s.retry} onClick={() => next !== null && pagination.onLoadMore(next)}>Thử lại</button>
+    }>{pagination.error}</InlineNotice>
+  ) : (
+    <span className={pagination?.loading ? s.skBar : s.skIdle} aria-label={pagination?.loading ? "Đang tải thêm" : undefined} />
+  );
+
+  if (list) return (
+    <div ref={parentRef} style={{ minHeight: totalHeight }} data-part="virtual-page">
+      <ul ref={setBody} className={s.list} aria-label={caption} onKeyDown={onKeyDown} onFocus={onFocus}>
+        {padTop > 0 && <li aria-hidden style={{ height: padTop }} />}
+        {items.map((it) => {
+          const row = rows[it.index];
+          const key = rowKey(row);
+          const allowed = canOpenRow?.(row) !== false;
+          const href = allowed ? rowHref?.(row) : undefined;
+          const run = allowed && onRowClick ? () => onRowClick(row) : undefined;
+          return <li ref={windowRows.measureElement} id={`vt-${key}`} key={key} data-index={it.index} {...rowAttrs?.(row)} aria-current={it.index === activeIdx ? "true" : undefined}
+            onClick={href || run ? followRow : undefined}
+            className={[s.item, it.index === activeIdx ? s.itemActive : "", href || run ? s.clickable : ""].join(" ")}>
+            <MobileRow row={row} columns={columns} href={href} run={run} beforeNavigate={href ? () => rememberRow(key, it.index) : undefined} chevron={chevron} label={rowLabel?.(row)} />
+          </li>;
+        })}
+        {padBottom > 0 && <li aria-hidden style={{ height: padBottom }} />}
+        {footer && <li data-part="load-more" className={s.footCell} aria-busy={pagination?.loading || undefined}>{nextPage}</li>}
+      </ul>
+    </div>
+  );
 
   const span = columns.length;
   const spacer = (h: number, key: string) =>
@@ -163,48 +332,54 @@ export default function VirtualTable<T>({
     ) : null;
 
   return (
-    // Vùng cuộn là div thường; phần tử lấy focus là chính <table role="grid"> (grid cho phép aria-activedescendant và sở hữu các dòng của nó).
-    <div ref={parentRef} className={s.vscroll} style={{ "--vh": `${height}px` } as CSSProperties} data-part="virtual-scroll">
+    // Giữ chiều cao khi thay dòng đệm: WebKit có thể tính lại trần cuộn giữa hai lượt cập nhật bảng.
+    <div ref={parentRef} className={local ? s.vscroll : s.scroll} style={local ? ({ "--vh": `${height}px` } as CSSProperties) : { minHeight: totalHeight }} data-part={local ? "virtual-scroll" : "virtual-page"}>
       <table
-        className={[s.table, s.virtual].join(" ")}
+        className={[s.table, s.virtual, dense ? s.dense : ""].join(" ")}
         role="grid"
-        tabIndex={0}
+        tabIndex={local ? 0 : -1}
         aria-rowcount={count + 1 + (footer ? 1 : 0)}
         aria-activedescendant={activeRendered ? `vt-${rowKey(rows[activeIdx])}` : undefined}
         onKeyDown={onKeyDown}
+        onFocus={local ? undefined : onFocus}
       >
         <caption className="ep-sr-only">{caption}</caption>
         <thead>
           <tr aria-rowindex={1}>
             {columns.map((c) => (
-              <th key={c.key} scope="col" style={{ "--w": c.width, textAlign: c.align === "end" ? "right" : c.align === "center" ? "center" : "left" } as CSSProperties} className={[s.th, c.frozen ? s.frozen : ""].join(" ")}>
+              <th key={c.key} scope="col" data-part={c.part} style={{ "--w": c.width, "--wm": c.mobileWidth ?? c.width, textAlign: c.align === "end" ? "right" : c.align === "center" ? "center" : "left" } as CSSProperties} className={[s.th, c.frozen ? s.frozen : ""].join(" ")}>
                 {c.header}
               </th>
             ))}
           </tr>
         </thead>
-        <tbody>
+        <tbody ref={setBody}>
           {spacer(padTop, "pt")}
           {items.map((it) => {
             const row = rows[it.index];
             const key = rowKey(row);
             const on = it.index === activeIdx;
+            const allowed = canOpenRow?.(row) !== false;
+            const href = allowed ? rowHref?.(row) : undefined;
+            const run = allowed && onRowClick ? () => onRowClick(row) : undefined;
+            const clickable = Boolean(href || run);
             return (
               <tr
                 key={key}
                 id={`vt-${key}`}
                 data-index={it.index}
                 aria-rowindex={it.index + 2}
-                className={[onRowClick ? s.clickable : "", on ? s.active : ""].join(" ")}
+                ref={local ? undefined : windowRows.measureElement}
+                className={[clickable ? s.clickable : "", on ? s.active : ""].join(" ")}
                 aria-current={on ? "true" : undefined}
                 {...rowAttrs?.(row)}
-                onClick={onRowClick ? () => { setCursorIdx(it.index); onRowClick(row); } : undefined}
+                onClick={!clickable ? undefined : local ? () => { setCursorIdx(it.index); run?.(); } : followRow}
               >
                 {columns.map((c) => {
                   const edit = cellNav && c.cell?.editable(row);
                   const ck = `${key}:${c.key}`;
                   return (
-                    <td key={c.key} className={c.frozen ? s.frozen : undefined} style={{ textAlign: c.align === "end" ? "right" : c.align === "center" ? "center" : "left" }}>
+                    <td key={c.key} data-part={c.part} className={c.frozen ? s.frozen : undefined} style={{ textAlign: c.align === "end" ? "right" : c.align === "center" ? "center" : "left" }}>
                       {edit && c.cell ? (
                         <span className={s.cellBox}>
                           <input
@@ -228,9 +403,10 @@ export default function VirtualTable<T>({
                           />
                           {c.cell.status?.(row)}
                         </span>
-                      ) : (
-                        c.render(row)
-                      )}
+                      ) : !local && c === primary ? (
+                        <RowTarget href={href} run={run} beforeNavigate={href ? () => rememberRow(key, it.index) : undefined} label={rowLabel?.(row)}>{c.render(row)}</RowTarget>
+                      ) : c.render(row)}
+                      {!local && c === columns.at(-1) && clickable && chevron && <RowChevron />}
                     </td>
                   );
                 })}
@@ -240,23 +416,7 @@ export default function VirtualTable<T>({
           {spacer(padBottom, "pb")}
           {footer && (
             <tr data-part="load-more" aria-rowindex={count + 2} aria-busy={pagination?.loading || undefined}>
-              <td colSpan={span} className={s.footCell}>
-                {pagination?.error ? (
-                  <InlineNotice
-                    tone="danger"
-                    compact
-                    action={
-                      <button type="button" className={s.retry} onClick={() => next !== null && pagination.onLoadMore(next)}>
-                        Thử lại
-                      </button>
-                    }
-                  >
-                    {pagination.error as ReactNode}
-                  </InlineNotice>
-                ) : (
-                  <span className={pagination?.loading ? s.skBar : s.skIdle} aria-label={pagination?.loading ? "Đang tải thêm" : undefined} />
-                )}
-              </td>
+              <td colSpan={span} className={s.footCell}>{nextPage}</td>
             </tr>
           )}
         </tbody>

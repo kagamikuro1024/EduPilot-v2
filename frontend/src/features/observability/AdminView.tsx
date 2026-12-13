@@ -45,11 +45,11 @@ export function AdminView() {
 
   const columns: Column<RequestRow>[] = [
     { key: "at", header: "Lúc", width: "88px", render: (r) => <span className="ep-num">{formatWhen(r.at)}</span> },
-    { key: "task", header: "Tác vụ", frozen: true, render: (r) => <><span className={s.task}>{TASK_LABEL[r.task] ?? r.task}</span><span className={s.sub}>{r.course_code ? `Lớp ${r.course_code}` : "Ngoài lớp"}</span></> },
+    { key: "task", header: "Tác vụ", frozen: true, render: (r) => <span className={s.requestTitle}><span className={s.task}>{TASK_LABEL[r.task] ?? r.task}</span><span className={s.sub}>{r.course_code ? `Lớp ${r.course_code}` : "Ngoài lớp"}</span></span> },
     { key: "model", header: "Model", render: (r) => <span className={s.mono}>{r.model ?? "—"}</span> },
     { key: "latency", header: "Độ trễ", align: "end", render: (r) => <span className="ep-num">{secs(r.latency_ms)}</span> },
     { key: "pii", header: "Che thông tin", align: "end", render: (r) => <span className="ep-num">{r.pii_masked_count || "—"}</span> },
-    { key: "status", header: "Kết quả", render: (r) => <StatusText tone={tone(r)}>{STATUS_LABEL[r.status] ?? r.status}</StatusText> },
+    { key: "status", header: "Kết quả", mobileLabel: "", render: (r) => <StatusText tone={tone(r)}>{STATUS_LABEL[r.status] ?? r.status}</StatusText> },
   ];
 
   const t = summary.data?.totals;

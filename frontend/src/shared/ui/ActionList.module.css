@@ -1,11 +1,12 @@
 .row {
+  position: relative;
   display: flex;
   align-items: center;
   gap: var(--ep-space-4);
   border-bottom: 1px solid var(--ep-rule);
   transition: background-color var(--ep-fast) var(--ep-ease-standard);
 }
-@media (hover: hover) and (pointer: fine) { .row:has(a:hover, button.main:hover) { background: var(--ep-surface-subtle); } }
+@media (hover: hover) and (pointer: fine) { .row:has(.target:hover) { background: var(--ep-surface-subtle); } }
 .selected { background: var(--ep-surface-strong); }
 
 .main {
@@ -20,7 +21,12 @@
   background: transparent;
   color: inherit;
 }
-.action { flex: none; padding-right: var(--ep-space-2); }
+.action { position: relative; z-index: 1; flex: none; padding-right: var(--ep-space-2); }
+.target { width: fit-content; text-align: start; padding: 0; border: 0; background: transparent; }
+.target::after { content: ""; position: absolute; inset: 0; }
+.row:has(.target:focus-visible) { box-shadow: var(--ep-focus); }
+.chevron { align-self: center; color: var(--ep-ink-3); font-size: var(--ep-text-item); }
+.expanded, .context :is(a, button, input, label, select, textarea) { position: relative; z-index: 1; }
 
 .dot { flex: 0 0 7px; height: 7px; margin-block-start: calc((1.4em - 7px) / 2); border-radius: var(--ep-radius-pill); }
 .red { background: var(--ep-red); }
@@ -36,6 +42,7 @@
 @media (max-width: 719px) {
   .row { flex-wrap: wrap; gap: 0; }
   .compact > .row .main { padding-block: var(--ep-space-3); }
+  .target { display: grid; align-content: center; min-height: 44px; margin-block: calc(-1 * var(--ep-space-2)); }
   .action { width: 100%; padding: 0 var(--ep-space-2) var(--ep-space-4); }
   .row.inline { flex-wrap: nowrap; gap: var(--ep-space-2); }
   .row.inline .action { width: auto; padding: 0 var(--ep-space-2) 0 0; }

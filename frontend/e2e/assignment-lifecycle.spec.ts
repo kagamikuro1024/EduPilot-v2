@@ -43,6 +43,14 @@ test("assignments tab: dòng bài tập là LIÊN KẾT thật (href sâu), bấ
   await expect(link).toHaveAttribute("href", `/grading?tab=assignments&open=${A1}`);
   await link.click();
   await expect(drawer(page)).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(drawer(page)).toBeHidden();
+  const [tab] = await Promise.all([context.waitForEvent("page"), link.click({ modifiers: ["ControlOrMeta"] })]);
+  await expect(tab).toHaveURL(`${BASE_URL}${URL}&open=${A1}`);
+  await tab.close();
+  await expect(drawer(page)).toBeHidden();
+  await link.press("Enter");
+  await expect(drawer(page)).toBeVisible();
   await page.goto(`${URL}&open=${A1}`);
   await expect(drawer(page)).toBeVisible(); // liên kết sâu mở đúng ngăn
 });
@@ -519,6 +527,23 @@ test("unmatched dismiss: lý do rỗng không gửi, bỏ qua xong có Hoàn tá
   expect(api.undismisses()).toHaveLength(1);
 });
 
+test("P-11-247: mở bài chưa khớp bằng Enter; lối tệp gốc gửi đúng ID và không mở lại hàng", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const api = await openUnmatched(page, context);
+  const opener = uRows(page).first().getByRole("button", { name: "bt03-uyen.pdf" });
+  await opener.press("Enter");
+  const panel = page.getByRole("dialog", { name: "Gán bt03-uyen.pdf" });
+  await expect(panel).toBeVisible();
+  const file = panel.getByRole("button", { name: "Mở tệp gốc" });
+  const [tab] = await Promise.all([context.waitForEvent("page"), file.press("Enter")]);
+  await expect(tab).toHaveURL(`${BASE_URL}/__blob/${SUB1}.pdf`);
+  await tab.close();
+  await expect(panel).toBeVisible();
+  expect(api.calls.filter((c) => c.method === "GET" && c.path.endsWith(`/submissions/${SUB1}/file`))).toHaveLength(1);
+  await page.keyboard.press("Escape");
+  await expect(opener).toBeFocused();
+});
+
 test("unmatched states: khung xương, rỗng, lỗi kèm Thử lại", async ({ page, context }, info) => {
   desktopOnly(info);
   await asDemo(context, "teacher");
@@ -599,6 +624,43 @@ test("queue: toàn bài chưa chấm — lọc mặc định không che bài, Ch
   await expect(page.getByRole("button", { name: "Chấm tất cả" })).not.toHaveAttribute("aria-disabled", "true");
 });
 
+test("L48: giữ khung chờ khi tự bỏ Cần xem kỹ; chỉ hiện rỗng khi người dùng chọn lọc", async ({ page, context }, info) => {
+  desktopOnly(info);
+  await page.addInitScript(() => {
+    const seen = window as Window & { __sawQueueEmpty?: boolean };
+    new MutationObserver(() => {
+      if (document.querySelector("[data-ep-empty]")?.textContent?.includes("Không có bài cần xem kỹ")) seen.__sawQueueEmpty = true;
+    }).observe(document, { childList: true, subtree: true });
+  });
+  let continueUnflagged!: () => void;
+  const unflagged = new Promise<void>((resolve) => { continueUnflagged = resolve; });
+  const draft = queueRow();
+  let loadingUnflagged = false;
+  await openQueue(page, context, {
+    rows: [{ ...draft, result: { ...draft.result!, needs_review: false } }],
+    h: {
+      "GET submissions": async (r, respond) => {
+        const q = new globalThis.URL(r.request().url()).searchParams;
+        if (q.get("status") === "DRAFT" && q.get("needs_review") !== "true") {
+          loadingUnflagged = true;
+          await unflagged;
+        }
+        return respond(r);
+      },
+    },
+  });
+  try {
+    await expect.poll(() => loadingUnflagged).toBe(true);
+    await expect(page.locator("main [aria-busy=true]").first()).toBeVisible();
+    expect(await page.evaluate(() => Boolean((window as Window & { __sawQueueEmpty?: boolean }).__sawQueueEmpty))).toBe(false);
+  } finally {
+    continueUnflagged();
+  }
+  await expect(qRows(page).first()).toContainText(draft.student!.full_name);
+  await page.getByRole("button", { name: "Cần xem kỹ", exact: true }).click();
+  await expect(page.getByText("Không có bài cần xem kỹ", { exact: true })).toBeVisible();
+});
+
 test("queue: lớp chưa có bài nộp — «Chưa có bài nộp» + Tải bài lên (DEF-R9S-07, TC-P7-08-13)", async ({ page, context }) => {
     await openQueue(page, context, { rows: [] });
   const empty = page.locator("[data-ep-empty]");
@@ -651,8 +713,8 @@ test("queue: người khác chấm lại — hàng chờ lấy lại khi tab hi�
 test("queue default filter and flags: bảng ảo hoá, lọc Cần xem kỹ + Chưa duyệt, lý do cờ bằng chữ", async ({ page, context }, info) => {
   desktopOnly(info);
   const api = await openQueue(page, context);
-  // US-UX91-14 AC1, AC2, AC3: lý do cờ gộp vào ô Sinh viên (bỏ cột Lý do cờ); thêm cột hành động "Duyệt"
-  await expect(page.locator("main table th")).toHaveText(["Sinh viên", "Bài tập", "Nguồn", "Điểm", "Trạng thái duyệt", "Thời gian nộp", "Duyệt"]);
+  // Ô Sinh viên có lý do cờ và một lối mở bài; không còn cột «Duyệt» trùng (§5.3).
+  await expect(page.locator("main table th")).toHaveText(["Sinh viên", "Bài tập", "Nguồn", "Điểm", "Trạng thái duyệt", "Thời gian nộp"]);
   await expect(qRows(page)).toHaveCount(1); // mặc định chỉ bài có cờ, chưa duyệt
   await expect(qRows(page).first()).toContainText("Trần Thu Uyên");
   await expect(qRows(page).first()).toContainText("Thư");
@@ -669,7 +731,84 @@ test("queue default filter and flags: bảng ảo hoá, lọc Cần xem kỹ + C
   // bỏ lọc cờ → thấy cả bài không cờ
   await page.getByRole("button", { name: "Cần xem kỹ" }).click();
   await expect(qRows(page)).toHaveCount(2);
-  await expect(page.locator("[data-part=virtual-scroll]")).toBeVisible();
+  await expect(page.locator("[data-part=virtual-page]")).toBeVisible();
+});
+
+test("K4/K6: Hàng chờ giữ vị trí bài thứ 60 sau khi mở đúng bài rồi Back", async ({ page, context }, info) => {
+  const width = info.project.name === "mobile" ? 375 : 1440;
+  await page.setViewportSize({ width, height: 900 });
+  const base = queueRow();
+  const all = Array.from({ length: 100 }, (_, i) => queueRow({
+    id: `00000000-0000-7000-8000-00000000e${String(i + 1).padStart(3, "0")}`,
+    student: { ...base.student!, full_name: `Bài kiểm vị trí ${i + 1}`, student_code: `SV${i + 1}` },
+  }));
+  const id = all[59].id;
+  await openQueue(page, context, { rows: all, views: { [id]: resultView() } });
+  const table = page.locator("[data-part=virtual-page]");
+  await expect(qRows(page).first()).toBeVisible();
+  const target = table.getByRole("link", { name: "Duyệt bài của Bài kiểm vị trí 60" });
+  await expect.poll(async () => table.evaluate((el) => {
+    const row = el.querySelector<HTMLElement>('[data-index="59"]');
+    if (row) {
+      const top = row.getBoundingClientRect().top - 220;
+      if (Math.abs(top) <= 1) return true;
+      window.scrollBy({ top, behavior: "instant" });
+    } else {
+      window.scrollBy({ top: innerHeight * 0.8, behavior: "instant" });
+    }
+    return false;
+  }), { timeout: 7000, intervals: [80] }).toBe(true);
+  await target.evaluate((e: HTMLAnchorElement) => e.focus({ preventScroll: true }));
+  const where = (await target.boundingBox())!.y;
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/grading/${id}\\?`));
+  await page.goBack();
+  await expect(target).toBeInViewport();
+  await expect.poll(async () => Math.abs((await target.boundingBox())!.y - where)).toBeLessThanOrEqual(1);
+});
+
+test("PR-03: khung Hàng chờ co khi đổi 1440 ↔ 390 và lọc ngắn từ cuối trang", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const base = queueRow();
+  const rows = Array.from({ length: 100 }, (_, i) => queueRow({
+    id: `00000000-0000-7000-8000-00000000f${String(i + 1).padStart(3, "0")}`,
+    student: { ...base.student!, full_name: `Bài kiểm chiều cao ${i + 1}`, student_code: `SV${i + 1}` },
+    result: { ...base.result!, needs_review: true, status: i < 98 ? "DRAFT" : "REVIEWED" },
+  }));
+  await openQueue(page, context, { rows });
+  const frame = page.locator("[data-part=virtual-page]");
+  const dimensions = () => frame.evaluate((el) => {
+    const d = el.getBoundingClientRect();
+    const content = el.querySelector("table, ul")!.getBoundingClientRect();
+    return { height: d.height, blank: d.bottom - content.bottom };
+  });
+  const end = async (n: number) => {
+    const target = frame.getByRole("link", { name: `Duyệt bài của Bài kiểm chiều cao ${n}`, exact: true });
+    await expect.poll(() => frame.evaluate((el, index) => {
+      const link = el.querySelector(`[data-index="${index}"] [data-row-target]`)?.getBoundingClientRect();
+      if (link && link.top >= 0 && link.bottom <= innerHeight) return true;
+      window.scrollBy({ top: link ? link.top - innerHeight * 0.65 : el.getBoundingClientRect().bottom - innerHeight + 1, behavior: "instant" });
+      return false;
+    }, n - 1)).toBe(true);
+    await expect(target).toBeInViewport();
+    await expect.poll(async () => (await dimensions()).blank).toBeLessThanOrEqual(1);
+  };
+  await end(98);
+  const desktop = (await dimensions()).height;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await end(98);
+  const mobile = (await dimensions()).height;
+  expect(mobile).toBeGreaterThan(desktop);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await end(98);
+  await expect.poll(async () => Math.abs((await dimensions()).height - desktop)).toBeLessThanOrEqual(1);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY)).toBeLessThanOrEqual(1);
+  await page.getByLabel("Trạng thái").selectOption("REVIEWED");
+  await expect(frame.getByRole("link", { name: /Bài kiểm chiều cao 100$/ })).toBeInViewport();
+  await expect(frame.locator("[data-index]")).toHaveCount(2);
+  await expect.poll(async () => (await dimensions()).height).toBeLessThan(desktop / 10);
+  await expect.poll(async () => (await dimensions()).blank).toBeLessThanOrEqual(1);
 });
 
 test("queue: bài «Chấm lỗi» nêu nguyên nhân bằng chữ (US-P7-06 AC10, US-P7-07 AC4; DEF-R9S-02)", async ({ page, context }) => {
@@ -907,7 +1046,7 @@ test("tab Bài tập ở 375 px: liên kết tiêu đề là vùng chạm ≥ 44
   await expect(link).toBeVisible();
   const b = (await link.boundingBox())!;
   expect(b.height).toBeGreaterThanOrEqual(44);
-  const row = (await page.locator("[role=button]:has(a[href*='open='])").first().boundingBox())!;
+  const row = (await link.locator("xpath=ancestor::li[1]").boundingBox())!;
   expect(b.width).toBeGreaterThanOrEqual(row.width - 24); // gần hết bề rộng hàng, không chỉ bằng chữ
   await page.mouse.click(row.x + row.width - 6, b.y + b.height - 6);
   await expect(page.getByRole("dialog")).toBeVisible();

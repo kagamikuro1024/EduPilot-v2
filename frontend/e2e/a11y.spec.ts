@@ -8,7 +8,7 @@ import { mockStudentExams, mockStudentToday } from "./support/screens";
 import { mockTake, TAKE_COURSE, TAKE_EXAM } from "./support/takeMock";
 import { BASE_URL } from "./support/env";
 import { mockAdminApi, mockLlmApi, mockStaffApi, STAFF_DRAFT, STAFF_EXAM } from "./support/staffMock";
-import { A1, SUB_B, appealFx, gradingApi, mineOut, mineResult, resultView, studentApi } from "./support/assignment-fixtures";
+import { A1, SUB_B, appealFx, assignmentsApi, gradingApi, mineOut, mineResult, resultView, studentApi, unmatchedApi } from "./support/assignment-fixtures";
 import { imapView, integrationsApi, teamsView } from "./support/integration-fixtures";
 
 // US-PU-05 AC4: axe (WCAG 2.2 AA) trên mọi route × vai được phép mở, ở 1440 và 390; chặn `critical` và `serious`,
@@ -138,6 +138,32 @@ test("axe: grading a11y — hàng chờ chấm và màn duyệt của giảng vi
   const bad: string[] = [];
   for (const route of ["/grading?tab=queue", `/grading/${SUB_B}`]) for (const w of WIDTHS) for (const b of await scan(page, "teacher+grading", route, w)) bad.push(`${route} @${w}: ${b}`);
   expect(bad).toEqual([]);
+});
+
+test("P-11-247: hai tab Bài tập và Chưa khớp không lồng điều khiển ở 390", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asDemo(context, "teacher");
+  for (const { tab, api, name, target } of [
+    { tab: "assignments", api: assignmentsApi, name: "Bài tập của lớp", target: "link" },
+    { tab: "unmatched", api: unmatchedApi, name: "Bài nộp chưa khớp", target: "button" },
+  ] as const) {
+    await page.unrouteAll({ behavior: "ignoreErrors" });
+    await api(page);
+    await page.goto(`/grading?tab=${tab}`);
+    const list = page.getByRole("list", { name });
+    await expect(list.getByRole(target).first()).toBeVisible();
+    if (tab === "assignments") {
+      const row = list.getByRole("listitem").first();
+      await expect(row).toContainText("Hạn:");
+      await expect(row).toContainText("Đã nộp: 24 / 30");
+      await expect(row).toContainText("Đã chấm / công bố: 20 / 12");
+    } else {
+      await expect(list.getByRole("listitem").filter({ hasText: "bt03-uyen.pdf" })).toContainText("Gợi ý: Trần Thu Uyên");
+      await expect(list.getByRole("listitem").filter({ hasText: "bai-la.pdf" })).not.toContainText("Gợi ý:");
+    }
+    const result = await new AxeBuilder({ page }).withRules(["nested-interactive"]).analyze();
+    expect(result.violations, tab).toEqual([]);
+  }
 });
 
 // QC US-UI-07 B1: bảng ảo hoá có nhiều dòng hơn cửa sổ — aria-activedescendant phải ở phần tử có role hợp lệ và chỉ trỏ tới dòng đang render.

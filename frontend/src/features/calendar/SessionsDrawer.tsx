@@ -17,8 +17,8 @@ const DAYS = [
 const ymdLabel = (ymd: string) => { const [y, m, d] = ymd.split("-"); return `${d}/${m}/${y}`; };
 
 const COLUMNS: Column<PlannedSession>[] = [
-  { key: "no", header: "Buổi", render: (r) => r.session_no, width: "72px", primary: true },
-  { key: "day", header: "Ngày", render: (r) => longDate(new Date(r.starts_at)) },
+  { key: "no", header: "Buổi", mobileLabel: "Buổi", render: (r) => r.session_no, width: "72px", primary: true },
+  { key: "day", header: "Ngày", mobileLabel: "", render: (r) => longDate(new Date(r.starts_at)) },
   { key: "time", header: "Giờ", render: (r) => `${formatTime(r.starts_at)}–${formatTime(r.ends_at)}` },
 ];
 

@@ -1,20 +1,25 @@
 "use client";
 
-import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "react";
 import { useScrollRow } from "@/shared/lib/useScrollRow";
 import { Button } from "./Button";
+import { followRow, MobileRow, primaryColumn, RowChevron, RowTarget } from "./TableRow";
 import s from "./DataTable.module.css";
 
-type VirtualProps<T> = {
+export type VirtualProps<T> = {
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
   onRowClick?: (row: T) => void;
+  canOpenRow?: (row: T) => boolean;
+  rowHref?: (row: T) => string | undefined;
+  rowLabel?: (row: T) => string;
+  chevron: boolean;
+  dense?: boolean;
+  mobile: "list" | "scroll";
   activeKey?: string;
   caption: string;
-  height: number;
+  height?: number;
   cellNav?: CellNav<T>;
   rowAttrs?: (row: T) => Record<string, string>;
   pagination?: Pagination;
@@ -46,7 +51,7 @@ export type Column<T> = {
   /** không xuống dòng (ngày giờ, số): giữ hàng 48 | 44 */
   nowrap?: boolean;
   mobileWidth?: string;
-  /** nhãn dòng phụ ở chế độ danh sách; mặc định dùng `header` nếu là chữ */
+  /** Mặc định lấy tiêu đề cột dạng chữ làm nhãn; "" bỏ nhãn khi giá trị tự rõ. */
   mobileLabel?: string;
   /** cột chính của chế độ danh sách (in đậm, dòng đầu); mặc định cột `frozen` hoặc cột đầu tiên */
   primary?: boolean;
@@ -82,10 +87,10 @@ export type CellNav<T> = {
 
 /**
  * Bảng so sánh: header dính, hàng 44–52px, không kẻ dọc (DESIGN.md §10.4).
- * `rowHref` làm cả hàng là liên kết; chọn nhiều qua `selection`.
+ * `rowHref` đặt liên kết ở cột chính; `onRowClick` đặt nút mở ngăn kéo hoặc phần tại chỗ.
  *
  * Dưới 720px (`mobile`):
- *  - "list" (mặc định): mỗi hàng thành mục danh sách 2–3 dòng — cột chính đậm, các cột còn lại là dòng phụ "Nhãn: giá trị".
+ *  - "list" (mặc định): mỗi hàng thành mục danh sách — cột chính đậm, siêu dữ liệu cách nhau bằng « · ».
  *    `mobileRow` thay hẳn nội dung mục (dùng khi hàng có điều khiển riêng như điểm danh).
  *  - "scroll": giữ bảng, cuộn ngang trong vùng `data-scroll-x`, cột `frozen` dính trái (sổ điểm — cần so cột).
  */
@@ -95,9 +100,13 @@ export function DataTable<T>({
   rowKey,
   rowHref,
   onRowClick,
+  canOpenRow,
+  rowLabel,
   activeKey,
   caption,
   empty,
+  filtered,
+  chevron = true,
   selection,
   dense,
   mobile = "list",
@@ -113,11 +122,16 @@ export function DataTable<T>({
   columns: Column<T>[];
   rows: T[];
   rowKey: (row: T) => string;
-  rowHref?: (row: T) => string;
+  rowHref?: (row: T) => string | undefined;
   onRowClick?: (row: T) => void;
+  /** Trả false cho hàng không có đích (vd. chưa có bài làm để mở). */
+  canOpenRow?: (row: T) => boolean;
+  rowLabel?: (row: T) => string;
+  chevron?: boolean;
   activeKey?: string;
   caption: string;
   empty?: ReactNode;
+  filtered?: boolean;
   selection?: { selected: Set<string>; onChange: (next: Set<string>) => void };
   dense?: boolean;
   mobile?: "list" | "scroll";
@@ -126,8 +140,8 @@ export function DataTable<T>({
   scrollHint?: ReactNode;
   /** móc đo dev trên `<tr>` (vd. `{ "data-part": "student-row", "data-student-id": id }`) — chỉ ở hàng bảng để không đếm đôi với chế độ danh sách */
   rowAttrs?: (row: T) => Record<string, string>;
-  /** danh sách dài: ảo hoá dòng trong khung cao `height` px (chỉ dựng dòng nhìn thấy); bỏ chế độ danh sách ở < 720px */
-  virtual?: { height: number };
+  /** Danh sách dài cuộn theo trang. `{ height }` dành cho khung cuộn riêng của Sổ điểm và kết quả thi trước PR-10a. */
+  virtual?: true | { height: number };
   /** bảng thường (không ảo hoá) cao tối đa `stickyHeight` (vd. `calc(100dvh - 14rem)`): một vùng cuộn, tiêu đề cột và cột cố định dính trong vùng đó (chỉ bảng; danh sách ở điện thoại không đổi) */
   stickyHeight?: string;
   /** chỉ với `virtual`: ô sửa được (Tab sang ô kế, Enter xuống ô dưới, Esc hoàn tác) — TLR-12 */
@@ -136,7 +150,7 @@ export function DataTable<T>({
   /** đang tải: giữ tiêu đề cột thật + từng ấy dòng khung xương cao đúng bằng dòng thật (CLS ≈ 0), aria-busy */
   loading?: number;
 }) {
-  const router = useRouter();
+  const primary = primaryColumn(columns);
   const scrollRef = useRef<HTMLDivElement>(null);
   // bảng rộng hơn khung (ví dụ 720 px có thanh bên) cuộn ngang được và nói rõ: data-scroll-x + mép mờ
   useScrollRow(scrollRef, columns.length + rows.length);
@@ -150,19 +164,17 @@ export function DataTable<T>({
     selection.onChange(next);
   }
 
-  function activate(row: T) {
-    if (onRowClick) onRowClick(row);
-    else if (rowHref) router.push(rowHref(row));
-  }
-
-  const clickable = Boolean(onRowClick || rowHref);
+  if (rows.length === 0 && empty && !loading && !filtered) return <div className={s.empty}>{empty}</div>;
 
   if (virtual) {
+    const height = typeof virtual === "object" ? virtual.height : undefined;
+    const fallback = height != null
+      ? <div aria-busy="true" className={s.vscroll} style={{ "--vh": `${height}px` } as CSSProperties} />
+      : <div aria-busy="true" className={[s.vfallback, dense ? s.dense : "", mobile === "list" ? s.listFallback : ""].join(" ")} style={{ "--rows": rows.length } as CSSProperties} />;
     return (
       <div className={s.root}>
-        {/* khung chờ cao ĐÚNG bằng khung thật nên nạp xong không dịch bố cục (CLS) */}
-        <Suspense fallback={<div aria-busy="true" className={s.vscroll} style={{ "--vh": `${virtual.height}px` } as CSSProperties} />}>
-          <VirtualTable columns={columns} rows={rows} rowKey={rowKey} onRowClick={onRowClick} activeKey={activeKey} caption={caption} height={virtual.height} cellNav={cellNav} rowAttrs={rowAttrs} pagination={pagination} />
+        <Suspense fallback={fallback}>
+          <VirtualTable columns={columns} rows={rows} rowKey={rowKey} rowHref={rowHref} onRowClick={onRowClick} canOpenRow={canOpenRow} rowLabel={rowLabel} chevron={chevron} dense={dense} mobile={mobile} activeKey={activeKey} caption={caption} height={height} cellNav={cellNav} rowAttrs={rowAttrs} pagination={pagination} />
         </Suspense>
         {rows.length === 0 && empty && <div className={s.empty}>{empty}</div>}
       </div>
@@ -214,24 +226,23 @@ export function DataTable<T>({
             ))
           ) : rows.map((row) => {
             const key = rowKey(row);
+            const allowed = canOpenRow?.(row) !== false;
+            const href = allowed ? rowHref?.(row) : undefined;
+            const run = allowed && onRowClick ? () => onRowClick(row) : undefined;
+            const clickable = Boolean(href || run);
             return (
               <tr
                 key={key}
                 className={[clickable ? s.clickable : "", key === activeKey || selection?.selected.has(key) ? s.active : ""].join(" ")}
                 aria-current={key === activeKey ? "true" : undefined}
-                onClick={clickable ? () => activate(row) : undefined}
-                onKeyDown={clickable ? (e) => {
-                  // Chỉ Enter của chính hàng; chặn mặc định để phím Enter này không bấm tiếp nút «Đóng» mà Drawer vừa chuyển focus tới.
-                  if (e.key !== "Enter" || e.target !== e.currentTarget) return;
-                  e.preventDefault();
-                  activate(row);
-                } : undefined}
-                tabIndex={clickable ? 0 : undefined}
+                onClick={clickable ? followRow : undefined}
                 {...rowAttrs?.(row)}
               >
                 {selection && (
-                  <td className={s.checkCol} onClick={(e) => e.stopPropagation()}>
-                    <input type="checkbox" aria-label="Chọn hàng" checked={selection.selected.has(key)} onChange={() => toggle(key)} />
+                  <td className={s.checkCol}>
+                    <label className={s.checkTarget}>
+                      <input type="checkbox" aria-label="Chọn hàng" checked={selection.selected.has(key)} onChange={() => toggle(key)} />
+                    </label>
                   </td>
                 )}
                 {columns.map((c) => {
@@ -243,7 +254,8 @@ export function DataTable<T>({
                       className={[c.frozen ? s.frozen : "", c.nowrap || isShortNumeric(v) ? s.nowrap : ""].filter(Boolean).join(" ") || undefined}
                       data-part={c.part}
                     >
-                      {v}
+                      {c === primary ? <RowTarget href={href} run={run} label={rowLabel?.(row)}>{v}</RowTarget> : v}
+                      {c === columns.at(-1) && clickable && chevron && <RowChevron />}
                     </td>
                   );
                 })}
@@ -257,45 +269,17 @@ export function DataTable<T>({
         <ul className={s.list} aria-label={caption}>
           {rows.map((row) => {
             const key = rowKey(row);
-            const main = columns.find((c) => c.primary) ?? columns.find((c) => c.frozen) ?? columns[0];
-            const rest = columns.filter((c) => c !== main);
-            const href = rowHref?.(row);
-            const inner = mobileRow ? (
-              mobileRow(row)
-            ) : (
-              <>
-                <div className={s.itemMain}>{main.render(row)}</div>
-                <dl className={s.itemMeta}>
-                  {rest.map((c) => {
-                    const label = c.mobileLabel ?? (typeof c.header === "string" ? c.header : null);
-                    return (
-                      <div key={c.key} className={s.itemField}>
-                        {label && <dt>{label}</dt>}
-                        <dd>{c.render(row)}</dd>
-                      </div>
-                    );
-                  })}
-                </dl>
-              </>
-            );
+            const allowed = canOpenRow?.(row) !== false;
+            const href = allowed ? rowHref?.(row) : undefined;
+            const run = allowed && onRowClick ? () => onRowClick(row) : undefined;
             return (
-              <li key={key} aria-current={key === activeKey ? "true" : undefined} className={[s.item, selection ? s.itemSelectable : "", key === activeKey ? s.itemActive : ""].join(" ")}>
+              <li key={key} aria-current={key === activeKey ? "true" : undefined} className={[s.item, selection ? s.itemSelectable : "", key === activeKey ? s.itemActive : "", href || run ? s.clickable : ""].join(" ")}>
                 {selection && (
                   <label className={s.itemCheck}>
                     <input type="checkbox" aria-label="Chọn hàng" checked={selection.selected.has(key)} onChange={() => toggle(key)} />
                   </label>
                 )}
-                {href ? (
-                  <Link href={href} className={s.itemLink}>
-                    {inner}
-                  </Link>
-                ) : onRowClick ? (
-                  <div className={s.itemLink} role="button" tabIndex={0} onClick={() => onRowClick(row)} onKeyDown={(e) => e.key === "Enter" && onRowClick(row)}>
-                    {inner}
-                  </div>
-                ) : (
-                  <div className={s.itemStatic}>{inner}</div>
-                )}
+                <MobileRow row={row} columns={columns} href={href} run={run} chevron={chevron} extra={mobileRow?.(row)} label={rowLabel?.(row)} />
               </li>
             );
           })}

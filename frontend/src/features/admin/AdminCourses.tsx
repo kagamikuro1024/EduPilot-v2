@@ -39,6 +39,7 @@ export function AdminCourses() {
     {
       key: "subject",
       header: "Học phần",
+      mobileLabel: "",
       render: (c) => (
         <>
           <span>{c.subject_code}</span>
@@ -51,6 +52,7 @@ export function AdminCourses() {
     {
       key: "state",
       header: "Trạng thái",
+      mobileLabel: "",
       render: (c) => (
         <>
           <StatusText tone={c.status === "ACTIVE" ? "green" : "neutral"}>{c.status === "ACTIVE" ? "Đang học" : "Đã lưu trữ"}</StatusText>
