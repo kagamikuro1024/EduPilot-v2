@@ -160,7 +160,7 @@ function OpenOnQuery({ onOpen }: { onOpen: () => void }) {
 
 const kindClass = (e: CalItem, now: number) => (isSoonExam(e, now) ? s.exam : s.session);
 
-function ItemMenu({ e, onEdit, onDelete }: { e: CalItem; onEdit?: (e: CalItem) => void; onDelete?: (e: CalItem) => void }) {
+function itemMenu(e: CalItem, onEdit?: (e: CalItem) => void, onDelete?: (e: CalItem) => void) {
   if (!e.editable || !onEdit || !onDelete) return null;
   return <OverflowMenu label={`Thêm với ${e.title}`} items={[{ label: "Sửa", onSelect: () => onEdit(e) }, { label: "Xoá", onSelect: () => onDelete(e) }]} />;
 }
@@ -176,7 +176,7 @@ function Line({ e, now, onEdit, onDelete }: { e: CalItem; now: number; onEdit?: 
   return (
     <span className={[s.event, kindClass(e, now)].join(" ")} data-kind={e.source}>
       {e.href ? <a href={e.href} className={s.eventLink}>{inner}</a> : inner}
-      <ItemMenu e={e} onEdit={onEdit} onDelete={onDelete} />
+      {itemMenu(e, onEdit, onDelete)}
     </span>
   );
 }
@@ -238,7 +238,7 @@ function ListView({ items, now, onEdit, onDelete }: { items: CalItem[]; now: num
               href={e.href ?? undefined}
               title={e.title}
               meta={<>{fmtLong(e.starts_at)}{e.ends_at ? `–${fmtHM(e.ends_at)}` : ""}{e.location ? ` · ${e.location}` : ""} · {TYPE_LABEL[e.type]}{running && <> · <StatusText tone="green">Đang diễn ra</StatusText></>}{e.personal_state ? ` · ${STATE_LABEL[e.personal_state]}` : ""}</>}
-              action={<ItemMenu e={e} onEdit={onEdit} onDelete={onDelete} />}
+              action={itemMenu(e, onEdit, onDelete)}
             />
           );
         })}

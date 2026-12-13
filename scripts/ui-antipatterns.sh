@@ -218,13 +218,13 @@ report "Màn mô phỏng ngoài CourseGate" "$out"
 # 36: chỉ ba độ đậm của phông đang tải (SRS 3.3).
 out=$(find "$SRC" -type f -name '*.css' ! -path '*/features/landing/*' -exec perl -0777 -ne '
   s{/\*.*?\*/}{$& =~ s/[^\n]/ /gr}gse;
-  while (/(?:^|[;{])\s*font-weight\s*:\s*([^;{}]*)/gi) {
+  while (/(?:^|[;{])\s*font-weight\s*:\s*([^;}{]*)/gi) {
     my ($value, $offset) = ($1, $-[1]);
     next if $value =~ /\A(?:400|500|600)(?:\s*!\s*important)?\s*\z/i;
     my $line = 1 + (substr($_, 0, $offset) =~ tr/\n/\n/);
     $value =~ s/\s+/ /g;
     print "$ARGV:$line:font-weight: $value\n";
   }
-' {} +)
+' {} +) || exit 1
 report "Độ đậm ngoài 400, 500, 600" "$out"
 exit $FAIL
