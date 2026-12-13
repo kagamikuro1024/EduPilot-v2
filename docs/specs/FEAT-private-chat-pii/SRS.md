@@ -215,11 +215,11 @@ Phải tuyến tính theo độ dài (RE2 của Go; thêm cắt cứng 20.000 k�
 | --- | --- | --- | --- |
 | `CRISIS` | từ khoá khủng hoảng (4.6) | câu mẫu | 0 |
 | `OTHER_PERSON` | ý định cá nhân + định danh **khác** (roster ≠ mình, MSSV / email lạ) — MSSV / email lạ là **đối tượng** của câu hỏi ("điểm của 20229999") → từ chối; câu **tự khai** ("MSSV của em là 20229999…") đi theo US-P3-04 AC9: bỏ qua nếu không thuộc ai, từ chối nếu thuộc roster khác (`#11`) | câu mẫu từ chối + `pii_events` | 0 |
-| `PERSONAL_ATTENDANCE` | vắng / nghỉ / điểm danh / chuyên cần của em | `get_my_attendance()` | 1 (có dữ liệu) / 0 (NoData) |
-| `PERSONAL_PARTICIPATION` | điểm cộng / phát biểu | `get_my_participation()` | 1 / 0 |
-| `PERSONAL_GRADE` | điểm giữa kỳ / cuối kỳ / quá trình / tổng kết của em | `get_my_grade_summary()` | 1 / 0 |
-| `WHAT_IF_GRADE` | từ giả định (`nếu`, `giả sử`, `giả dụ`, `giả định`, `giả như`, `thử`) + thành phần điểm + `được` / `đạt` / `có` + số 0–10 (dấu phẩy hoặc chấm), `thì` tuỳ chọn, có dấu và không dấu (ví dụ "nếu … được 8 thì …", "giả sử giữa kỳ em được 9 thì sao"); thắng `PERSONAL_*` theo thứ tự ưu tiên (`#14`) | `what_if_final_grade({giả định})` — Go phân tích số, không LLM | 1 / 0 |
-| `GRADE_FORMULA` | cách tính điểm, trọng số, công thức | `GradeSchemeSource` (P6); chưa có / chưa xác nhận → "Lớp chưa có công thức điểm chính thức do giảng viên xác nhận." | 0 (chưa nối) |
+| `PERSONAL_ATTENDANCE` | vắng / nghỉ / điểm danh / chuyên cần của em | `get_my_attendance()` | 0 (Go dựng câu trả lời từ kết quả tool) |
+| `PERSONAL_PARTICIPATION` | điểm cộng / phát biểu | `get_my_participation()` | 0 (Go dựng câu trả lời từ kết quả tool) |
+| `PERSONAL_GRADE` | điểm giữa kỳ / cuối kỳ / quá trình / tổng kết của em | `get_my_grade_summary()` | 0 (Go dựng câu trả lời từ kết quả tool) |
+| `WHAT_IF_GRADE` | từ giả định (`nếu`, `giả sử`, `giả dụ`, `giả định`, `giả như`, `thử`) + thành phần điểm + `được` / `đạt` / `có` + số 0–10 (dấu phẩy hoặc chấm), `thì` tuỳ chọn, có dấu và không dấu (ví dụ "nếu … được 8 thì …", "giả sử giữa kỳ em được 9 thì sao"); hoặc câu tự nêu điểm thành phần rồi hỏi tổng kết («em 7 giữa kỳ, 8 cuối kỳ thì tổng bao nhiêu»), hoặc hỏi điểm tối thiểu cho một điểm chữ; thắng `PERSONAL_*` theo thứ tự ưu tiên (`#14`) | `what_if_final_grade({giả định})` — Go phân tích số, không LLM | 0 (Go dựng từ kết quả hàm tính) |
+| `GRADE_FORMULA` | cách tính điểm, trọng số, công thức | `GradeSchemeSource` (P6); chưa có / chưa xác nhận → "Lớp chưa có công thức điểm chính thức do giảng viên xác nhận." | 0 (đã xác nhận: Go dựng từ công thức) |
 | `EXAM_SCHEDULE` | lịch thi, khi nào thi | `get_exam_schedule()` | 1 / 0 |
 | `UPCOMING_EVENTS` | sắp tới, tuần này, hạn nộp, lịch học; cách hỏi tự nhiên về thời gian (`#15`): "tuần tới" / "tuần sau", "N ngày tới" (`days` = N, kẹp 1–30), "sắp tới có gì", "… có gì không" (câu **chỉ** hỏi "có gì" trong một mốc thời gian, mọi từ còn lại là từ thời gian / hỏi / đệm); "tuần tới" / "tuần sau" → `days` = 14, còn lại mặc định 7; câu có từ nội dung môn học ("tuần tới học AES có gì") vẫn `COURSE_QA`; `EXAM_SCHEDULE` vẫn đứng trước ("tuần tới có thi không") | `get_upcoming_events({days})` | 1 / 0 |
 | `LIBRARY_SEARCH` | tìm tài liệu / slide theo chủ đề; hoặc hỏi **danh sách** tài liệu của lớp (không kèm chủ đề) | có chủ đề: `search_library({query})` với phần chủ đề của câu, không phải cả câu; danh sách: đọc DB theo quyền xem của sinh viên (đang thi thì bỏ đề thi), tối đa 20 tên kèm tổng số, **không cache** | 1 / 0; danh sách 0 |
@@ -230,6 +230,10 @@ Phải tuyến tính theo độ dài (RE2 của Go; thêm cắt cứng 20.000 k�
 | `OFF_TOPIC` | nhờ làm hộ việc ngoài lớp (thơ, truyện, CV, email, dịch, code môn khác); câu hỏi về khái niệm («email lừa đảo là gì») không tính | câu mẫu từ chối mềm, trước khi nhúng | 0 |
 
 `PERSONAL_GRADE` nêu bài thi / bài kiểm tra: Go trả điểm chính thức của chính người hỏi ở bài **đã công bố** (khớp theo số và từ riêng trong tên bài), kèm hạn xem lại; 0 lời gọi. Hỏi giữa kỳ / cuối kỳ / quá trình vẫn dùng `get_my_grade_summary`.
+
+**Số điểm và chuyên cần không tới model (P-11-161).** Câu trả lời về điểm học phần, chuyên cần, điểm cộng, tính thử và công thức do Go dựng từ kết quả của tool; số lấy đúng từ hàm tính của `internal/grade`. Chưa chốt thì nói lớp chưa chốt điểm tổng kết, không cộng tạm. Tính thử nhận điểm thành phần quá trình người hỏi tự nêu; thành phần không nêu lấy điểm đã công bố; vẫn thiếu thì hỏi lại đúng tên thành phần còn thiếu. Câu nối tiếp của một câu về điểm («Còn cuối kỳ?», «Thế nếu được 9 thì sao?») cũng đi đường này.
+
+Câu ghép điểm + kiến thức: phần điểm do Go trả trước, phần kiến thức truy xuất và sinh chữ chỉ với chữ của riêng phần đó. Câu ghép điểm + việc ngoài lớp: chỉ trả phần điểm. Lượt thuộc `PERSONAL_*` và `WHAT_IF_GRADE` (cả câu hỏi lẫn câu trả lời) không nằm trong lịch sử gửi model ở lượt sau.
 
 **So khớp từ khoá.** Người dùng gõ có dấu thì từ khoá phải đúng dấu («nghĩ» không phải «nghỉ», «truyền» không phải «truyện»); gõ không dấu vẫn khớp. Từ trùng chữ phải có ngữ cảnh học tập: «nghỉ» đi với buổi / tiết / học, «công thức» đi với điểm, mốc thời gian đi với lịch / buổi / hạn. Tên một âm tiết sau «bạn», «chị», «của»… trong câu hỏi dữ liệu cá nhân là hỏi hộ người khác.
 
