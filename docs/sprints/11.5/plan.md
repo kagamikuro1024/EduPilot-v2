@@ -100,7 +100,7 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox` |
 | 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm trùng hạn, gộp lớp và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
 | 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối Quan sát khi tổng quan rỗng; không đổi quyền hay các lối thử/đồng bộ Tích hợp. |
-| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`) |
+| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Sau K5, kiểm câu trả thẳng dài, câu nối tiếp, nguồn và tải lại theo S13-7 (P-11-244). |
 | 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau khi thu gọn tóm tắt, mức dùng qua ngưỡng và khi không có hạn mức. |
 | 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7 |
 

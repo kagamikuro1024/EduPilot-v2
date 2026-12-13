@@ -914,7 +914,13 @@ Tệp: `chat/RealChat.tsx`, `ChatSessionSheet.tsx`, `ChatScreen.module.css`, `Re
 | S13-4 (F-74) | – | giữ nguyên văn «Phiên chat này chỉ bạn đọc được.» | |
 | S13-5 | Con trỏ khi AI đang gõ màu đỏ; «Hữu ích» đã chọn màu đỏ | mực | |
 | S13-6 | Nút Gửi | giữ đỏ, dùng `--ep-primary` | |
-| S13-7 | – | không đụng: luồng SSE, khoá giờ thi, nháp, khối dữ liệu, ô soạn dính đáy ở `< 720` (DEF cũ) | `private-chat`, `chat-layout`, `chat-blocks` xanh |
+| S13-7 (P-11-244) | – | Giữ hợp đồng Chat, SSE, dừng/thử lại, khoá giờ thi, nháp, khối dữ liệu và ô soạn dính đáy ở `< 720`. Không hiện nhãn định tuyến, ngưỡng hay khoá dữ liệu kỹ thuật. Giữ câu từ chối đã duyệt sau khi A3 vào `main`; giao diện không tự thêm nguồn hay khối vào câu trả lời. | Kiểm ba nhóm hồi quy dưới bảng, sau khi qua K5. |
+
+Kiểm PR-13 trên bản đã có D2a theo [AC D2a/A3](../FEAT-private-chat-pii/AC-D2a-A3.md):
+
+1. Ở 375, chữ 200% và khi bàn phím mở, đọc hết câu trả thẳng dài về bài tập, lịch hoặc điểm đã công bố; không che ô soạn. Tải lại vẫn đủ chữ và các khối đã nhận.
+2. Gửi câu nối tiếp trong cùng phiên. Câu trả lời vẫn đúng ý đang hỏi; nếu dùng tài liệu, giữ liên kết nguồn khi nhận và sau tải lại. Câu trả thẳng hoặc từ chối không có nguồn hay khối do giao diện tự thêm.
+3. Không hiện thông tin định tuyến. Giữ SSE, dừng/thử lại, khoá giờ thi, nháp và tối đa ba chip chỉ điền chữ. `private-chat`, `chat-layout`, `chat-blocks` vẫn đạt.
 
 ### 6.12 PR-14: Cấu hình AI (#43 đã vào `main`, đọc mã từ `4ea50e8a`)
 

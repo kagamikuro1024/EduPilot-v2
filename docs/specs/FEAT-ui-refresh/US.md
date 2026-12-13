@@ -194,6 +194,7 @@ Cỡ M · PR-13 · sau A3, D2 và các PR đụng `RealChat.tsx`
 - AC1. S13-1…S13-7 đạt.
 - AC2 (không lùi). Bốn lỗi đã sửa ở #33 không quay lại: ô soạn có viền, cột 820, phiên trống nằm giữa, chữ gợi ý không bị cắt ở 375.
 - AC3 (chip và bàn phím). Ở 375 px khi bàn phím mở, chữ 200% hoặc màn thấp, chip xuống dòng không che tin hay nút Gửi. Chạm chỉ điền, không gửi. Có tin thì chip và khoảng chừa cùng biến mất.
+- AC4 (hồi quy D2a). Sau K5, kiểm câu trả thẳng dài ở 375 px, chữ 200% và khi bàn phím mở: đọc hết, không che ô soạn, tải lại vẫn đủ chữ và khối đã nhận. Câu nối tiếp đúng ý; nguồn của câu dùng tài liệu còn khi nhận và sau tải lại. Không tự thêm nguồn/khối, không hiện thông tin định tuyến. Giữ luồng Chat theo S13-7 (P-11-244).
 
 ### US-UIR-14: Cấu hình AI đọc được trong một lượt
 Cỡ M · PR-14 · #43 đã vào `main` (`4ea50e8a`)

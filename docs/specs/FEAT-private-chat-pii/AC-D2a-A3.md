@@ -18,6 +18,12 @@ Nguồn: PRD M1–M3 → F3/F4 → P3/P4 → [US-P3-04/05/06 và ca từ chối 
 | D2a-08 · Quan sát và tốc độ | Chạy cổng thử và lần nhúng với độ trễ kiểm soát; dùng văn bản và dữ liệu nhận diện giả có thể dò được. | Jev và nhúng chạy song song khi cần nhúng. Hạn **Jev** là 800 ms trong phép đo; nhúng giữ hạn riêng hiện có. Jev quá hạn thì bỏ kết quả Jev, không huỷ nhúng. Bằng chứng quan sát ghi nhãn và xác suất, không chứa câu hiện tại, câu trước, danh tính đọc từ câu hoặc số điểm. |
 | D2a-09 · Đo độc lập | Dev tự soạn 12 câu mỗi nhãn (một nửa không dấu hoặc đời thường), 40 câu lạc đề và 30 cặp nối tiếp. Chia 70% chỉnh, 30% giữ để kiểm một lần sau khi chốt ngưỡng. | Báo tử số/mẫu số cho từng chỉ số. Cổng bộ chỉnh: đúng đường ≥ 90%; nối tiếp đúng ≥ 85%; câu đúng bài bị chặn ≤ 5%; câu lạc đề lọt ≤ 5%; p95 cả bước ≤ 800 ms đo từ VPS. Ghi riêng kết quả phần 30%, không dùng để chỉnh lại. QC chạy độc lập bộ kín 60 câu dữ liệu cá nhân và 80 câu phạm vi; không đóng L22/L16 trước khi QC chạy lại và đạt. |
 
+**Mục lục khi kiểm phạm vi (P-11-184, PM chấp nhận 14/12/2026):** Mục lục chỉ gồm tên tài liệu và tiêu đề mà sinh viên của lớp đang chat được xem, lấy từ tài liệu sẵn sàng; loại đáp án và tri thức nội bộ. Giới hạn 500 ký tự và che thông tin nhận diện trước khi gửi. Không gửi nội dung đoạn.
+
+> Mỗi lượt chạy LibRoutingVersion để kiểm quyền tài liệu theo sinh viên ngay lúc đọc, kể cả người hỏi là giảng viên. Redis trúng: một truy vấn DB. Trượt hoặc lỗi Redis: thêm đúng một LibRoutingScope lấy tên và tiêu đề đã giới hạn. Đổi quyền, ẩn hoặc xoá làm khoá cũ hết hiệu lực ngay. Lỗi DB vẫn hỏi Jev, không kèm mục lục.
+
+Kiểm riêng cache trúng, trượt và Redis lỗi; đếm lần tra DB. Đổi quyền, ẩn hoặc xoá rồi đọc lại: không dùng mục lục cũ. Kiểm cả người hỏi là giảng viên và lỗi DB trên từng lần tra: Jev vẫn nhận câu hỏi nhưng không nhận mục lục khi tra DB lỗi.
+
 Khi bật trên web (P-11-182): khoảng `CHAT_ROUTING` là 0,30–0,99. Giá trị đang lưu 0,95 không tự đổi. Sau khi PM duyệt số từ bộ chỉnh, dev đặt qua trang hoặc API Cấu hình LLM và kiểm có dòng nhật ký. 0,50 cho mốc nhận nhãn, 0,36 cho sàn cosine và 0,30 cho `pham_vi` là các mốc khởi đầu; dev báo PM số cuối từ bộ chỉnh.
 
 | Nhãn | Danh sách khi không rõ mục |
