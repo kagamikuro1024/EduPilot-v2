@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="frontend/public/landing/gioi-thieu-v1.mp4"><img src="frontend/public/landing/gioi-thieu-v1.webp" alt="EduPilot, nền tảng vận hành lớp học có AI. Bấm để xem video giới thiệu." width="760"></a>
+<a href="frontend/public/landing/gioi-thieu-v1.mp4"><img src="docs/assets/readme/bia.webp" alt="EduPilot, nền tảng vận hành lớp học có AI. Bấm để xem video giới thiệu." width="760"></a>
 
 # EduPilot
 
@@ -13,7 +13,7 @@ Họ tên và MSSV được che trước khi gửi cho AI; điểm học phần 
 ![Next.js 16](https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white)
 ![PostgreSQL + pgvector](https://img.shields.io/badge/PostgreSQL_+_pgvector-4169E1?logo=postgresql&logoColor=white)
 ![Redis](https://img.shields.io/badge/Redis-DC382D?logo=redis&logoColor=white)
-![550+ ca kiểm thử](https://img.shields.io/badge/ki%E1%BB%83m_th%E1%BB%AD_t%E1%BB%B1_%C4%91%E1%BB%99ng-550%2B-2F6B45)
+![550+ ca kiểm thử tự động](https://img.shields.io/badge/tests-550%2B-2F6B45)
 
 [Xem video giới thiệu](frontend/public/landing/gioi-thieu-v1.mp4) · [Tính năng](#cả-học-phần-trong-một-nơi) · [Số đo](#số-đo-thật-không-phải-lời-hứa) · [Chạy thử](#chạy-thử-trên-máy)
 
@@ -22,10 +22,10 @@ Họ tên và MSSV được che trước khi gửi cho AI; điểm học phần 
 <br>
 
 <p align="center">
-  <img src="frontend/public/landing/giang-vien-hom-nay-1280.webp" alt="Màn Hôm nay của giảng viên: việc cần xử lý xếp theo mức khẩn" width="900">
+  <img src="docs/assets/readme/giang-vien-hom-nay.webp" alt="Màn Hôm nay của giảng viên: việc cần xử lý xếp theo mức khẩn" width="900">
 </p>
 
-<p align="center"><sub>Màn Hôm nay của giảng viên: yêu cầu vào lớp, câu hỏi AI chưa chắc và bài chờ duyệt, xếp theo mức khẩn.</sub></p>
+<p align="center"><sub>Màn Hôm nay của giảng viên: việc cần xử lý trong ngày, xếp theo mức khẩn.</sub></p>
 
 ## Thiết kế cho một học phần thật
 
@@ -101,7 +101,7 @@ Thư viện tài liệu của lớp, lịch học và hạn nộp, đồng bộ 
 ## Hỏi là có câu trả lời, kèm nguồn
 
 <p align="center">
-  <img src="frontend/public/landing/story-chat-v1-1280.webp" alt="Chat riêng: câu trả lời của AI kèm nguồn trong tài liệu lớp" width="900">
+  <img src="docs/assets/readme/chat-rieng.webp" alt="Chat riêng: câu trả lời của AI kèm nguồn trong tài liệu lớp" width="900">
 </p>
 
 Sinh viên hỏi về điểm, chuyên cần, lịch hoặc nội dung bài học bất cứ lúc nào. Câu trả lời kèm nguồn trong tài liệu của lớp. Câu AI chưa chắc không bị đoán bừa: nó vào hộp thư hỗ trợ của giảng viên, có hạn xử lý.
@@ -117,13 +117,13 @@ Sinh viên hỏi về điểm, chuyên cần, lịch hoặc nội dung bài họ
 3. **Mã tính điểm học phần.** Công thức trích từ quy chế và do giảng viên xác nhận; điểm tính bằng decimal, không phải do AI.
 
 <p align="center">
-  <img src="frontend/public/landing/story-review-v1-1280.webp" alt="Duyệt bài AI chấm nháp: bài làm bên trái, điểm từng tiêu chí và đoạn trích bên phải" width="900">
+  <img src="frontend/public/landing/story-review-v1.webp" alt="Duyệt bài AI chấm nháp: bài làm bên trái, điểm từng tiêu chí và đoạn trích bên phải" width="900">
 </p>
 
 <p align="center"><sub>Duyệt bài AI chấm nháp: bài làm bên trái, điểm từng tiêu chí và đoạn trích bên phải.</sub></p>
 
 <p align="center">
-  <img src="frontend/public/landing/story-gradebook-v1-1280.webp" alt="Sổ điểm có giải trình: mỗi điểm học phần mở ra cách tính từng dòng" width="900">
+  <img src="frontend/public/landing/story-gradebook-v1.webp" alt="Sổ điểm có giải trình: mỗi điểm học phần mở ra cách tính từng dòng" width="900">
 </p>
 
 <p align="center"><sub>Sổ điểm có giải trình: mỗi điểm học phần mở ra cách tính từng dòng.</sub></p>
@@ -185,7 +185,7 @@ Màn của sinh viên dùng tốt trên điện thoại.
 
 </td>
 <td width="38%" align="center" valign="top">
-<img src="frontend/public/landing/sinh-vien-375-hom-nay-360.webp" alt="Màn Hôm nay của sinh viên trên điện thoại" width="260">
+<img src="docs/assets/readme/sinh-vien-dien-thoai.webp" alt="Màn Hôm nay của sinh viên trên điện thoại" width="260">
 </td>
 </tr>
 </table>
