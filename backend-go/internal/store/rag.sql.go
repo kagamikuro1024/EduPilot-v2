@@ -60,11 +60,14 @@ neighbors AS (
       AND NOT EXISTS (SELECT 1 FROM fused seed WHERE seed.id = n.id)
     GROUP BY n.id
 ),
-extra AS (
-    SELECT n.id, row_number() OVER priority AS supplemental_order,
-           sum(length(c.text) + coalesce(length(c.heading), 0) + length(d.title)) OVER priority AS chars
+neighbor_chars AS (
+    SELECT n.id, n.distance, n.seed_score, length(c.text) + coalesce(length(c.heading), 0) + length(d.title) AS chars
     FROM neighbors n JOIN content_chunks c ON c.id = n.id JOIN documents d ON d.id = c.document_id
-    WINDOW priority AS (ORDER BY n.distance, n.seed_score DESC, n.id)
+),
+extra AS (
+    SELECT id, row_number() OVER priority AS supplemental_order, sum(chars) OVER priority AS chars
+    FROM neighbor_chars WHERE chars <= 3200
+    WINDOW priority AS (ORDER BY distance, seed_score DESC, id)
     ORDER BY supplemental_order LIMIT 4
 ),
 hits AS (

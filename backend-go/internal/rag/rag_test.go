@@ -221,7 +221,7 @@ func TestSamePageNeighbors(t *testing.T) {
 	mid := add(doc, f.c1, 2, 62, "ALL", "tín hiệu mồi", axis(0, map[int]float32{1: 1}))
 	c := add(doc, f.c1, 3, 62, "ALL", "Lan truyền", axis(0, map[int]float32{1: .5}))
 	d := add(doc, f.c1, 4, 62, "ALL", "Tê liệt", axis(0, map[int]float32{1: .6}))
-	add(doc, f.c1, 5, 63, "ALL", "trang khác", axis(3, nil))
+	add(doc, f.c1, 5, 62, "ALL", "cách mồi hơn hai đoạn", axis(3, nil))
 	other := f.doc(t, f.c1, "Tài liệu khác", docOpt{visible: true, rag: true})
 	add(other, f.c1, 2, 62, "ALL", "tài liệu khác", axis(3, nil))
 	for _, o := range []docOpt{{rag: true}, {visible: true, rag: true, status: "PROCESSING"}, {rag: true, typ: "ANSWER_KEY"}} {
@@ -238,9 +238,31 @@ func TestSamePageNeighbors(t *testing.T) {
 		require.Zero(t, h.Cosine, "đoạn kề có độ tương đồng thật cao hơn nhưng không đổi mốc")
 	}
 
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set page_no=63 where id=$1`, b)
+	require.NoError(t, err)
+	hs, err = f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []uuid.UUID{mid, a, c, d}, ids(hs), "đoạn kề ord 1 nằm trong ±2 nhưng khác trang")
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set page_no=62, audience='STAFF' where id=$1`, b)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set audience='GRADING' where id=$1`, c)
+	require.NoError(t, err)
+	hs, err = f.svc.SearchStaff(t.Context(), q)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []uuid.UUID{mid, a, b, d}, ids(hs), "giảng viên thấy đoạn STAFF kề nhưng không thấy GRADING")
+	hs, err = f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []uuid.UUID{mid, a, d}, ids(hs), "sinh viên không thấy đoạn STAFF hoặc GRADING kề")
+
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set audience='ALL', text=repeat('đ', 3201) where id=$1`, b)
+	require.NoError(t, err)
+	hs, err = f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.ElementsMatch(t, []uuid.UUID{mid, a, d}, ids(hs), "đoạn cách 1 quá dài không loại các đoạn cách 2 ngắn")
+
 	_, err = f.pool.Exec(t.Context(), `update content_chunks set audience='GRADING' where id=$1`, b)
 	require.NoError(t, err)
-	_, err = f.pool.Exec(t.Context(), `update content_chunks set course_ids=ARRAY[$1::uuid] where id=$2`, f.c2, c)
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set audience='ALL', course_ids=ARRAY[$1::uuid] where id=$2`, f.c2, c)
 	require.NoError(t, err)
 	q.K = 2
 	q.DocumentIDs = []uuid.UUID{doc}
