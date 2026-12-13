@@ -638,7 +638,7 @@ Kiểm: chạy ba tình huống theo vai có hỗ trợ. Với Bài tập của 
 
 ### 6.2 PR-04: Hỏi đáp công khai
 
-Tệp: `threads/RealThreads.tsx`, `RealThreadDetail.tsx`, `RealThreads.module.css`, `threadsApi.ts`. (`ThreadParts.tsx`, `threadsActions.ts`, `ThreadsBackground.tsx` chỉ màn mô phỏng dùng: không sửa.) Ảnh trước: `student__threads`, `student__threads_<id>`, `teacher__threads`.
+Tệp: `threads/RealThreads.tsx`, `RealThreadDetail.tsx`, `RealThreads.module.css`, `threadsApi.ts`, `usePostGate.tsx` (chỉ lý do khoá ở S04-12). (`ThreadParts.tsx`, `threadsActions.ts`, `ThreadsBackground.tsx` chỉ màn mô phỏng dùng: không sửa.) Ảnh trước: `student__threads`, `student__threads_<id>`, `teacher__threads`.
 
 | # | Lỗi | Sửa thành | Kiểm |
 | --- | --- | --- | --- |
@@ -653,8 +653,9 @@ Tệp: `threads/RealThreads.tsx`, `RealThreadDetail.tsx`, `RealThreads.module.cs
 | S04-9 | «Xem thêm» | «Tải thêm» | |
 | S04-10 | Vạch trái của bài AI | giữ 1 px: `rule` khi chờ, xanh khi đã xác nhận. Không nền, không khung | |
 | S04-11 | Hàng của tab «Cần xem» (Staff) bọc cả hàng bằng liên kết ở điện thoại | hết khi PR-03 đổi `rowHref` | K3 |
+| S04-12 (P-11-213) | Lý do khoá «Ẩn thông tin rồi đăng» nói riêng về câu hỏi điểm | Khi nút bị khoá vì nội dung vẫn riêng tư, đổi lý do tại chỗ hiện có thành «Nội dung vẫn có thông tin riêng tư. Hãy sửa bài hoặc chuyển sang chat riêng.» Giữ bản nháp và mọi bước của luồng. | Nút vẫn khoá, đúng câu báo, quay lại sửa vẫn còn bản nháp. |
 
-Không đổi: tường lửa, hộp thoại hai lối, nháp tự lưu, khoá giờ thi, thứ tự bài, menu `⋯`. Nút «Xác nhận» của Staff giữ là nút phụ vì nút chính của trang là «Đăng».
+Không đổi: tường lửa, các lối trong hộp thoại, nháp tự lưu, khoá giờ thi, thứ tự bài, menu `⋯`. Nút «Xác nhận» của Staff giữ là nút phụ vì nút chính của trang là «Đăng».
 
 **Sprint 12 dựng trên màn này**: giữ nguyên `data-part="thread-posts"`, `ai-post`, `reply-form`, `thread-list`, `pinned-row`, `similar-confirmed`.
 
@@ -829,6 +830,8 @@ Nhãn của nút chính (`CTA`), thêm cho đủ; loại lạ thì «Xem»:
 | S09-14 (F-71) | Placeholder `AN7K2MQ`, câu «Mã gồm 7 chữ và số.» | placeholder `Ví dụ: ABC2345` (P-11-180), câu C-1 |
 | S09-15 | `/join`: dòng trợ giúp «7 ký tự, không có 0, O, 1, I, L.» | thay bằng câu C-1; gõ ký tự không hợp lệ thì hệ thống bỏ như hiện nay; mã sai báo lỗi tại ô |
 | S09-16 (F-69) | Lời chào nhỏ | theo token mới; không đổi bố cục |
+
+**S09-17 — Trang lỗi (`app/error.tsx`, P-11-214):** bỏ nút «Đặt lại dữ liệu demo» vì người dùng thật có thể hiểu nhầm là mất dữ liệu. Khi tải màn lỗi, giữ cơ chế tự phục hồi một lần như hiện tại. Nếu lỗi còn, màn «Trang này gặp sự cố» chỉ có hai nút «Thử lại» và «Về Hôm nay». Cách mở để chụp theo §6.14.
 
 ### 6.8 PR-10: Các màn còn lại của giảng viên, trợ giảng
 
@@ -1044,7 +1047,7 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Kết quả bài thi, phúc khảo (SV) | có điểm, chưa công bố, đã gửi phúc khảo | `exam/results/StudentResult.tsx` | 11 |
 | Soạn đề, xem trước | nháp, đã lên lịch, đang mở | `exam/Exam{Editor,Items,Info,Preview}.tsx` | 10a |
 | Làm bài luyện, kết quả luyện | đúng, sai, câu cuối | `practice/PracticeRun.tsx`, `practice/PracticeResult.tsx` | 06 |
-| Hồ sơ sinh viên | bốn tab, có ghi chú, có cảnh báo | `students/RealProfile.tsx`, `ProfileNotes.tsx`, `ProfileOutreach.tsx` | 10a |
+| Hồ sơ sinh viên | Mở đủ năm tab hiện có: «Tổng quan», «Chuyên cần», «Điểm», «Hoạt động học», «Ghi chú». Chụp ca có ghi chú và ca có cảnh báo; không bỏ tab (P-11-212). | `students/RealProfile.tsx`, `ProfileNotes.tsx`, `ProfileOutreach.tsx` | 10a |
 | Tạo và sửa bài tập | mới, có lỗi ô, có bộ test (nếu màn có phần đó) | `assignments/AssignmentDrawer.tsx`; phần quản lý bộ test câu lập trình ở `questions/CodePanel.tsx` | 10a |
 | Duyệt bài | có cờ chèn lệnh, hai lượt lệch điểm, đã duyệt | `grading/SubmissionReview.tsx` | 10a |
 | Sổ điểm có dữ liệu | thiếu điểm, xung đột ô, đã chốt | `gradebook/*` | 10b |
@@ -1052,7 +1055,9 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Màn chiếu điểm danh | đang mở, hết giờ, mất mạng | `attendance/display/*` (chỉ áp token; ngoài khung trang) | 05 |
 | Điểm danh của sinh viên khi mở | quét, nhập mã, thành công, sai mã, lệch vị trí | `checkin/CheckinScreen.tsx` | 11 |
 | Đăng ký, quên, đặt lại mật khẩu, nhận lời mời, xác minh email | thường, lỗi, xong | `app/*` | 15 |
-| Trang lỗi, không tìm thấy, 403 | – | `app/error.tsx`, `not-found.tsx`, `AppShell` | 09 |
+| Trang lỗi | Bản kiểm thử: tạm cho một màn ném lỗi khi dựng; không commit phần gây lỗi. Kiểm màn tự phục hồi một lần; giữ lỗi qua lần đó để chụp «Trang này gặp sự cố» với đúng hai nút «Thử lại», «Về Hôm nay». Không dùng lỗi API `500` thay ca này (P-11-212, P-11-214; xem S09-17). | `app/error.tsx` | 09 |
+| Không tìm thấy | Đăng nhập vai giảng viên, mở `/khong-co-trang`. Chụp «Không tìm thấy trang» và «Về Hôm nay» (P-11-212). | `app/(app)/[...slug]/page.tsx`, `app/not-found.tsx` | 09 |
+| Không có quyền | Dùng phiên sinh viên mở thẳng `/settings/llm`. Chụp «Bạn không có quyền xem màn này», «Trang này dành cho giảng viên và quản trị viên.» và «Về Hôm nay» (P-11-212). | `shared/shell/AppShell.tsx`, `shared/shell/nav.ts` | 09 |
 | Đang tải và lỗi của mọi màn | chặn API, trả 500 | – | PR của màn |
 | Hộp thoại, menu, ngăn kéo | đang mở | `/dev/ui` và nơi dùng | 02 |
 
