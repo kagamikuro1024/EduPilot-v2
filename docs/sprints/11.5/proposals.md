@@ -226,3 +226,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-290 | Khi `CHAT_ROUTING` tắt, thiếu `Previous` để xử lý câu kế về tính thử hoặc ngắt nối tiếp sau câu hỏi hộ. | Điền `Previous` giống khi bật: tin ngay trước đó của người học trong cùng phiên, cách không quá 30 phút. Khi tắt, chỉ dùng tin đó để sửa giả định điểm ở câu kế và ngăn nối tiếp sau câu hỏi hộ. Giữ nguyên `History` và `Prior` gửi mô hình khi tắt. | D2a-2, D2a-04/06; đổi đúng hai phép so `Previous` trong `ticket_test.go`, giữ các phép so `History`/`Prior`. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-03 — Mở ngăn bằng bàn phím
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-291 | Ca «Enter trên hàng» đặt focus vào `<tr>`, nhưng PR-03 bỏ cách dùng hàng như nút. | Đặt focus vào nút hoặc liên kết thật trong ô chính rồi nhấn Enter. Giữ mọi khẳng định: đúng ngăn mở, focus nằm trong ngăn và ngăn vẫn mở. | PR-03, SRS §5.3, `question-draft.spec.ts` (R5-04). | **CHẤP NHẬN** 14/12/2026 |
