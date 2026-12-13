@@ -276,7 +276,7 @@ func (p StaffProvider) Items(ctx context.Context, v Viewer, s Scope) ([]Item, er
 			out = append(out, mk(Item{
 				ID: "AI_CONFIRM:" + c.ID.String(), Kind: KindAIConfirm, Tier: TierAIConfirm, Course: courseRef(c),
 				Href:  fmt.Sprintf("/threads?state=pending&course=%s", c.ID),
-				Title: strings.Join(parts, " · ") + " · lớp " + c.ClassCode, Reason: fmt.Sprintf("Thread cũ nhất đã chờ %s.", Age(age)), AgeMinutes: int(age / time.Minute),
+				Title: strings.Join(parts, " · ") + " · lớp " + c.ClassCode, Reason: fmt.Sprintf("Câu hỏi cũ nhất đã chờ %s.", Age(age)), AgeMinutes: int(age / time.Minute),
 			}))
 		}
 		if c.RoleInCourse == "TEACHER" { // US-PE-07 (bậc 55, chỉ Giảng viên): cặp bài code nghi giống nhau còn NEW; biến mất khi đã xem hết
@@ -344,7 +344,7 @@ func (p StaffProvider) Items(ctx context.Context, v Viewer, s Scope) ([]Item, er
 				ID: "COURSE_SETUP:" + c.ID.String(), Kind: KindCourseSetup, Tier: TierCourseSetup, Course: courseRef(c), Steps: steps,
 				Href:   "/class/settings?course=" + c.ID.String(),
 				Title:  "Thiết lập lớp mới · " + c.ClassCode,
-				Reason: fmt.Sprintf("%d/4 bước xong: chia sẻ mã lớp → tải quy chế môn học → tạo lịch buổi học → tải tài liệu.", done),
+				Reason: fmt.Sprintf("Xong %d/4 bước.", done),
 			}))
 		}
 	}
