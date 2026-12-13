@@ -492,7 +492,7 @@ Khi nào **không** cần Panel: một vùng chỉ có một danh sách hoặc m
 
 PR-03 truyền `rowHref` tới `DataTableVirtual.tsx`, cùng hành vi mở hàng như bảng thường: một liên kết thật cho trang đích hoặc một nút cho ngăn kéo, không dùng cả hai cho cùng đích. `RealStudents.tsx` dùng liên kết tới hồ sơ; `QueueTab.tsx` dùng liên kết tới bài cần duyệt, bỏ liên kết «Duyệt» trùng ở cuối hàng. Không đổi đích hoặc tương tác riêng trong ô Sổ điểm.
 
-`< 720`, dạng danh sách: dòng 1 là tên 16 / 500; dòng 2 là các giá trị 14 `ink-2` cách nhau bằng « · », **không tiền tố «Email:», «Vai trò:»**. Cột nào cần nhãn mới hiểu được (ví dụ điểm) thì đặt `mobileLabel`.
+`< 720`, dạng danh sách (P-11-289): dòng 1 là tên 16 / 500; dòng 2 là các giá trị 14 `ink-2` cách nhau bằng « · ». Mặc định lấy tiêu đề cột làm nhãn; dùng `mobileLabel` khi cần nhãn riêng. Chỉ bỏ nhãn nếu giá trị đứng một mình vẫn rõ nghĩa. Giá trị dạng số và tên người ở dòng phụ **luôn có nhãn**.
 
 ### 5.4 ActionRow
 
@@ -741,7 +741,7 @@ Tệp: `admin/AdminAudit.tsx`, **mới** `admin/auditLabels.ts`, `admin.module.c
 | S08-3 (F-96, P-11-232) | Giờ có giây | Mặc định `formatWhen`. Khi focus hoặc chạm, hiện đủ ngày và giờ Việt Nam dạng «21/09/2026 · 09:20:07», không chỉ ở `title`. Không mở menu lọc khi xem giờ. | Tab và chạm ở 390 cho cùng giờ Việt Nam, kể cả khi máy ở múi giờ khác. |
 | S08-4 (F-96) | Ô «Thực thể» gõ mã | `Select` «Đối tượng», 11 nhóm theo bảng, mục đầu «Mọi đối tượng». API nhận **một** `entity`, nên mục chọn là từng đối tượng, gom bằng `<optgroup>` | chọn «Bài nộp» gửi `entity=submissions` |
 | S08-5 (F-20) | Tên người là nút nhỏ trong ô | Tên là chữ. Chỉ hàng có ID người thao tác mới có «Chỉ xem người này» trong «⋯». Nút gỡ lọc giữ «Người: …». | Hàng hệ thống không có ID thì không có mục lọc theo người; vùng bấm ≥ 32, cảm ứng ≥ 44. |
-| S08-6 | Điện thoại cuộn ngang | danh sách: dòng 1 «{Việc} · {Đối tượng}», dòng 2 «{Người} · {thời điểm}»; «Mục đã đổi» dòng 3, cắt 2 dòng | 390 không tràn |
+| S08-6 | Điện thoại cuộn ngang | danh sách: dòng 1 «{Việc} · {Đối tượng}», dòng 2 «Người: {Người} · Thời điểm: {thời điểm}» theo 5.3; «Mục đã đổi» dòng 3, cắt 2 dòng | 390 không tràn |
 | S08-7 (P-11-231) | Mỗi GET danh sách ghi một dòng `VIEW_LIST` | Giữ dữ liệu còn mới trong 60 giây. Nếu quay lại cùng bộ lọc trong thời gian đó, dùng lại dữ liệu và mốc thời gian đã tải. Không gọi thêm để vẽ menu, xem giờ hay hiện nhãn. Vẫn gọi khi cần tải trang sau hoặc thử lại. | Trong 60 giây, thử A → B → A riêng cho khoảng thời gian, đối tượng và người. B chưa có dữ liệu: một GET và một `VIEW_LIST`; về A không thêm. |
 
 Không làm: ghi tên người bị tác động, gộp hàng giống nhau (Q-UI-10).
@@ -902,7 +902,7 @@ S10-16: ở lớp gốc, các lệnh giữ quyền và điều kiện trạng th
 | S12-5 | `observability/RequestDrawer.tsx`, màn Quan sát AI của giảng viên | p95, ngày tự định dạng | bảng từ 4.1, ngày 4.2 | `teacher__observability` |
 | S12-6 (F-92) | `admin/AdminUsers.tsx` | «Đang dùng» lặp | chỉ hiện «Đã khoá», «Chờ nhận lời mời» | `admin__admin_users` |
 | S12-7 (F-93) | như trên | nhãn ô tìm lệch hàng | bỏ nhãn nhìn thấy, `aria-label="Tìm người dùng"`; ô tìm đứng đầu thanh công cụ, bộ chọn vai sau nó | |
-| S12-8 (F-94) | như trên | điện thoại: tiền tố, menu lệch | dòng 1 tên; dòng 2 «email · vai · lần cuối»; «⋯» góc phải trên. «Gửi lại lời mời» vào menu | |
+| S12-8 (F-94) | như trên | điện thoại: tiền tố, menu lệch | dòng 1 tên; dòng 2 giữ email, vai và «Lần cuối: {thời điểm}»; nhãn theo 5.3. «⋯» góc phải trên; «Gửi lại lời mời» vào menu. | |
 | S12-9 (F-91) | `admin/AdminCourses.tsx` | – | chỉ áp token, `pagination`; trạng thái chỉ hiện khi đã lưu trữ | `admin__admin_courses` |
 | S12-10 (F-102, P-11-242) | `settings/IntegrationsSettings.tsx`, `settings.module.css` | nút nhỏ, «Bật» xa công tắc | Chỉ IMAP và Teams khi có quyền sửa: `SettingRow` «Bật» đầu khối, ô nhập hai cột, «Lưu» là nút chính, «Kiểm tra kết nối» là nút phụ. IMAP dùng placeholder `imap.truong.edu.vn`. SMTP giữ chỉ đọc, không thêm form hay API. Giữ quyền, các lối thử/đồng bộ hiện có và luật khoá của Teams khi chưa bật. | `admin__settings_integrations`, `teacher__settings_integrations` |
 
