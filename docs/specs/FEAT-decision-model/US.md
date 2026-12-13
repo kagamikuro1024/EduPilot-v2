@@ -133,6 +133,7 @@ Mã vai: ADMIN, TEACHER, TA, STUDENT. Tên cổng ở giao diện: «Kiểm duy�
 Ưu tiên: Must · Ước lượng: L · Sprint: 10.5 · **L5**
 
 ### Tiêu chí nghiệm thu
+- **Đổi nhãn ở AC2 (P-11-178, PM chấp nhận 14/12/2026, áp dụng từ Sprint 11.5):** `Test kết nối` → `Kiểm tra kết nối`, cả ở SRS dòng «Provider». Mã đang chạy theo nhãn cũ cho tới khi PR-14 vào `main`.
 - AC1 (vị trí). Given Admin mở `/settings/llm` Then thêm **một** khối «Quyết định nhanh» ngay sau «Mô hình theo tác vụ» (trước «Mô hình tìm kiếm tài liệu»), cùng bố cục một cột, ngăn bằng khoảng trắng + đường kẻ 1 px; không khung lồng khung, không thẻ số liệu.
 - AC2 (provider). Given khối Then một hàng provider: nhãn «Quyết định» · mô hình (`decision-fake` | `gemini-decision-1`) · trạng thái 1–2 từ («Giả», «Đã kết nối», «Chưa có khoá», «Tạm dừng») · `Test kết nối` (cục bộ). Chọn `gemini-decision-1` khi `LLM_DECISION_ALLOW_REAL=false` → báo tại chỗ «Chưa được phép dùng bản thật» (mã `DECISION_REAL_DISABLED`), không đổi. Khoá API chỉ ghi, sau lưu chỉ hiện trạng thái (như provider khác).
 - AC3 (ba cổng). Given khối Then ba hàng, mỗi hàng: tên cổng · công tắc toàn hệ thống (mặc định tắt) · trạng thái («Tắt», «Bật ở N lớp») · `Cài đặt nâng cao` (ngưỡng, thời hạn; đơn vị và khoảng ở `placeholder`; tooltip chỉ nêu cú pháp / khoảng hợp lệ).

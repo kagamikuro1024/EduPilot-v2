@@ -1,6 +1,6 @@
 # FEAT-ui-refresh: Đặc tả sửa giao diện (Sprint 11.5)
 
-Phiên bản 0.3 (M3) · 2026-12-14 · Trạng thái: **DRAFT**, chỉ làm tài liệu; code để sau (chủ dự án chốt 14/12). Mã đối chiếu: **`main` @ `49333eca`**. Đọc `US.md` trước (quyết định D1–D6, câu hỏi Q-UI-*).
+Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Mã đối chiếu: **`main` @ `49333eca`**. Đọc `US.md` trước (quyết định D1–D6, câu hỏi Q-UI-*).
 
 | Mục | Nội dung | Mốc |
 | --- | --- | --- |
@@ -212,8 +212,8 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 
 | Tệp | Việc khác | Thứ tự |
 | --- | --- | --- |
-| `features/chat/RealChat.tsx`, ảnh `chat-390.png` | #42, việc A3 và D2 | PR-13 làm **sau** khi các việc này lên `main` |
-| `features/settings/llm/*` | #43 (thay #40) | PR-14 làm **sau** #43 |
+| `features/chat/RealChat.tsx`, ảnh `chat-390.png` | #47 (gộp #42), việc A3 và D2a | PR-13 làm **sau** khi các việc này lên `main` |
+| `features/settings/llm/*` | #43, **đã vào `main`** (`4ea50e8a`) | PR-14 không còn chờ; đọc mã từ `4ea50e8a`, vì #43 viết lại khối mô hình quyết định |
 | `features/threads/*` | Sprint 12 | Sprint 11.5 làm **trước**; Sprint 12 dựng trên bố cục mới |
 | `backend-go/internal/mail/templates.go`, `today/providers.go` | Sprint 12 | PR-00 (mục 4.3) làm trước Sprint 12 |
 
@@ -230,14 +230,15 @@ Luật D4: mỗi màn tối đa một câu. Bảng này là danh sách **đầy 
 
 ### 2.5 Làm trước sprint, không tính vào PR nào ở đây
 
-PM đã giao dev ngày 14/12, PR riêng.
+PM đã giao dev ngày 14/12, PR riêng. Trạng thái lúc ghi: #47 và #48 đã xong mã, chờ vào `main`.
 
-| Mã | Việc |
-| --- | --- |
-| N-1 | Ẩn tab «Hoạt động» ở `/analytics` |
-| N-2 | Nút tải thêm ở Thành viên lớp, Người dùng, Lớp học, điểm đã chốt (`FinalizeGrades.tsx:128`), chuyên cần trong hồ sơ (`RealProfile.tsx:124`) |
-| N-3 | Phiên đăng nhập thật không bao giờ dựng màn `Demo*`: chọn «Tất cả lớp của tôi», chưa có lớp, hoặc `/me/courses` lỗi. Áp cho `/threads`, `/threads/[id]`, `/documents`, `/calendar`, `/chat`, `/library`, `/analytics` |
-| N-4 | Thanh trên của quản trị bỏ mã môn «INT1006» lấy từ mock, chỉ còn «Toàn hệ thống» |
+| Mã | Việc | PR |
+| --- | --- | --- |
+| N-1 | Ẩn tab «Hoạt động» ở `/analytics` | #47 (P-11-165) |
+| N-2 | Nút tải thêm ở Thành viên lớp, Người dùng, Lớp học, điểm đã chốt (`FinalizeGrades.tsx:128`), chuyên cần trong hồ sơ (`RealProfile.tsx:124`), hàng chờ chấm trên điện thoại (`QueueTab.tsx`) | #48, đặt trên #47 |
+| N-3 | Phiên đăng nhập thật không bao giờ dựng màn `Demo*`: chọn «Tất cả lớp của tôi», chưa có lớp, hoặc `/me/courses` lỗi. Áp cho `/threads`, `/threads/[id]`, `/documents`, `/calendar`, `/chat`, `/library`, `/analytics` | #47 (P-11-165): cổng chung `shared/session/CourseGate.tsx` |
+| N-3b | `/assignments` của sinh viên trắng dưới tiêu đề khi chọn «Tất cả lớp của tôi» hoặc chưa có lớp (`StudentAssignmentList.tsx:37`) | sổ lỗi **L28**, dev sửa khi làm tiếp; chưa có PR |
+| N-4 | Thanh trên của quản trị bỏ mã môn «INT1006» lấy từ mock, chỉ còn «Toàn hệ thống» | #47 (P-11-165) |
 
 **Nợ ghi vào `PROGRESS.md`:** số liệu thật cho tab «Hoạt động» (cần backend); xoá hẳn `Demo*` và phần `@/mock` chỉ nó dùng.
 
@@ -463,7 +464,7 @@ Khi nào **không** cần Panel: một vùng chỉ có một danh sách hoặc m
 | Ô tích | cả ô cột là vùng bấm (≥ 40 × 48); vẽ 16 px, viền `control-border`, tích nền mực |
 | Đang tải | như hiện nay |
 | Rỗng | `EmptyState` căn trái dưới đầu bảng; không có dữ liệu và không có lọc thì **không vẽ đầu bảng** |
-| Phân trang | `pagination` có tác dụng ở **mọi** bảng: còn trang thì hàng cuối có nút «Tải thêm» (ảo hoá: tự tải khi tới gần cuối). Lỗi: «Chưa tải được» + «Thử lại» tại hàng đó. Nơi gọi bỏ nút riêng |
+| Phân trang | (#48 đã làm nút cho bảng không ảo hoá, dùng `useCursorList`; PR-03 giữ và thống nhất chữ.) `pagination` có tác dụng ở **mọi** bảng: còn trang thì hàng cuối có nút «Tải thêm» (ảo hoá: tự tải khi tới gần cuối). Lỗi: «Chưa tải được» + «Thử lại» tại hàng đó. Nơi gọi bỏ nút riêng |
 
 **Hàng bấm được** (sửa `nested-interactive` tại gốc):
 
@@ -599,7 +600,7 @@ Chưa chọn một lớp cụ thể, áp cho mọi màn theo lớp:
 
 ### 6.1 Chưa chọn được một lớp (PR-02 làm thành phần, PR của màn áp)
 
-Người dùng **đăng nhập thật** không bao giờ thấy màn `Demo*` hay số liệu trong `@/mock`. Việc này dev làm trước sprint (N-3); sprint kiểm lại và thống nhất chữ.
+Người dùng **đăng nhập thật** không bao giờ thấy màn `Demo*` hay số liệu trong `@/mock`. Phần này do `CourseGate` của #47 làm (N-3), đúng ba câu ở dòng đầu bảng. Sprint **dùng lại `CourseGate`** cho các màn ở dòng hai và thống nhất chữ; không viết cổng thứ hai.
 
 | Màn | «Tất cả lớp của tôi» | Không có lớp nào | `/me/courses` lỗi |
 | --- | --- | --- | --- |
@@ -614,7 +615,7 @@ Luật chung:
 | Khung | tiêu đề trang vẫn hiện, **không** có nút nào ở đầu trang; một trạng thái rỗng, không nút. Bộ chọn lớp ở thanh trên là nơi bấm |
 | Đang tải danh sách lớp | khung xương, không nháy chữ «Chưa có lớp nào» |
 | Mở thẳng `/threads/{id}` khi đang chọn «Tất cả lớp» | nếu URL có `?course=` hợp lệ thì dùng lớp đó như hiện nay; không có thì «Chọn một lớp để xem» |
-| `/assignments` của sinh viên | hiện đang **trắng trơn dưới tiêu đề** khi chưa có lớp hoặc chọn «Tất cả lớp» (`StudentAssignmentList.tsx:37`). Phải hiện trạng thái trên |
+| `/assignments` của sinh viên | ở mã đối chiếu **trắng dưới tiêu đề** khi chưa có lớp hoặc chọn «Tất cả lớp» (`StudentAssignmentList.tsx:37`, L28). Phải hiện trạng thái trên; L28 sửa trước thì PR-11 chỉ kiểm lại |
 
 Kiểm: một test chạy mọi màn trong bảng × 3 tình huống, dữ liệu giả theo vai; không yêu cầu nào tới API của lớp; không chữ nào lấy từ `@/mock`.
 
@@ -899,7 +900,7 @@ Tệp: `chat/RealChat.tsx`, `ChatSessionSheet.tsx`, `ChatScreen.module.css`, `Re
 | S13-6 | Nút Gửi | giữ đỏ, dùng `--ep-primary` | |
 | S13-7 | – | không đụng: luồng SSE, khoá giờ thi, nháp, khối dữ liệu, ô soạn dính đáy ở `< 720` (DEF cũ) | `private-chat`, `chat-layout`, `chat-blocks` xanh |
 
-### 6.12 PR-14: Cấu hình AI (làm sau PR #43)
+### 6.12 PR-14: Cấu hình AI (#43 đã vào `main`, đọc mã từ `4ea50e8a`)
 
 Tệp: `settings/llm/ProviderSection.tsx`, `DecisionSection.tsx`, `RoutesSection.tsx`, `UsageSection.tsx`, `labels.ts`, `llm.module.css`. Ảnh trước: `admin__settings_llm`, `teacher__settings_llm`. Việc 8c thêm chỗ nhập khoá trên trang này: **đọc lại màn sau khi #43 lên `main`** rồi mới làm.
 
@@ -969,27 +970,27 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 
 ## 7. Tài liệu, script, test phải sửa theo
 
-Người sửa: PM sửa 7.1, 7.2, 7.3 (hoặc giao dev trong PR tương ứng); dev sửa 7.4, 7.5 **trong cùng PR** làm đổi giá trị. BA không sửa thẳng các tệp này.
+Người sửa: 7.1 BA đã sửa; PM sửa 7.2, 7.3 (hoặc giao dev trong PR tương ứng); dev sửa 7.4, 7.5 **trong cùng PR** làm đổi giá trị. BA không sửa thẳng các tệp ở 7.2–7.5.
 
 ### 7.1 Tiêu chí đã duyệt phải đổi
 
-Sprint này đổi vài điều mà spec cũ đã duyệt. **PM cần chấp nhận bảng này** (mỗi dòng một proposal) trước khi PR tương ứng merge.
+**PM chấp nhận cả 13 dòng ngày 14/12/2026** (`docs/sprints/11.5/proposals.md`). Spec gốc đã sửa, kèm câu cũ; mã đang chạy theo câu cũ cho tới khi PR tương ứng vào `main`.
 
-| Tiêu chí cũ | Đang ghi | Đổi thành | PR |
-| --- | --- | --- | --- |
-| US-UX91-10 AC2 | việc còn lại dùng nút `ghost` có mũi tên | cả hàng là liên kết có `›`, không nút; vẫn một nút đỏ | 09 |
-| US-UX91-10 AC4 | chấm xám cho việc thường | không chấm; đỏ và hổ phách chỉ ở nhóm «Gấp» | 09 |
-| US-UX91-12 AC4, AC5 | `≥ 720`: nút lưu và trạng thái trên đầu bảng | thanh đáy ở mọi bề rộng, gồm nút và trạng thái (6.3) | 05 |
-| US-UX91-13 AC1 | một Panel hội thoại | không khung ngoài; hai ngăn cách bằng kẻ 1 px | 13 |
-| US-UX91-13 AC5 | gợi ý là hàng chữ, không nút bo | chip dưới ô soạn; tối đa 3, chỉ điền không gửi: giữ | 13 |
-| US-UX91-14 AC3, AC8 | liên kết «Duyệt» cuối hàng | `›`; cả hàng vẫn bấm được | 10a |
-| US-UX91-15 AC2 | tô đoạn trích nền `red-soft` | nền `yellow-soft`; giữ ≈ 1 s rồi về nền thường | 01 |
-| US-UX91-17 AC3, US-P10-01 AC2 | số hôm nay là **một dòng chữ** | lưới nhãn / giá trị (Q-UI-9); mỗi số vẫn đúng một chỗ, vẫn không ô số | 12 |
-| US-P10-14 AC10 | cột «Thực thể», «Khoá đổi» | «Đối tượng», «Việc», «Mục đã đổi»; ba bộ lọc giữ | 08 |
-| FEAT-course-foundation US «Mã và cài đặt tham gia», AC15 | nút «Lưu cài đặt» là hành động chính của biểu mẫu | tự lưu, không nút (F-67); `version` chống ghi đè giữ | 07 |
-| FEAT-docs-calendar, AC14 | nút chính duy nhất «Thêm sự kiện»; «Thêm vào lịch» là tiện ích phụ | theo mã đang chạy: chính «Tạo lịch buổi học», phụ «Thêm sự kiện», «Thêm vào lịch» trong «⋯» | 10b |
-| FEAT-llm-gateway (nhà cung cấp, AC2, AC10), FEAT-decision-model AC2, FEAT-assignments (IMAP, AC2, AC9) | nhãn `Test kết nối` | «Kiểm tra kết nối» | 12, 14 |
-| FEAT-account-security AC9 | danh sách mọi phiên | 4 phiên đầu + «Xem tất cả (N)» | 11 |
+| Proposal | Tiêu chí cũ | Đang ghi | Đổi thành | PR |
+| --- | --- | --- | --- | --- |
+| P-11-167 | US-UX91-10 AC2 | việc còn lại dùng nút `ghost` có mũi tên | cả hàng là liên kết có `›`, không nút; vẫn một nút đỏ | 09 |
+| P-11-168 | US-UX91-10 AC4 | chấm xám cho việc thường | không chấm; đỏ và hổ phách chỉ ở nhóm «Gấp» | 09 |
+| P-11-169 | US-UX91-12 AC4, AC5 | `≥ 720`: nút lưu và trạng thái trên đầu bảng | thanh đáy ở mọi bề rộng, gồm nút và trạng thái (6.3) | 05 |
+| P-11-170 | US-UX91-13 AC1 | một Panel hội thoại | không khung ngoài; hai ngăn cách bằng kẻ 1 px | 13 |
+| P-11-171 | US-UX91-13 AC5 | gợi ý là hàng chữ, không nút bo | chip dưới ô soạn; tối đa 3, chỉ điền không gửi: giữ | 13 |
+| P-11-172 | US-UX91-14 AC3, AC8 | liên kết «Duyệt» cuối hàng | `›`; cả hàng vẫn bấm được | 10a |
+| P-11-173 | US-UX91-15 AC2 | tô đoạn trích nền `red-soft` | nền `yellow-soft`; giữ ≈ 1 s rồi về nền thường | 01 |
+| P-11-174 | US-UX91-17 AC3, US-P10-01 AC2 | số hôm nay là **một dòng chữ** | lưới nhãn / giá trị (Q-UI-9); mỗi số vẫn đúng một chỗ, vẫn không ô số | 12 |
+| P-11-175 | US-P10-14 AC10 | cột «Thực thể», «Khoá đổi» | «Đối tượng», «Việc», «Mục đã đổi»; ba bộ lọc giữ | 08 |
+| P-11-176 | FEAT-course-foundation US «Mã và cài đặt tham gia», AC15 | nút «Lưu cài đặt» là hành động chính của biểu mẫu | tự lưu, không nút (F-67); `version` chống ghi đè giữ | 07 |
+| P-11-177 | FEAT-docs-calendar, AC14 | nút chính duy nhất «Thêm sự kiện»; «Thêm vào lịch» là tiện ích phụ | theo mã đang chạy: chính «Tạo lịch buổi học», phụ «Thêm sự kiện», «Thêm vào lịch» trong «⋯» | 10b |
+| P-11-178 | FEAT-llm-gateway (nhà cung cấp, AC2, AC10), FEAT-decision-model AC2, FEAT-assignments (IMAP, AC2, AC9) | nhãn `Test kết nối` | «Kiểm tra kết nối» | 12, 14 |
+| P-11-179 | FEAT-account-security AC9 | danh sách mọi phiên | 4 phiên đầu + «Xem tất cả (N)» | 11 |
 
 ### 7.2 DESIGN.md
 
@@ -1057,7 +1058,7 @@ Sprint này đổi vài điều mà spec cũ đã duyệt. **PM cần chấp nh�
 
 ### 7.4 `scripts/ui-antipatterns.sh`
 
-Ở mã đối chiếu có 34 phép. Sau sprint: **bớt 2, thêm 6**. Các việc làm trước sprint (N-1…N-4) cũng có thể thêm phép, nên số 35–40 dưới đây chỉ để gọi tên trong tài liệu; dev đánh số tiếp theo tệp lúc đó. Sửa số trong chú thích đầu tệp và câu của `--selftest`. Mọi phép mới có hạt giống. Trần `ui-allow:` giữ 10 chỗ.
+Ở mã đối chiếu có 34 phép; #47 thêm phép 35 (màn mô phỏng và `@/mock` ngoài `CourseGate`) thành **35**. Sprint **bớt 2, thêm 5**, còn **38**. Sửa số trong chú thích đầu tệp và câu của `--selftest`. Mọi phép mới có hạt giống. Trần `ui-allow:` giữ 10 chỗ.
 
 | Phép | Sửa | PR |
 | --- | --- | --- |
@@ -1065,12 +1066,11 @@ Sprint này đổi vài điều mà spec cũ đã duyệt. **PM cần chấp nh�
 | 20 Elevation ngoài Panel | **xoá**: phép 5 đã gồm | 01 |
 | 21 Bo góc panel | **xoá** phép cũ, vì token không còn | 01 |
 | 33 Chữ hiển thị | thêm `Thread` đơn, `Test kết nối`, `p95`, `p50`; bỏ qua `data-part`, tên biến, chú thích | 02 |
-| mới 35 Độ đậm | `font-weight` khác 400, 500, 600 ngoài `features/landing/` | 01 |
-| mới 36 Đỏ ngoài chỗ cho phép | `--ep-red` (không tính `-soft`, `-hover`) ngoài danh sách tệp và lớp «Giữ» ở 3.2; danh sách nằm trong `scripts/ui-red-allow.txt`, mỗi dòng `tệp:lớp` và nghĩa | 02 |
-| mới 37 Ngày giờ tự định dạng | `toLocaleDateString`, `toLocaleTimeString`, `new Intl.DateTimeFormat` ngoài `shared/lib/datetime.ts` | 02 |
-| mới 38 Khung cuộn trong trang | prop `stickyHeight` ở mọi nơi; `virtual={{ height` ngoài `Gradebook.tsx`. CSS thì không bắt bằng chữ, vì ô code và danh sách lỗi nhập tệp cuộn là đúng; phần này do K7 đo trên trang | 03 |
-| mới 39 Hàng giả nút | `role="button"` trên `div`, `li`, `tr` ngoài `shared/ui/` và `/attendance/display` | 03 |
-| mới 40 Dữ liệu mô phỏng | `from "@/mock` ngoài danh sách tệp còn nợ (`scripts/ui-mock-debt.txt`), bỏ qua `import type`. Danh sách ban đầu: `Demo*`, `shared/session/`, `shared/state/clock.ts`, `AppShell.tsx`, `AnalyticsScreen.tsx`, `SessionSheet.tsx`, `ThreadParts.tsx`, `threadsActions.ts`, `ThreadsBackground.tsx`; chỉ được ngắn đi | 02 |
+| mới 36 Độ đậm | `font-weight` khác 400, 500, 600 ngoài `features/landing/` | 01 |
+| mới 37 Đỏ ngoài chỗ cho phép | `--ep-red` (không tính `-soft`, `-hover`) ngoài danh sách tệp và lớp «Giữ» ở 3.2; danh sách nằm trong `scripts/ui-red-allow.txt`, mỗi dòng `tệp:lớp` và nghĩa | 02 |
+| mới 38 Ngày giờ tự định dạng | `toLocaleDateString`, `toLocaleTimeString`, `new Intl.DateTimeFormat` ngoài `shared/lib/datetime.ts` | 02 |
+| mới 39 Khung cuộn trong trang | prop `stickyHeight` ở mọi nơi; `virtual={{ height` ngoài `Gradebook.tsx`. CSS thì không bắt bằng chữ, vì ô code và danh sách lỗi nhập tệp cuộn là đúng; phần này do K7 đo trên trang | 03 |
+| mới 40 Hàng giả nút | `role="button"` trên `div`, `li`, `tr` ngoài `shared/ui/` và `/attendance/display` | 03 |
 
 Số cuối ghi theo `--selftest`, không theo tài liệu này.
 
@@ -1109,7 +1109,7 @@ Luật: chỉ đổi **giá trị** theo bảng này, ghi mã mục SRS trong co
 | `calendar.spec.ts` 42–177 | nút «Thêm vào lịch» | mục trong «⋯» | 10b |
 | `account.spec.ts` 588, 71, 126, 459 | «Đăng xuất mọi…», «Quên mật khẩu?» | thêm bước «Xem tất cả» nếu cần; liên kết giữ tên | 11, 15 |
 | `observability.spec.ts` 44–47, 124–150; `decision-observability.spec.ts` 31–72 | câu «24 giờ qua» | đọc theo nhãn / giá trị | 12 |
-| `settings-integrations.spec.ts` 89, 114; `settings-llm.spec.ts`; `decision-settings.spec.ts` 32 | «Test kết nối», «Chưa có nhà cung cấp» | tên mới. `settings-llm`, `decision-settings` chờ #43 | 12, 14 |
+| `settings-integrations.spec.ts` 89, 114; `settings-llm.spec.ts`; `decision-settings.spec.ts` 32 | «Test kết nối», «Chưa có nhà cung cấp» | tên mới. `settings-llm`, `decision-settings` theo mã sau #43 | 12, 14 |
 | `private-chat.spec.ts` 56, 71; `chat-layout.spec.ts` 116 | gợi ý dạng hàng, khung | chip; giữ ca «chỉ điền, không gửi» | 13 |
 | `landing.spec.ts` | chữ, gạch màu, nền | theo 6.13 | 15 |
 | `visual.spec.ts` | 26 ảnh mốc | lấy lại từ CI; cách duyệt ở plan mục 5 | mọi PR |

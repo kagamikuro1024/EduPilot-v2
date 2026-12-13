@@ -1,7 +1,7 @@
 # Sprint 11.5: Sửa giao diện
 
-BA soạn 2026-12-14. **Chủ dự án chốt 14/12: chỉ làm tới tài liệu hoàn chỉnh, code để hôm khác.**
-Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v0.3), bản đánh giá `docs/ui-review/README.md`.
+BA soạn 2026-12-14. **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
+Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.0), `proposals.md`, bản đánh giá `docs/ui-review/README.md`.
 
 **Mục tiêu:** đỏ chỉ ở nút chính và việc khẩn; chữ to hơn; bớt khung; hàng nào bấm được thì nhìn là biết. Không đổi API, migration, nghiệp vụ.
 
@@ -12,11 +12,12 @@ Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v0.3), bản đánh giá 
 | # | Điều kiện | Chặn |
 | --- | --- | --- |
 | K1 | Chủ dự án cho code | mọi PR |
-| K2 | PM duyệt SRS v0.3 và **bảng tiêu chí cũ phải đổi** (SRS 7.1, 13 dòng) | PR-05, 07…14 |
+| K2 | PM duyệt SRS và 13 tiêu chí cũ phải đổi: **xong** (P-11-167…179) | – |
 | K3 | Soát mã đã đổi (mục 2) | mọi PR |
-| K4 | N-1…N-4 (SRS 2.5) đã lên `main` | PR-02, 03, 10c |
-| K5 | Việc AI đụng `RealChat.tsx` đã xong: #42, A3, D2a, 5c, 7b | PR-13 |
-| K6 | #43 đã lên `main` | PR-14 |
+| K4 | #47 (N-1, N-3, N-4) rồi #48 (N-2) đã lên `main` | PR-02, 03, 10c |
+| K4b | L28, trang Bài tập trắng (SRS 2.5). Chưa sửa thì PR-11 làm luôn | – |
+| K5 | Việc AI đụng `RealChat.tsx` đã xong: #47 (gộp #42), A3, D2a, 7b | PR-13 |
+| K6 | #43 đã lên `main`: **xong** (`4ea50e8a`) | – |
 | K7 | PR-04…PR-12 đã lên web; chủ dự án xem ảnh trước / sau | PR-15 |
 
 ## 2. Soát mã trước khi code
@@ -30,7 +31,7 @@ git diff --stat 49333eca..origin/main -- frontend/src frontend/e2e scripts/ui-an
 grep -rohE 'var\(--ep-red\)' frontend/src --include='*.css' | wc -l          # 121
 grep -rohE 'surface-subtle' frontend/src --include='*.css' | wc -l           # 79
 grep -rlE 'fmtWhen|fmtClock|fmtLong' frontend/src | wc -l                    # 26 tệp
-bash scripts/ui-antipatterns.sh --selftest                                  # 34 / 34 ở mã đối chiếu; N-1…N-4 có thể thêm
+bash scripts/ui-antipatterns.sh --selftest                                  # 34 / 34 ở mã đối chiếu; 35 / 35 sau #47
 # 3. chữ do máy chủ sinh (PR-00): phải ra đúng 5 dòng
 grep -rnE '^[^/]*"[^"]*(\bThreads?\b|→)[^"]*"' backend-go/internal/{today,crm,decision,mail} --include='*.go' | grep -v _test
 # 4. mã nhật ký mới chưa có trong bảng dịch (PR-08)
@@ -66,7 +67,7 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 11 | US-UIR-11 | M | 03, **sau 10a** | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security` |
 | 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx` |
 | 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`) |
-| 14 | US-UIR-14 | M | 03, K6 | `features/settings/llm/*` |
+| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*` |
 | 15 | US-UIR-15 | M | 04…12, K7 | `features/landing/*`, `app/login/*`, `AuthShell.*`, 8 ảnh |
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
@@ -83,7 +84,7 @@ US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
       │       ├─ 10c
       │       ├─ 12
       │       ├─ 13  (chờ việc AI)
-      │       └─ 14  (chờ #43)
+      │       └─ 14  (#43 đã xong)
       └─ 07
 04…12 → 15
 ```
@@ -98,7 +99,8 @@ US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 | 01 | Được, có một chỗ chung: `ChatScreen.module.css`, `RealChat.module.css`, `llm.module.css`. PR-01 **chỉ đổi giá trị màu, độ đậm**, không đổi cấu trúc; ai merge sau thì gộp lại |
 | 02 | Được. Trong `features/chat/` và `settings/llm/` chỉ sửa chỗ **không biên dịch được** vì prop bị xoá |
 | 03…12 | Được, không chạm tệp của việc AI |
-| 13, 14 | **Không.** Chờ K5, K6 |
+| 13 | **Không.** Chờ K5 |
+| 14 | Được, sau 03 |
 
 **Giữa các PR của sprint**
 

@@ -1,6 +1,6 @@
 # FEAT-ui-refresh: Sửa giao diện theo bản đánh giá (Sprint 11.5)
 
-Phiên bản 0.3 (M3) · 2026-12-14 · Trạng thái: **DRAFT**, chờ PM duyệt. **Chỉ làm tài liệu; code để hôm khác** (chủ dự án chốt 14/12).
+Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
 Nguồn: `docs/ui-review/README.md` + 61 ảnh (PR #39, đã merge), kiểm lại với `main` @ `49333eca`. Mọi số dòng và tên tệp trong hai tài liệu đúng ở commit này; khi bắt đầu code thì soát lại theo `docs/sprints/11.5/plan.md` mục 2.
 PM duyệt M1 ngày 14/12: Q-UI-1…10 theo đề xuất, Q-UI-11 theo đề xuất kèm điều kiện. Đi kèm: `SRS.md` (bảng truy vết, token, thành phần, từng màn), `docs/sprints/11.5/plan.md` (M4).
 
@@ -45,9 +45,9 @@ Phát hiện **sai** đáng chú ý: công tắc không hề đỏ; ô điểm d
 
 ## 4. Câu cần PM quyết
 
-**PM chốt 14/12: Q-UI-1…11 theo đề xuất.** Ghi thêm của PM: Q-UI-4, người trả lời ghi «Trợ lý AI» ở mọi nơi. Q-UI-5, đặc tả Sprint 12 đã sửa (`a28d1701`). Q-UI-6, danh sách chữ cũ → mới ở SRS 4.3. Q-UI-11, PR-15 chỉ merge khi chủ dự án đã xem ảnh trước / sau. Q-UI-1, Q-UI-2: dev làm ngay, trước sprint (SRS 2.5).
+**PM chốt 14/12: Q-UI-1…11 theo đề xuất.** Ghi thêm của PM: Q-UI-4, người trả lời ghi «Trợ lý AI» ở mọi nơi. Q-UI-5, đặc tả Sprint 12 đã sửa (`a28d1701`). Q-UI-6, danh sách chữ cũ → mới ở SRS 4.3. Q-UI-11, PR-15 chỉ merge khi chủ dự án đã xem ảnh trước / sau. Q-UI-1, Q-UI-2: dev làm ngay, trước sprint: N-1 ở #47, N-2 ở #48 (SRS 2.5).
 
-**PM chốt tiếp 14/12: Q-UI-12 đồng ý** (Sổ điểm là ngoại lệ duy nhất của D3), **Q-UI-13, Q-UI-14 như cột đề xuất.** Không còn câu nào chờ ở mục này. PM còn phải chấp nhận bảng tiêu chí cũ phải đổi ở SRS 7.1.
+**PM chốt tiếp 14/12: Q-UI-12 đồng ý** (Sổ điểm là ngoại lệ duy nhất của D3), **Q-UI-13, Q-UI-14 như cột đề xuất.** Không còn câu nào chờ ở mục này. Bảng tiêu chí cũ phải đổi (SRS 7.1) đã được chấp nhận cả 13 dòng: P-11-167…179.
 
 | Mã | Câu hỏi | Đề xuất của BA |
 | --- | --- | --- |
@@ -86,7 +86,7 @@ Tiêu chí nghiệm thu ở mục 6. «PR» là số thứ tự trong kế hoạ
 | US-UIR-11 | Các màn còn lại của sinh viên | PR-11 |
 | US-UIR-12 | Các màn còn lại của quản trị | PR-12 |
 | US-UIR-13 | Chat riêng (sau việc AI) | PR-13 |
-| US-UIR-14 | Cấu hình LLM (sau #43) | PR-14 |
+| US-UIR-14 | Cấu hình LLM | PR-14 |
 | US-UIR-15 | Đăng nhập và trang giới thiệu | PR-15 |
 | US-UIR-16 | Dev chụp và rà các màn bản đánh giá chưa xem được | theo PR của màn đó |
 
@@ -103,7 +103,7 @@ Cỡ S · PR-00
 Cỡ L · PR-01
 - AC1. T1–T6 (SRS 3.5) đạt.
 - AC2 (một token cho nút chính). Given đổi `--ep-primary` thành `var(--ep-ink)` When xem mọi màn Then chỉ nút chính và nút Gửi đổi màu.
-- AC3 (đỏ đúng chỗ). Given 121 chỗ `--ep-red` hiện có When xong PR-01 và PR-02 Then mọi chỗ ở bảng «Bỏ» của 3.2 đã đổi; phép 36 sạch.
+- AC3 (đỏ đúng chỗ). Given 121 chỗ `--ep-red` hiện có When xong PR-01 và PR-02 Then mọi chỗ ở bảng «Bỏ» của 3.2 đã đổi; phép «Đỏ ngoài chỗ cho phép» sạch.
 - AC4 (không đổi bố cục). Given ảnh trước và sau When so Then khác nhau về màu, cỡ và độ đậm chữ, bo góc, bóng; không khối nào đổi chỗ, đổi thứ tự hay biến mất. Chữ to hơn làm hàng cao hơn là đúng.
 
 ### US-UIR-02: Thành phần dùng chung một kiểu
@@ -111,7 +111,7 @@ Cỡ L · PR-02
 - AC1. K1, K2, K7, K9, K10 đạt; `/dev/ui` đủ trạng thái của mục 5.
 - AC2 (rỗng). Given trạng thái rỗng ở mọi màn Then căn trái, một tiêu đề, tối đa một nút; câu `hint` chỉ ở hai chỗ C-1, C-2. Kiểm: quét `hint=` trong mã ra đúng các chỗ đó.
 - AC3 (chưa có lớp). Bảng 6.1 đạt ở mọi màn đã liệt kê.
-- AC4 (ngày giờ). Given một thời điểm When hiện ở hai màn khác nhau với cùng mục đích Then cùng một chuỗi; phép 37 sạch.
+- AC4 (ngày giờ). Given một thời điểm When hiện ở hai màn khác nhau với cùng mục đích Then cùng một chuỗi; phép «Ngày giờ tự định dạng» sạch.
 - AC5 (không vỡ chỗ cũ). Given prop bị xoá (`bareMobile`, `noDot`, `description` của `Switch`) When build Then mọi nơi gọi đã sửa, không để lại prop vô tác dụng.
 
 ### US-UIR-03: Hàng nào bấm được thì nhìn là biết, và bấm được bằng mọi cách
@@ -185,7 +185,7 @@ Cỡ M · PR-13 · sau A3, D2 và các PR đụng `RealChat.tsx`
 - AC2 (không lùi). Bốn lỗi đã sửa ở #33 không quay lại: ô soạn có viền, cột 820, phiên trống nằm giữa, chữ gợi ý không bị cắt ở 375.
 
 ### US-UIR-14: Cấu hình AI đọc được trong một lượt
-Cỡ M · PR-14 · sau #43
+Cỡ M · PR-14 · #43 đã vào `main` (`4ea50e8a`)
 - AC1. S14-1…S14-8 đạt, gồm khối nhập khoá do #43 thêm.
 - AC2 (khoá). Không khoá nào hiện lại sau khi lưu; ô khoá luôn trống khi mở.
 
