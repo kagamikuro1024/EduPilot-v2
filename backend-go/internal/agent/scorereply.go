@@ -77,7 +77,12 @@ func componentLine(c grade.MeComponent) string {
 
 // gradeReply: điểm học phần của chính người hỏi. Số nào hệ thống chưa tính thì nói chưa có, không suy ra.
 func gradeReply(f Facts, text string) (string, error) {
-	var m grade.MeGrades
+	var m struct {
+		grade.MeGrades
+		Provisional    *grade.MeProvisional `json:"provisional"`
+		FinalFailed    string               `json:"final_failed"`
+		FinalExamScore string               `json:"final_exam_score"`
+	}
 	if err := decodeFacts(f, &m); err != nil {
 		return "", err
 	}
@@ -129,38 +134,35 @@ func gradeReply(f Facts, text string) (string, error) {
 		if m.Final != nil {
 			t := fmt.Sprintf("Tổng kết: %s (%s).", vi(m.Final.NumericGrade), m.Final.Letter)
 			if m.Final.FailedReason != nil {
-				t += " " + *m.Final.FailedReason + "."
+				t += " " + failureWithScore(*m.Final.FailedReason, m.FinalExamScore) + "."
 			}
 			out = append(out, t)
 		} else {
-			t, err := openTotal(f)
-			if err != nil {
-				return "", err
-			}
-			out = append(out, t)
+			out = append(out, openTotal(m.Provisional, m.FinalFailed, m.FinalExamScore))
 		}
 	}
 	return joinParts(out), nil
 }
 
+func failureWithScore(reason, score string) string {
+	const prefix = "Điểm thi cuối kỳ dưới "
+	if threshold, ok := strings.CutPrefix(reason, prefix); ok && score != "" {
+		return "Điểm thi cuối kỳ " + vi(score) + ", dưới " + threshold
+	}
+	return reason
+}
+
 // openTotal: câu về tổng kết khi lớp chưa chốt; chỉ dựa trên điểm đã công bố.
-func openTotal(f Facts) (string, error) {
-	var t struct {
-		Provisional *grade.MeProvisional `json:"provisional"`
-		FinalFailed string               `json:"final_failed"`
-	}
-	if err := decodeFacts(f, &t); err != nil {
-		return "", err
-	}
-	switch p := t.Provisional; {
+func openTotal(p *grade.MeProvisional, failed, score string) string {
+	switch {
 	case p != nil && p.Failed != "":
-		return fmt.Sprintf("Tính theo điểm đã công bố, tổng kết là %s (%s): không đạt. %s. Giảng viên chưa chốt.", vi(p.HP), p.Letter, p.Failed), nil
+		return fmt.Sprintf("Tính theo điểm đã công bố, tổng kết là %s (%s): không đạt. %s. Giảng viên chưa chốt.", vi(p.HP), p.Letter, failureWithScore(p.Failed, score))
 	case p != nil:
-		return fmt.Sprintf("Tính theo điểm đã công bố, tổng kết là %s (%s). Giảng viên chưa chốt.", vi(p.HP), p.Letter), nil
-	case t.FinalFailed != "":
-		return t.FinalFailed + " nên học phần không đạt. Lớp chưa chốt điểm tổng kết.", nil
+		return fmt.Sprintf("Tính theo điểm đã công bố, tổng kết là %s (%s). Giảng viên chưa chốt.", vi(p.HP), p.Letter)
+	case failed != "":
+		return failureWithScore(failed, score) + " nên học phần không đạt. Lớp chưa chốt điểm tổng kết."
 	}
-	return "Lớp chưa chốt điểm tổng kết.", nil
+	return "Lớp chưa chốt điểm tổng kết."
 }
 
 // joinParts ghép các câu; phần có danh sách đứng thành đoạn riêng.

@@ -10,9 +10,9 @@ const MOCKED = { id: "22222222-2222-7222-8222-222222222987", class_code: "761987
 // Chữ chỉ có trong dữ liệu mô phỏng của sáu màn.
 const MOCK_TEXT = ["TS. Lê Thu Hà", "Mật mã đối xứng", "Hàm băm và chữ ký số", "Modern Network Security Threats", "Quy chế đào tạo của trường", "scan-khong-co-chu.pdf", "Cách chọn độ dài khoá RSA"];
 
-async function open(page: Page, courses: (typeof KC)[], path: string) {
-  await asJwt(page, "TEACHER");
-  await page.route("**/api/v1/me/courses**", (r) => r.fulfill(json({ items: courses.map((course) => ({ course, role_in_course: "TEACHER", enrollment_status: "ACTIVE" })), next_cursor: null })));
+async function open(page: Page, courses: (typeof KC)[], path: string, role: "TEACHER" | "STUDENT" = "TEACHER") {
+  await asJwt(page, role);
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill(json({ items: courses.map((course) => ({ course, role_in_course: role, enrollment_status: "ACTIVE" })), next_cursor: null })));
   await page.route("**/api/v1/me/today**", (r) => r.fulfill(json({ count: 0, actions: [] })));
   await page.route("**/api/v1/notifications**", (r) => r.fulfill(json({ items: [], next_cursor: null, unread_count: 0 })));
   await page.goto(path);
@@ -31,7 +31,7 @@ for (const [name, cs] of [["ngoài mô phỏng", [KC, MOCKED]], ["761987", [MOCK
   });
 
 const STAFF_ROUTES = [["/threads", "Hỏi đáp công khai"], ["/threads/th-1", "Hỏi đáp công khai"], ["/documents", "Tài liệu"], ["/calendar", "Lịch"], ["/analytics", "Số liệu lớp học"]] as const;
-const STUDENT_ROUTES = [["/threads", "Hỏi đáp công khai"], ["/calendar", "Lịch"], ["/chat", "Chat riêng"], ["/library", "Thư viện"]] as const;
+const STUDENT_ROUTES = [["/threads", "Hỏi đáp công khai"], ["/calendar", "Lịch"], ["/chat", "Chat riêng"], ["/library", "Thư viện"], ["/assignments", "Bài tập"]] as const;
 
 /** Không chữ nào của dữ liệu mô phỏng trên trang. */
 async function noMock(page: Page, route: string) {
@@ -60,6 +60,19 @@ test("chưa có lớp nào: giảng viên thấy «Chưa có lớp nào», thanh
   }
 });
 
+test("Bài tập của sinh viên chưa vào lớp vẫn dẫn tới Tham gia lớp bằng mã", async ({ page }) => {
+  const assignmentRequests: string[] = [];
+  await page.route("**/api/v1/courses/*/assignments**", (r) => {
+    assignmentRequests.push(r.request().url());
+    return r.fulfill(json({ items: [], next_cursor: null }));
+  });
+  await open(page, [], "/assignments", "STUDENT");
+  const main = page.getByRole("main");
+  await expect(main.getByRole("heading", { name: "Bạn chưa vào lớp nào", level: 1 })).toBeVisible();
+  await expect(main.getByRole("link", { name: "Tham gia lớp bằng mã" })).toHaveAttribute("href", "/join");
+  expect(assignmentRequests).toEqual([]);
+});
+
 for (const [role, routes] of [["TEACHER", STAFF_ROUTES], ["STUDENT", STUDENT_ROUTES]] as const)
   test(`/me/courses lỗi 503 (${role}): báo lỗi có «Thử lại», không dữ liệu mô phỏng; thử lại được thì vào màn thật`, async ({ page }) => {
     let down = true;
@@ -68,6 +81,9 @@ for (const [role, routes] of [["TEACHER", STAFF_ROUTES], ["STUDENT", STUDENT_ROU
       ? r.fulfill({ status: 503, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "NOT_READY", message: "m", trace_id: "a".repeat(32) }) })
       : r.fulfill(json({ items: [{ course: KC, role_in_course: role, enrollment_status: "ACTIVE" }], next_cursor: null })));
     await page.route("**/api/v1/notifications**", (r) => r.fulfill(json({ items: [], next_cursor: null, unread_count: 0 })));
+    if (role === "STUDENT") {
+      await page.route("**/api/v1/courses/*/assignments**", (r) => r.fulfill(json({ items: [], next_cursor: null })));
+    }
     for (const [route, title] of routes) {
       down = true;
       await page.goto(route);
@@ -79,6 +95,7 @@ for (const [role, routes] of [["TEACHER", STAFF_ROUTES], ["STUDENT", STUDENT_ROU
     down = false;
     await page.getByRole("button", { name: "Thử lại" }).click();
     await expect(page.getByRole("button", { name: /^Chọn lớp, đang xem KC106/ })).toBeVisible();
+    if (role === "STUDENT") await expect(page.getByText("Chưa có bài tập")).toBeVisible();
   });
 
 test("quản trị: thanh trên chỉ ghi «Toàn hệ thống»", async ({ page }) => {
