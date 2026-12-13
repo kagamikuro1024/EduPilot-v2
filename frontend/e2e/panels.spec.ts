@@ -20,7 +20,7 @@ import { SUB_B, gradingApi } from "./support/assignment-fixtures";
 test.beforeEach(({ page }) => settleGoto(page));
 
 /** Màu đã giải của một biểu thức CSS (var(...), oklch(...)) ở trang hiện tại, dạng chuỗi `rgb()` của computed style. */
-async function resolved(page: Page, prop: "color" | "boxShadow", expr: string) {
+async function resolved(page: Page, prop: "color" | "boxShadow" | "borderTopLeftRadius", expr: string) {
   return page.evaluate(([p, e]) => { const s = document.createElement("span"); document.body.appendChild(s); (s.style as unknown as Record<string, string>)[p] = e; const v = getComputedStyle(s)[p as "color"]; s.remove(); return v; }, [prop, expr] as const);
 }
 
@@ -114,7 +114,7 @@ test.describe("strong cap / kpi wall", () => {
 });
 
 test.describe("primitives in panel", () => {
-  test("DataTable, ActionList, Tabs, DefinitionList, Composer: gốc không viền / bóng / bo góc riêng", async ({ page }, info) => {
+  test("DataTable, ActionList, Tabs, DefinitionList: gốc không viền / bóng / bo góc riêng; Composer: khung bo góc, không bóng", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     await page.goto("/dev/ui");
     const subtle = await resolved(page, "color", "var(--ep-surface-subtle)");
@@ -126,7 +126,7 @@ test.describe("primitives in panel", () => {
     const th = await cell(page, "DataTable trong panel").locator("th").first().evaluate((el) => getComputedStyle(el).backgroundColor);
     expect(th, "đầu bảng nền --ep-surface-subtle, không phải canvas").toBe(subtle);
     const comp = await cell(page, "Composer trong panel").locator("textarea").first().evaluate((el) => { const box = el.closest("form") as HTMLElement; const c = getComputedStyle(box); return { bt: c.borderTopWidth, bc: c.borderTopColor, sh: c.boxShadow, r: c.borderTopLeftRadius }; });
-    expect(comp).toMatchObject({ bt: "1px", bc: rule, sh: "none", r: "0px" });
+    expect(comp).toMatchObject({ bt: "1px", bc: rule, sh: "none", r: await resolved(page, "borderTopLeftRadius", "var(--ep-radius-lg)") });
   });
   test("/dev/ui#panel: AUDIT sạch ở 1440 và 390 px", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "tự đặt bề rộng");

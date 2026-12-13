@@ -12,13 +12,10 @@
   transition: border-color var(--ep-fast) var(--ep-ease-standard);
 }
 @media (hover: hover) and (pointer: fine) { .composer:hover { border-color: var(--ep-ink-3); } }
-/* Trong Panel (D59): ngăn bằng đường kẻ 1 px phía trên, không khung / bóng riêng (không --ep-shadow-composer). */
-:global([data-ep-panel]) .composer { border: 0; border-top: 1px solid var(--ep-rule); border-radius: 0; box-shadow: none; padding-inline: 0; }
-:global([data-ep-panel]) .composer:focus-within { border-top-color: var(--ep-rule); }
-@media (hover: hover) and (pointer: fine) { :global([data-ep-panel]) .composer:hover { border-top-color: var(--ep-rule); } }
-:global([data-ep-panel]) .composer:has(.input:focus-visible) { box-shadow: var(--ep-focus); }
-.composer:focus-within { border-color: var(--ep-ink-3); }
-.composer:has(.input:focus-visible) { box-shadow: var(--ep-focus); }
+/* Trong Panel (D59, P-11-157): vẫn là ô nhập có khung, chỉ bỏ bóng. */
+:global([data-ep-panel]) .composer { box-shadow: none; }
+/* Đang gõ: viền mực đậm 2 px (viền + nét trong), không vòng đỏ (đỏ ở ô nhập đọc thành báo lỗi). */
+:is(.composer, :global([data-ep-panel]) .composer):has(.input:focus-visible) { border-color: var(--ep-ink); box-shadow: inset 0 0 0 1px var(--ep-ink); } /* ui-allow: nét viền bằng token, không phải bóng */
 
 .input {
   width: 100%;
