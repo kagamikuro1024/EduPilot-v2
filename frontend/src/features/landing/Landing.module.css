@@ -36,7 +36,7 @@
 
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 24px; border: 1px solid transparent; border-radius: var(--ep-radius-sm); font-size: var(--t-1); font-weight: 600; white-space: nowrap; transition: transform 150ms var(--ease-out); }
 .btn .arr { transition: transform 150ms var(--ease-out); }
-.btn--primary { background: var(--ep-red); color: var(--ep-surface); } @media (hover: hover) and (pointer: fine) { .btn--primary:hover { background: var(--ep-red-hover); } }
+.btn--primary { background: var(--ep-primary); color: var(--ep-on-primary); } @media (hover: hover) and (pointer: fine) { .btn--primary:hover { background: var(--ep-primary-hover); } }
 .btn--secondary { background: var(--ep-surface); color: var(--ep-ink); border-color: var(--ep-rule); } @media (hover: hover) and (pointer: fine) { .btn--secondary:hover { border-color: var(--ep-ink-3); } }
 .btn--sm { min-height: 44px; padding: 0 16px; }
 @media (hover: hover) and (pointer: fine) { .btn:hover { transform: translateY(-1px); } .btn:hover .arr { transform: translateX(3px); } }

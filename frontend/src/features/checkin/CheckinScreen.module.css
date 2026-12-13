@@ -4,7 +4,7 @@
 .body[data-state="done"] .liveWrap { display: inline-flex; align-items: center; gap: var(--ep-space-3); }
 .anchor { position: absolute; width: 1px; height: 1px; overflow: hidden; outline: none; }
 .done { margin: 0; display: inline-flex; align-items: center; gap: var(--ep-space-3); }
-.check { color: var(--ep-red); width: 1.5rem; height: 1.5rem; }
+.check { color: var(--ep-green); width: 1.5rem; height: 1.5rem; }
 .form { display: grid; gap: var(--ep-space-3); width: min(100%, 320px); text-align: start; justify-items: stretch; }
 .geo { margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-body); }
 .scanner { display: grid; gap: var(--ep-space-3); width: 100%; justify-items: center; }

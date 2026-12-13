@@ -11,7 +11,7 @@
 .detailHead { margin-top: var(--ep-space-3); font-size: var(--ep-text-label); font-weight: 600; color: var(--ep-ink-2); }
 .masked {
   padding: var(--ep-space-3) var(--ep-space-4);
-  border-left: 2px solid var(--ep-red-soft);
+  border-left: 2px solid var(--ep-rule);
   background: var(--ep-surface-subtle);
   border-radius: var(--ep-radius-sm);
   line-height: 1.55;

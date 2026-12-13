@@ -8,14 +8,10 @@
   border: 1px solid var(--ep-rule);
   border-radius: var(--ep-radius-lg);
   background: var(--ep-surface);
-  box-shadow: var(--ep-shadow-composer);
   transition: border-color var(--ep-fast) var(--ep-ease-standard);
 }
 @media (hover: hover) and (pointer: fine) { .composer:hover { border-color: var(--ep-ink-3); } }
-/* Trong Panel (D59, P-11-157): vẫn là ô nhập có khung, chỉ bỏ bóng. */
-:global([data-ep-panel]) .composer { box-shadow: none; }
-/* Đang gõ: viền mực đậm 2 px (viền + nét trong), không vòng đỏ (đỏ ở ô nhập đọc thành báo lỗi). */
-:is(.composer, :global([data-ep-panel]) .composer):has(.input:focus-visible) { border-color: var(--ep-ink); box-shadow: inset 0 0 0 1px var(--ep-ink); } /* ui-allow: nét viền bằng token, không phải bóng */
+.composer:has(.input:focus-visible) { border-color: var(--ep-ink); box-shadow: inset 0 0 0 1px var(--ep-ink); } /* ui-allow: nét viền bằng token, không phải bóng */
 
 .input {
   width: 100%;
@@ -45,12 +41,12 @@
   border: 0;
   border-radius: var(--ep-radius-sm);
   font-size: var(--ep-text-label);
-  font-weight: 600;
+  font-weight: 500;
   transition: transform 100ms var(--ep-ease-out); /* phản hồi bấm (US-UX91-13 AC11) */
 }
 .send:active:not(:disabled), .stop:active:not(:disabled) { transform: scale(0.97); }
-.send { background: var(--ep-red); color: var(--ep-surface); }
-@media (hover: hover) and (pointer: fine) { .send:hover:not(:disabled) { background: var(--ep-red-hover); } }
+.send { background: var(--ep-primary); color: var(--ep-on-primary); }
+@media (hover: hover) and (pointer: fine) { .send:hover:not(:disabled) { background: var(--ep-primary-hover); } }
 .send:disabled { background: var(--ep-surface-subtle); color: var(--ep-ink-3); }
 .stop { background: var(--ep-ink); color: var(--ep-surface); }
 .send svg, .stop svg { width: 15px; height: 15px; }
@@ -65,6 +61,5 @@
 }
 
 .error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ep-space-3); font-size: var(--ep-text-label); color: var(--ep-ink); border-left: 2px solid var(--ep-red); padding: var(--ep-space-1) var(--ep-space-3); }
-.retry { font: inherit; font-weight: 600; color: var(--ep-ink); background: none; border: 0; min-height: 32px; padding: 0 var(--ep-space-1); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
-@media (hover: hover) and (pointer: fine) { .retry:hover { text-decoration-color: var(--ep-red); } }
+.retry { font: inherit; font-weight: 500; color: var(--ep-ink); background: none; border: 0; min-height: 32px; padding: 0 var(--ep-space-1); cursor: pointer; text-decoration: underline; text-underline-offset: 3px; }
 @media (max-width: 719px), (pointer: coarse) { .retry { min-height: 44px; } }

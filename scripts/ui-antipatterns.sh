@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Kiểm phản mẫu giao diện: docs/design/DESIGN.md §21, docs/design/INTEGRATION.md mục 5, docs/specs/FEAT-ui-foundation/SRS.md 4.1 + 4.3, docs/specs/FEAT-ui-panels/SRS.md 4.3.
-# 35 phép (D59: 20–22 là luật của Panel; 23 = luật chữ UI: không câu giải thích dưới tiêu đề; 24–31 = hợp đồng khung trang DESIGN.md §23, sprint 10.7; 32 = token màn chiếu chỉ ở /attendance/display; 33 = chữ «Threads» hiển thị; 34 = :hover ngoài @media hover, P-108-8; 35 = màn mô phỏng ngoài CourseGate, P-11-165); mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
+# 34 phép; mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
 # Danh sách trắng: thêm chú thích `ui-allow: <lý do>` trên CÙNG dòng (trần 10 chỗ — QC đếm).
-# `--selftest`: sao frontend/src sang thư mục tạm (UI_SRC), gieo từng vi phạm, mong `✗`, in `N / 35 phép bắt được`.
+# `--selftest`: sao frontend/src sang thư mục tạm (UI_SRC), gieo từng vi phạm, mong `✗`, in số phép bắt được.
 # Chạy ở gốc repo. UI_SRC đổi thư mục nguồn (dùng cho --selftest).
 set -uo pipefail
 export LC_ALL=C
@@ -32,9 +32,8 @@ if [ "${1:-}" = "--selftest" ]; then
     "Emoji làm icon chức năng|features/_selftest/q.tsx|export const Q = () => <button>🚀</button>;"
     "Token / bí mật ghi vào storage|features/_selftest/r.ts|export const r = () => localStorage.setItem(\"access_token\", \"x\");"
     "Tailwind / @theme|features/_selftest/s.css|@theme { --x: 1; }"
-    "Bóng elevation ngoài Panel|features/_selftest/f.module.css|.e { box-shadow: var(--ep-elevation-1); }"
-    "Bóng elevation ngoài Panel|shared/ui/Panel.module.css|.h { box-shadow: 0 2px 4px #000; }"
-    "Bo góc panel ngoài Panel|features/_selftest/g.module.css|.g { border-radius: var(--ep-radius-panel); }"
+    "Độ đậm ngoài 400, 500, 600|features/_selftest/weight.module.css|.w { font-weight:"$'\n'"700; }"
+    "Độ đậm ngoài 400, 500, 600|features/_selftest/weight-inherit.module.css|.w { font-weight: inherit; }"
     "Câu mô tả tĩnh dưới tiêu đề|features/_selftest/desc.tsx|export const D = () => <PageHeader title=\"x\" description=\"Câu giải thích rất dài nằm dưới tiêu đề của trang này đấy\" />;"
     "Panel lồng Panel (cùng tệp)|features/_selftest/nest.tsx|export const N = () => (<Panel"$'\n'"  aria-label=\"a\">"$'\n'"<Panel>x</Panel></Panel>);"
     "Khung tự đặt độ rộng|features/_selftest/w.module.css|.a { max-width: 840px; }"
@@ -62,7 +61,7 @@ if [ "${1:-}" = "--selftest" ]; then
     if ! grep -qF "✗ $name" <<<"$res"; then echo "KHÔNG bắt được: $name ($path)"; miss=$((miss + 1)); fi
     if [ -f "$tmp/bak" ]; then mv "$tmp/bak" "$tmp/src/$path"; else rm -f "$tmp/src/$path"; fi
   done
-  # một phép có thể có nhiều hạt giống (phép 20: (i) ngoài Panel, (ii) bóng lạ trong Panel.module.css)
+  # Một phép có thể có nhiều hạt giống, chỉ đếm một lần trong tổng.
   total=$(grep -o '||' <<<"$names" | wc -l | tr -d ' '); total=$((total + 1))
   echo "$((total - miss)) / $total phép bắt được"
   [ "$miss" -eq 0 ]; exit $?
@@ -128,16 +127,6 @@ check "Token / bí mật ghi vào storage"             '(localStorage|sessionSto
 check "Tailwind / @theme"                          '@tailwind|@theme\b|from ["'"'"']@?tailwindcss|import ["'"'"']tailwindcss'
 if grep -q tailwind "$(dirname "$SRC")/package.json" 2>/dev/null; then echo "✗ Tailwind / @theme (package.json có tailwind)"; FAIL=1; fi
 
-# ---- D59 "panel có kỷ luật" (FEAT-ui-panels SRS 4.3): phép 20–22 -------------------------------------------------------------
-# 20: `--ep-elevation-1` chỉ ở shared/styles/ và shared/ui/Panel.module.css; trong Panel.module.css mọi box-shadow khác var(--ep-elevation-1) / none là vi phạm.
-out=$(grep -rnE -e '--ep-elevation-1' "$SRC" --include=*.ts --include=*.tsx --include=*.css 2>/dev/null | grep -v "ui-allow:" | grep -vE 'shared/styles/|shared/ui/Panel\.module\.css' || true)
-pm="$SRC/shared/ui/Panel.module.css"
-if [ -f "$pm" ]; then
-  out+=$(grep -nE 'box-shadow[[:space:]]*:' "$pm" | grep -v "ui-allow:" | grep -vE 'box-shadow[[:space:]]*:[[:space:]]*(var\(--ep-elevation-1\)|none)[[:space:]]*;' | sed "s|^|$pm:|" || true)
-fi
-if [ -n "$out" ]; then echo "✗ Bóng elevation ngoài Panel"; echo "$out" | head -20; echo; FAIL=1; else echo "✓ Bóng elevation ngoài Panel"; fi
-# 21: `--ep-radius-panel` chỉ ở shared/styles/ và shared/ui/Panel.module.css
-check "Bo góc panel ngoài Panel"                   '[-][-]ep-radius-panel' 'shared/styles/|shared/ui/Panel\.module\.css'
 # 22: `<Panel>` nằm giữa một `<Panel>` và `</Panel>` của nó trong CÙNG tệp .tsx (đếm độ sâu; `<Panel … />` không tăng độ sâu; thẻ mở nhiều dòng).
 # Trần: không thấy lồng qua ranh giới thành phần — phần đó do kiểm DOM `NEST = 0` ở panels.spec.ts.
 out=$(find "$SRC" -name '*.tsx' ! -path '*/shared/ui/Panel.tsx' -print0 2>/dev/null | xargs -0 perl -0777 -ne '
@@ -225,4 +214,17 @@ MOCK_OK='features/[a-z]+/Demo[A-Za-z]+\.tsx|features/threads/(ThreadParts|Thread
 out=$( { grep -rnE '<Demo[A-Z]' "$SRC" --include=*.tsx 2>/dev/null | grep -vE 'demo=\{<Demo|shared/shell/AppShell\.tsx|app/dev/' || true
         grep -rnE 'from "@/mock/|import\("@/mock/' "$SRC" --include=*.ts --include=*.tsx 2>/dev/null | grep -vE "$MOCK_OK" | grep -vE 'import type |import \{ type [A-Za-z]+ \} from' || true; } | grep -v "ui-allow:" || true)
 report "Màn mô phỏng ngoài CourseGate" "$out"
+
+# 36: chỉ ba độ đậm của phông đang tải (SRS 3.3).
+out=$(find "$SRC" -type f -name '*.css' ! -path '*/features/landing/*' -exec perl -0777 -ne '
+  s{/\*.*?\*/}{$& =~ s/[^\n]/ /gr}gse;
+  while (/(?:^|[;{])\s*font-weight\s*:\s*([^;}{]*)/gi) {
+    my ($value, $offset) = ($1, $-[1]);
+    next if $value =~ /\A(?:400|500|600)(?:\s*!\s*important)?\s*\z/i;
+    my $line = 1 + (substr($_, 0, $offset) =~ tr/\n/\n/);
+    $value =~ s/\s+/ /g;
+    print "$ARGV:$line:font-weight: $value\n";
+  }
+' {} +) || exit 1
+report "Độ đậm ngoài 400, 500, 600" "$out"
 exit $FAIL

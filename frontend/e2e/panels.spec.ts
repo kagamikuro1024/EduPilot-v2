@@ -27,20 +27,24 @@ async function resolved(page: Page, prop: "color" | "boxShadow" | "borderTopLeft
 const cell = (page: Page, name: string) => page.locator(`[data-cell="${name}"]`);
 
 test.describe("tokens", () => {
-  test("năm token đúng giá trị phương án (a); token nền cũ đã bị xoá", async ({ page }, info) => {
+  test("bảng màu trung tính; panel không còn token bóng và bo góc riêng", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "đo token một lần");
     await page.goto("/dev/ui");
-    const root = () => page.evaluate(() => { const c = getComputedStyle(document.documentElement); return { paper: c.getPropertyValue(["--ep", "paper"].join("-")).trim(), radius: c.getPropertyValue("--ep-radius-panel").trim() }; });
-    const { paper, radius } = await root();
-    expect(paper, "token nền cũ phải bị xoá").toBe("");
-    expect(parseFloat(radius)).toBeGreaterThanOrEqual(12);
-    expect(parseFloat(radius)).toBeLessThanOrEqual(16);
+    const old = ["--ep-paper", "--ep-radius-panel", "--ep-elevation-1", "--ep-shadow-composer"];
+    expect(await page.evaluate((names) => {
+      const c = getComputedStyle(document.documentElement);
+      return names.map((name) => c.getPropertyValue(name).trim());
+    }, old)).toEqual(old.map(() => ""));
     const get = (n: string) => rgbOf(page, `var(${n})`);
-    expect(await get("--ep-canvas")).toBe(await rgbOf(page, "#FFFFFF")); // P-107-10: nền trang trắng, panel tách bằng viền + bóng
-    expect(await get("--ep-surface-strong")).toBe(await rgbOf(page, "oklch(96% 0.012 25)"));
+    for (const [token, hex] of Object.entries({
+      "--ep-canvas": "#FFFFFF",
+      "--ep-surface-subtle": "#F5F5F5",
+      "--ep-surface-strong": "#EFEFEF",
+      "--ep-ink-2": "#4D4D4D",
+      "--ep-ink-3": "#666666",
+      "--ep-rule": "#DEDEDE",
+    })) expect(await get(token), token).toBe(await rgbOf(page, hex));
     expect(await get("--ep-panel-border")).toBe(await get("--ep-rule"));
-    const shadow = await page.evaluate(() => { const s = document.createElement("span"); document.body.appendChild(s); s.style.boxShadow = "var(--ep-elevation-1)"; const v = getComputedStyle(s).boxShadow; s.remove(); return v; });
-    expect(shadow).toBe(await resolved(page, "boxShadow", "0 1px 2px rgb(71 32 37 / .05), 0 6px 18px rgb(71 32 37 / .07)"));
     const htmlBg = await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor);
     expect(await rgbOf(page, htmlBg)).toBe(await get("--ep-canvas")); // nền trang
   });
@@ -53,10 +57,9 @@ test.describe("dom contract", () => {
     const surface = await resolved(page, "color", "var(--ep-surface)");
     const rule = await resolved(page, "color", "var(--ep-rule)");
     const strong = await resolved(page, "color", "var(--ep-surface-strong)");
-    const elev = await resolved(page, "boxShadow", "var(--ep-elevation-1)");
     const css = (loc: ReturnType<typeof cell>) => loc.locator("[data-ep-panel]").first().evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, bw: c.borderTopWidth, bc: c.borderTopColor, r: c.borderTopLeftRadius, sh: c.boxShadow, pad: c.paddingTop, tag: el.tagName }; });
     const md = await css(cell(page, "md · chỉ nội dung"));
-    expect(md).toMatchObject({ bg: surface, bw: "1px", bc: rule, r: "14px", sh: elev, pad: "24px" });
+    expect(md).toMatchObject({ bg: surface, bw: "1px", bc: rule, r: "12px", sh: "none", pad: "24px" });
     // P-107-5: Panel chỉ còn MỘT đệm (24 px); `lg` / `none` không còn — sát mép chỉ qua Split (list-detail)
     const secs = cell(page, "md · hai PanelSection").locator("[data-ep-panel-section]");
     const second = await secs.nth(1).evaluate((el) => { const c = getComputedStyle(el); return { bt: c.borderTopWidth, btc: c.borderTopColor, r: c.borderTopLeftRadius, sh: c.boxShadow, bl: c.borderLeftWidth, pt: c.paddingTop }; });
@@ -143,7 +146,7 @@ test.describe("primitives in panel", () => {
 });
 
 test.describe("token only", () => {
-  test("ghi đè năm token → canvas, panel, ô nhấn, viền, bóng đổi đúng (không giá trị cứng trong Panel / khung)", async ({ page }, info) => {
+  test("ghi đè token → canvas, panel, ô nhấn và viền đổi đúng", async ({ page }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     await page.goto("/dev/ui");
     await page.evaluate(() => {
@@ -152,13 +155,11 @@ test.describe("token only", () => {
       r.setProperty("--ep-surface", "rgb(4, 5, 6)");
       r.setProperty("--ep-surface-strong", "rgb(7, 8, 9)");
       r.setProperty("--ep-panel-border", "rgb(10, 11, 12)");
-      r.setProperty("--ep-elevation-1", "0 2px 3px rgb(13, 14, 15)");
     });
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).backgroundColor)).toBe("rgb(1, 2, 3)");
-    const p = await cell(page, "1 ô nhấn").locator("[data-ep-panel]").first().evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, bc: c.borderTopColor, sh: c.boxShadow }; });
+    const p = await cell(page, "1 ô nhấn").locator("[data-ep-panel]").first().evaluate((el) => { const c = getComputedStyle(el); return { bg: c.backgroundColor, bc: c.borderTopColor }; });
     expect(p.bg).toBe("rgb(4, 5, 6)");
     expect(p.bc).toBe("rgb(10, 11, 12)");
-    expect(p.sh).toContain("rgb(13, 14, 15)");
     expect(await cell(page, "1 ô nhấn").locator('[data-tone="strong"]').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe("rgb(7, 8, 9)");
   });
 });
