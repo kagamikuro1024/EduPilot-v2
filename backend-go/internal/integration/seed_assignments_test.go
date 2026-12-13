@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -455,6 +456,19 @@ func TestSeedAssignmentsAdminForbidden(t *testing.T) {
 	}
 }
 
+// reRFC3339: cả mốc thời gian đúng dạng RFC 3339 («16:36:06.37403Z» chứa «6.37» nhưng không phải điểm).
+var reRFC3339 = regexp.MustCompile(`\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})`)
+
+func maskTimes(s string) string { return reRFC3339.ReplaceAllString(s, "<thời gian>") }
+
+// TestMaskTimesKeepsScores: chỉ bỏ mốc thời gian; điểm 6.37 ở mọi chỗ khác vẫn bị bắt.
+func TestMaskTimesKeepsScores(t *testing.T) {
+	require.NotContains(t, maskTimes(`{"at":"2026-12-13T16:36:06.37403Z","due":"2026-12-13T23:36:06.37+07:00"}`), "6.37")
+	for _, s := range []string{`{"total":6.37}`, `{"total":"6.37","at":"2026-12-13T16:36:06.37403Z"}`, `{"t":"16:36:06.37403"}`, `2026-12-13 6.37`, `"2026-12-13T16:36:01Z6.37"`} {
+		require.Contains(t, maskTimes(s), "6.37", s)
+	}
+}
+
 // TestSeedCanaryNotToStudents — AC8: canary đáp án chuẩn (CANARY-BT03-ANSWER) và nhận xét nháp (CANARY-DRAFT-7K3) không lọt vào bất kỳ phản hồi nào dành cho sinh viên, ở mọi trạng thái chưa công bố.
 func TestSeedCanaryNotToStudents(t *testing.T) {
 	s := newSeedAsg(t)
@@ -471,8 +485,9 @@ func TestSeedCanaryNotToStudents(t *testing.T) {
 			for _, p := range []string{c + "/assignments", c + "/assignments/" + a, c + "/assignments/" + a + "/mine", c + "/me/grades", "/notifications", "/me/today", c + "/today"} {
 				res := s.get(s.sv[acc], p)
 				require.Contains(t, []int{http.StatusOK, http.StatusNotFound}, res.code, p)
+				body := maskTimes(string(res.body))
 				for _, bad := range []string{"CANARY-BT03-ANSWER", "CANARY-DRAFT-7K3", "6.37", "6,37", "reference_answer"} {
-					require.NotContains(t, string(res.body), bad, "%s (%s/%s, %s): lộ %q", p, st.run, st.status, acc, bad)
+					require.NotContains(t, body, bad, "%s (%s/%s, %s): lộ %q", p, st.run, st.status, acc, bad)
 				}
 			}
 		}
