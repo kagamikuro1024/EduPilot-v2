@@ -91,7 +91,7 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 03 | US-UIR-03 | L | 02 | `DataTable.*`, `DataTableVirtual.tsx`, `ActionList.*`, `RealStudents.tsx`, `QueueTab.tsx`, `TodayActions.tsx` (S09-8); `assignments/AssignmentsTab.tsx`, `grading/UnmatchedTab.tsx` (S10-5, P-11-247). Kiểm liên kết tab «Cần xem» qua `rowHref` chung, không sửa Threads. Giữ lưới Điểm danh tới 05 và kết quả thi tới 10a theo SRS 7.4. |
 | 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts`, `usePostGate.tsx` (chỉ lời khoá). Đổi nút của tab «Câu hỏi» và đưa phân trang tab «Cần xem» vào bảng theo S04-9. |
 | 05 | US-UIR-05 | M | 03 | `features/attendance/*`, `shared/domain/AttendanceGrid.*` |
-| 06 | US-UIR-06 | M | 03 | `features/practice/*` |
+| 06 | US-UIR-06 | M | 03 | `features/practice/PracticeHome.tsx`, `Practice.module.css`. S06-6 chỉ đổi «Lượt gần đây» ở màn đầu; kiểm lịch sử, lượt đang làm và kết quả theo §6.14 (P-11-252). |
 | 07 | US-UIR-07 | M | 02 | `features/members/*Settings*`, `*Section.tsx` |
 | 08 | US-UIR-08 | M | 03 | `features/admin/AdminAudit.tsx`, `auditLabels.ts` |
 | 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx`, `app/error.tsx`. Kiểm cả hai nhánh tự phục hồi ở S09-17. |
@@ -213,7 +213,7 @@ Luật duyệt:
 | 14 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Cấu hình LLM và Quyết định nhanh |
 | 15 | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | Toàn bộ màn thuộc sprint, gồm đăng nhập và trang giới thiệu |
 
-PR-03 chỉ đổi chữ lỗi ở `load-more.spec.ts:82`; giữ kiểm trang 1 và thử lại. Kiểm cả mở hàng bằng chuột và Enter ở `RealStudents` và `QueueTab`. PR-02 thêm ca giờ đóng thi trong `exam.spec.ts` theo SRS 4.2.
+PR-03 chỉ đổi chữ lỗi ở `load-more.spec.ts:82`; giữ kiểm trang 1 và thử lại. Kiểm cả mở hàng bằng chuột và Enter ở `RealStudents` và `QueueTab`. Cổng K6 **≤ 60 dòng trong DOM** là bắt buộc, giữ thêm ca cũ < 80 (P-11-249). Ca không cuộn ngang ở kết quả thi `exam.spec.ts:1425` chỉ đổi tại PR-10a (P-11-248); không lẫn với ca giờ đóng thi của PR-02.
 
 PR-01 ghi kết quả T6: mỗi bản 5 lượt `/` và 5 lượt `/chat` trên cùng một máy Linux cách ly. Có thể dùng máy thử theo `MAY-THU.md` nội bộ. Giữ dữ liệu, trình duyệt/mạng, phiên của từng trang và cache lạnh mỗi lượt. So trung vị với commit cha theo ngưỡng 5%, ghi byte phông tải. CI vẫn là cổng merge và là nguồn ảnh mốc (P-11-223). PR-02 kiểm ô nhập trống chưa focus ở 375 px và ngày lịch trên máy khác múi giờ. PR-03 kiểm hàng không đích và độ lệch đầu bảng lúc bộ lọc đổi chiều cao.
 

@@ -151,7 +151,7 @@ Cỡ M · PR-07
 - AC1. S07-1…S07-12 đạt.
 - AC2 (gộp và rời trang). Giữ PUT đầu, đổi ba mục cùng `/settings`: yêu cầu kế gộp ba thay đổi và dùng version vừa nhận. «Học từ lần sửa» giữ API riêng và «Hoàn tác». Vừa gõ nháp hợp lệ rồi đổi màn hoặc đổi lớp: lưu vào lớp cũ trước khi đi. Lỗi hoặc nháp sai thì ở lại. Tải lại hay rời trình duyệt lúc còn thay đổi phải hỏi xác nhận, không khôi phục nháp nếu vẫn chọn rời (P-11-229).
 - AC3 (giá trị sai). Nhập sĩ số «abc» lúc tên miền đang lưu: báo lỗi tại ô, không gửi sĩ số sai. Khi trả `200` hoặc `409`, giữ «abc» và focus nếu người dùng vẫn ở ô đó; GET giữ nguyên sĩ số.
-- AC4 (máy chủ từ chối). `422`/`500`: dòng lưu lỗi báo «Chưa lưu được» và quay về giá trị cũ. `409 VERSION_CONFLICT`: dùng lối ở S07-4; riêng mục tham gia, chỉ áp lựa chọn vào trường xung đột. `409` nghiệp vụ: giữ lý do và điều kiện khoá, không tự gửi lại. Các nhánh đều giữ nháp và focus ở dòng khác (P-11-228).
+- AC4 (máy chủ từ chối). `422`: báo lỗi tại dòng, giữ nguyên chữ người dùng đang gõ; GET vẫn trả giá trị đã lưu, không tự gửi lại (P-11-253). `500`: báo «Chưa lưu được» và quay về giá trị cũ. `409 VERSION_CONFLICT`: dùng lối ở S07-4; riêng mục tham gia, chỉ áp lựa chọn vào trường xung đột. `409` nghiệp vụ: giữ lý do và điều kiện khoá, không tự gửi lại. Các nhánh đều giữ nháp và focus ở dòng khác (P-11-228).
 
 ### US-UIR-08: Quản trị đọc nhật ký mà không cần biết mã
 Cỡ M · PR-08
