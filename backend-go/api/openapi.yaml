@@ -9311,7 +9311,7 @@ paths:
     put:
       operationId: editThread
       tags: [threads]
-      summary: "Sửa thread của mình (cùng tường lửa PII; câu hỏi đã có câu trả lời xác nhận bị khoá)"
+      summary: "Sửa thread của mình (cùng tường lửa PII; câu hỏi đã có câu trả lời xác nhận bị khoá; khoá giờ thi → 409 EXAM_IN_PROGRESS)"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: tid

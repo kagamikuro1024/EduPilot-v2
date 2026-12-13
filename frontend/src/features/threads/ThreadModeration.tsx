@@ -164,6 +164,8 @@ export function EditForm({
   courseId,
   target,
   title: title0,
+  tags,
+  weekNo,
   body: body0,
   canChat,
   onDone,
@@ -172,6 +174,9 @@ export function EditForm({
   courseId: string;
   target: Target;
   title?: string;
+  /** Thẻ và tuần hiện có: PUT thay cả bài nên phải gửi lại, không thì máy chủ xoá. */
+  tags?: string[];
+  weekNo?: number | null;
   body: string;
   canChat: boolean;
   onDone: () => void;
@@ -187,7 +192,7 @@ export function EditForm({
     method: "PUT",
     title: isThread ? title : undefined,
     body,
-    payload: isThread ? { title, body, version: target.version } : { body, version: target.version },
+    payload: isThread ? { title, body, tags: tags ?? [], week_no: weekNo ?? null, version: target.version } : { body, version: target.version },
     canChat,
     redactLabel: "Ẩn thông tin rồi lưu",
     onPosted: () => {
