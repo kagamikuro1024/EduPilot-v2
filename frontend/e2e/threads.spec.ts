@@ -6,7 +6,7 @@ import { COURSE, PID, TID, aiPost, err, json, precheckOk, row, threadApi, view }
 const T = `/courses/${COURSE}/threads`;
 const list = (items: unknown[] = [row()]) => json({ items, next_cursor: null });
 
-async function openList(page: Page, context: BrowserContext, h: Parameters<typeof threadApi>[1] = {}, role: "student" | "ta" = "student") {
+async function openList(page: Page, context: BrowserContext, h: Parameters<typeof threadApi>[1] = {}, role: "student" | "teacher" | "ta" = "student") {
   await asDemo(context, role, role === "student" ? { person: "sv-2" } : {});
   const calls = await threadApi(page, { [`GET ${T}`]: list(), [`POST ${T}/precheck`]: json(precheckOk), ...h });
   await page.goto("/threads");
@@ -27,7 +27,7 @@ test.beforeEach(async ({}, info) => {
 test("layout: danh sách là một nguồn cấp, nhãn trạng thái, hành động chính duy nhất Đăng", async ({ page, context }) => {
   await openList(page, context, { [`GET ${T}`]: list([row(), row({ id: "x2", title: "Giao thức TCP", answer_state: "VERIFIED" }), row({ id: "x3", title: "Hỏi thêm", answer_state: null })]) });
   const rows = page.locator("[data-part=thread-list]");
-  await expect(rows.getByText("Chờ xác nhận").first()).toBeVisible();
+  await expect(rows.getByText("Chờ giảng viên xác nhận").first()).toBeVisible();
   await expect(rows.getByText("Đã được giảng viên xác nhận")).toBeVisible();
   await ask(page).click();
   await expect(page.locator("main [data-variant=primary]:visible")).toHaveCount(1);
@@ -73,9 +73,152 @@ test("US-UX91-19 nhãn lặp: trạng thái đa số (≥ 80 %) nêu một lần
   const pending = Array.from({ length: 5 }, (_, i) => row({ id: `p${i}`, title: `Chờ ${i}` }));
   await openList(page, context, { [`GET ${T}`]: list([...pending, row({ id: "v1", title: "Đã xong", answer_state: "VERIFIED" })]) });
   const rows = page.locator("[data-part=thread-list]");
-  await expect(page.getByText("5 câu chờ xác nhận")).toHaveCount(1);
-  await expect(rows.getByText("Chờ xác nhận")).toHaveCount(0);
+  await expect(page.getByText("5 câu chờ giảng viên xác nhận")).toHaveCount(1);
+  await expect(rows.getByText("Chờ giảng viên xác nhận")).toHaveCount(0);
   await expect(rows.getByText("Đã được giảng viên xác nhận")).toHaveCount(1);
+});
+
+for (const [role, pendingLabel] of [["student", "Chờ giảng viên xác nhận"], ["teacher", "Chờ xác nhận"], ["ta", "Chờ xác nhận"]] as const) {
+  test(`U04-01 ${role} @390: tính cả bài ghim, đổi sau tải thêm và lọc, thẻ ngoài gợi ý vẫn gửi`, async ({ page, context }) => {
+    await page.setViewportSize({ width: 390, height: 570 });
+    const pinned = row({ id: "pin", pinned: true, title: "Nội quy", tags: ["tcp", "udp"] });
+    const pending = (n: number) => Array.from({ length: n }, (_, i) => row({ id: `p${i}`, title: `Câu hỏi ${i}`, tags: ["tcp", "arp"] }));
+    const verified = (i: number) => row({ id: `v${i}`, title: `Đã xác nhận ${i}`, answer_state: "VERIFIED" });
+    const cursors: string[] = [];
+    let fail = true;
+    await openList(page, context, { [`GET ${T}`]: (r) => {
+      const q = new URL(r.request().url()).searchParams;
+      if (q.get("cursor")) {
+        cursors.push(q.get("cursor")!);
+        return r.fulfill(fail ? err(503, "INTERNAL") : list([{ ...verified(2), tags: ["tls"] }]));
+      }
+      if (q.get("tag") === "ngoài danh sách") return r.fulfill(list([pinned]));
+      if (q.get("tag") === "tls") return r.fulfill(list([{ ...verified(2), tags: ["tls"] }]));
+      if (q.get("tag")) return r.fulfill(list([]));
+      if (q.get("state") === "pending") return r.fulfill(json({ pinned: [pinned], items: [...pending(2), verified(1), verified(2)], next_cursor: null }));
+      return r.fulfill(json({ pinned: [pinned], items: [...pending(3), verified(1)], next_cursor: "c2" }));
+    } }, role);
+    const rows = page.locator("[data-part=thread-list]");
+    const count = (n: number) => page.getByText(`${n} câu ${pendingLabel.toLowerCase()}`, { exact: true });
+    const labels = () => rows.getByText(pendingLabel, { exact: true });
+    await expect(count(4)).toBeVisible();
+    await expect(rows.locator("li")).toHaveCount(5);
+    await expect(labels()).toHaveCount(0);
+    const filters = page.getByRole("button", { name: /^Bộ lọc/ });
+    const drawer = page.getByRole("dialog", { name: "Bộ lọc" });
+    const done = drawer.getByRole("button", { name: "Xong", exact: true });
+    await filters.click();
+    await expect(drawer.getByRole("option", { name: pendingLabel, exact: true })).toHaveCount(1);
+    await done.click();
+    await expect(rows.locator("li").last()).not.toBeInViewport();
+    await rows.locator("li").last().scrollIntoViewIfNeeded();
+    await expect(count(4)).toHaveCount(1);
+    await expect(labels()).toHaveCount(0);
+    const more = page.getByRole("button", { name: "Tải thêm", exact: true });
+    await expect(more).toHaveCount(1);
+    await more.click();
+    await expect(page.getByText("Chưa tải được", { exact: true })).toBeVisible();
+    await expect(rows.locator("li")).toHaveCount(5);
+    await expect(count(4)).toBeVisible();
+    expect(cursors).toEqual(["c2", "c2", "c2"]); // apiClient tự thử lại GET 503 hai lần.
+    fail = false;
+    await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+    await expect(rows.locator("li")).toHaveCount(6);
+    await expect(count(4)).toHaveCount(0);
+    await expect(labels()).toHaveCount(4);
+    await expect(rows.locator("[data-part=pinned-row]")).toContainText(pendingLabel);
+    expect(cursors).toEqual(["c2", "c2", "c2", "c2"]);
+
+    await filters.click();
+    const topic = drawer.getByLabel("Chủ đề");
+    await expect(topic).toHaveAttribute("placeholder", "Ví dụ: tcp");
+    const options = () => topic.evaluate((el: HTMLInputElement) => Array.from(el.list!.options).map((o) => o.value));
+    await topic.fill("t");
+    expect(await options()).toEqual(["arp", "quy-che", "tcp", "tls", "udp"]);
+    await expect(rows.locator("li")).toHaveCount(6);
+    await topic.fill("tls"); // giá trị do datalist chọn: áp ngay, không cần Enter/Xong.
+    await expect(page).toHaveURL((url) => url.searchParams.get("tag") === "tls");
+    await done.click();
+    await expect(rows.getByRole("link", { name: /Đã xác nhận 2/ })).toBeVisible();
+    await filters.click();
+    await topic.fill("");
+    await drawer.getByLabel("Trạng thái").selectOption("pending");
+    await done.click();
+    await expect(rows.locator("li")).toHaveCount(5);
+    await expect(labels()).toHaveCount(3);
+    await expect(rows.locator("[data-part=pinned-row]")).toContainText(pendingLabel);
+    await filters.click();
+    await topic.fill("t");
+    expect(await options()).toEqual(["arp", "quy-che", "tcp", "udp"]);
+    await done.click();
+    await expect(page.getByText("Không có câu hỏi nào khớp")).toBeVisible();
+    await expect(page.getByText(/câu chờ/)).toHaveCount(0);
+    await filters.click();
+    await topic.fill("ngoài danh sách");
+    await done.click();
+    await expect(count(1)).toBeVisible();
+    await expect(rows.locator("li")).toHaveCount(1);
+    await expect(labels()).toHaveCount(0);
+    await fillForm(page, "Câu hỏi mới", "Nội dung mẫu");
+    await expect(page.getByLabel("Thẻ")).toHaveAttribute("placeholder", "Ví dụ: tcp, mã hoá");
+  });
+}
+
+test("S04-7: giữ nháp khi đổi lọc, Enter giữa composition không áp thẻ, Back giữ thẻ đã áp", async ({ page, context }) => {
+  await openList(page, context, {
+    [`GET ${T}`]: (r) => {
+      const tag = new URL(r.request().url()).searchParams.get("tag");
+      return r.fulfill(list([row({ title: tag === "mã hoá" ? "Câu có thẻ mã hoá" : "Câu chưa lọc", tags: ["tcp"] })]));
+    },
+    [`GET ${T}/${TID}`]: json(view()),
+    [`GET ${T}/${TID}/similar`]: list([]),
+  });
+  const topic = page.getByLabel("Chủ đề");
+  await topic.fill("mã");
+  await topic.press("Tab");
+  await page.getByLabel("Tuần").selectOption("3");
+  await expect(topic).toHaveValue("mã");
+  await topic.dispatchEvent("compositionstart");
+  await topic.fill("tcp");
+  await topic.press("Enter");
+  await expect(page).toHaveURL((url) => url.searchParams.get("tag") === "mã");
+  await topic.fill("mã hoá");
+  await topic.dispatchEvent("compositionend");
+  await topic.press("Enter");
+  const result = page.getByRole("link", { name: /Câu có thẻ mã hoá/ });
+  await result.click();
+  await expect(page).toHaveURL(`/threads/${TID}`);
+  await page.goBack();
+  await expect(topic).toHaveValue("mã hoá");
+  await expect(result).toBeVisible();
+
+  await topic.fill("");
+  await topic.press("Enter");
+  await expect(page).toHaveURL((url) => !url.searchParams.has("tag"));
+  await expect(page.getByRole("link", { name: /Câu chưa lọc/ })).toBeVisible();
+  await topic.fill("mã hoá");
+  await topic.press("Tab");
+  await expect(result).toBeVisible();
+  await topic.fill("");
+  await topic.press("Tab");
+  await expect(page).toHaveURL((url) => !url.searchParams.has("tag"));
+  await expect(page.getByRole("link", { name: /Câu chưa lọc/ })).toBeVisible();
+});
+
+test("S04-6: trích đoạn 500 ký tự ở 390 không vượt 148 px, bấm vùng meta mở câu hỏi", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const title = "Cách dùng chứng chỉ số";
+  await openList(page, context, {
+    [`GET ${T}`]: list([row({ title, preview: "g".repeat(500) })]),
+    [`GET ${T}/${TID}`]: json(view([], { title })),
+    [`GET ${T}/${TID}/similar`]: list([]),
+  });
+  const item = page.locator("[data-part=thread-list] li");
+  await expect(item.getByRole("link")).toHaveCount(1);
+  expect((await item.boundingBox())!.height).toBeLessThanOrEqual(148);
+  const meta = await item.getByText("Tuần 3", { exact: true }).boundingBox();
+  await page.mouse.click(meta!.x + 3, meta!.y + 3);
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
 });
 
 test("US-UX91-19 di động: Bộ lọc là nút có biểu tượng + số bộ lọc đang bật, mở bảng trượt từ đáy", async ({ page, context }) => {
@@ -90,6 +233,22 @@ test("US-UX91-19 di động: Bộ lọc là nút có biểu tượng + số bộ
   await dlg.getByRole("button", { name: "Xong" }).click();
   await expect(page.getByRole("button", { name: "Bộ lọc · 1" })).toBeVisible();
 });
+test("S04-7 @375: Xong áp thẻ tự nhập và mở lại vẫn thấy giá trị", async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openList(page, context, { [`GET ${T}`]: (r) => {
+    const tag = new URL(r.request().url()).searchParams.get("tag");
+    return r.fulfill(list([row({ title: tag === "mã hoá" ? "Câu về mã hoá" : "Nội quy", tags: ["tcp"] })]));
+  } });
+  await page.getByRole("button", { name: "Bộ lọc", exact: true }).click();
+  const dlg = page.getByRole("dialog", { name: "Bộ lọc" });
+  await dlg.getByLabel("Chủ đề").fill("mã hoá");
+  await dlg.getByRole("button", { name: "Xong", exact: true }).click();
+  const filter = page.getByRole("button", { name: "Bộ lọc · 1" });
+  await expect(page.getByRole("link", { name: /Câu về mã hoá/ })).toBeVisible();
+  await filter.click();
+  await expect(dlg.getByLabel("Chủ đề")).toHaveValue("mã hoá");
+});
+
 test("empty: câu dạy bước kế + Đặt câu hỏi", async ({ page, context }) => {
   await openList(page, context, { [`GET ${T}`]: list([]) });
   await expect(page.getByText("Chưa có câu hỏi nào")).toBeVisible();
@@ -186,8 +345,26 @@ test("personal question: Ẩn thông tin rồi đăng bị khoá, còn Chuyển 
   const dlg = page.getByRole("dialog");
   await expect(dlg.getByRole("button", { name: "Ẩn thông tin rồi đăng" })).toBeDisabled();
   await expect(dlg.getByRole("button", { name: "Chuyển sang chat riêng" })).toBeEnabled();
-  await expect(dlg.getByRole("button", { name: "Ẩn thông tin rồi đăng" })).toHaveAttribute("title", "Câu hỏi về điểm của riêng bạn không đăng công khai được.");
+  await expect(dlg.getByRole("button", { name: "Ẩn thông tin rồi đăng" })).toHaveAttribute("title", "Nội dung vẫn có thông tin riêng tư. Hãy sửa bài hoặc chuyển sang chat riêng.");
+  await page.keyboard.press("Escape");
+  await expect(dlg).toHaveCount(0);
+  await expect(page.getByLabel(/Tiêu đề/)).toHaveValue("Điểm");
+  await expect(page.getByLabel(/Nội dung/)).toHaveValue("Em được mấy điểm giữa kỳ?");
 });
+
+for (const role of ["teacher", "ta"] as const) {
+  test(`S04-12 ${role}: lý do khoá không mời sang chat riêng`, async ({ page, context }) => {
+    await openList(page, context, { [`POST ${T}`]: err(422, "PII_DETECTED", { reasons: [{ type: "PERSONAL_QUESTION", count: 1 }], redacted_text: "x", personal_question: true }) }, role);
+    await fillForm(page, "Hỏi", "Điểm thi của sinh viên này?");
+    await expect(page.getByLabel("Thẻ")).toHaveAttribute("placeholder", "Ví dụ: tcp, mã hoá");
+    await page.locator("[data-part=thread-form]").getByRole("button", { name: "Đăng" }).click();
+    const dlg = page.getByRole("dialog");
+    const redact = dlg.getByRole("button", { name: "Ẩn thông tin rồi đăng" });
+    await expect(redact).toBeDisabled();
+    await expect(redact).toHaveAttribute("title", "Nội dung vẫn có thông tin riêng tư. Hãy sửa bài.");
+    await expect(dlg.getByRole("button", { name: "Chuyển sang chat riêng" })).toHaveCount(0);
+  });
+}
 
 test("offline keeps draft: mất mạng giữ chữ, gửi lại cùng khoá; reload keeps draft", async ({ page, context }) => {
   let offline = true; // apiClient tự thử lại POST có khoá → mất mạng kéo dài tới khi test bật lại
@@ -240,17 +417,86 @@ test("exam lock: ô soạn khoá kèm giờ mở lại", async ({ page, context 
   await expect(page.getByLabel(/Nội dung/)).toBeDisabled();
 });
 
-test("student detail: nhãn AI + Chờ xác nhận, nguồn mở tại chỗ, KHÔNG có độ tin cậy / nút duyệt", async ({ page, context }) => {
+test("student detail: nhãn Trợ lý AI + Chờ giảng viên xác nhận, nguồn mở tại chỗ, KHÔNG có độ tin cậy / nút duyệt", async ({ page, context }) => {
   await asDemo(context, "student", { person: "sv-2" });
   await threadApi(page, { [`GET ${T}/${TID}`]: json(view()), [`GET ${T}/${TID}/similar`]: json({ items: [{ id: "x9", title: "Thi lại mấy lần", preview: "p" }] }) });
   await page.goto(`/threads/${TID}`);
-  await expect(page.locator("[data-part=ai-post]")).toContainText("AI");
-  await expect(page.locator("[data-part=ai-post]")).toContainText("Chờ xác nhận");
+  await expect(page.locator("[data-part=ai-post]")).toContainText("Trợ lý AI");
+  await expect(page.locator("[data-part=ai-post]")).toContainText("Chờ giảng viên xác nhận");
   await page.getByRole("button", { name: /Quy chế học vụ/ }).click();
   await expect(page.getByText("Sinh viên được thi lại một lần.").last()).toBeVisible();
   await expect(page.getByText(/Độ tin cậy/)).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Xác nhận" })).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Thi lại mấy lần" })).toBeVisible();
+});
+
+test("S04-1 @390: tiêu đề 200 ký tự liền, một Panel, bốn phần đúng thứ tự", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asDemo(context, "student", { person: "sv-2" });
+  const title = "Đ".repeat(200);
+  await threadApi(page, { [`GET ${T}/${TID}`]: json(view([aiPost()], { title, tags: ["tcp".repeat(80)] })), [`GET ${T}/${TID}/similar`]: json({ items: [{ id: "x9", title: "Câu gần giống" }] }) });
+  await page.goto(`/threads/${TID}`);
+  await expect(page.getByRole("heading", { level: 1, name: title })).toBeVisible();
+  const panel = page.locator("main [data-ep-panel]");
+  await expect(panel).toHaveCount(1);
+  const sections = panel.locator(":scope > [data-ep-panel-section]");
+  await expect(sections).toHaveCount(4);
+  await expect(sections.nth(0).locator("[data-part=thread-question]")).toBeVisible();
+  await expect(sections.nth(1).locator("[data-part=thread-posts]")).toBeVisible();
+  await expect(sections.nth(2).getByLabel("Bình luận")).toBeVisible();
+  await expect(sections.nth(3).getByRole("heading", { name: "Câu hỏi tương tự" })).toBeVisible();
+  expect(await sections.evaluateAll((el) => el.slice(1).map((x) => getComputedStyle(x).borderTopWidth))).toEqual(["1px", "1px", "1px"]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+});
+
+test("U04-02: bình luận chưa gửi còn sau tải lại; phiên ngoài lớp không thấy bài hay ô soạn", async ({ page, context, browser }) => {
+  await asDemo(context, "student", { person: "sv-2" });
+  const calls = await threadApi(page, { [`GET ${T}/${TID}`]: json(view()), [`GET ${T}/${TID}/similar`]: list([]) });
+  await page.goto(`/threads/${TID}`);
+  const reply = page.getByLabel("Bình luận");
+  await reply.fill("Nháp hỏi thêm về Điều 5");
+  await expect(page.locator("[data-part=reply-form]")).toContainText("Đã lưu nháp");
+  await page.reload();
+  await expect(reply).toHaveValue("Nháp hỏi thêm về Điều 5");
+  expect(calls.some((c) => c.method === "POST" && c.path === `${T}/${TID}/posts`)).toBe(false);
+
+  const outsider = await browser.newContext();
+  try {
+    await asDemo(outsider, "student", { person: "sv-1" });
+    const other = await outsider.newPage();
+    await threadApi(other, { [`GET ${T}/${TID}`]: err(403, "FORBIDDEN"), [`GET ${T}/${TID}/similar`]: err(403, "FORBIDDEN") });
+    await other.goto(`/threads/${TID}`);
+    await expect(other.getByRole("button", { name: "Thử lại" })).toBeVisible();
+    await expect(other.getByText("Điều 5 quy chế", { exact: true })).toHaveCount(0);
+    await expect(other.getByLabel("Bình luận")).toHaveCount(0);
+  } finally {
+    await outsider.close();
+  }
+});
+
+test("U04-05: Staff @1440 thấy lý do chưa trả lời, không có tương tự vẫn bình luận", async ({ page, context }) => {
+  await asDemo(context, "ta");
+  await threadApi(page, {
+    [`GET ${T}/${TID}`]: json(view([], { ai_state: "SKIPPED" })),
+    [`GET ${T}/${TID}/similar`]: list([]),
+  });
+  await page.goto(`/threads/${TID}`);
+  await expect(page.getByText(/Trợ lý AI chưa trả lời:/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Câu hỏi tương tự" })).toHaveCount(0);
+  await expect(page.locator("main [data-ep-panel]")).toHaveCount(1);
+  const reply = page.getByLabel("Bình luận");
+  await reply.fill("Nội dung bình luận đang soạn");
+  await expect(page.locator("[data-part=reply-form]")).toContainText("Đã lưu nháp");
+  await page.reload();
+  await expect(reply).toHaveValue("Nội dung bình luận đang soạn");
+});
+
+test("S04-2: lỗi 404 giữ đầu trang Câu hỏi và lối thử lại", async ({ page, context }) => {
+  await asDemo(context, "student", { person: "sv-2" });
+  await threadApi(page, { [`GET ${T}/${TID}`]: err(404, "NOT_FOUND") });
+  await page.goto(`/threads/${TID}`);
+  await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: "Câu hỏi", exact: true })).toBeVisible();
 });
 
 // M5 (techlead-ui 2026-11-25): thân bài và bình luận là Markdown như bản nháp AI; chú thích HTML của docling không lộ; «⋯» cuối hàng meta (không rơi xuống hàng riêng).
@@ -323,7 +569,7 @@ test("staff review: Xác nhận / Chỉnh sửa / Loại cạnh bản nháp, đ�
   expect(JSON.parse(calls.find((c) => c.method === "PUT")!.body)).toEqual({ body: "Bản đã sửa.", version: 1 });
   await page.getByRole("button", { name: "Thêm hành động" }).click();
   await page.getByRole("menuitem", { name: "Loại" }).click();
-  await expect(page.getByText("Đã loại một câu trả lời AI.")).toBeVisible();
+  await expect(page.getByText("Đã loại câu trả lời của Trợ lý AI")).toBeVisible();
 });
 
 test("staff review menu (DEF-R7-12, DESIGN §13): mục loại bản nháp AI ghi «Loại khỏi tri thức»", async ({ page, context }) => {

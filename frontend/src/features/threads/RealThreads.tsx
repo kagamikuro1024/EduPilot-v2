@@ -5,47 +5,74 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pin, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { useExamLock } from "@/features/chat/chatApi";
-import { useAutosaveDraft } from "@/shared/data";
+import { cursorPagination, useAutosaveDraft } from "@/shared/data";
 import { useSession } from "@/shared/session/session";
 import { Button, DataTable, Drawer, EmptyState, Field, Input, InlineNotice, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Tabs, Textarea } from "@/shared/ui";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
-import { ANSWER_LABEL, REASON_NAME, THREAD_LOCK_TEXT, cleanExcerpt, describeReasons, pinnedOf, threadsKey, useModerationQueue, useThreadList, type ThreadRow, type ThreadView } from "./threadsApi";
+import { answerLabel, REASON_NAME, THREAD_LOCK_TEXT, cleanExcerpt, describeReasons, pinnedOf, threadsKey, useModerationQueue, useThreadList, type ThreadRow, type ThreadView } from "./threadsApi";
 import { usePostGate } from "./usePostGate";
 import r from "./RealThreads.module.css";
 import { formatTime, formatWhen } from "@/shared/lib/datetime";
 
 const WEEKS = Array.from({ length: 20 }, (_, i) => String(i + 1));
-const STATES = [
-  { value: "", label: "Mọi trạng thái" },
-  { value: "pending", label: "Chờ xác nhận" },
-  { value: "verified", label: "Đã xác nhận" },
-  { value: "none", label: "Chưa có câu trả lời" },
-];
 
 /** Threads thật (DESIGN §14.3): danh sách là chính, soạn tại chỗ sau `Đặt câu hỏi`. */
 export function RealThreads({ courseId }: { courseId: string }) {
   const { role } = useSession();
-  const [filter, setFilter] = useState({ q: "", tag: "", week: "", state: "" });
+  const search = useSearchParams();
+  const tag = search.get("tag") ?? "";
+  const [filter, setFilter] = useState({ q: "", week: "", state: "" });
+  const [draft, setDraft] = useState({ from: tag, value: tag });
+  const topic = draft.from === tag ? draft.value : tag;
+  const composingTopic = useRef(false);
   const wide = useMinWidth(1100);
   const [sheet, setSheet] = useState(false);
   const [composing, setComposing] = useState(false);
   const staff = role === "teacher" || role === "ta";
-  const [moderation, setModeration] = useState(useSearchParams().get("view") === "moderation");
-  const list = useThreadList(courseId, filter);
+  const [moderation, setModeration] = useState(search.get("view") === "moderation");
+  const list = useThreadList(courseId, { ...filter, tag });
   const pinned = pinnedOf(list.data?.pages);
   const qc = useQueryClient();
-  const filtered = filter.q !== "" || filter.tag !== "" || filter.week !== "" || filter.state !== "";
-  const activeFilters = [filter.q, filter.tag, filter.week, filter.state].filter(Boolean).length;
+  const activeFilters = [filter.q, tag, filter.week, filter.state].filter(Boolean).length;
   // một trạng thái chiếm ≥ 80 % thì nêu một lần ở đầu danh sách, chỉ hàng khác trạng thái mới mang nhãn (US-UX91-19 AC2); chỉ áp cho "Chờ xác nhận"
   const rows = [...pinned, ...list.items];
   const pendingCount = rows.filter((t) => t.answer_state === "PENDING").length;
   const pendingMajor = rows.length > 0 && pendingCount >= rows.length * 0.8;
+  const pendingLabel = answerLabel("PENDING", staff).text;
+  const topics = [...new Set(rows.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b, "vi"));
+  const topicList = useId();
+  // API khớp thẻ chính xác. Giữ nguồn gợi ý trong khi gõ tiền tố.
+  const applyTopic = (value: string) => {
+    if (composingTopic.current) return;
+    const next = value.trim();
+    setDraft({ from: next, value: next });
+    const url = new URL(window.location.href);
+    if ((url.searchParams.get("tag") ?? "") === next) return;
+    if (next) url.searchParams.set("tag", next);
+    else url.searchParams.delete("tag");
+    window.history.replaceState(null, "", url);
+  };
+  const closeFilters = () => { applyTopic(topic); setSheet(false); };
+  const fetchMore = () => void list.fetchNextPage();
   const fields = (
     <div className={r.filters} role="search">
       <Field label="Tìm theo tiêu đề">{(id) => <Input id={id} value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Ví dụ: cảnh báo học vụ" />}</Field>
-      <Field label="Chủ đề">{(id) => <Input id={id} value={filter.tag} onChange={(e) => setFilter({ ...filter, tag: e.target.value.trim().toLowerCase() })} placeholder="quy-che" />}</Field>
+      <Field label="Chủ đề">{(id) => (
+        <Input id={id} list={topicList} value={topic} placeholder="Ví dụ: tcp"
+          onChange={(e) => {
+            const value = e.target.value;
+            setDraft({ from: tag, value });
+            if (topics.includes(value)) applyTopic(value);
+          }}
+          onBlur={(e) => applyTopic(e.target.value)}
+          onCompositionStart={() => { composingTopic.current = true; }}
+          onCompositionEnd={() => { composingTopic.current = false; }}
+          onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) applyTopic(e.currentTarget.value); }}
+        />
+      )}</Field>
+      <datalist id={topicList}>{topics.map((tag) => <option key={tag} value={tag} />)}</datalist>
       <Field label="Tuần">
         {(id) => (
           <Select id={id} value={filter.week} onChange={(e) => setFilter({ ...filter, week: e.target.value })}>
@@ -57,7 +84,10 @@ export function RealThreads({ courseId }: { courseId: string }) {
       <Field label="Trạng thái">
         {(id) => (
           <Select id={id} value={filter.state} onChange={(e) => setFilter({ ...filter, state: e.target.value })}>
-            {STATES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
+            <option value="">Mọi trạng thái</option>
+            <option value="pending">{pendingLabel}</option>
+            <option value="verified">Đã xác nhận</option>
+            <option value="none">Chưa có câu trả lời</option>
           </Select>
         )}
       </Field>
@@ -80,26 +110,28 @@ export function RealThreads({ courseId }: { courseId: string }) {
             <Button variant="secondary" className={r.filterToggle} icon={<SlidersHorizontal aria-hidden />} onClick={() => setSheet(true)}>
               Bộ lọc{activeFilters > 0 ? ` · ${activeFilters}` : ""}
             </Button>
-            <Drawer sheet open={sheet} onClose={() => setSheet(false)} title="Bộ lọc" footer={<Button variant="primary" onClick={() => setSheet(false)}>Xong</Button>}>
+            <Drawer sheet open={sheet} onClose={closeFilters} title="Bộ lọc" footer={<Button variant="primary" onClick={closeFilters}>Xong</Button>}>
               {fields}
             </Drawer>
           </>
         )}
-        <Panel fault={list.isError && list.items.length === 0 ? <ApiErrorNotice error={list.error} showTechnical={role !== "student"} onRetry={() => void list.refetch()} /> : null}>
+        <Panel fault={list.isError && !list.isFetchNextPageError && rows.length === 0 ? <ApiErrorNotice error={list.error} showTechnical={staff} onRetry={() => void list.refetch()} /> : null}>
           <PageState
             query={list}
-            isEmpty={() => list.items.length === 0 && pinned.length === 0}
+            isEmpty={() => rows.length === 0}
             loading={<Skeleton lines={5} />}
             empty={
-              <EmptyState title={filtered ? "Không có câu hỏi nào khớp" : "Chưa có câu hỏi nào"} />
+              <EmptyState title={activeFilters > 0 ? "Không có câu hỏi nào khớp" : "Chưa có câu hỏi nào"} />
             }
           >
-            {pendingMajor && <p className={r.majority}>{pendingCount} câu chờ xác nhận</p>}
+            {pendingMajor && <p className={r.majority}>{pendingCount} câu {pendingLabel.toLowerCase()}</p>}
             <ul className={r.rows} data-part="thread-list">
-              {pinned.map((t) => <li key={t.id} data-part="pinned-row"><Row t={t} hideLabel={pendingMajor} /></li>)}
-              {list.items.map((t) => <li key={t.id}><Row t={t} hideLabel={pendingMajor} /></li>)}
+              {pinned.map((t) => <li key={t.id} data-part="pinned-row"><Row t={t} staff={staff} hideLabel={pendingMajor} /></li>)}
+              {list.items.map((t) => <li key={t.id}><Row t={t} staff={staff} hideLabel={pendingMajor} /></li>)}
             </ul>
-            {list.hasNextPage && <Button onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>Xem thêm</Button>}
+            {list.isFetchNextPageError ? (
+              <InlineNotice tone="danger" compact action={<Button size="sm" onClick={fetchMore}>Thử lại</Button>}>Chưa tải được</InlineNotice>
+            ) : list.hasNextPage && <Button onClick={fetchMore} loading={list.isFetchingNextPage}>Tải thêm</Button>}
           </PageState>
         </Panel></>}
       </div>
@@ -107,8 +139,8 @@ export function RealThreads({ courseId }: { courseId: string }) {
   );
 }
 
-function Row({ t, hideLabel }: { t: ThreadRow; hideLabel: boolean }) {
-  const label = t.answer_state && !(hideLabel && t.answer_state === "PENDING") ? ANSWER_LABEL[t.answer_state] : null;
+function Row({ t, staff, hideLabel }: { t: ThreadRow; staff: boolean; hideLabel: boolean }) {
+  const label = t.answer_state && !(hideLabel && t.answer_state === "PENDING") ? answerLabel(t.answer_state, staff) : null;
   const preview = cleanExcerpt(t.preview);
   return (
     <div className={r.row}>
@@ -116,12 +148,13 @@ function Row({ t, hideLabel }: { t: ThreadRow; hideLabel: boolean }) {
         <span className={r.rowTitle}>{t.pinned && <Pin className={r.pin} aria-label="Đã ghim" />}<span>{t.title}</span></span>
         {preview && <p className={r.preview}>{preview}</p>}
       </Link>
+      <span className={r.chevron} aria-hidden>›</span>
       <div className={r.meta}>
         <span>{t.author.full_name}</span>
         {t.week_no !== null && <span>Tuần {t.week_no}</span>}
         {t.tags.map((x) => <span key={x}>#{x}</span>)}
         {t.hidden && <StatusText tone="amber">Đã ẩn</StatusText>}
-        {label ? <StatusText tone={label.tone}>{label.text}</StatusText> : t.ai_state === "SKIPPED" ? <StatusText tone="amber">Đang chờ giảng viên</StatusText> : null}
+        {label ? <StatusText tone={label.tone}>{label.text}</StatusText> : t.ai_state === "SKIPPED" && t.answer_state !== "PENDING" ? <StatusText tone="amber">Đang chờ giảng viên</StatusText> : null}
         <span>{formatWhen(t.last_activity_at)}</span>
       </div>
     </div>
@@ -172,7 +205,7 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
       )}
       <Field label="Nội dung" required>{(id) => <Textarea id={id} rows={5} value={body.value} onChange={(e) => body.setValue(e.target.value)} disabled={locked} />}</Field>
       <div className={r.composerRow}>
-        <Field label="Thẻ">{(id) => <Input id={id} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="quy-che, tcp" disabled={locked} />}</Field>
+        <Field label="Thẻ">{(id) => <Input id={id} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Ví dụ: tcp, mã hoá" disabled={locked} />}</Field>
         <Field label="Tuần">
           {(id) => (
             <Select id={id} value={week} onChange={(e) => setWeek(e.target.value)} disabled={locked}>
@@ -227,15 +260,15 @@ function ModerationQueue({ courseId }: { courseId: string }) {
           rows={q.items}
           rowKey={(m) => `${m.kind}:${m.post_id ?? m.thread_id}`}
           rowHref={(m) => `/threads/${m.thread_id}`}
+          pagination={cursorPagination(q)}
           columns={[
             { key: "t", header: "Nội dung", primary: true, render: (m) => m.title_or_excerpt },
             { key: "k", header: "Loại", render: (m) => (m.kind === "thread" ? "Câu hỏi" : "Bình luận") },
             { key: "n", header: "Báo cáo", render: (m) => `${m.reports.total} · ${Object.keys(m.reports.by_reason).map((k) => REASON_NAME[k] ?? k).join(", ")}` },
-            { key: "s", header: "Trạng thái", render: (m) => (m.hidden_at ? (m.hidden_by_auto ? "Tự ẩn" : "Đã ẩn") : "Đang hiện") },
-            { key: "d", header: "Lúc", render: (m) => formatWhen(m.created_at) },
+            { key: "s", header: "Trạng thái", mobileLabel: "", render: (m) => (m.hidden_at ? (m.hidden_by_auto ? "Tự ẩn" : "Đã ẩn") : "Đang hiện") },
+            { key: "d", header: "Lúc", mobileLabel: "", render: (m) => formatWhen(m.created_at) },
           ]}
         />
-        {q.hasNextPage && <Button onClick={() => void q.fetchNextPage()} disabled={q.isFetchingNextPage}>Xem thêm</Button>}
       </PageState>
     </Panel>
   );

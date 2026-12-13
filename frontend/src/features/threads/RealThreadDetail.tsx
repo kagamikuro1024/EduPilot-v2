@@ -7,8 +7,8 @@ import { useState } from "react";
 import { ApiError, apiClient, useAutosaveDraft } from "@/shared/data";
 import { CitationList, Markdown } from "@/shared/domain";
 import { useSession } from "@/shared/session/session";
-import { Button, Field, InlineNotice, OverflowMenu, Page, PageHeader, PageState, Panel, Skeleton, StatusText, Textarea } from "@/shared/ui";
-import { ANSWER_LABEL, SKIP_LABEL, confidenceLabel, describeReasons, threadKey, useSimilar, useThread, type ThreadPost } from "./threadsApi";
+import { Button, Field, InlineNotice, OverflowMenu, Page, PageHeader, PageState, Panel, PanelSection, Skeleton, StatusText, Textarea } from "@/shared/ui";
+import { answerLabel, SKIP_LABEL, confidenceLabel, describeReasons, threadKey, useSimilar, useThread, type ThreadPost } from "./threadsApi";
 import { EditForm, HiddenNotice, PostMenu } from "./ThreadModeration";
 import { usePostGate } from "./usePostGate";
 import r from "./RealThreads.module.css";
@@ -27,11 +27,11 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
   const locked = q.data?.posts.some((p) => p.kind === "AI" && (p.verification_state === "VERIFIED" || p.verification_state === "CORRECTED")) ?? false;
   return (
     <Page kind="read">
-      <PageHeader title={q.data?.thread.title ?? "Thread"} back={{ href: "/threads", label: "Tất cả câu hỏi" }} />
+      <PageHeader title={q.data?.thread.title ?? "Câu hỏi"} back={{ href: "/threads", label: "Tất cả câu hỏi" }} />
       <PageState query={q} loading={<Panel><Skeleton lines={5} /></Panel>}>
         {q.data && (
-          <div className={r.detail}>
-            <Panel>
+          <Panel>
+            <PanelSection>
               <div className={r.question} data-part="thread-question">
                 <div className={r.headRow}>
                   <div className={r.headMeta}>
@@ -62,27 +62,26 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
                 ) : (
                   <Markdown source={q.data.thread.body} />
                 )}
-                {staff && q.data.thread.ai_state === "SKIPPED" && <p className={r.collapsed}>AI chưa trả lời: {SKIP_LABEL[q.data.thread.ai_skip_reason ?? ""] ?? "không đủ tin cậy"}</p>}
+                {staff && q.data.thread.ai_state === "SKIPPED" && <p className={r.collapsed}>Trợ lý AI chưa trả lời: {SKIP_LABEL[q.data.thread.ai_skip_reason ?? ""] ?? "không đủ tin cậy"}</p>}
                 {!staff && q.data.thread.ai_unanswered && <p className={r.collapsed}>Trợ lý AI chưa trả lời câu hỏi này.</p>}
               </div>
-            </Panel>
-            <Panel>
-              {q.data.posts.length > 0 && (
+            </PanelSection>
+            {q.data.posts.length > 0 && (
+              <PanelSection>
                 <ul className={r.posts} data-part="thread-posts">
                   {q.data.posts.map((p) => <li key={p.id}>{p.kind === "AI" ? <AiPost courseId={courseId} threadId={id} p={p} staff={staff} /> : <HumanPost courseId={courseId} p={p} staff={staff} canChat={role === "student"} />}</li>)}
                 </ul>
-              )}
-              <Reply courseId={courseId} threadId={id} canChat={role === "student"} />
-            </Panel>
+              </PanelSection>
+            )}
+            <PanelSection><Reply courseId={courseId} threadId={id} canChat={role === "student"} /></PanelSection>
             {similar.data && similar.data.length > 0 && (
-              <Panel>
-                <h3 className="ep-item-title">Câu hỏi tương tự</h3>
+              <PanelSection title="Câu hỏi tương tự">
                 <ul className={r.similar}>
                   {similar.data.map((s) => <li key={s.id}><Link href={`/threads/${s.id}`}>{s.title}</Link></li>)}
                 </ul>
-              </Panel>
+              </PanelSection>
             )}
-          </div>
+          </Panel>
         )}
       </PageState>
     </Page>
@@ -116,7 +115,7 @@ function AiPost({ courseId, threadId, p, staff }: { courseId: string; threadId: 
   const [error, setError] = useState<ApiError | null>(null);
   const [busy, setBusy] = useState(false);
   const state = p.verification_state ?? "PENDING";
-  const label = ANSWER_LABEL[state];
+  const label = answerLabel(state, staff);
   const ok = state === "VERIFIED" || state === "CORRECTED";
   const base = `/courses/${courseId}/posts/${p.id}`;
 
@@ -135,13 +134,13 @@ function AiPost({ courseId, threadId, p, staff }: { courseId: string; threadId: 
   }
 
   if (p.rejected) {
-    return <p className={r.collapsed}>Đã loại một câu trả lời AI.</p>;
+    return <p className={r.collapsed}>Đã loại câu trả lời của Trợ lý AI</p>;
   }
   return (
     <div className={[r.post, r.ai, ok ? r.aiOk : ""].join(" ")} data-part="ai-post">
       <div className={r.head}>
-        <span className={r.who}>AI</span>
-        <span className={ok ? r.ok : r.muted}>{label?.text}</span>
+        <span className={r.who}>Trợ lý AI</span>
+        <span className={ok ? r.ok : r.muted}>{label.text}</span>
         {staff && p.confidence !== undefined && <span>Độ tin cậy {confidenceLabel(p.confidence)}</span>}
         <PostMenu courseId={courseId} target={{ kind: "post", id: p.id, version: p.version }} mine={false} staff={staff} hidden={p.hidden} canEdit={false} onEdit={() => undefined} />
       </div>
