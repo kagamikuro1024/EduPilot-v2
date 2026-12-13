@@ -44,6 +44,8 @@ F1 ☑ (25/11; `account.spec.ts` + `qc-real-f1-account` trên stack, mạo danh 
 - Bước kế tiếp cụ thể: dựng lại demo từ `main` (seed trong ngày trình bày — `README.md` §5.2), quyển đồ án đợt 2; rồi phase PR (migration từ `00032`; nợ ở mục Nợ).
 
 ## Nợ (việc thấy cần nhưng ngoài phạm vi phase)
+- **Trước khi nối SMTP thật phải giới hạn miền email hoặc duyệt đăng ký** (13/12/2026): hiện người lạ không xác minh được email nên không gọi được AI; có thư thật là mở đường tạo nhiều tài khoản để vượt hạn mức theo người.
+- Giới hạn chung 20 lời gọi LLM / phút chưa chia theo người: vài người hỏi dồn cùng lúc làm người khác phải chờ (13/12/2026).
 - **OpenAI: gpt-4o-mini / gpt-4o tắt 14/01/2027**; chuyển sang gpt-6-luna cần xác minh tham số bằng tài liệu chính thức hoặc gọi thử có key (tra 13/12/2026: `developers.openai.com/api/docs/deprecations`).
 - **Gemini 3.6 Flash tăng giá gấp đôi từ 01/01/2027:** 0,75 / 3,75 → 1,50 / 7,50 USD mỗi 1 triệu token (19.500 / 97.500 → 39.000 / 195.000 đ, tỉ giá 26.000 [ƯỚC TÍNH]). Khi đó sửa `DEFAULT_MODELS` ở `frontend/src/features/settings/llm/labels.ts` và giá đã nhập ở `/settings/llm`.
 - **Claude Haiku 5.5 chưa gọi thử bằng khoá thật:** trần cộng thêm 4096 token cho phần suy nghĩ là trị số mượn của OpenCode Go; đo lại khi có khoá Anthropic.

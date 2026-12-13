@@ -32,6 +32,7 @@ const (
 	IdempotencyRequired  = "IDEMPOTENCY_KEY_REQUIRED"
 	RateLimited          = "RATE_LIMITED"
 	SSELimitReached      = "SSE_LIMIT_REACHED"
+	DailyLimitReached    = "DAILY_LIMIT_REACHED"
 	Internal             = "INTERNAL"
 	ServiceUnavailable   = "SERVICE_UNAVAILABLE"
 	NotReady             = "NOT_READY"
@@ -261,6 +262,8 @@ func DefaultMessage(code string) string {
 		return "Thiếu tiêu đề Idempotency-Key."
 	case RateLimited:
 		return "Bạn thao tác quá nhanh. Hãy thử lại sau giây lát."
+	case DailyLimitReached:
+		return "Bạn đã dùng hết lượt hôm nay."
 	case SSELimitReached:
 		return "Đã đạt số kết nối thời gian thực tối đa."
 	case ServiceUnavailable:

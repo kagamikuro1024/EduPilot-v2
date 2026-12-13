@@ -44,6 +44,8 @@ var reportReasons = map[string]bool{"SPAM": true, "OFF_TOPIC": true, "PERSONAL_I
 // Limits là ngưỡng kiểm duyệt (REPORT_RATE_PER_HOUR, REPORT_AUTOHIDE_THRESHOLD, THREAD_PIN_MAX); 0 = mặc định.
 type Limits struct {
 	ReportPerHour, AutoHideAt, PinMax int
+	// Chỉ áp cho sinh viên; 0 = tắt: đăng + sửa thread / phút, đăng + sửa bình luận / phút, lần xếp việc AI trả lời / ngày.
+	PostPerMin, CommentPerMin, AIDaily int
 }
 
 func (l Limits) rate() int   { return orDefault(l.ReportPerHour, 20) }

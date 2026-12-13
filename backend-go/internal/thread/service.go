@@ -27,6 +27,7 @@ import (
 	"github.com/edupilot/backend-go/internal/platform/clock"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
+	"github.com/edupilot/backend-go/internal/quota"
 	"github.com/edupilot/backend-go/internal/regress"
 	"github.com/edupilot/backend-go/internal/store"
 )
@@ -420,6 +421,9 @@ func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, 
 	if agent.DetectIntent(title+"\n"+body) == agent.IntentCrisis {
 		return "", "", nil, apierr.New(http.StatusUnprocessableEntity, apierr.CrisisSupport).WithMessage(agent.CrisisText(s.Support)).WithDetails(map[string]any{"actions": []string{"OPEN_PRIVATE_CHAT"}})
 	}
+	if err := s.postRate(ctx, a, title == ""); err != nil { // trước tường lửa: lượt quá nhanh không tốn lần nhúng nào
+		return "", "", nil, err
+	}
 	v, err := s.FW.CheckPublish(ctx, courseID, title, body)
 	if err != nil {
 		return "", "", nil, unavailableErr()
@@ -442,6 +446,49 @@ func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, 
 	return "", "", nil, apierr.New(http.StatusUnprocessableEntity, apierr.PIIDetected).WithDetails(map[string]any{
 		"reasons": nonNil(v.Reasons), "redacted_text": v.RedactedBody, "redacted_title": v.RedactedTitle, "personal_question": v.Personal,
 	})
+}
+
+// postRate: giới hạn phút của sinh viên khi đăng / sửa; Staff trả lời hàng loạt nên không bị giới hạn.
+func (s *Service) postRate(ctx context.Context, a Actor, comment bool) error {
+	name, limit := "thread", s.Limits.PostPerMin
+	if comment {
+		name, limit = "comment", s.Limits.CommentPerMin
+	}
+	if limit <= 0 || a.Staff() {
+		return nil
+	}
+	return s.rate(ctx, name, a.UserID, limit)
+}
+
+func (s *Service) daily() quota.Daily {
+	return quota.Daily{Redis: s.Redis, Name: "thread_ai", Limit: s.Limits.AIDaily}
+}
+
+// queueAnswer xếp việc AI trả lời trong giao dịch của người gọi. Sinh viên hết lượt trong ngày (hoặc không đọc được hạn mức): bài vẫn đăng, AI bỏ qua.
+// Trả lượt đã giữ để người gọi hoàn lại nếu giao dịch không commit.
+func (s *Service) queueAnswer(ctx context.Context, tx pgx.Tx, a Actor, courseID, threadID uuid.UUID) (quota.Ticket, error) {
+	var t quota.Ticket
+	if !a.Staff() {
+		var err error
+		if t, err = s.daily().Take(ctx, a.UserID, s.now()); err != nil {
+			if !errors.Is(err, quota.ErrExhausted) && s.Log != nil {
+				s.Log.ErrorContext(ctx, "thread: không đọc được hạn mức ngày, AI bỏ qua", "error", err)
+			}
+			reason := SkipLLMUnavailable
+			if _, err := store.New(tx).ThreadMarkSkipped(ctx, store.ThreadMarkSkippedParams{ID: threadID, Reason: &reason}); err != nil {
+				return "", fmt.Errorf("thread: ghi SKIPPED: %w", err)
+			}
+			return "", nil
+		}
+	}
+	_, err := s.Jobs.EnqueueTx(ctx, tx, a.UserID, KindAnswer, map[string]any{"thread_id": threadID, "course_id": courseID})
+	return t, err
+}
+
+func (s *Service) refundDay(ctx context.Context, t quota.Ticket) {
+	if err := s.daily().Refund(context.WithoutCancel(ctx), t); err != nil && s.Log != nil {
+		s.Log.WarnContext(ctx, "thread: hoàn lượt hạn mức ngày lỗi", "error", err)
+	}
 }
 
 func unavailableErr() *apierr.Error {
@@ -517,7 +564,14 @@ func (s *Service) Create(ctx context.Context, a Actor, courseID uuid.UUID, in Cr
 	if err != nil {
 		return ThreadView{}, fmt.Errorf("thread: lưu thread: %w", err)
 	}
-	if _, err := s.Jobs.EnqueueTx(ctx, tx, a.UserID, KindAnswer, map[string]any{"thread_id": row.ID, "course_id": courseID}); err != nil {
+	day, err := s.queueAnswer(ctx, tx, a, courseID, row.ID)
+	saved := false
+	defer func() {
+		if !saved {
+			s.refundDay(ctx, day)
+		}
+	}()
+	if err != nil {
 		return ThreadView{}, err
 	}
 	if _, err := outbox.Write(ctx, tx, TopicCreated, map[string]any{"thread_id": row.ID, "course_id": courseID}); err != nil {
@@ -526,6 +580,7 @@ func (s *Service) Create(ctx context.Context, a Actor, courseID uuid.UUID, in Cr
 	if err := tx.Commit(ctx); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: commit: %w", err)
 	}
+	saved = true
 	return s.Get(ctx, a, courseID, row.ID, httpx.PageParams{Limit: httpx.DefaultLimit})
 }
 

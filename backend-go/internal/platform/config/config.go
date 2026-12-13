@@ -179,7 +179,11 @@ type Config struct {
 	// Chat riêng (SRS FEAT-private-chat-pii 8.1): CHAT_MAX_INPUT_CHARS, CHAT_RATE_PER_MIN, CHAT_STREAM_MAX_SECONDS.
 	ChatMaxInputChars int
 	ChatRatePerMin    int
-	ChatStreamMax     time.Duration
+	// Hạn mức theo người; 0 = tắt: CHAT_DAILY_PER_USER (câu hỏi / ngày), THREAD_AI_DAILY_PER_USER (lần xếp việc AI trả lời thread / ngày / sinh viên),
+	// THREAD_POST_PER_MIN và THREAD_COMMENT_PER_MIN (đăng + sửa / phút / sinh viên).
+	ChatDailyPerUser, ThreadAIDailyPerUser int
+	ThreadPostPerMin, ThreadCommentPerMin  int
+	ChatStreamMax                          time.Duration
 	// Điểm danh / tham gia (SRS FEAT-crm-360 4.1): ATTENDANCE_MAX_ROWS (số dòng tối đa mỗi lần lưu lưới), PARTICIPATION_DEFAULT_POINTS (điểm một lần phát biểu, decimal).
 	AttendanceMaxRows int
 	// Kiểm duyệt Threads (SRS FEAT-escalation-notify 4.10): REPORT_RATE_PER_HOUR (báo cáo / giờ / người), REPORT_AUTOHIDE_THRESHOLD (số người khác nhau để tự ẩn), THREAD_PIN_MAX (ghim / lớp).
@@ -435,6 +439,10 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 	c.PrivacyMaskTimeout = time.Duration(l.num("PRIVACY_MASK_TIMEOUT_MS", 50, 1, 60000)) * time.Millisecond
 	c.ChatMaxInputChars = l.num("CHAT_MAX_INPUT_CHARS", 4000, 100, 20000)
 	c.ChatRatePerMin = l.num("CHAT_RATE_PER_MIN", 20, 1, 600)
+	c.ChatDailyPerUser = l.num("CHAT_DAILY_PER_USER", 0, 0, 100_000)
+	c.ThreadAIDailyPerUser = l.num("THREAD_AI_DAILY_PER_USER", 0, 0, 100_000)
+	c.ThreadPostPerMin = l.num("THREAD_POST_PER_MIN", 0, 0, 600)
+	c.ThreadCommentPerMin = l.num("THREAD_COMMENT_PER_MIN", 0, 0, 600)
 	c.ChatStreamMax = time.Duration(l.num("CHAT_STREAM_MAX_SECONDS", 120, 5, 600)) * time.Second
 	c.AttendanceMaxRows = l.num("ATTENDANCE_MAX_ROWS", 1000, 100, 5000)
 	c.HeartbeatMaxPerMinute = l.num("HEARTBEAT_MAX_PER_MINUTE", 4, 2, 10)
