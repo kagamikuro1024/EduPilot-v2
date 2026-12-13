@@ -152,6 +152,15 @@ test("P-11-247: hai tab Bài tập và Chưa khớp không lồng điều khiể
     await page.goto(`/grading?tab=${tab}`);
     const list = page.getByRole("list", { name });
     await expect(list.getByRole(target).first()).toBeVisible();
+    if (tab === "assignments") {
+      const row = list.getByRole("listitem").first();
+      await expect(row).toContainText("Hạn:");
+      await expect(row).toContainText("Đã nộp: 24 / 30");
+      await expect(row).toContainText("Đã chấm / công bố: 20 / 12");
+    } else {
+      await expect(list.getByRole("listitem").filter({ hasText: "bt03-uyen.pdf" })).toContainText("Gợi ý: Trần Thu Uyên");
+      await expect(list.getByRole("listitem").filter({ hasText: "bai-la.pdf" })).not.toContainText("Gợi ý:");
+    }
     const result = await new AxeBuilder({ page }).withRules(["nested-interactive"]).analyze();
     expect(result.violations, tab).toEqual([]);
   }

@@ -51,7 +51,7 @@ export type Column<T> = {
   /** không xuống dòng (ngày giờ, số): giữ hàng 48 | 44 */
   nowrap?: boolean;
   mobileWidth?: string;
-  /** nhãn dòng phụ ở chế độ danh sách, chỉ khi giá trị đứng một mình không rõ */
+  /** Mặc định lấy tiêu đề cột dạng chữ làm nhãn; "" bỏ nhãn khi giá trị tự rõ. */
   mobileLabel?: string;
   /** cột chính của chế độ danh sách (in đậm, dòng đầu); mặc định cột `frozen` hoặc cột đầu tiên */
   primary?: boolean;

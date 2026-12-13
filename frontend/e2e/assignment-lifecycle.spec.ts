@@ -747,16 +747,17 @@ test("K4/K6: Hàng chờ giữ vị trí bài thứ 60 sau khi mở đúng bài 
   const table = page.locator("[data-part=virtual-page]");
   await expect(qRows(page).first()).toBeVisible();
   const target = table.getByRole("link", { name: "Duyệt bài của Bài kiểm vị trí 60" });
-  await expect.poll(async () => table.evaluate((el, width) => {
+  await expect.poll(async () => table.evaluate((el) => {
     const row = el.querySelector<HTMLElement>('[data-index="59"]');
     if (row) {
-      window.scrollBy(0, row.getBoundingClientRect().top - 220);
-      return Math.abs(row.getBoundingClientRect().top - 220) < 1;
+      const top = row.getBoundingClientRect().top - 220;
+      if (Math.abs(top) <= 1) return true;
+      window.scrollBy({ top, behavior: "instant" });
+    } else {
+      window.scrollBy({ top: innerHeight * 0.8, behavior: "instant" });
     }
-    const body = el.querySelector("tbody, ul")!;
-    window.scrollBy(0, body.getBoundingClientRect().top + 59 * (width < 720 ? 82 : 48) - 220);
     return false;
-  }, width)).toBe(true);
+  }), { timeout: 7000, intervals: [80] }).toBe(true);
   await target.evaluate((e: HTMLAnchorElement) => e.focus({ preventScroll: true }));
   const where = (await target.boundingBox())!.y;
   await page.keyboard.press("Enter");
@@ -764,6 +765,50 @@ test("K4/K6: Hàng chờ giữ vị trí bài thứ 60 sau khi mở đúng bài 
   await page.goBack();
   await expect(target).toBeInViewport();
   await expect.poll(async () => Math.abs((await target.boundingBox())!.y - where)).toBeLessThanOrEqual(1);
+});
+
+test("PR-03: khung Hàng chờ co khi đổi 1440 ↔ 390 và lọc ngắn từ cuối trang", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const base = queueRow();
+  const rows = Array.from({ length: 100 }, (_, i) => queueRow({
+    id: `00000000-0000-7000-8000-00000000f${String(i + 1).padStart(3, "0")}`,
+    student: { ...base.student!, full_name: `Bài kiểm chiều cao ${i + 1}`, student_code: `SV${i + 1}` },
+    result: { ...base.result!, needs_review: true, status: i < 98 ? "DRAFT" : "REVIEWED" },
+  }));
+  await openQueue(page, context, { rows });
+  const frame = page.locator("[data-part=virtual-page]");
+  const dimensions = () => frame.evaluate((el) => {
+    const d = el.getBoundingClientRect();
+    const content = el.querySelector("table, ul")!.getBoundingClientRect();
+    return { height: d.height, blank: d.bottom - content.bottom };
+  });
+  const end = async (n: number) => {
+    const target = frame.getByRole("link", { name: `Duyệt bài của Bài kiểm chiều cao ${n}`, exact: true });
+    await expect.poll(() => frame.evaluate((el, index) => {
+      const link = el.querySelector(`[data-index="${index}"] [data-row-target]`)?.getBoundingClientRect();
+      if (link && link.top >= 0 && link.bottom <= innerHeight) return true;
+      window.scrollBy({ top: link ? link.top - innerHeight * 0.65 : el.getBoundingClientRect().bottom - innerHeight + 1, behavior: "instant" });
+      return false;
+    }, n - 1)).toBe(true);
+    await expect(target).toBeInViewport();
+    await expect.poll(async () => (await dimensions()).blank).toBeLessThanOrEqual(1);
+  };
+  await end(98);
+  const desktop = (await dimensions()).height;
+  await page.setViewportSize({ width: 390, height: 844 });
+  await end(98);
+  const mobile = (await dimensions()).height;
+  expect(mobile).toBeGreaterThan(desktop);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await end(98);
+  await expect.poll(async () => Math.abs((await dimensions()).height - desktop)).toBeLessThanOrEqual(1);
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY)).toBeLessThanOrEqual(1);
+  await page.getByLabel("Trạng thái").selectOption("REVIEWED");
+  await expect(frame.getByRole("link", { name: /Bài kiểm chiều cao 100$/ })).toBeInViewport();
+  await expect(frame.locator("[data-index]")).toHaveCount(2);
+  await expect.poll(async () => (await dimensions()).height).toBeLessThan(desktop / 10);
+  await expect.poll(async () => (await dimensions()).blank).toBeLessThanOrEqual(1);
 });
 
 test("queue: bài «Chấm lỗi» nêu nguyên nhân bằng chữ (US-P7-06 AC10, US-P7-07 AC4; DEF-R9S-02)", async ({ page, context }) => {

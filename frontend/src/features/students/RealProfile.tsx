@@ -115,8 +115,8 @@ function AttendanceTab({ courseId, studentId, name }: { courseId: string; studen
         loading={list.isPending ? 5 : undefined}
         columns={[
           { key: "n", header: "Buổi", width: "90px", render: (r) => `Buổi ${r.session.session_no}` },
-          { key: "d", header: "Ngày", render: (r) => shortDate(r.session.starts_at) },
-          { key: "m", header: "Trạng thái", render: (r) => <StatusText tone={r.status === "ABSENT" ? "red" : r.status === "LATE" ? "amber" : r.status === "EXCUSED" ? "blue" : "green"}>{STATUS_LABEL[r.status]}</StatusText> },
+          { key: "d", header: "Ngày", mobileLabel: "", render: (r) => shortDate(r.session.starts_at) },
+          { key: "m", header: "Trạng thái", mobileLabel: "", render: (r) => <StatusText tone={r.status === "ABSENT" ? "red" : r.status === "LATE" ? "amber" : r.status === "EXCUSED" ? "blue" : "green"}>{STATUS_LABEL[r.status]}</StatusText> },
           { key: "note", header: "Ghi chú buổi", render: (r) => r.note ?? "" },
         ]}
         rows={list.items}

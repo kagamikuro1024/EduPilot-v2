@@ -58,9 +58,11 @@ test("sửa câu hỏi chưa có nháp: giá trị của máy chủ, không có 
   await expect(page.getByText("Đã khôi phục phần bạn đang sửa dở.")).toHaveCount(0);
 });
 
-test("Enter trên hàng: Drawer mở và ở lại mở, focus nằm trong Drawer (R5-04)", async ({ page }) => {
+test("Enter trên nút mở câu hỏi: Drawer mở và ở lại mở, focus nằm trong Drawer (R5-04, P-11-291)", async ({ page }) => {
   await page.goto("/questions");
-  await rowA(page).focus();
+  const opener = rowA(page).getByRole("button", { name: "Câu A", exact: true });
+  await opener.focus();
+  await expect(opener).toBeFocused();
   await page.keyboard.press("Enter");
   const dlg = page.getByRole("dialog");
   await expect(dlg.getByRole("heading", { name: "Câu A" })).toBeVisible();

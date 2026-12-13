@@ -43,11 +43,12 @@ export function AssignmentsTab({ courseId, teacher, creating, onCreatingChange }
     {
       key: "state",
       header: "Trạng thái",
+      mobileLabel: "",
       part: "col-state",
       render: (a) => <StatusText tone={a.published_at ? "green" : "neutral"}>{a.published_at ? "Đã công bố" : "Nháp"}</StatusText>,
     },
-    { key: "submitted", header: "Đã nộp / Tổng", align: "end", render: (a) => <span className={s.count}>{`${a.counts?.submitted ?? 0} / ${a.counts?.total ?? 0}`}</span> },
-    { key: "graded", header: "Đã chấm / Đã công bố", align: "end", render: (a) => <span className={s.count}>{`${a.counts?.graded ?? 0} / ${a.counts?.published ?? 0}`}</span> },
+    { key: "submitted", header: "Đã nộp / Tổng", mobileLabel: "Đã nộp", align: "end", render: (a) => <span className={s.count}>{`${a.counts?.submitted ?? 0} / ${a.counts?.total ?? 0}`}</span> },
+    { key: "graded", header: "Đã chấm / Đã công bố", mobileLabel: "Đã chấm / công bố", align: "end", render: (a) => <span className={s.count}>{`${a.counts?.graded ?? 0} / ${a.counts?.published ?? 0}`}</span> },
   ];
 
   return (

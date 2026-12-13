@@ -53,9 +53,10 @@ const BIG_COLS: Column<Big>[] = [
 
 function BigTable() {
   const [open, setOpen] = useState<Big | null>(null);
+  const noDestination = useQueryParam("noDestination") === "1";
   return (
     <div data-part="datatable-1000">
-      <DataTable caption="1.000 sinh viên" columns={BIG_COLS} rows={BIG} rowKey={(r) => r.id} onRowClick={setOpen} canOpenRow={(r) => r.id !== "r1"} activeKey={open?.id} virtual mobile="scroll" />
+      <DataTable caption="1.000 sinh viên" columns={BIG_COLS} rows={BIG} rowKey={(r) => r.id} onRowClick={setOpen} canOpenRow={(r) => !noDestination || r.id !== "r1"} activeKey={open?.id} virtual mobile="scroll" />
       <Drawer open={open !== null} onClose={() => setOpen(null)} title={open?.name ?? ""}>
         <p>Điểm: {open?.score}</p>
       </Drawer>

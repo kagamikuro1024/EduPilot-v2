@@ -1,7 +1,7 @@
 "use client";
 
-import { useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { observeWindowOffset, useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { useScrollRow } from "@/shared/lib/useScrollRow";
 import type { Column, VirtualProps } from "./DataTable";
@@ -62,12 +62,28 @@ export default function VirtualTable<T>({
   const getItemKey = useCallback((index: number) => rowKey(rows[index]), [rowKey, rows]);
   // eslint-disable-next-line react-hooks/incompatible-library -- TanStack trả hàm không tự memo được
   const localRows = useVirtualizer({ count, enabled: local, getScrollElement: () => parentRef.current, estimateSize, overscan: 8, getItemKey });
-  const windowRows = useWindowVirtualizer({ count, enabled: !local, estimateSize, overscan: 6, getItemKey, scrollMargin: margin });
+  const windowRows = useWindowVirtualizer({
+    count, enabled: !local, estimateSize, overscan: 6, getItemKey, scrollMargin: margin,
+    // Giữ phần lẻ của chiều cao mục để tổng đệm không lớn hơn danh sách thật.
+    measureElement: list ? (el, entry) => entry?.borderBoxSize?.[0]?.blockSize ?? el.getBoundingClientRect().height : undefined,
+    observeElementOffset(instance, onOffset) {
+      // Có thể đã cuộn trong lúc bảng nạp lười. Đồng bộ offset khi gắn, trước khi TanStack ghi lại offset đã đọc lúc render.
+      onOffset(window.scrollY, false);
+      return observeWindowOffset(instance, onOffset);
+    },
+  });
   const v = local ? localRows : windowRows;
+  const previousList = useRef(list);
+  useLayoutEffect(() => {
+    if (list === previousList.current) return;
+    previousList.current = list;
+    v.measure(); // Số đo của dòng bảng không dùng lại cho mục danh sách, và ngược lại.
+  }, [list, v]);
   const origin = local ? 0 : margin;
   const items = v.getVirtualItems();
+  const totalHeight = v.getTotalSize();
   const padTop = items.length ? items[0].start - origin : 0;
-  const padBottom = items.length ? v.getTotalSize() - (items[items.length - 1].end - origin) : v.getTotalSize();
+  const padBottom = items.length ? totalHeight - (items[items.length - 1].end - origin) : totalHeight;
   const scroll = v.scrollOffset ?? 0;
   const viewport = v.scrollRect?.height ?? 0;
   const nearEnd = items.some((item) =>
@@ -157,37 +173,63 @@ export default function VirtualTable<T>({
   const activeRendered = activeIdx >= 0 && items.some((it) => it.index === activeIdx);
 
   // Back giữ vị trí của dòng có kích thước đã đo, không giữ pixel tuyệt đối của các dòng ước lượng.
-  const restored = useRef(false);
+  const findAnchorIndex = useEffectEvent((key: string) => rows.findIndex((row) => rowKey(row) === key));
   useLayoutEffect(() => {
-    if (local || restored.current) return;
-    const anchor = window.history.state?.eduTableAnchor as { caption: string; url: string; key: string; top: number } | undefined;
+    if (local) return;
+    const history = window.history;
+    const { eduTableAnchor: anchor, ...state } = (history.state ?? {}) as {
+      eduTableAnchor?: { caption: string; url: string; key: string; top: number; documentStart: number };
+    };
     if (anchor?.caption !== caption || anchor.url !== window.location.href) return;
-    const index = rows.findIndex((row) => rowKey(row) === anchor.key);
+    history.replaceState(state, ""); // tiêu thụ đúng một lần, kể cả khi dòng đã bị xoá
+    if (anchor.documentStart !== performance.timeOrigin) return;
+    const index = findAnchorIndex(anchor.key);
     if (index < 0) return;
     const { top } = anchor;
+    const cancel = new AbortController();
+    const options = { capture: true, passive: true, signal: cancel.signal };
     let remaining = 12;
     let stable = false;
-    const selector = `[data-index="${index}"]`;
+    const selector = `[id="${CSS.escape(`vt-${anchor.key}`)}"]`;
     let frame = requestAnimationFrame(restore);
+    function stop() {
+      cancel.abort();
+      cancelAnimationFrame(frame);
+    }
+    for (const event of ["wheel", "touchstart", "pointerdown"]) window.addEventListener(event, stop, options);
+    window.addEventListener("keydown", (e) => {
+      if ([" ", "PageUp", "PageDown", "Home", "End", "ArrowUp", "ArrowDown"].includes(e.key)) stop();
+    }, options);
     function restore() {
       const current = bodyRef.current?.querySelector(selector)?.getBoundingClientRect().top;
       const offset = current === undefined ? v.getOffsetForIndex(index, "start")?.[0] : window.scrollY + current;
       const settled = current !== undefined && Math.abs(current - top) <= 1;
-      if ((settled && stable) || --remaining === 0) { restored.current = true; return; }
+      if ((settled && stable) || --remaining === 0) { stop(); return; }
       stable = settled;
       if (!settled && offset !== undefined) window.scrollTo({ top: offset - top, behavior: "instant" });
       // Cửa sổ ảo đo lại các dòng mới sau cuộn; căn lại sau lần đo cuối.
-      frame = requestAnimationFrame(restore);
+      if (!cancel.signal.aborted) frame = requestAnimationFrame(restore);
     }
-    return () => cancelAnimationFrame(frame);
-  }, [caption, local, rowKey, rows, v]);
+    return stop;
+  }, [caption, local, v]);
 
   function rememberRow(key: string, index: number) {
     const el = bodyRef.current?.querySelector(`[data-index="${index}"]`);
-    if (el) window.history.replaceState({ ...window.history.state, eduTableAnchor: { caption, url: window.location.href, key, top: el.getBoundingClientRect().top } }, "");
+    if (el) window.history.replaceState({ ...window.history.state, eduTableAnchor: {
+      caption, url: window.location.href, key, top: el.getBoundingClientRect().top, documentStart: performance.timeOrigin,
+    } }, "");
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLTableElement>) {
+  const pendingRowFocus = useRef<number | null>(null);
+  useLayoutEffect(() => {
+    if (pendingRowFocus.current === null) return;
+    const opener = bodyRef.current?.querySelector<HTMLElement>(`[data-index="${pendingRowFocus.current}"] [data-row-target]`);
+    if (opener) {
+      pendingRowFocus.current = null;
+      opener.focus({ preventScroll: true });
+    }
+  });
+  function navigateLocal(e: KeyboardEvent<HTMLElement>) {
     if (e.target !== e.currentTarget) return;
     const move = (i: number) => {
       const n = Math.max(0, Math.min(count - 1, i));
@@ -213,6 +255,38 @@ export default function VirtualTable<T>({
     }
   }
 
+  function onKeyDown(e: KeyboardEvent<HTMLElement>) {
+    if (local) { navigateLocal(e); return; }
+    const opener = (e.target as HTMLElement).closest<HTMLElement>("[data-row-target]");
+    if (!opener || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const index = Number(opener.closest<HTMLElement>("[data-index]")?.dataset.index);
+    const move = (i: number, step: 1 | -1) => {
+      e.preventDefault();
+      for (let n = i; n >= 0 && n < count; n += step) {
+        const row = rows[n];
+        if (canOpenRow?.(row) === false || (!onRowClick && !rowHref?.(row))) continue;
+        const element = bodyRef.current?.querySelector<HTMLElement>(`[data-index="${n}"]`);
+        const bounds = element?.getBoundingClientRect();
+        if (!bounds || bounds.top < 0 || bounds.bottom > window.innerHeight) {
+          // Căn giữa dòng, không dùng "end" của bộ cuộn vì cuối trang có thể nằm sau bảng.
+          v.scrollToIndex(n, { align: "center" });
+        }
+        setCursorIdx(n);
+        pendingRowFocus.current = n;
+        return;
+      }
+    };
+    if (e.key === "ArrowDown") move(index + 1, 1);
+    else if (e.key === "ArrowUp") move(index < 0 ? 0 : index - 1, -1);
+    else if (e.key === "Home") move(0, 1);
+    else if (e.key === "End") move(count - 1, -1);
+    else if (e.key === "Escape") {
+      pendingRowFocus.current = null;
+      setCursorIdx(-1);
+      opener.blur();
+    }
+  }
+
   const nextPage = pagination?.error ? (
     <InlineNotice tone="danger" compact action={
       <button type="button" className={s.retry} onClick={() => next !== null && pagination.onLoadMore(next)}>Thử lại</button>
@@ -222,8 +296,8 @@ export default function VirtualTable<T>({
   );
 
   if (list) return (
-    <div ref={parentRef} data-part="virtual-page">
-      <ul ref={setBody} className={s.list} aria-label={caption}>
+    <div ref={parentRef} style={{ minHeight: totalHeight }} data-part="virtual-page">
+      <ul ref={setBody} className={s.list} aria-label={caption} onKeyDown={onKeyDown}>
         {padTop > 0 && <li aria-hidden style={{ height: padTop }} />}
         {items.map((it) => {
           const row = rows[it.index];
@@ -231,10 +305,10 @@ export default function VirtualTable<T>({
           const allowed = canOpenRow?.(row) !== false;
           const href = allowed ? rowHref?.(row) : undefined;
           const run = allowed && onRowClick ? () => onRowClick(row) : undefined;
-          return <li ref={windowRows.measureElement} key={key} data-index={it.index} {...rowAttrs?.(row)} aria-current={key === activeKey ? "true" : undefined}
+          return <li ref={windowRows.measureElement} id={`vt-${key}`} key={key} data-index={it.index} {...rowAttrs?.(row)} aria-current={it.index === activeIdx ? "true" : undefined}
             onClick={href || run ? followRow : undefined}
-            className={[s.item, key === activeKey ? s.itemActive : "", href || run ? s.clickable : ""].join(" ")}>
-            <MobileRow row={row} columns={columns} href={href} run={run} beforeNavigate={() => rememberRow(key, it.index)} chevron={chevron} label={rowLabel?.(row)} />
+            className={[s.item, it.index === activeIdx ? s.itemActive : "", href || run ? s.clickable : ""].join(" ")}>
+            <MobileRow row={row} columns={columns} href={href} run={run} beforeNavigate={href ? () => rememberRow(key, it.index) : undefined} chevron={chevron} label={rowLabel?.(row)} />
           </li>;
         })}
         {padBottom > 0 && <li aria-hidden style={{ height: padBottom }} />}
@@ -252,7 +326,8 @@ export default function VirtualTable<T>({
     ) : null;
 
   return (
-    <div ref={parentRef} className={local ? s.vscroll : s.scroll} style={local ? ({ "--vh": `${height}px` } as CSSProperties) : undefined} data-part={local ? "virtual-scroll" : "virtual-page"}>
+    // Giữ chiều cao khi thay dòng đệm: WebKit có thể tính lại trần cuộn giữa hai lượt cập nhật bảng.
+    <div ref={parentRef} className={local ? s.vscroll : s.scroll} style={local ? ({ "--vh": `${height}px` } as CSSProperties) : { minHeight: totalHeight }} data-part={local ? "virtual-scroll" : "virtual-page"}>
       <table
         className={[s.table, s.virtual, dense ? s.dense : ""].join(" ")}
         role="grid"
@@ -322,7 +397,7 @@ export default function VirtualTable<T>({
                           {c.cell.status?.(row)}
                         </span>
                       ) : !local && c === primary ? (
-                        <RowTarget href={href} run={run} beforeNavigate={() => rememberRow(key, it.index)} label={rowLabel?.(row)}>{c.render(row)}</RowTarget>
+                        <RowTarget href={href} run={run} beforeNavigate={href ? () => rememberRow(key, it.index) : undefined} label={rowLabel?.(row)}>{c.render(row)}</RowTarget>
                       ) : c.render(row)}
                       {!local && c === columns.at(-1) && clickable && chevron && <RowChevron />}
                     </td>

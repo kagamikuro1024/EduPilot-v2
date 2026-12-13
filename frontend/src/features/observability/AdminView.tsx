@@ -49,7 +49,7 @@ export function AdminView() {
     { key: "model", header: "Model", render: (r) => <span className={s.mono}>{r.model ?? "—"}</span> },
     { key: "latency", header: "Độ trễ", align: "end", render: (r) => <span className="ep-num">{secs(r.latency_ms)}</span> },
     { key: "pii", header: "Che thông tin", align: "end", render: (r) => <span className="ep-num">{r.pii_masked_count || "—"}</span> },
-    { key: "status", header: "Kết quả", render: (r) => <StatusText tone={tone(r)}>{STATUS_LABEL[r.status] ?? r.status}</StatusText> },
+    { key: "status", header: "Kết quả", mobileLabel: "", render: (r) => <StatusText tone={tone(r)}>{STATUS_LABEL[r.status] ?? r.status}</StatusText> },
   ];
 
   const t = summary.data?.totals;

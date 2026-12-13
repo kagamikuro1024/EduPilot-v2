@@ -65,7 +65,7 @@ export function UnmatchedTab({ courseId }: { courseId: string }) {
     { key: "source", header: "Nguồn", render: (r) => SOURCE_LABEL[r.source] ?? r.source },
     { key: "at", header: "Nhận lúc", render: (r) => <span className={s.at}>{formatWhen(r.received_at)}</span> },
     { key: "reason", header: "Lý do", render: (r) => r.reason_text },
-    { key: "suggest", header: "Gợi ý", render: (r) => r.suggestion?.full_name ?? "" },
+    { key: "suggest", header: "Gợi ý", render: (r) => r.suggestion?.full_name },
   ];
 
   return (

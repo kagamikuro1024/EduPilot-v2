@@ -68,8 +68,8 @@ function Board({ course, exam }: { course: string; exam: string }) {
     { key: "who", header: "Hai sinh viên", primary: true, render: (p) => <span>{p.a.name} · {p.b.name}</span> },
     { key: "problem", header: "Bài", render: (p) => p.problem_title },
     { key: "score", header: "Độ giống", align: "end", render: (p) => percent(p.score) },
-    { key: "flag", header: "Gợi ý", render: (p) => (p.flagged ? <StatusText tone="amber">Nên xem</StatusText> : <StatusText tone="neutral">Thấp hơn mức nền</StatusText>) },
-    { key: "state", header: "Trạng thái", render: (p) => <StatusText tone={p.review_state === "NEW" ? "blue" : "green"}>{STATE_LABEL[p.review_state]}</StatusText> },
+    { key: "flag", header: "Gợi ý", mobileLabel: "", render: (p) => (p.flagged ? <StatusText tone="amber">Nên xem</StatusText> : <StatusText tone="neutral">Thấp hơn mức nền</StatusText>) },
+    { key: "state", header: "Trạng thái", mobileLabel: "", render: (p) => <StatusText tone={p.review_state === "NEW" ? "blue" : "green"}>{STATE_LABEL[p.review_state]}</StatusText> },
   ];
 
   return (

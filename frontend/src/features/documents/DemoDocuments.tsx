@@ -102,7 +102,7 @@ export function DemoDocuments() {
       width: "320px",
       render: (d) => <span className={s.name}>{d.title}</span> },
     { key: "kind", header: "Loại", width: "110px", render: (d) => <span className={s.meta}>{DOC_KIND_LABEL[d.kind]}</span> },
-    { key: "week", header: "Tuần", width: "80px", render: (d) => <span className={s.meta}>{d.week ? `Tuần ${d.week}` : "—"}</span> },
+    { key: "week", header: "Tuần", mobileLabel: "", width: "80px", render: (d) => <span className={s.meta}>{d.week ? `Tuần ${d.week}` : "—"}</span> },
     {
       key: "ai",
       header: "Dùng cho AI",

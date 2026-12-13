@@ -22,5 +22,6 @@
 @media (max-width: 719px) {
   .sub2 { flex-wrap: wrap; column-gap: var(--ep-space-2); row-gap: 0; }
   .sub2 .flag, .clip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .clip { display: inline; overflow: visible; }
 }
 .filterField.filterField select { width: auto; min-width: 0; }

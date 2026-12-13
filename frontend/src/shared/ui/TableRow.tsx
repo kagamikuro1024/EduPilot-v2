@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { Fragment, type MouseEvent, type ReactNode } from "react";
+import type { MouseEvent, ReactNode } from "react";
 import type { Column } from "./DataTable";
 import s from "./DataTable.module.css";
 
@@ -50,16 +50,16 @@ export function MobileRow<T>({ row, columns, href, run, beforeNavigate, chevron,
       if (c === main) continue;
       const value = c.render(row);
       if (value == null || value === false || value === "") continue;
-      fields.push(<Fragment key={c.key}>
-        {fields.length > 0 && <span aria-hidden>·</span>}
-        <div className={s.itemField}>
-          {c.mobileLabel && <span className={s.itemLabel}>{c.mobileLabel}: </span>}{value}
-        </div>
-      </Fragment>);
+      const label = c.mobileLabel ?? (typeof c.header === "string" ? c.header : "");
+      fields.push(<div key={c.key} className={s.itemField}>
+        {label && <><span className={s.itemLabel}>{label}:</span>{"\u00a0"}</>}{value}
+      </div>);
     }
   }
   return <div className={s.itemStatic}>
-    <div className={s.itemMain}><RowTarget href={href} run={run} beforeNavigate={beforeNavigate} label={label}>{extra ?? main.render(row)}</RowTarget></div>
+    <div className={s.itemMain}><RowTarget href={href} run={run} beforeNavigate={beforeNavigate} label={label}>
+      {extra ?? <>{main.mobileLabel && <span className={s.itemLabel}>{main.mobileLabel}: </span>}{main.render(row)}</>}
+    </RowTarget></div>
     {fields.length > 0 && <div className={s.itemMeta}>{fields}</div>}
     {chevron && (href || run) && <RowChevron />}
   </div>;

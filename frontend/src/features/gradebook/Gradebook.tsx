@@ -27,6 +27,9 @@ const SCORE_RE = /^\d{1,3}([.,]\d{1,2})?$/;
 const TOO_MANY = /^\d{1,3}[.,]\d{3,}$/;
 const RETRY_MS = 3000;
 const OFFICIAL_NOTE = "Điểm chính thức nằm ở hệ thống quản lý đào tạo của trường.";
+// Không tải cả màn Công thức trong lượt mở Sổ điểm (ngân sách Lighthouse).
+const SCHEME_LINK = { href: "/gradebook/scheme", prefetch: false };
+const SCHEME_ACTION = { ...SCHEME_LINK, label: "Xem công thức" };
 
 type CellState = { kind: "offline" | "error"; message?: string };
 type Conflict = { rowId: string; col: string; name: string; mine: string; theirs: { score: string; version: number; updated_by?: { name: string }; updated_at?: string }; at: { top: number; left: number } };
@@ -73,7 +76,7 @@ function IdleHeader({ teacher, status }: { teacher: boolean; status?: SchemeStat
     <PageHeader
       title="Sổ điểm"
       primary={teacher && status && !sealed ? { label: "Chốt điểm", disabled: true } : undefined}
-      secondary={[{ label: "Xem công thức", href: "/gradebook/scheme" }]}
+      secondary={[SCHEME_ACTION]}
       more={teacher && status?.state === "CONFIRMED" ? [{ label: "Xuất XLSX", disabled: true }] : []}
     />
   );
@@ -339,7 +342,7 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
     URL.revokeObjectURL(a.href);
   }
   const banner = status && status.state !== "CONFIRMED" && (
-    <InlineNotice tone="warning" compact action={teacher ? <ButtonLink size="sm" href="/gradebook/scheme">{status.state === "NO_POLICY" ? "Tải quy chế" : "Xác nhận công thức"}</ButtonLink> : <ButtonLink size="sm" href="/gradebook/scheme">Xem công thức</ButtonLink>}>
+    <InlineNotice tone="warning" compact action={<ButtonLink size="sm" {...SCHEME_LINK}>{teacher ? (status.state === "NO_POLICY" ? "Tải quy chế" : "Xác nhận công thức") : "Xem công thức"}</ButtonLink>}>
       Công thức điểm chưa xác nhận
     </InlineNotice>
   );
@@ -375,7 +378,7 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
         <PageHeader
           title="Sổ điểm"
           primary={chotDiem}
-          secondary={[{ label: "Xem công thức", href: "/gradebook/scheme" }]}
+          secondary={[SCHEME_ACTION]}
           more={moreItems}
           meta={[
             locked && <StatusText key="m0" tone="green">{`Đã chốt v${first?.state.snapshot_version}${snaps?.[0] ? ` · ${formatWhen(snaps[0].locked_at)}` : ""}`}</StatusText>,
@@ -411,7 +414,7 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
             </InlineNotice>
           ))}
           {!hasScheme ? (
-            <EmptyState title="Chưa có công thức điểm" action={teacher ? <ButtonLink href="/gradebook/scheme">Thiết lập công thức</ButtonLink> : undefined} />
+            <EmptyState title="Chưa có công thức điểm" action={teacher ? <ButtonLink {...SCHEME_LINK}>Thiết lập công thức</ButtonLink> : undefined} />
           ) : rows.length === 0 ? (
             <EmptyState title="Lớp chưa có sinh viên" />
           ) : (

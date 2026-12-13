@@ -297,8 +297,19 @@ const tableBottom = (box: Locator) => box.evaluate((el) => {
   window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight);
 });
 
+test("P-11-289: mọi điểm chỉ gồm số trong danh sách 390 đều đi cùng nhãn", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/dev/ui");
+  const list = page.getByRole("list", { name: "Điểm", exact: true }).first();
+  const rows = list.getByRole("listitem");
+  await expect(rows.first()).toBeVisible();
+  for (const row of await rows.all()) {
+    await expect(row).toContainText(/Điểm:\s*\d+(?:[.,]\d+)?/);
+  }
+});
+
 test.describe("datatable 1.000 dòng", () => {
-  test("ảo hoá, tiêu đề dính, bàn phím, Drawer giữ cuộn và dòng chọn", async ({ page }) => {
+  test("ảo hoá, tiêu đề dính, bàn phím, Drawer giữ cuộn và dòng chọn", async ({ page, browserName }) => {
     await page.goto("/dev/ui");
     const box = page.locator("[data-part=datatable-1000] [data-part=virtual-page]");
     const first = box.locator('tbody tr[data-index="0"]');
@@ -315,18 +326,25 @@ test.describe("datatable 1.000 dòng", () => {
     expect(Date.now() - t0).toBeLessThan(1000);
     expect(await box.locator("tbody tr").count()).toBeLessThan(80);
 
-    const grid = box.getByRole("grid");
-    await box.locator("thead").evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top));
-    await grid.evaluate((e: HTMLElement) => e.focus({ preventScroll: true }));
-    for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
+    await box.locator("tbody").evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 160));
+    await expect(first).toBeInViewport();
+    await page.locator("[data-part=loading-button-geometry] button").last().focus();
+    // WebKit mặc định chỉ tới trường nhập khi Tab; Option+Tab tới mọi nút/liên kết.
+    await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+    const firstOpener = first.getByRole("button");
+    await expect(firstOpener).toBeFocused();
+    for (let i = 0; i < 2; i++) await page.keyboard.press("ArrowDown");
     const current = box.locator('tr[aria-current="true"]');
     await expect(current).toHaveAttribute("data-index", "2");
+    await expect(current.getByRole("button")).toBeFocused();
     await page.keyboard.press("ArrowUp");
     await expect(current).toHaveAttribute("data-index", "1");
     await page.keyboard.press("End");
     await expect(current).toHaveAttribute("data-index", "999");
+    await expect(current.getByRole("button")).toBeFocused();
     await page.keyboard.press("Home");
     await expect(current).toHaveAttribute("data-index", "0");
+    await expect(firstOpener).toBeFocused();
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
     const scrollBefore = await page.evaluate(() => window.scrollY);
     await page.keyboard.press("Enter");
@@ -336,12 +354,13 @@ test.describe("datatable 1.000 dòng", () => {
     await expect(drawer).toHaveCount(0);
     expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
     await expect(current).toHaveAttribute("data-index", "8");
+    await expect(current.getByRole("button")).toBeFocused();
     await page.keyboard.press("Escape");
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   });
 
   test("K5: dòng không có đích không mở ngăn, không có nút", async ({ page }) => {
-    await page.goto("/dev/ui");
+    await page.goto("/dev/ui?noDestination=1");
     const box = page.locator("[data-part=datatable-1000]");
     const row = box.getByRole("row", { name: /Sinh viên 0002/ });
     await expect(row.getByRole("button")).toHaveCount(0);
@@ -367,6 +386,26 @@ test.describe("datatable 1.000 dòng", () => {
       await expect(target).toBeInViewport();
       expect(await box.locator("tbody tr").count()).toBeLessThanOrEqual(60);
     }
+  });
+
+  test("K6: từ dòng giữa nhấn End, dòng cuối có focus và nằm trong tối đa 60 dòng", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const box = page.locator("[data-part=datatable-1000] [data-part=virtual-page]");
+    await expect(box.locator('tbody tr[data-index="0"]')).toBeVisible();
+    const middle = box.locator('tr[data-index="500"]').getByRole("button");
+    await expect.poll(() => box.locator("tbody").evaluate((el) => {
+      const row = el.querySelector('tr[data-index="500"]')?.getBoundingClientRect();
+      if (row && row.top >= 100 && row.bottom <= window.innerHeight) return true;
+      window.scrollBy({ top: (row?.top ?? el.getBoundingClientRect().top + 500 * 48) - 160, behavior: "instant" });
+      return false;
+    })).toBe(true);
+    await expect(middle).toBeInViewport();
+    await middle.focus();
+    await page.keyboard.press("End");
+    const last = box.locator('tr[data-index="999"]').getByRole("button");
+    await expect(last).toBeFocused();
+    await expect(last).toBeInViewport();
+    expect(await box.locator("tbody tr").count()).toBeLessThanOrEqual(60);
   });
 
   test("đo khung hình khi cuộn tự động (ghi, không chặn)", async ({ page }, info) => {

@@ -385,7 +385,6 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
     {
       key: "score",
       header: "Điểm",
-      mobileLabel: "Điểm",
       align: "end",
       width: "90px",
       render: (r) => (
@@ -397,6 +396,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
     {
       key: "state",
       header: "Trạng thái duyệt",
+      mobileLabel: "",
       width: "140px",
       part: "col-state",
       render: (r) => {

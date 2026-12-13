@@ -111,9 +111,9 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
     { key: "topic", header: "Chủ đề", width: "140px", render: (r) => <span className={s.meta}>{r.topic}</span> },
     { key: "type", header: "Loại", width: "120px", render: (r) => <span className={s.meta}>{TYPE_LABEL[r.type]}</span> },
     { key: "difficulty", header: "Độ khó", width: "90px", render: (r) => <span className={s.meta}>{DIFF_LABEL[r.difficulty]}</span> },
-    { key: "status", header: "Trạng thái", width: "130px", render: (r) => <StatusText tone={REVIEW_TONE[r.review_status]}>{REVIEW_LABEL[r.review_status]}</StatusText> },
+    { key: "status", header: "Trạng thái", mobileLabel: "", width: "130px", render: (r) => <StatusText tone={REVIEW_TONE[r.review_status]}>{REVIEW_LABEL[r.review_status]}</StatusText> },
     { key: "origin", header: "Nguồn", width: "100px", render: (r) => <span className={s.meta}>{ORIGIN_LABEL[r.origin]}</span> },
-    { key: "used", header: "Dùng trong", width: "110px", align: "end", render: (r) => <span className={s.meta}>{r.used_in_exams > 0 ? `${r.used_in_exams} bài thi` : "—"}</span> },
+    { key: "used", header: "Dùng trong", mobileLabel: "", width: "110px", align: "end", render: (r) => <span className={s.meta}>{r.used_in_exams > 0 ? `${r.used_in_exams} bài thi` : "—"}</span> },
   ];
 
   const clearFilters = () => {

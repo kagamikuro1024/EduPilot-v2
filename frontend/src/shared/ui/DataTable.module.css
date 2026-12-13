@@ -67,11 +67,10 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
 .itemCheck { flex: none; display: grid; place-items: center; width: 44px; min-height: 56px; }
 .itemCheck input { width: 18px; height: 18px; accent-color: var(--ep-ink); }
 .itemMain { min-width: 0; font-weight: 500; font-size: var(--ep-text-item); line-height: 1.4; overflow-wrap: anywhere; }
-.itemMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ep-space-1); margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-label); }
+.itemMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ep-space-1) var(--ep-space-3); margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-label); }
 .itemField { min-width: 0; overflow-wrap: anywhere; }
-.itemField:has([data-ep-overflow]), .itemMeta > span:has(+ .itemField [data-ep-overflow]) { flex-basis: 0; }
-.itemMeta > span:has(+ .itemField [data-ep-overflow]) { display: none; }
-.itemLabel { color: var(--ep-ink-3); }
+.itemField:has([data-ep-overflow]) { flex-basis: 0; }
+.itemLabel { color: var(--ep-ink-3); white-space: nowrap; }
 
 .scrollHint { display: none; }
 
