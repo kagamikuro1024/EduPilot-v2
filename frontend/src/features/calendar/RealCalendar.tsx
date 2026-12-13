@@ -227,7 +227,7 @@ function ListView({ items, now, onEdit, onDelete }: { items: CalItem[]; now: num
   if (items.length === 0) return <Panel><EmptyState title="Không còn sự kiện nào sắp tới" /></Panel>;
   return (
     <Panel>
-      <ActionList label="Sự kiện sắp tới">
+      <ActionList label="Sự kiện sắp tới" compact>
         {items.map((e) => {
           const running = new Date(e.starts_at).getTime() <= now && new Date(e.ends_at ?? e.starts_at).getTime() >= now;
           return (
