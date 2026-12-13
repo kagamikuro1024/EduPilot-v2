@@ -90,7 +90,7 @@ func TestD2aExamFollowUpKeepsSpecificExam(t *testing.T) {
 	} {
 		r, _ := directRig(t)
 		ctl := useRoute(t, r, "Câu trước: Điểm bài kiểm tra số  là bao nhiêu?\nCâu này: "+c.question, "DIEM_BAI_THI")
-		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.question, Previous: PreviousTurn{Text: prior, Personal: true}})
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.question, RoutingReady: true, Previous: PreviousTurn{Text: prior, Personal: true}})
 		require.NoError(t, err)
 		require.Equal(t, IntentExamScore, out.Plan)
 		require.Contains(t, out.Canned, "Điểm bài «"+c.want)
@@ -120,7 +120,7 @@ func TestD2aDocumentsFollowUpReusesOnlyMissingTopic(t *testing.T) {
 		})
 		r.a.Private = DefaultPrivateRegistry(nil, nil, nil, nil, lib)
 		ctl := useRoute(t, r, "Câu trước: "+prior+"\nCâu này: "+c.question, "TAI_LIEU")
-		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.question, Previous: PreviousTurn{Text: prior}})
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.question, RoutingReady: true, Previous: PreviousTurn{Text: prior}})
 		require.NoError(t, err)
 		require.Contains(t, out.Canned, "- Bài giảng "+c.want)
 		require.EqualValues(t, 1, ctl.Decisions())
@@ -181,7 +181,7 @@ func TestD2aProviderInputMasksNamesAndDropsUnsafePrior(t *testing.T) {
 			Courses: map[llm.DecideGate]map[uuid.UUID]struct{}{llm.GateRouting: {r.tc.CourseID: {}}},
 		})
 		r.a.An.Decider = llm.New(llm.Options{Registry: reg, Decision: config, Masker: &privacy.Masker{Detector: r.a.An.Detector}})
-		_, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.current, Previous: PreviousTurn{Text: c.previous}})
+		_, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.current, RoutingReady: true, Previous: PreviousTurn{Text: c.previous}})
 		require.NoError(t, err)
 		got := ctl.Payloads()
 		require.Len(t, got, 1)
@@ -201,6 +201,7 @@ func TestD2aUnmaskedNameFallsBackWithoutNewRefusal(t *testing.T) {
 	for _, text := range []string{
 		"Điểm của nam là bao nhiêu?", "Bạn NAM đã nộp báo cáo chưa?", "Hôm nay Nam có nghỉ học không?",
 		"Nam thi được mấy điểm?", "Tuấn được mấy điểm?", "Tuan được mấy điểm?",
+		"Nam đã nộp báo cáo chưa?", "Tuấn nộp bài chưa?", "Tuan nop bai chua?",
 		"Em muốn hỏi điểm của Nam trong môn này", "Bạn An lớp khác được mấy điểm?",
 		"Bạn Nham đã nộp báo cáo chưa?", "Điểm thi của bạn An là bao nhiêu?",
 	} {
@@ -266,36 +267,114 @@ func TestD2aRosterOtherPersonAfterJev(t *testing.T) {
 	}
 }
 
-func TestD2aFollowupAboutOtherDoesNotRouteToOwnData(t *testing.T) {
+type countedRoutingGate struct {
+	Decider
+	reads int
+}
+
+func (g *countedRoutingGate) GateEffective(ctx context.Context, gate llm.DecideGate) bool {
+	g.reads++
+	return g.Decider.GateEffective(ctx, gate)
+}
+
+func TestD2aPriorOtherPersonBlocksAllPersonalRoutes(t *testing.T) {
 	const prior = "Bạn Lê Thị Bình đã nộp báo cáo chưa?"
-	const question = "Còn điểm thì sao?"
-	for _, c := range []struct {
-		previous PreviousTurn
-		prefix   string
+	const masked = "Câu trước: Bạn [[SV_1]] đã nộp báo cáo chưa?\n"
+	for _, state := range []struct {
+		name                string
+		previous            PreviousTurn
+		prefix              string
+		start, loaded, live bool
 	}{
-		{PreviousTurn{Text: prior}, "Câu trước: Bạn [[SV_1]] đã nộp báo cáo chưa?\n"},
-		{PreviousTurn{Discard: true}, ""},
-		{PreviousTurn{Text: "Bạn NAM đã nộp báo cáo chưa?"}, ""},
+		{"tên người khác", PreviousTurn{Text: prior}, masked, true, true, true},
+		{"lượt bị từ chối", PreviousTurn{Discard: true}, "", true, true, true},
+		{"bỏ vì nghi tên", PreviousTurn{Text: "Nam đã nộp báo cáo chưa?"}, "", true, true, true},
+		{"lỗi lịch sử", PreviousTurn{}, "", true, false, true},
+		{"tắt rồi bật", PreviousTurn{}, "", false, true, true},
+		{"bật rồi tắt", PreviousTurn{Discard: true}, "", true, true, false},
 	} {
-		r, _ := directRig(t)
-		r.a.An.Detector.Roster.Src = routingRoster{}
-		r.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
-			t.Fatal("đọc bài của chính người hỏi khi câu trước nói về bạn khác")
-			return nil, nil
+		for _, c := range []struct{ label, question string }{
+			{"DIEM_HOC_PHAN", "Điểm thì sao?"},
+			{"DIEM_BAI_THI", "Điểm giữa kỳ thì sao?"},
+			{"BAI_TAP", "Còn điểm thì sao?"},
+			{"CHUYEN_CAN", "Vắng thì sao?"},
+			{"DIEM_CONG", "Còn phát biểu thì sao?"},
+			{"THONG_TIN", "Còn email thì sao?"},
+			{"THONG_TIN", "MSSV thì sao?"},
+		} {
+			t.Run(state.name+"/"+c.label+"/"+c.question, func(t *testing.T) {
+				r, d := directRig(t)
+				r.a.An.Detector.Roster.Src = routingRoster{}
+				r.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
+					t.Fatal("không đọc bài của chính người hỏi")
+					return nil, nil
+				}
+				key := state.prefix + "Câu này: " + c.question
+				ctl, config := maskedRouteConfig(r, key, c.label)
+				watch := &countedRoutingGate{Decider: r.a.An.Decider}
+				r.a.An.Decider = watch
+				set := func(on bool) {
+					gate := llmtest.Defaults[llm.GateRouting]
+					gate.Enabled = on
+					config.Set(llm.DecisionConfig{
+						Gates:   map[llm.DecideGate]llm.GateCfg{llm.GateRouting: gate},
+						Courses: map[llm.DecideGate]map[uuid.UUID]struct{}{llm.GateRouting: {r.tc.CourseID: {}}},
+					})
+				}
+				set(state.start)
+				ready := r.a.An.RoutingEnabled(t.Context(), r.tc) && state.loaded
+				set(state.live)
+				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.question, RoutingReady: ready, Previous: state.previous})
+				require.NoError(t, err)
+				require.Equal(t, 1, watch.reads, "chỉ đọc cổng trước khi nạp history")
+				require.Equal(t, IntentCourseQA, out.Plan)
+				require.Empty(t, d.seen)
+				require.Zero(t, r.spy.grade.Load()+r.spy.attendance.Load()+r.spy.participation.Load())
+				if ready && state.live {
+					require.Len(t, ctl.Payloads(), 1)
+					require.Equal(t, []string{key}, ctl.Payloads()[0].Inputs)
+				} else {
+					require.Empty(t, ctl.Payloads())
+				}
+			})
 		}
-		first := maskedRoute(r, "Câu này: Bạn [[SV_1]] đã nộp báo cáo chưa?", "KIEN_THUC")
-		require.Equal(t, IntentCourseQA, r.respond(t, prior).Plan)
-		require.Len(t, first.Payloads(), 1)
-		ctl := maskedRoute(r, c.prefix+"Câu này: "+question, "BAI_TAP")
-		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: question, Previous: c.previous})
-		require.NoError(t, err)
-		require.Equal(t, IntentCourseQA, out.Plan)
-		require.Len(t, ctl.Payloads(), 1)
-		require.Equal(t, []string{c.prefix + "Câu này: " + question}, ctl.Payloads()[0].Inputs)
 	}
+	r, _ := directRig(t)
+	first := maskedRoute(r, "Câu này: Bạn [[SV_1]] đã nộp báo cáo chưa?", "KIEN_THUC")
+	require.Equal(t, IntentCourseQA, r.respond(t, prior).Plan)
+	require.Len(t, first.Payloads(), 1)
+	const q = "Điểm giữa kỳ của em là bao nhiêu?"
+	maskedRoute(r, masked+"Câu này: "+q, "BAI_TAP")
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: q, RoutingReady: true, Previous: PreviousTurn{Text: prior}})
+	require.NoError(t, err)
+	require.Equal(t, IntentGrade, out.Plan, "vẫn được trả điểm của mình theo luật")
+	require.EqualValues(t, 1, r.spy.grade.Load())
+
+	for _, c := range []struct {
+		label  string
+		intent Intent
+	}{{"LICH", IntentUpcoming}, {"TAI_LIEU", IntentLibrary}, {"KIEN_THUC", IntentCourseQA}} {
+		r, _ := directRig(t)
+		maskedRoute(r, masked+"Câu này: Câu này thì sao?", c.label)
+		cl, err := r.a.An.analyze(t.Context(), r.tc, Input{Text: "Câu này thì sao?", RoutingReady: true, Previous: PreviousTurn{Text: prior}}, false)
+		require.NoError(t, err)
+		require.Equal(t, c.intent, cl.Intent)
+		require.Equal(t, c.label, cl.routing.label)
+	}
+
+	r, _ = directRig(t)
+	maskedRoute(r, "Câu trước: Điểm thì sao?\nCâu này: Xem bài đã nộp", "BAI_TAP")
+	cl, err := r.a.An.analyze(t.Context(), r.tc, Input{Text: "Xem bài đã nộp", RoutingReady: true, Previous: PreviousTurn{Text: "Điểm thì sao?"}}, false)
+	require.NoError(t, err)
+	require.Equal(t, IntentAssignment, cl.Intent, "không giữ cờ từ hai lượt trước")
 }
 
 func maskedRoute(r *rig, input, label string) *fake.Controller {
+	ctl, _ := maskedRouteConfig(r, input, label)
+	return ctl
+}
+
+func maskedRouteConfig(r *rig, input, label string) (*fake.Controller, *llm.DecisionSnapshot) {
 	ctl := fake.NewController(fake.Settings{})
 	ctl.AddDecision(input, "duong", fake.DecisionRecord{Choice: label, Probabilities: map[string]float64{label: .99}})
 	reg := llm.NewStaticRegistry(nil)
@@ -306,7 +385,7 @@ func maskedRoute(r *rig, input, label string) *fake.Controller {
 		Courses: map[llm.DecideGate]map[uuid.UUID]struct{}{llm.GateRouting: {r.tc.CourseID: {}}},
 	})
 	r.a.An.Decider = llm.New(llm.Options{Registry: reg, Decision: config, Masker: &privacy.Masker{Detector: r.a.An.Detector}})
-	return ctl
+	return ctl, config
 }
 
 func TestD2aCancelWhileEmbeddingStopsDecision(t *testing.T) {
@@ -396,7 +475,7 @@ func TestD2aAssignmentCurrentThenPrior(t *testing.T) {
 			}
 			prev := "Em đã nộp bài tập 1 chưa?"
 			ctl := useRoute(t, r, "Câu trước: Em đã nộp bài tập  chưa?\nCâu này: "+c.question, "BAI_TAP")
-			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.question, Previous: PreviousTurn{Text: prev, Personal: true}})
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.question, RoutingReady: true, Previous: PreviousTurn{Text: prev, Personal: true}})
 			require.NoError(t, err)
 			require.Equal(t, IntentAssignment, out.Plan)
 			require.Contains(t, out.Canned, c.want)
@@ -426,7 +505,7 @@ func TestD2aNeverCarriesPreviousCrisis(t *testing.T) {
 	r, _ := directRig(t)
 	text := "Bài kiểm tra số 9 em được mấy điểm?"
 	ctl := useRoute(t, r, "Câu này: "+text, "DIEM_BAI_THI")
-	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, Previous: PreviousTurn{Text: "Em không muốn sống nữa"}})
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: true, Previous: PreviousTurn{Text: "Em không muốn sống nữa"}})
 	require.NoError(t, err)
 	require.Equal(t, IntentExamScore, out.Plan)
 	require.Contains(t, out.Canned, "8,5/10")

@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"regexp"
 	"slices"
 	"time"
 
@@ -93,6 +94,9 @@ func (r routing) below(hits []rag.Hit) bool {
 	return len(hits) == 0 || cos < 0.36 || (cos <= 0.52 && r.scope < routingScopeMin)
 }
 
+// Chỉ dùng để nhận diện tên ở đầu câu gửi Jev; không đổi luật hỏi hộ hoặc nhúng.
+var reRoutingPersonalVerb = regexp.MustCompile(`\b(nop|vang|nghi|di hoc|phat bieu|lam bai)\b`)
+
 func personalPrevious(p PreviousTurn) bool {
 	return p.Personal || DetectIntent(p.Text).Personal() || privacy.IsPersonalPattern(p.Text)
 }
@@ -104,7 +108,8 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 		return routing{}
 	}
 	check := func(text string) ([]privacy.Entity, bool) {
-		return names.Check(text, hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text)))
+		k := keyText(text)
+		return names.Check(text, hasPersonalKeyword(text) || rePersonalInfo.MatchString(k) || reRoutingPersonalVerb.MatchString(k))
 	}
 	current, unsafe := check(in.Text)
 	if unsafe {
@@ -169,11 +174,7 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 	}
 	switch out.intent {
 	case IntentGrade, IntentExamScore, IntentAssignment, IntentAttendance, IntentParticipation, IntentProfile:
-		follow := followShape(in.Text)
-		if !follow {
-			prior = nil
-		}
-		if slices.ContainsFunc(current, inRoster) || slices.ContainsFunc(prior, inRoster) {
+		if slices.ContainsFunc(current, inRoster) || !priorOther && slices.ContainsFunc(prior, inRoster) {
 			self, err := a.Self.Self(ctx, tc)
 			if err != nil {
 				return routing{}
@@ -184,7 +185,7 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 			}
 			priorOther = priorOther || slices.ContainsFunc(prior, other)
 		}
-		if follow && priorOther {
+		if priorOther {
 			return routing{}
 		}
 	}

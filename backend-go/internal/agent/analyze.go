@@ -61,7 +61,7 @@ var rePersonalInfo = regexp.MustCompile(`\b(thong tin ca nhan|mssv|msv|ma so sin
 
 // Analyze phân loại tin nhắn. Không gọi LLM sinh chữ.
 func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) (Classification, error) {
-	return a.analyze(ctx, tc, Input{Text: text}, false)
+	return a.analyze(ctx, tc, Input{Text: text, RoutingReady: a.RoutingEnabled(ctx, tc)}, false)
 }
 
 // analyze: followUp = câu nối tiếp của câu trước; không nhúng câu đứng riêng vì truy xuất sẽ dùng câu ghép.
@@ -76,7 +76,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			cancel()
 		}
 	}()
-	gateOn := (intent == IntentCourseQA || weakRoute(intent)) && a.RoutingEnabled(ctx, tc)
+	gateOn := in.RoutingReady && (intent == IntentCourseQA || weakRoute(intent))
 	if gateOn {
 		dctx = routingIdentity(ctx, tc)
 	}

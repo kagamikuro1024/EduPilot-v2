@@ -60,8 +60,10 @@ type Input struct {
 	// Prior: mọi lượt gần nhất, gồm cả lượt về dữ liệu cá nhân, CHỈ để nhận ra câu nối tiếp; không bao giờ vào lời nhắc. nil = dùng History.
 	Prior []llm.Message
 	// Previous: tin gần nhất của sinh viên trong cùng phiên, tối đa 30 phút; không đưa vào lời nhắc sinh chữ.
-	Previous   PreviousTurn
-	DocumentID *uuid.UUID // phiên "Hỏi AI về tài liệu này": giới hạn truy xuất
+	Previous PreviousTurn
+	// RoutingReady: CHAT_ROUTING có hiệu lực lúc bắt đầu lượt và đã đọc được lịch sử.
+	RoutingReady bool
+	DocumentID   *uuid.UUID // phiên "Hỏi AI về tài liệu này": giới hạn truy xuất
 	// OnStage (tuỳ chọn) được gọi khi bắt đầu một giai đoạn người dùng thấy được: "searching" trước truy xuất.
 	OnStage func(stage string)
 }

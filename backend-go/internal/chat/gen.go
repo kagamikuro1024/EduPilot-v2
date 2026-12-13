@@ -118,9 +118,9 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		}
 	}()
 
-	hist, prior, previous := s.history(ctx, r, s.RoutingEnabled != nil && s.RoutingEnabled(ctx, tc))
-	in := agent.Input{Text: r.text, History: hist, Prior: prior, Previous: previous, DocumentID: r.sess.DocumentID,
-		OnStage: func(st string) { s.emit(ctx, mid, att, EvStatus, map[string]any{"message_id": mid, "stage": st}) }}
+	in := s.history(ctx, r, s.RoutingEnabled != nil && s.RoutingEnabled(ctx, tc))
+	in.Text, in.DocumentID = r.text, r.sess.DocumentID
+	in.OnStage = func(st string) { s.emit(ctx, mid, att, EvStatus, map[string]any{"message_id": mid, "stage": st}) }
 	out, err := s.Agent.Respond(ctx, tc, in)
 	if err != nil {
 		s.fail(ctx, a, r, "", result{}, err)
@@ -408,26 +408,27 @@ func classify(err error) (string, int) {
 }
 
 // history: hist đưa vào lời nhắc (không có lượt về dữ liệu cá nhân); prior để nhận ra câu nối tiếp theo luật.
-func (s *Service) history(ctx context.Context, r *run, routingOn bool) (hist, prior []llm.Message, previous agent.PreviousTurn) {
+func (s *Service) history(ctx context.Context, r *run, routingOn bool) (in agent.Input) {
 	rows, err := store.New(s.Pool).ChatHistory(ctx, store.ChatHistoryParams{SessionID: r.sess.ID, BeforeAt: r.user.CreatedAt, BeforeID: r.user.ID, PageLimit: int32(s.c().History)}) //nolint:gosec // nhỏ
 	if err != nil {
-		return nil, nil, previous
+		return in
 	}
+	in.RoutingReady = routingOn
 	if routingOn {
 		for _, row := range rows {
 			if row.Role == store.ChatRoleUSER {
 				if r.user.CreatedAt.Sub(row.CreatedAt) <= 30*time.Minute {
 					if row.OtherPerson {
-						previous.Discard = true
+						in.Previous.Discard = true
 					} else {
-						previous = agent.PreviousTurn{Text: row.Content, Personal: row.Personal}
+						in.Previous = agent.PreviousTurn{Text: row.Content, Personal: row.Personal}
 					}
 				}
 				break
 			}
 		}
 	}
-	hist, prior = make([]llm.Message, 0, len(rows)), make([]llm.Message, 0, len(rows))
+	in.History, in.Prior = make([]llm.Message, 0, len(rows)), make([]llm.Message, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
 		if routingOn && rows[i].OtherPerson {
 			continue
@@ -436,12 +437,12 @@ func (s *Service) history(ctx context.Context, r *run, routingOn bool) (hist, pr
 		if rows[i].Role == store.ChatRoleASSISTANT {
 			m.Role = "assistant"
 		}
-		prior = append(prior, m)
+		in.Prior = append(in.Prior, m)
 		if !rows[i].Personal {
-			hist = append(hist, m)
+			in.History = append(in.History, m)
 		}
 	}
-	return hist, prior, previous
+	return in
 }
 
 // Citation là một nguồn được trích [n] trong câu trả lời (định nghĩa chung ở agent: Threads dùng lại).
