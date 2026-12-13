@@ -82,3 +82,13 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | --- | --- | --- | --- | --- |
 | P-11-210 | [Bản soát PR-15](LANDING-CHU.md): chữ đang hứa quá tính năng, thiếu phạm vi số đo và xác nhận gửi thư khi chưa biết. | Chốt câu ngắn đúng sản phẩm; khối thử tải giữ ba số, bỏ ô 550+; tách hai bài đo che thông tin. Chỉ đổi chữ trên màn tài khoản. Chủ dự án chốt giữ nguyên nút mở, video và lời thay; không sửa hay dựng lại. | PR-15, S15-1/S15-7…9, US-UIR-15 AC1. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-211 | #55 làm khung chờ L28 trước PR-02. | Thay phần giao sửa nhánh chờ trong P-11-204: sau khi #55 vào `main`, PR-02 chỉ kiểm lại; PR-11 vẫn kiểm đủ L28, không đổi tiêu chí. | K4b, plan mục 2, SRS 6.1. | **CHẤP NHẬN** 14/12/2026 |
+
+## Làm rõ phạm vi PR-02 đến PR-04
+
+| # | Vấn đề | Chốt | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-215 | Hai mã câu dễ bị hiểu là hai nơi dùng; `Range` chưa rõ PR nào lắp vào màn. | PR-02 dựng và kiểm thành phần. PR-07 lắp `Range`; PR-09 dùng C-1 ở Hôm nay của sinh viên và `/join`; PR-11 dùng C-2 ở Điểm danh của sinh viên. | SRS 5.6/5.8, US-UIR-02 AC2, plan. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-216 | Quy tắc phân trang chung dễ khiến bảng ảo có cả nút lẫn tự tải. | Chỉ bảng thường có nút «Tải thêm». Bảng ảo tự tải, không thêm nút. Khi lỗi, cả hai giữ các hàng đã tải và hiện «Chưa tải được» + «Thử lại» ở chân bảng. | PR-03, SRS 5.3/K8, US-UIR-03 AC3. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-217 | Tab «Cần xem» có nút ngoài bảng, chưa rõ PR nào dọn. | PR-03 sửa thành phần chung và kiểm liên kết ở tab «Cần xem», không sửa màn. PR-04 đổi chữ nút của tab «Câu hỏi» và đưa phân trang «Cần xem» vào bảng; giữ API. | S04-9/S04-11, plan. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-218 | Giảng viên và trợ giảng không có lối sang chat riêng trong hộp thoại; S04-12 chưa vào US. | Sinh viên giữ câu P-11-213. Giảng viên và trợ giảng thấy «Nội dung vẫn có thông tin riêng tư. Hãy sửa bài.» Bổ sung S04-12 và ca sinh viên bị khoá, trở lại ô soạn vẫn còn bản nháp. | PR-04, S04-12, US-UIR-04 AC1/AC3. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-219 | «Hàng đang hiển thị» dễ bị hiểu là hàng trong vùng nhìn thấy. | Tỷ lệ và gợi ý thẻ dùng toàn bộ hàng đã tải theo bộ lọc hiện tại, gồm bài ghim đang hiện. Tính lại khi tải thêm hoặc đổi lọc. Không có hàng thì không tổng hợp; kiểm tải thêm từ 4/5 xuống 4/6. | PR-04, S04-5/S04-7, US-UIR-04 AC2. | **CHẤP NHẬN** 14/12/2026 |

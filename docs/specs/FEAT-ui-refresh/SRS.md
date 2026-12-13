@@ -475,7 +475,7 @@ Khi nào **không** cần Panel: một vùng chỉ có một danh sách hoặc m
 | Ô tích | cả ô cột là vùng bấm (≥ 40 × 48); vẽ 16 px, viền `control-border`, tích nền mực |
 | Đang tải | như hiện nay |
 | Rỗng | `EmptyState` căn trái dưới đầu bảng; không có dữ liệu và không có lọc thì **không vẽ đầu bảng** |
-| Phân trang | (#48 đã làm nút cho bảng không ảo hoá, dùng `useCursorList`; PR-03 giữ và thống nhất chữ.) `pagination` có tác dụng ở **mọi** bảng: còn trang thì hàng cuối có nút «Tải thêm» (ảo hoá: tự tải khi tới gần cuối). Lỗi: «Chưa tải được» + «Thử lại» tại hàng đó. Nơi gọi bỏ nút riêng |
+| Phân trang (P-11-216) | Bảng thường: còn trang thì hàng cuối có nút «Tải thêm» (#48). Bảng ảo: tự tải khi cuộn tới gần cuối, không có nút «Tải thêm». Nếu tải lỗi, cả hai giữ các hàng đã có và hiện «Chưa tải được» + «Thử lại» ở chân bảng. Nơi gọi bỏ nút riêng trong PR của màn; tab «Cần xem» theo S04-9. |
 
 **Hàng bấm được** (sửa `nested-interactive` tại gốc):
 
@@ -534,7 +534,7 @@ Không có chỗ cho câu mô tả. Không kèm chữ «Bật / Tắt» cạnh c
 | --- | --- |
 | `Switch` | bật: mực (giữ). Tắt: rãnh `--ep-control-border` (cũ `rule`, gần như không thấy). Nhãn của `Switch` dùng bố cục `SettingRow`. Xoá prop `description` |
 | `Checkbox`, nút tròn | viền `control-border`, chọn: mực |
-| `Range` (mới, trong `Field.tsx`) | thay `.range` ở Cài đặt lớp; `accent-color: var(--ep-ink)`; hộp bấm 36, cảm ứng 44; `aria-valuetext` có đơn vị |
+| `Range` (mới, trong `Field.tsx`) | PR-02 dựng và kiểm ở `/dev/ui`; PR-07 thay thanh trượt Cài đặt lớp theo S07-10. `accent-color: var(--ep-ink)`; hộp bấm 36, cảm ứng 44; `aria-valuetext` có đơn vị (P-11-215). |
 | `Input`, `Select`, `Textarea` | cỡ 16; viền `control-border`, rê `ink-3`, focus viền mực + vòng focus; lỗi viền đỏ + câu lỗi 13. Kiểm tương phản ≥ 3:1 của viền thực trên ô trống chưa focus so với nền kề, gồm 375 px (P-11-192). |
 | `Field.helper` | giữ prop, nhưng chỉ cho câu có trong bảng 2.4 hoặc luật nhập mà thiếu thì nhập sai (ví dụ độ dài mật khẩu). «Để trống nếu không giới hạn.» → placeholder «Không giới hạn» |
 
@@ -555,7 +555,7 @@ Không có chỗ cho câu mô tả. Không kèm chữ «Bật / Tắt» cạnh c
 | `hint` (mới) | một câu 14 `ink-2`. **Chỉ dùng cho câu có trong bảng 2.4** |
 | `action` | tối đa một nút `secondary`; không trùng nút ở đầu trang |
 
-Khi quét `hint`, chỉ kiểm prop của `EmptyState` trong mã giao diện, không đếm prop cùng tên của nút hay ví dụ trong `/dev/ui`. Chỉ C-1 và C-2 được dùng ở màn người dùng (P-11-193).
+Chỉ C-1 và C-2 được dùng làm nội dung `EmptyState.hint` trên màn người dùng. Đây là hai mã câu, không phải hai nơi dùng. PR-02 dựng và kiểm thành phần ở `/dev/ui`; PR-09 áp C-1 cho Hôm nay của sinh viên chưa có lớp và `/join`, PR-11 áp C-2 cho Điểm danh của sinh viên (P-11-193, P-11-215). Khi quét `hint`, chỉ kiểm prop của `EmptyState` trong mã màn người dùng, không đếm prop cùng tên ở thành phần khác hay ví dụ trong `/dev/ui`.
 
 Căn **trái**, đệm dọc 24 (cũ: giữa, 64). Nằm đúng chỗ nội dung sẽ hiện. Không icon. Trạng thái rỗng do lọc: tiêu đề «Không có … khớp» + «Bỏ lọc».
 
@@ -590,7 +590,7 @@ Chưa chọn một lớp cụ thể, áp cho mọi màn theo lớp:
 | K5 | Bấm nút trong hàng, bôi đen chữ trong hàng | không mở hàng |
 | K6 | Bảng 1.000 dòng | ≤ 60 dòng trong DOM, cuộn cùng trang, đầu bảng dính dưới thanh trên trừ bảng rộng ở 5.3. Tính lại độ lệch đầu bảng khi kích thước đổi, kể cả khi bộ lọc phía trên đổi chiều cao. Kiểm mở dòng 60 rồi quay lại, đổi bộ lọc và bề rộng 375 px: không nhảy sang hàng khác. |
 | K7 | Không khung cuộn dọc trong trang | trừ Sổ điểm, ô `Split` (Hộp thư, Chat, duyệt bài), `Drawer`, ô code |
-| K8 | `pagination` ở bảng thường | có «Tải thêm»; lỗi trang 2 không làm mất trang 1 |
+| K8 | Phân trang ở bảng thường và bảng ảo | Bảng thường có «Tải thêm»; bảng ảo tự tải gần cuối, không có nút tải. Khi trang 2 lỗi, cả hai giữ trang 1 và hiện «Chưa tải được» + «Thử lại» ở chân bảng. Thử lại tải được trang 2. |
 | K9 | `SettingRow` | lưu xong thấy «Đã lưu» rồi mất; lỗi 409 và 500 quay về giá trị cũ, có «Thử lại» |
 | K10 | Bộ chọn phân đoạn | phím ← → đổi mục; mục đang chọn phân biệt được khi chụp ảnh thang xám |
 
@@ -646,14 +646,14 @@ Tệp: `threads/RealThreads.tsx`, `RealThreadDetail.tsx`, `RealThreads.module.cs
 | S04-2 | Trang không lấy được tiêu đề thì ghi «Thread» | tiêu đề dự phòng «Câu hỏi» | test lỗi 404 |
 | S04-3 (F-28) | `ANSWER_LABEL.PENDING` là «Chờ xác nhận» cho mọi người | hàm `answerLabel(state, staff)`: sinh viên «Chờ giảng viên xác nhận», Staff «Chờ xác nhận». Truyền vai cho hàng thường, hàng ghim, bộ lọc «Trạng thái», bài AI và trang chi tiết. | hai vai, dưới 80% và đúng 4/5, gồm ít nhất một bài ghim |
 | S04-4 (Q-UI-4) | Người viết ghi «AI» | «Trợ lý AI»; «Đã loại một câu trả lời AI.» → «Đã loại câu trả lời của Trợ lý AI»; với Staff: «Trợ lý AI chưa trả lời: …» | |
-| S04-5 | Dòng đầu danh sách «N câu chờ xác nhận» | Tính tỷ lệ trên hàng đang hiển thị, gồm bài ghim. Từ 80%: hiện dòng «N câu chờ giảng viên xác nhận» (sinh viên) hoặc «N câu chờ xác nhận» (Staff), không lặp nhãn chờ ở từng hàng. Dưới 80%: không hiện dòng tổng hợp, hiện nhãn theo vai trên từng hàng chờ. | kiểm 3/5, 4/5 và danh sách chỉ có một hàng chờ |
+| S04-5 (P-11-219) | Dòng đầu danh sách «N câu chờ xác nhận» | Tính tỷ lệ trên toàn bộ hàng đã tải của bộ lọc đang dùng, gồm bài ghim đang hiện, kể cả hàng ngoài vùng nhìn thấy. Tính lại khi tải thêm hoặc đổi lọc. Từ 80%: hiện dòng «N câu chờ giảng viên xác nhận» (sinh viên) hoặc «N câu chờ xác nhận» (Staff), không lặp nhãn chờ ở từng hàng. Dưới 80%: chỉ hiện nhãn ở từng hàng chờ. Không có hàng thì không hiện dòng tổng hợp. | kiểm 0 hàng, 3/5, 4/5, 1/1; khi tải thêm từ 4/5 xuống 4/6, bỏ dòng tổng hợp và hiện lại bốn nhãn chờ |
 | S04-6 (F-60) | Hàng không giới hạn số dòng | tên 16 / 500 cắt 2 dòng; trích đoạn 14 / 400 `ink-2` cắt 2 dòng; meta 13. Cả hàng là một liên kết phủ (`::after`), có `›` | hàng có trích đoạn 500 ký tự cao ≤ 148 px ở 390 |
-| S04-7 (F-60) | Ô «Chủ đề» đòi gõ mã `quy-che` | vẫn là ô nhập, thêm `<datalist>` gồm thẻ của các hàng đã tải (bỏ trùng, xếp theo chữ cái); placeholder `Ví dụ: tcp`. Không gọi API mới | gõ «t» thấy gợi ý; gõ thẻ ngoài gợi ý vẫn lọc được |
+| S04-7 (F-60, P-11-219) | Ô «Chủ đề» đòi gõ mã `quy-che` | Giữ ô nhập. `<datalist>` lấy thẻ từ cùng tập hàng ở S04-5, gồm bài ghim đang hiện; bỏ trùng, xếp theo chữ cái. Placeholder `Ví dụ: tcp`. Không gọi API mới. | gõ «t» thấy gợi ý; gõ thẻ ngoài gợi ý vẫn lọc được |
 | S04-8 | Biểu mẫu đặt câu hỏi: «Thẻ» có placeholder `quy-che, tcp` | `Ví dụ: tcp, mã hoá` | |
-| S04-9 | «Xem thêm» | «Tải thêm» | |
+| S04-9 (P-11-217) | Hai tab có nút «Xem thêm» riêng | PR-04: tab «Câu hỏi» đổi nút thành «Tải thêm». Tab «Cần xem» dùng phân trang của `DataTable` theo 5.3, bỏ nút riêng dưới bảng. Giữ API. | Mỗi tab chỉ có một nút «Tải thêm» khi còn trang; «Cần xem» báo lỗi ở chân bảng theo K8. |
 | S04-10 | Vạch trái của bài AI | giữ 1 px: `rule` khi chờ, xanh khi đã xác nhận. Không nền, không khung | |
-| S04-11 | Hàng của tab «Cần xem» (Staff) bọc cả hàng bằng liên kết ở điện thoại | hết khi PR-03 đổi `rowHref` | K3 |
-| S04-12 (P-11-213) | Lý do khoá «Ẩn thông tin rồi đăng» nói riêng về câu hỏi điểm | Khi nút bị khoá vì nội dung vẫn riêng tư, đổi lý do tại chỗ hiện có thành «Nội dung vẫn có thông tin riêng tư. Hãy sửa bài hoặc chuyển sang chat riêng.» Giữ bản nháp và mọi bước của luồng. | Nút vẫn khoá, đúng câu báo, quay lại sửa vẫn còn bản nháp. |
+| S04-11 (P-11-217) | Hàng của tab «Cần xem» (Staff) bọc cả hàng bằng liên kết ở điện thoại | PR-03 sửa `rowHref` ở thành phần chung và kiểm liên kết trên tab; không sửa màn Threads. PR-04 giữ hành vi mở hàng này. | K3, K4 |
+| S04-12 (P-11-213, P-11-218) | Lý do khoá «Ẩn thông tin rồi đăng» nói riêng về câu hỏi điểm | Khi nút bị khoá vì nội dung vẫn riêng tư, đổi lý do tại chỗ hiện có. Sinh viên: «Nội dung vẫn có thông tin riêng tư. Hãy sửa bài hoặc chuyển sang chat riêng.» Giảng viên và trợ giảng: «Nội dung vẫn có thông tin riêng tư. Hãy sửa bài.» Giữ bản nháp, các bước và quyền vào chat riêng. | Đúng câu theo vai, nút vẫn khoá. Sinh viên trở lại ô soạn thấy nguyên bản nháp. |
 
 Không đổi: tường lửa, các lối trong hộp thoại, nháp tự lưu, khoá giờ thi, thứ tự bài, menu `⋯`. Nút «Xác nhận» của Staff giữ là nút phụ vì nút chính của trang là «Đăng».
 
