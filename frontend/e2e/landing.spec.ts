@@ -28,7 +28,7 @@ test("landing anonymous: tiêu đề, nút Đăng nhập / Tạo tài khoản, c
   await expect(page.getByText("Dữ liệu trên bản demo là dữ liệu mô phỏng.")).toBeVisible();
   const text = await page.locator("body").innerText();
   expect(text).not.toMatch(/@edupilot\.local|Edupilot#|mật khẩu mặc định/i);
-  await expect(page.locator("[data-part=landing] h2")).toHaveText(["Bài nộp đi qua ba bước", "EduPilot trong ba màn", "Ba số đo trên dữ liệu mô phỏng", "Việc của giảng viên và sinh viên", "Lớp của bạn trên EduPilot"]);
+  await expect(page.locator("[data-part=landing] h2")).toHaveText(["Cả học phần trong một nơi", "Bài nộp đi qua ba bước", "EduPilot trong ba màn", "AI không thấy họ tên và MSSV", "Ba số đo trên dữ liệu mô phỏng", "Việc của giảng viên và sinh viên", "Dựng để chạy cho cả học phần", "Lớp của bạn trên EduPilot"]);
   await expect(page.locator("[data-part=sidebar]:visible, [data-part=topbar]:visible")).toHaveCount(0); // không khung ứng dụng
   expect(api).toEqual([]); // US-21: máy chưa từng đăng nhập thì `/` không gọi làm mới phiên
   await page.getByRole("link", { name: "Đăng nhập" }).first().click();
