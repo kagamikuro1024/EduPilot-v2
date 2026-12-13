@@ -16,3 +16,17 @@ export const cleanThreadTitle = (title) => title.replace(/^\s*(?:[-–—·•*�
 
 /** Thân thread từ một đoạn tài liệu: gạch đầu dòng lạ của PDF («– », «· », «• ») thành «- » để hiển thị là danh sách Markdown. */
 export const cleanThreadBody = (body) => body.replace(/^([ \t]*)[–—·•■▪●○◦▶►]\s+/gm, "$1- ");
+
+/**
+ * Bài mẫu từ một đoạn tài liệu `{heading, text}`, hoặc null nếu đoạn không dùng được. Chỉ nhận đoạn mà làm sạch xong VẪN trùng nguyên văn chuỗi đã nhúng
+ * (`heading + "\n" + text`, ingest.EmbedInput): vectơ giả là băm của cả chuỗi, lệch một ký tự thì cosine ≈ 0,06 < RAG_SIM_FLOOR và AI bỏ qua thread.
+ */
+export function threadCandidate({ heading, text }) {
+  const embedded = heading ? `${heading}\n${text}` : text;
+  const h = heading ? stripDoclingComments(heading) : "", t = stripDoclingComments(text);
+  const [first, ...rest] = t.split("\n");
+  const [rawTitle, rawBody] = h && /\p{L}{3}/u.test(h) ? [h, t] : [first, rest.join("\n")];
+  const title = cleanThreadTitle(rawTitle), body = cleanThreadBody(rawBody);
+  if (title.length < 8 || title.length > 180 || body.length < 40 || body.length > 3000 || /\d{8}/.test(`${title}${body}`)) return null;
+  return `${title}\n${body}` === embedded ? { title, body } : null;
+}

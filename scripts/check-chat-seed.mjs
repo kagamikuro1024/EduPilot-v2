@@ -63,6 +63,8 @@ must(hiddenRows.length === 1 && hiddenRows[0].hidden.auto === true && !!hiddenRo
 const want = { PENDING: 4, VERIFIED: 3, CORRECTED: 2, REJECTED: 1, SKIPPED: 2 };
 for (const [k, n] of Object.entries(want)) must((a.t1.by[k] ?? 0) === n, `thread lớp 1 trạng thái ${k} = ${a.t1.by[k] ?? 0} (cần ${n})`);
 
+must(!a.t2.by.SKIPPED && !Object.keys(a.t2.by).some((k) => k.startsWith("AI_")), `thread lớp 2 có bài AI bỏ qua ngoài ý đồ: ${JSON.stringify(a.t2.by)} (cần cả 3 được trả lời)`);
+
 // sinh viên không thấy bài AI REJECTED (thread vẫn hiện), không thấy khoá cấm
 const sv = await tok("sv.gioi");
 const seen = await listThreads(c1, sv);
