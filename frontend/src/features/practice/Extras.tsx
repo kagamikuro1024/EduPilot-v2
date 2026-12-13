@@ -9,7 +9,7 @@ import s from "./Practice.module.css";
 /** `Giải thích thêm`: một lời gọi AI, chữ hiện dần; lỗi chỉ ảnh hưởng phần giải thích (đúng / sai còn nguyên). */
 export function ExplainMore({ course, attempt, item }: { course: string; attempt: string; item: string }) {
   const [text, setText] = useState("");
-  const [state, setState] = useState<"idle" | "running" | "done" | "error">("idle");
+  const [state, setState] = useState<"idle" | "running" | "done" | "error" | "exam">("idle");
   const abort = useRef<AbortController | null>(null);
   async function run() {
     abort.current?.abort();
@@ -21,14 +21,14 @@ export function ExplainMore({ course, attempt, item }: { course: string; attempt
       await explain(course, attempt, item, ctrl.signal, (t) => setText((p) => p + t));
       setState("done");
     } catch (e) {
-      if (!ctrl.signal.aborted) setState("error");
-      void e;
+      if (!ctrl.signal.aborted) setState(e instanceof ApiError && e.code === "EXAM_IN_PROGRESS" ? "exam" : "error");
     }
   }
   return (
     <div className={s.explainBox}>
       {state !== "running" && state !== "done" && <div><Button size="sm" onClick={() => void run()}>Giải thích thêm</Button></div>}
       {text && <p className={s.stream} aria-live="polite">{text}</p>}
+      {state === "exam" && <InlineNotice tone="warning" compact>Tạm khóa trong lúc bạn làm bài thi.</InlineNotice>}
       {state === "error" && <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => void run()}>Thử lại</Button>}>Chưa giải thích được.</InlineNotice>}
     </div>
   );
@@ -56,7 +56,7 @@ export function EssayFeedbackBlock({ course, attempt, item }: { course: string; 
   return (
     <div className={s.explainBox}>
       {!res && <div><Button size="sm" loading={busy} onClick={() => void run()}>Nhận xét</Button></div>}
-      {err && (err.status === 429 ? <InlineNotice tone="warning" compact>Bạn đã xin nhận xét quá nhiều lần. Thử lại sau.</InlineNotice> : err.status === 503 ? <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => void run()}>Thử lại</Button>}>Chưa nhận xét được.</InlineNotice> : <ApiErrorNotice error={err} onRetry={() => void run()} />)}
+      {err && (err.code === "EXAM_IN_PROGRESS" ? <InlineNotice tone="warning" compact>Tạm khóa trong lúc bạn làm bài thi.</InlineNotice> : err.status === 429 ? <InlineNotice tone="warning" compact>Bạn đã xin nhận xét quá nhiều lần. Thử lại sau.</InlineNotice> : err.status === 503 ? <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => void run()}>Thử lại</Button>}>Chưa nhận xét được.</InlineNotice> : <ApiErrorNotice error={err} onRetry={() => void run()} />)}
       {res && (
         <>
           <p className={s.tag}>Gợi ý, giảng viên không xem</p>

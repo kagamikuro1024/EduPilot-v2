@@ -333,7 +333,7 @@ function SessionList({ items, current, loading, onOpen, onDelete }: { items: Cha
 /** Gợi ý từ việc đầu bảng của «Hôm nay»: chỉ các loại việc trợ lý trả lời được bằng dữ liệu của lớp; loại khác không gợi ý. */
 function suggestionOf(rec: { kind: string; title: string }): string | null {
   if (rec.kind === "EXAM_RESULT") return `Bài ${rec.title.replace(/^Điểm bài thi /, "").replace(/ đã công bố$/, "")} tôi được mấy điểm?`;
-  if (rec.kind === "ASSIGNMENT_DUE") return `Khi nào đến hạn “${rec.title}”?`;
+  if (rec.kind === "ASSIGNMENT_DUE") return `${rec.title.replace(/^Nộp /, "")} hạn nộp khi nào?`;
   if (rec.kind === "EXAM_UPCOMING" || rec.kind === "EXAM_OPEN") return "Lịch thi của lớp khi nào?";
   return null;
 }

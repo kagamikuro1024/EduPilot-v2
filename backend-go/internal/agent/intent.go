@@ -62,7 +62,9 @@ func PersonalIntent(text string) Intent {
 	switch {
 	case reWhatIf.MatchString(f) && reComp.MatchString(k):
 		return IntentWhatIf
-	case rePart.MatchString(k) && (self || asksScore(k)):
+	case rePart.MatchString(k) && rePartRule.MatchString(k):
+		return "" // hỏi luật cộng điểm, kể cả khi xưng «em»
+	case asksParticipation(k, self):
 		return IntentParticipation
 	case asksAttendance(k) && self:
 		return IntentAttendance
@@ -71,6 +73,16 @@ func PersonalIntent(text string) Intent {
 	}
 	return ""
 }
+
+// asksParticipation: điểm cộng / phát biểu CỦA MÌNH. Câu hỏi luật («phát biểu nhiều được cộng nhiều nhất mấy điểm») là hỏi quy chế, đi truy xuất.
+func asksParticipation(k string, self bool) bool {
+	return rePart.MatchString(k) && !rePartRule.MatchString(k) && (self || asksScore(k) && reSoFar.MatchString(k))
+}
+
+var (
+	rePartRule = regexp.MustCompile(`\b(nhieu nhat|toi da|it nhat|toi thieu|moi lan|moi buoi|mot lan|theo quy che|quy dinh|cach (tinh|cong)|duoc tinh (the nao|ra sao))\b`)
+	reSoFar    = regexp.MustCompile(`\b(roi|hien tai|hien gio|den nay|toi nay|tu dau (ky|nam))\b`)
+)
 
 var rePersonalPhrase = regexp.MustCompile(`\b(diem danh|diem cong|diem phat bieu|diem chuyen can|chuyen can|phat bieu)\b`)
 
@@ -90,7 +102,7 @@ func extraPersonal(text string, primary Intent) []Intent {
 		}
 	}
 	add(IntentAttendance, asksAttendance(k) && self)
-	add(IntentParticipation, rePart.MatchString(k) && (self || asksScore(k)))
+	add(IntentParticipation, asksParticipation(k, self))
 	add(IntentGrade, self && asksScore(rePersonalPhrase.ReplaceAllString(k, " ")))
 	return out
 }

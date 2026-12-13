@@ -136,8 +136,14 @@ var (
 	reDoEng    = regexp.MustCompile(`\b(write|compose)\b.*\b(poem|story|essay|email|letter|cv|resume|song)\b`)
 )
 
+// reTechWord: gõ không dấu thì «truyền» trùng «truyện», «hạt» trùng «hát», «thô» trùng «thơ»; các cụm kỹ thuật này được che trước khi xét nhờ làm hộ.
+var reTechWord = regexp.MustCompile(`\btruyen (tin|du lieu|thong|tai|goi|file|tep|nhan|dan|song|song song|noi tiep|dong bo|khong dong bo|ban tin|khung|bit|qua|trong|tren|giua|di|den|an toan|lai)\b|\b(duong|mang|giao thuc|bang thong|toc do|lay) truyen\b|\bhat (nhan|giong)\b|\b(du lieu|van ban|ban|goi|dang|khoa|anh|tep|file) tho\b`)
+
+func maskTech(k string) string { return reTechWord.ReplaceAllString(k, "_") }
+
 // asksChore: nhờ làm hộ việc ngoài lớp (thơ, email, CV, dịch, code môn khác…) — trả câu mẫu trước khi nhúng, 0 lời gọi.
 func asksChore(k string) bool {
+	k = maskTech(k)
 	if reConcept.MatchString(k) {
 		return false
 	}

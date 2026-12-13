@@ -54,7 +54,7 @@ func followUpOf(in Input) string {
 
 func followShape(text string) bool {
 	f := strings.Join(foldWords(text), " ")
-	return f != "" && strings.Count(f, " ") < followMaxWords && (reLead.MatchString(f) || reRefer.MatchString(f)) && !reChore.MatchString(reAbbrev.ReplaceAllString(keyText(text), "_"))
+	return f != "" && strings.Count(f, " ") < followMaxWords && (reLead.MatchString(f) || reRefer.MatchString(f)) && !reChore.MatchString(maskTech(reAbbrev.ReplaceAllString(keyText(text), "_")))
 }
 
 func foldWords(s string) []string {

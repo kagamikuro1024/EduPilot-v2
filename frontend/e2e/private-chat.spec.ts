@@ -55,7 +55,7 @@ test("US-UX91-13 trạng thái đầu: ≤ 3 gợi ý hàng chữ (1 từ Hôm n
   const calls = await open(page, context);
   const items = page.locator("[data-part=chat-suggestions] button");
   await expect(items).toHaveCount(3);
-  await expect(items.first()).toContainText("Nộp Bài tập 02");
+  await expect(items.first()).toHaveText("Bài tập 02 hạn nộp khi nào?");
   await items.nth(1).click();
   await expect(composer(page)).toHaveValue("Điểm quá trình của tôi hiện là bao nhiêu?");
   expect(calls.filter((c) => c.method === "POST")).toEqual([]);
@@ -63,7 +63,7 @@ test("US-UX91-13 trạng thái đầu: ≤ 3 gợi ý hàng chữ (1 từ Hôm n
 
 for (const [kind, title, want] of [
   ["EXAM_RESULT", "Điểm bài thi Kiểm tra tuần 9 — Mật mã đã công bố", "Bài Kiểm tra tuần 9 — Mật mã tôi được mấy điểm?"],
-  ["ASSIGNMENT_DUE", "Nộp Bài tập 02", "Khi nào đến hạn “Nộp Bài tập 02”?"],
+  ["ASSIGNMENT_DUE", "Nộp Bài tập 02", "Bài tập 02 hạn nộp khi nào?"],
   ["VERIFY_EMAIL", "Xác minh email", null],
 ] as const) test(`gợi ý đầu theo loại việc ${kind}: chỉ gợi ý câu trợ lý trả lời được`, async ({ page, context }) => {
   await page.route("**/api/v1/me/today**", (r) => r.fulfill(json({ no_course: false, email_verified: true, recommended: { id: "a", kind, title, reason: "", urgency: "high", href: "/", course: null }, timeline: [], continue: [] })));

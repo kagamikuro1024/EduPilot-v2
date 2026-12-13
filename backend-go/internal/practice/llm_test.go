@@ -165,6 +165,14 @@ func TestEssayFeedback(t *testing.T) {
 	prompt := stub.lastUser.Load().(string)
 	require.Contains(t, prompt, "<<<BAI_LAM_", "bài viết nằm trong khối dữ liệu có ranh giới")
 
+	// đang có lượt thi mở → 409, không gọi LLM, không tốn lượt của giờ
+	structs := stub.structs.Load()
+	r.svc.Lock = &explainLock{locked: true}
+	_, err = r.svc.Feedback(ctx, sv, r.course, v.ID, essay)
+	require.Equal(t, "EXAM_IN_PROGRESS", code(t, err))
+	require.Equal(t, structs, stub.structs.Load())
+	r.svc.Lock = &explainLock{}
+
 	// 9 lần nữa vẫn được (tổng 10), lần 11 → 429 và không tốn lời gọi.
 	for range 9 {
 		_, err = r.svc.Feedback(ctx, sv, r.course, v.ID, essay)

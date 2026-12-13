@@ -33,6 +33,19 @@ func (s *Service) Attendance(ctx context.Context, tc agent.TrustedContext) (agen
 	return agent.Facts{"recorded": int(x.Recorded), "present": int(x.Present), "late": int(x.Late), "excused": int(x.Excused), "absent": int(x.Absent), "recent_absent": recent}, true, nil
 }
 
+// eventVI: tên loại sự kiện bằng tiếng Việt; mã trong DB không được đưa vào lời nhắc vì model có thể chép lại cho sinh viên.
+func eventVI(t store.ParticipationType) string {
+	switch t {
+	case store.ParticipationTypeSPEAK:
+		return "phát biểu"
+	case store.ParticipationTypeBONUS:
+		return "điểm cộng"
+	case store.ParticipationTypePENALTY:
+		return "trừ điểm"
+	}
+	return "khác"
+}
+
 // Participation cài agent.ParticipationSource: số lần phát biểu và tổng điểm cộng ĐÃ GHI (Σ points, decimal; không áp trần — Q10).
 func (s *Service) Participation(ctx context.Context, tc agent.TrustedContext) (agent.Facts, bool, error) {
 	q := store.New(s.Pool)
@@ -49,7 +62,7 @@ func (s *Service) Participation(ctx context.Context, tc agent.TrustedContext) (a
 	}
 	recent := make([]map[string]any, len(rec))
 	for i, r := range rec {
-		recent[i] = map[string]any{"date": r.CreatedAt.In(ict).Format(time.DateOnly), "type": string(r.Type), "points": r.Points.StringFixed(2)}
+		recent[i] = map[string]any{"date": r.CreatedAt.In(ict).Format(time.DateOnly), "type": eventVI(r.Type), "points": r.Points.StringFixed(2)}
 	}
 	return agent.Facts{"speak_count": int(sum.SpeakCount), "points_total": sum.PointsTotal.StringFixed(2), "recent": recent}, true, nil
 }

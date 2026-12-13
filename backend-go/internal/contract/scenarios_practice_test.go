@@ -3,6 +3,7 @@ package contract
 import (
 	"context"
 	"encoding/json"
+	"strings"
 
 	"github.com/google/uuid"
 
@@ -47,6 +48,18 @@ func (r *runner) practiceScenarios(x examRig) {
 	}
 	sv2 := r.rig.token(r.t, sv2ID.String(), auth.RoleStudent)
 	stranger := r.rig.token(r.t, uuid.NewString(), auth.RoleStudent) // không phải thành viên lớp
+	// Sinh viên của kịch bản bài thi vẫn đang mở một lượt thi: «Giải thích thêm» và «Nhận xét» bị khoá với người này (P-11-160). Phần luyện đề dùng sinh viên không thi.
+	inExam := x.sv
+	var svID uuid.UUID
+	if err := db.QueryRow(ctx, `insert into users (email, full_name, role, status, password_hash, email_verified_at) values ($1, 'Người Luyện Đề', 'STUDENT', 'ACTIVE', 'x', now()) returning id`, "ct-pr-"+uuid.NewString()[:8]+"@example.test").Scan(&svID); err != nil {
+		r.t.Fatal(err)
+	}
+	for _, c := range []string{x.cid, x.arch} { // lớp lưu trữ: cho ca COURSE_ARCHIVED
+		if _, err := db.Exec(ctx, `insert into enrollments (course_id, user_id, role_in_course, status, joined_via) values ($1, $2, 'STUDENT', 'ACTIVE', 'ADMIN')`, c, svID); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	x.sv = r.rig.token(r.t, svID.String(), auth.RoleStudent)
 
 	p := "/api/v1/courses/" + x.cid + "/practice"
 	bad := "/api/v1/courses/khong-phai-uuid/practice"
@@ -143,6 +156,11 @@ func (r *runner) practiceScenarios(x examRig) {
 	X := A + "/items/" + it.ID + "/explain"
 	r.must(call{method: "POST", path: X, token: x.sv}, 200)
 	r.must(call{method: "POST", path: X}, 401)
+	for _, c := range []call{{method: "POST", path: X, token: inExam}, {method: "POST", path: A + "/items/" + it.ID + "/feedback", token: inExam, headers: x.idem()}} {
+		if _, b := r.must(c, 409); !strings.Contains(string(b), "EXAM_IN_PROGRESS") {
+			r.t.Fatalf("%s: cần EXAM_IN_PROGRESS, nhận %s", c.path, b)
+		}
+	}
 	r.must(call{method: "POST", path: X, token: x.gv}, 403)
 	r.must(call{method: "POST", path: X, token: sv2}, 404)
 	r.must(call{method: "POST", path: A + "/items/" + uuid.NewString() + "/explain", token: x.sv}, 404)

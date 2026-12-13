@@ -81,7 +81,7 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	lib := &library.Service{Pool: d.DB, Log: d.Log, Lock: a.locker(d)}
 	ag := &agent.Agent{
 		Dir: agent.StoreDirectory{Pool: d.DB, Docs: lib},
-		An: an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, calendarService(d), lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,
+		An:  an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, calendarService(d), lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,
 		Sim:   agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil},
 		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }, Route: func() string { return a.gw.RouteSignature(llm.TaskChat, llm.TaskEmbedding) }},
 	}
