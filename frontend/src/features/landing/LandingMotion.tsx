@@ -123,22 +123,24 @@ export function LandingMotion() {
     }
 
     if (motion) {
-      // hiện theo cuộn, một lần; 146 đếm lên một lần
+      // hiện theo cuộn, một lần; số nguyên `data-count` đếm lên một lần (định dạng vi-VN: 1.000)
+      const fmt = new Intl.NumberFormat("vi-VN");
       const count = (n: HTMLElement) => {
         const to = Number(n.dataset.count);
         const t0 = performance.now();
         const f = (t: number) => {
           const k = Math.min(1, (t - t0) / 1000);
-          n.textContent = String(Math.round(to * (1 - Math.pow(1 - k, 3))));
+          n.textContent = fmt.format(Math.round(to * (1 - Math.pow(1 - k, 3))));
           if (k < 1) requestAnimationFrame(f);
         };
         requestAnimationFrame(f);
       };
+      const enter = $("[data-enter]");
+      if (enter) $$<HTMLElement>("[data-count]", enter).forEach(count); // dải số của màn đầu: đếm cùng lúc màn đầu vào
       let seen = false;
       const show = (el: Element) => {
         el.classList.add("is-in");
-        const n = $<HTMLElement>("[data-count]", el);
-        if (n) count(n);
+        $$<HTMLElement>("[data-count]", el).forEach(count);
       };
       const io = new IntersectionObserver(
         (es) => {
@@ -150,7 +152,8 @@ export function LandingMotion() {
             }
           });
         },
-        { threshold: 0.35 },
+        // ngưỡng 0 + lề dưới −18 %: mục cao hơn màn hình (lưới tính năng ở 390 px) vẫn được đánh dấu khi phần đầu đã vào khung; ngưỡng theo tỉ lệ (0,35) không bao giờ đạt với mục cao gấp ba màn
+        { threshold: 0, rootMargin: "0px 0px -18% 0px" },
       );
       html.classList.add("m-armed"); // trạng thái ẩn chỉ có hiệu lực từ đây: không script thì thấy đủ
       $$("[data-reveal]").forEach((el) => io.observe(el));
