@@ -12,7 +12,7 @@ const TOKEN_RE = /^[0-9a-f-]{36}\.[0-9]+\.[A-Za-z0-9]{16}$/;
 
 export type Stash = { c: string; token: string; at: number };
 
-export function stashFromLocation(syncRouter = false): void {
+export function stashFromLocation(): string | undefined {
   const token = location.hash.slice(1);
   if (!TOKEN_RE.test(token)) return; // không phải token: để nguyên URL (skip link `#main` phải còn tác dụng)
   try {
@@ -20,9 +20,11 @@ export function stashFromLocation(syncRouter = false): void {
   } catch {
     /* kho bị chặn: không có token, màn rơi về ô nhập mã */
   }
-  // Khi mở trực tiếp, listener của Next có thể chưa gắn. Giữ history state lúc đó.
-  history.replaceState(syncRouter ? null : history.state, "", location.pathname + location.search);
+  const route = location.pathname + location.search;
+  // Ghi ngay vào mục vừa mở, giữ state gốc (hash mới có thể không có state của router).
+  History.prototype.replaceState.call(history, history.state, "", route);
   window.dispatchEvent(new Event(STASH_EVENT));
+  return route;
 }
 
 export function readStash(): Stash | null {

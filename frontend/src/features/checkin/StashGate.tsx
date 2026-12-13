@@ -1,23 +1,41 @@
 "use client";
 
-import { useLayoutEffect } from "react";
+import { useEffect, useLayoutEffect, useRef } from "react";
 import { stashFromLocation } from "./stash";
+
+function syncRouter(route: string) {
+  queueMicrotask(() => {
+    const { pathname, search, href } = location;
+    if (pathname + search === route) history.replaceState(null, "", href);
+  });
+}
 
 /** Chạy TRƯỚC `AuthGate` (đứng trước nó trong layout): cất token rồi xoá fragment. */
 export function StashGate() {
-  // Lần dựng đầu; rồi mỗi lần đổi hash (mở liên kết QR mới trong cùng tab) và mỗi lần Safari phục hồi trang từ bfcache (DEF-MOB-05).
+  const initialRoute = useRef<string | undefined>(undefined);
   useLayoutEffect(() => {
-    stashFromLocation();
+    initialRoute.current ??= stashFromLocation();
     const onShow = (e: PageTransitionEvent) => {
-      if (e.persisted) stashFromLocation();
+      if (!e.persisted) return;
+      const route = stashFromLocation();
+      if (route) syncRouter(route);
     };
-    const onHashChange = () => stashFromLocation(true);
-    window.addEventListener("hashchange", onHashChange);
+    // popstate xử lý ngay mục QR, trước khi router hoặc một hash khác đọc URL; hashchange là đường dự phòng.
+    window.addEventListener("popstate", stashFromLocation);
+    window.addEventListener("hashchange", stashFromLocation);
     window.addEventListener("pageshow", onShow);
     return () => {
-      window.removeEventListener("hashchange", onHashChange);
+      window.removeEventListener("popstate", stashFromLocation);
+      window.removeEventListener("hashchange", stashFromLocation);
       window.removeEventListener("pageshow", onShow);
     };
+  }, []);
+  useEffect(() => {
+    const route = initialRoute.current;
+    if (!route) return;
+    initialRoute.current = undefined;
+    // Đợi cả effect App Router gắn patch, rồi đồng bộ URL đã sạch với URL nội bộ của Next.
+    syncRouter(route);
   }, []);
   return null;
 }
