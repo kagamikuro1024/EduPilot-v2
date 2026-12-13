@@ -778,7 +778,7 @@ Không làm: ghi tên người bị tác động, gộp hàng giống nhau (Q-UI
 | --- | --- | --- | --- |
 | S09-1 (F-33) | Mục chọn: nền hồng, vạch đỏ, icon đỏ | nền `surface-strong`, chữ mực 500, icon mực, **không vạch**; rê: nền `surface-subtle` | `aria-current="page"` giữ; phân biệt được khi ảnh thang xám |
 | S09-2 (F-33) | Nhãn nhóm 12 | 13 / 500 `ink-3`; khoảng trên nhóm 16 | 16 mục vừa 1440 × 900, không cuộn |
-| S09-3 (F-24, F-103) | «Toàn hệ thống · INT1006» hai dòng ở 390 | «Toàn hệ thống», một dòng, dài thì `…` (bỏ mã môn là N-4) | thanh trên cao 56 ở 360 và 390 |
+| S09-3 (F-24, F-103) | «Toàn hệ thống · INT1006» hai dòng ở 390 | «Toàn hệ thống», một dòng, dài thì `…` (bỏ mã môn là N-4) | thanh trên cao 56 ở 360 và 390 với cỡ chữ mặc định; ở 200% giữ ngoại lệ S09-4 (P-11-235) |
 | S09-4 (F-24) | Thanh đáy ngắt «Cấu hình LLM» | `short: "Cấu hình"`; chữ lớn 200 % vẫn cho xuống dòng (DEF-R10.8-07) | |
 | S09-5 | Mục đáy đang chọn: vạch và icon đỏ | bỏ vạch; icon và chữ mực, chữ 500 | |
 | S09-6 | Số việc trên thanh bên đỏ | mực; số trên chuông và trên thanh đáy giữ đỏ (chưa đọc) | |
@@ -789,11 +789,11 @@ Không đổi: số mục, thứ tự, nhóm «Hệ thống», mục «Điểm d
 
 | # | Lỗi | Sửa thành | Kiểm |
 | --- | --- | --- | --- |
-| S09-7 (F-09, F-45; câu chữ F-48 ở PR-00) | Mọi hàng có nút, nhãn lẫn lộn, chữ «Mở» | Việc đầu của nhóm đầu: nút chính, nhãn theo bảng dưới. Các hàng thường còn lại có một liên kết phủ và `›`, không nút mở trùng. Hàng thiết lập giữ điều khiển riêng theo S09-8. | một nút đỏ; `today.spec.ts` sửa theo AC mới |
+| S09-7 (F-09, F-45; câu chữ F-48 ở PR-00; P-11-234) | Mọi hàng có nút, nhãn lẫn lộn, chữ «Mở» | Giữ thứ tự. Việc thường đầu tiên có đích nhận nút chính, nhãn theo bảng dưới. Hàng thường có đích còn lại có một liên kết phủ và `›`; hàng không có đích không có nút mở. Hàng thiết lập giữ S09-8, không nhận nút chính. Không có việc thường có đích thì không có nút chính. | Hàng đầu là thiết lập hoặc không có đích: không nhận nút chính. Chỉ có việc thiết lập: không thêm nút. |
 | S09-8 (F-27) | Hàng «thiết lập lớp» có nút phụ trong hàng | **Làm ở PR-03** (P-11-202): tiêu đề là liên kết riêng. «Xem 4 bước», «Bỏ qua» và khối chứa các liên kết bước nằm ngoài liên kết của hàng. Phủ vùng trống, không phủ lên điều khiển hay khối bước. | Tab/Enter trên nút chỉ mở khối; chọn từng bước chỉ đi tới URL của bước, không đi URL cha. K3, K5. |
 | S09-9 (F-14, F-46) | Chín việc cùng trọng lượng | khoảng giữa nhóm 32; chấm chỉ ở nhóm «Gấp» (đỏ: quá hạn, hổ phách: cao) | |
 | S09-10 (F-47) | Hai cột đều có khung | cột phải bỏ `Panel`, để hai `PanelSection` thẳng trên trang; `< 1100` nằm dưới danh sách | |
-| S09-11 | Tiêu đề «Không có việc cần xử lý hôm nay.» | bỏ dấu chấm; thân trang: «Bạn đã xử lý hết việc» | |
+| S09-11 (P-11-234) | Khối rỗng có tiêu đề và dòng «Bạn đã xử lý hết việc» | Chỉ giữ tiêu đề «Không có việc cần xử lý hôm nay». | |
 
 Nhãn của nút chính (`CTA`), thêm cho đủ; loại lạ thì «Xem»:
 
@@ -823,7 +823,7 @@ Nhãn của nút chính (`CTA`), thêm cho đủ; loại lạ thì «Xem»:
 | S09-15 | `/join`: dòng trợ giúp «7 ký tự, không có 0, O, 1, I, L.» | thay bằng câu C-1; gõ ký tự không hợp lệ thì hệ thống bỏ như hiện nay; mã sai báo lỗi tại ô |
 | S09-16 (F-69) | Lời chào nhỏ | theo token mới; không đổi bố cục |
 
-**S09-17 — Trang lỗi (`app/error.tsx`, P-11-214):** bỏ nút «Đặt lại dữ liệu demo» vì người dùng thật có thể hiểu nhầm là mất dữ liệu. Khi tải màn lỗi, giữ cơ chế tự phục hồi một lần như hiện tại. Nếu lỗi còn, màn «Trang này gặp sự cố» chỉ có hai nút «Thử lại» và «Về Hôm nay». Cách mở để chụp theo §6.14.
+**S09-17 — Trang lỗi (`app/error.tsx`, P-11-214, P-11-235):** bỏ nút «Đặt lại dữ liệu demo». Giữ đúng một lần tự phục hồi khi tải màn lỗi. Tự phục hồi thành công thì trở lại màn đang mở; nếu lỗi còn, «Trang này gặp sự cố» chỉ có «Thử lại» và «Về Hôm nay». Kiểm cả hai nhánh; cách mở để chụp theo §6.14.
 
 ### 6.8 PR-10: Các màn còn lại của giảng viên, trợ giảng
 
@@ -838,7 +838,7 @@ Một PR lớn, được tách thành **ba PR con** theo nhóm, vì không chạ
 | S10-3 (F-50) | như trên | khung cuộn 560 | `rowHref` + ảo hoá theo trang làm ở PR-03 (P-11-190); PR-10a chỉ soát lại sau khi đổi cột và bộ lọc | như trên |
 | S10-4 (F-57) | `grading/QueueTab.tsx` | «Đã công bố» lặp; liên kết «Duyệt» cuối hàng; khung cuộn 560 | Bỏ liên kết «Duyệt» trùng, dùng đích của hàng và cuộn cùng trang ở PR-03 (P-11-190). PR-10a chỉ ẩn trạng thái «Đã công bố». | `teacher__grading` |
 | S10-5 (F-18) | `assignments/AssignmentsTab.tsx`, `grading/UnmatchedTab.tsx` | liên kết, nút trong ô đầu | ô đầu là chữ, `rowHref` / `onRowClick`; mở tệp gốc chuyển vào ngăn kéo hoặc menu «⋯» | `teacher__assignments` |
-| S10-6 (F-58) | `questions/QuestionBank.tsx` | 5 ô chọn và ô tìm trải ngang | ô tìm + nút «Bộ lọc» mở `Popover` (`< 720`: `Drawer`) chứa 5 ô; bộ lọc đang áp hiện thành chip có «×» dưới thanh công cụ; «Bỏ lọc» khi ≥ 2 chip. Bộ lọc ghi lên URL (DESIGN §23.3; hiện chỉ `review_status` đọc từ URL) | `teacher__questions` |
+| S10-6 (F-58, P-11-236) | `questions/QuestionBank.tsx` | 5 ô chọn và ô tìm trải ngang | Nút «Bộ lọc» mở `Popover` (`< 720`: `Drawer`) cho 5 bộ lọc: trạng thái duyệt, loại, độ khó, nguồn, chủ đề. Bộ lọc đang áp có chip «×». Ô tìm lưu trên URL nhưng không tính là chip. Từ hai chip có «Bỏ lọc»: xoá 5 bộ lọc, giữ chữ tìm và tham số khác. Giữ lối mở bằng `review_status`; tải lại, Back và Forward đọc lại từ URL. Dùng truy vấn danh sách hiện có. | `teacher__questions` |
 | S10-7 | như trên | nút «Xem thêm» riêng, ô tích 16 px | `pagination`; cả ô cột là vùng bấm | như trên |
 | S10-8 (F-59) | `exam/ExamsHome.tsx` (Staff) | cột hẹp, «Xem kết quả» trôi phải | `kind="work"`; hàng là liên kết có `›`; bỏ chữ «Xem kết quả»; ngày `formatFull`. Sinh viên vẫn `read` | `teacher__exams` |
 | S10-9 | `exam/results/ResultsPage.tsx`, `similarity/SimilarityPage.tsx` | khung cuộn 520; tên tiêu đề dài | cuộn cùng trang; ngày theo 4.2 | dev chụp |
@@ -847,12 +847,12 @@ Một PR lớn, được tách thành **ba PR con** theo nhóm, vì không chạ
 
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
 | --- | --- | --- | --- | --- |
-| S10-10 (F-56) | `gradebook/Gradebook.tsx` | chưa có công thức: dải cảnh báo, khối rỗng, «Xem công thức», «Chốt điểm» khoá | chỉ **một** khối rỗng «Chưa có công thức điểm» + «Thiết lập công thức»; ẩn ba thứ kia. Trợ giảng: khối rỗng không nút | `teacher__gradebook` |
-| S10-11 | như trên | có công thức nhưng chưa xác nhận | dải «Công thức điểm chưa xác nhận» + «Xác nhận công thức»; «Chốt điểm» khoá có lý do; bỏ «Xem công thức» ở đầu trang khi dải này hiện | |
+| S10-10 (F-56, P-11-237) | `gradebook/Gradebook.tsx` | chưa có bản công thức, dù đã có quy chế | Một khối rỗng «Chưa có công thức điểm». Giảng viên có «Thiết lập công thức», trợ giảng không có nút. Không có dải cảnh báo, nút «Xem công thức» hay «Chốt điểm». | `teacher__gradebook` |
+| S10-11 (P-11-237) | như trên | đã có bản công thức nhưng chưa xác nhận | Dải «Công thức điểm chưa xác nhận». Giảng viên có liên kết «Xác nhận công thức» sang màn công thức, không xác nhận ngay; «Chốt điểm» khoá có lý do. Trợ giảng chỉ có «Xem công thức» trong dải để đọc, không có lệnh xác nhận hoặc chốt. Không lặp «Xem công thức» ở đầu trang. | |
 | S10-12 | `Gradebook.module.css` `.missLink, .cellOff, .drift` | chữ `--ep-amber` chỉ đạt 3,6 | `--ep-amber-text` | |
 | S10-13 | bảng | – | **giữ** khung cuộn hai chiều riêng (Q-UI-12), đầu bảng và cột tên dính; `gradebook.spec.ts:398–417` giữ nguyên | |
 | S10-14 | `gradebook/GradeScheme.tsx` | khối đang chọn có vạch đỏ, đoạn trích nền hồng | nền `surface-strong`; đoạn trích `yellow-soft` | `teacher__gradebook_scheme` |
-| S10-15 (F-61) | `documents/RealDocuments.tsx` | hai khung; vùng thả trùng nút | một khung. Bỏ vùng thả cố định; kéo tệp vào **bất kỳ đâu trên trang** thì hiện lớp phủ viền đứt `ink` với chữ «Thả tệp để tải lên». Nút «Tải tài liệu lên» giữ. `data-part="dropzone"` chuyển sang vùng trang | `teacher__documents` |
+| S10-15 (F-61, P-11-238) | `documents/RealDocuments.tsx` | hai khung; vùng thả trùng nút | Một khung. Chỉ khi kéo tệp vào vùng nội dung Tài liệu, hiện lớp phủ viền đứt `ink` và chữ «Thả tệp để tải lên». Không bắt kéo chữ, liên kết hoặc kéo ngoài màn. Nút «Tải tài liệu lên» giữ; `data-part="dropzone"` chuyển sang vùng nội dung. Tệp thả dùng cùng quyền, kiểm loại/cỡ và hàng đợi của nút tải, mặc định Bài giảng. Thả một lần không tải lặp; tệp sai không gọi upload. | `teacher__documents` |
 | S10-16 (F-62) | như trên | mỗi hàng một ô chọn, hai công tắc | Cột chữ: Loại · Tuần · Trợ lý AI («Dùng» / «Không») · Sinh viên («Hiện» / «Ẩn») · Trạng thái (chỉ khi khác «Sẵn sàng») · Cập nhật. Menu «⋯»: «Đổi loại» (menu con), «Ngừng dùng cho Trợ lý AI» / «Dùng cho Trợ lý AI», «Ẩn với sinh viên» / «Hiện cho sinh viên», rồi các mục cũ. Giữ quyền **từng lệnh** theo ghi chú dưới; khi khoá, nêu lý do. «Hoàn tác» dùng `version` của phản hồi vừa nhận. | |
 | S10-17 | như trên | `ANSWER_KEY` có hai dòng dưới tên | giữ nguyên văn (DESIGN §14.14), gộp một dòng ngăn bằng « · » | |
 | S10-18 | như trên | bấm tên mở ngăn đoạn | `onRowClick`; ô tên là chữ | |
@@ -874,17 +874,17 @@ S10-16: ở lớp gốc, các lệnh giữ quyền và điều kiện trạng th
 
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
 | --- | --- | --- | --- | --- |
-| S11-1 (F-76) | `assignments/StudentAssignmentList.tsx` | nút đỏ ở mọi hàng cần nộp | Cả hàng là liên kết có `›`. Chỉ bài **chưa nộp có hạn gần nhất chưa qua** có nút chính «Nộp bài» (`now ≤ due_at`). Sau hạn, chỉ mở chi tiết qua liên kết; nút chính chuyển sang bài hợp lệ kế tiếp hoặc biến mất nếu không còn bài (P-11-183, P-11-204). Tính lại khi qua hạn gần nhất và khi tab hoạt động lại, không tải lặp danh sách. | đồng hồ giả: trước, đúng và sau hạn; thử có/không có bài kế tiếp |
+| S11-1 (F-76) | `assignments/StudentAssignmentList.tsx` | nút đỏ ở mọi hàng cần nộp | Cả hàng là liên kết có `›`. Chỉ bài chưa nộp có hạn gần nhất chưa qua có nút chính «Nộp bài» (`now ≤ due_at`); trùng hạn thì chọn hàng đứng trước theo thứ tự đang hiển thị. Sau hạn vẫn mở chi tiết qua liên kết; nút chuyển sang bài hợp lệ kế tiếp hoặc biến mất. Tính lại khi qua hạn và khi tab hoạt động lại, không tải lặp danh sách (P-11-183, P-11-204, P-11-239). | đồng hồ giả: trước, đúng, sau hạn; thử trùng hạn và có/không có bài kế tiếp |
 | S11-2 | như trên | hạn nộp | «Hạn Thứ Hai, 21/09 · 14:00 · còn 2 ngày»; quá hạn: chữ đỏ «Quá hạn 1 ngày» | |
 | S11-3 (F-77) | `assignments/StudentAssignment.tsx`, `.module.css` | đề 14 px, dòng dài | thân đề 16, rộng tối đa 72ch. Hạn, điểm tối đa, số lần nộp thành `DefinitionList columns={2}` ngay dưới tiêu đề | `student__assignments_<id>` |
 | S11-4 (F-77) | như trên | vùng thả nền hồng, trạng thái trôi dưới nút | vùng thả: viền đứt `control-border`, nền trong suốt; đang kéo: viền `ink`, nền `surface-subtle`. Trạng thái nộp đứng cạnh tiêu đề «Bài nộp của bạn» (`PanelSection action`), vẫn `role="status"` | |
 | S11-5 | như trên | `font-weight: 680` ở điểm | 600; điểm và tổng giữ nguyên giá trị máy chủ | |
-| S11-6 (F-80) | `exam/ExamsHome.tsx` (SV) | «Bạn không làm bài này» cạnh «Đã có điểm» | nhóm «Đã có điểm»: có điểm thì bên phải «8,5 / 10» 16 / 500; không làm thì chữ `ink-2` «Không làm bài», không ghi 0. Hàng có việc để làm là liên kết; nút chính chỉ ở bài đang mở sắp đóng nhất («Bắt đầu làm bài» / «Tiếp tục»), giữ tooltip «Đồng hồ chạy ngay khi bấm.» | `student__exams` |
+| S11-6 (F-80, P-11-239) | `exam/ExamsHome.tsx` (SV) | «Bạn không làm bài này» cạnh «Đã có điểm» | Nhóm «Đã có điểm»: điểm đã công bố hiện bên phải, dạng «8,5 / 10» 16 / 500; điểm 0 vẫn hiện 0. Không có lượt thì «Không làm bài»; có lượt chưa có điểm thì «Chưa có điểm», chữ `ink-2`. Hàng có đích là liên kết. Toàn trang, kể cả khi gộp lớp, chỉ bài còn làm được sắp hết hạn nhất có nút chính. Dùng hạn của lượt nếu đang làm, giờ đóng bài nếu chưa bắt đầu; bỏ lượt đã hết hạn khỏi lựa chọn nút chính. Giữ tooltip «Đồng hồ chạy ngay khi bấm.» cho «Bắt đầu làm bài». Không đổi DTO/API. | `student__exams` |
 | S11-7 (F-81) | `checkin/CheckinScreen.tsx:346` | lớp không dùng mã | khối rỗng «Lớp này không điểm danh bằng mã» + câu C-2 ở `hint` | `student__checkin` |
 | S11-8 (F-83) | `library/RealLibrary.tsx` | nhãn PDF to, nút «Xem» lặp | cả hàng là liên kết có `›`; bỏ nút «Xem»; loại tệp 13 `ink-3` ở dòng meta; menu «⋯» giữ «Hỏi AI về tài liệu» → «Hỏi Trợ lý AI» | `student__library` |
 | S11-9 | `library/RealLibraryDetail.tsx` | nút «Hỏi AI…» | «Hỏi Trợ lý AI» | `student__library_<id>` |
 | S11-10 (F-84) | `me/RealMe.tsx` | câu «Phát biểu 3 lần · +0,75.» có dấu chấm thừa; biểu đồ bằng nhau | Bỏ dấu chấm. Nếu mọi tuần bằng nhau, chỉ bỏ biểu đồ, giữ đúng một dòng «Tuần này: {this_week_minutes} phút». Nếu khác nhau, giữ biểu đồ và một dòng số tuần này. Không có mẫu thì không dựng biểu đồ hay suy ra 0; giữ trạng thái chưa đo, hoặc số tuần này nếu máy chủ có trả. | toàn 0, toàn 30, khác nhau và không có mẫu |
-| S11-11 (F-85) | `settings/security/DevicesSection.tsx` | 11 dòng | «Thiết bị này» đầu tiên, rồi 3 phiên mới nhất; còn nữa: nút chữ «Xem tất cả (11)» mở tại chỗ. «Thiết bị này» `ink-2`. «Đăng xuất mọi thiết bị khác» nút chữ `danger` | `student__settings` |
+| S11-11 (F-85, P-11-240) | `settings/security/DevicesSection.tsx` | 11 dòng | «Thiết bị này» đứng đầu, sau đó tối đa 3 phiên khác theo lần dùng cuối, mới trước. Chỉ có nút «Xem tất cả (N)» khi còn phiên ẩn; N là tổng số phiên còn hiệu lực, gồm thiết bị này. Mở tại chỗ. «Thiết bị này» dùng `ink-2`. Nút chữ `danger` «Đăng xuất mọi thiết bị khác» áp cả các phiên ẩn. | `student__settings` |
 | S11-12 | `practice/PracticeHistory.tsx`, màn làm bài | dấu đỏ ở câu đang xem, thanh tiến độ | theo 3.2; không đổi bố cục | `student__practice_history` |
 
 ### 6.10 PR-12: Các màn còn lại của quản trị
@@ -892,15 +892,15 @@ S10-16: ở lớp gốc, các lệnh giữ quyền và điều kiện trạng th
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
 | --- | --- | --- | --- | --- |
 | S12-1 (F-88) | `observability/AdminView.tsx` | «24 giờ qua» là hai dòng chữ nối bằng chấm | `DefinitionList columns={2}`: Yêu cầu · Phản hồi (95 %) · Lỗi · Dự phòng · Chi phí · Chấm bài đang chờ · Chấm bài đang chạy · Lỗi hết lượt thử · Chấm một bài (95 %). Giữ `data-part="obs-today"`, `obs-grading`. Không ô số lớn | `admin__observability` |
-| S12-2 (F-89) | như trên | Thành `Toolbar`, dưới tiêu đề «Yêu cầu». Chỉ lọc danh sách yêu cầu, không đổi số trong «24 giờ qua» hay số hàng đợi. | |
+| S12-2 (F-89) | như trên | Thành `Toolbar`, dưới tiêu đề «Yêu cầu». Chỉ lọc danh sách yêu cầu, không tải lại tổng quan hay đổi số trong «24 giờ qua» và hàng đợi. | |
 | S12-3 (F-87) | như trên | sáu mục, sáu khung | gộp: «24 giờ qua» · «7 ngày qua» (bảng theo ngày rồi bảng chi phí theo tác vụ, hai `PanelSection`) · «Quyết định nhanh» · «Yêu cầu». Thư lỗi chỉ hiện khi có | |
-| S12-4 (F-90) | như trên | Theo 5.8 và `pagination`. «24 giờ qua» chỉ rỗng khi cả lượt gọi lẫn số liệu chấm bài không có gì cần hiện. | `requests=0`, `days=[]`, `queue_depth>0`: vẫn hiện «Chấm bài đang chờ». |
+| S12-4 (F-90, P-11-241) | như trên | Xét rỗng riêng từng khối. «24 giờ qua» vẫn hiện khi có lượt gọi hoặc có bài đang chờ, đang chạy, lỗi hết lượt thử hay có số liệu lượt chấm. «7 ngày qua» xét dữ liệu của chính khối. Tổng quan rỗng không che «Quyết định nhanh» hay «Yêu cầu». Trạng thái rỗng theo 5.8; danh sách «Yêu cầu» dùng `pagination`. | Không có lượt gọi: kiểm riêng có bài chờ, bài đang chạy, bài lỗi hoặc có số liệu lượt chấm. Khi tổng quan rỗng, kiểm hai khối độc lập vẫn hiện dữ liệu. |
 | S12-5 | `observability/RequestDrawer.tsx`, màn Quan sát AI của giảng viên | p95, ngày tự định dạng | bảng từ 4.1, ngày 4.2 | `teacher__observability` |
 | S12-6 (F-92) | `admin/AdminUsers.tsx` | «Đang dùng» lặp | chỉ hiện «Đã khoá», «Chờ nhận lời mời» | `admin__admin_users` |
 | S12-7 (F-93) | như trên | nhãn ô tìm lệch hàng | bỏ nhãn nhìn thấy, `aria-label="Tìm người dùng"`; ô tìm đứng đầu thanh công cụ, bộ chọn vai sau nó | |
 | S12-8 (F-94) | như trên | điện thoại: tiền tố, menu lệch | dòng 1 tên; dòng 2 «email · vai · lần cuối»; «⋯» góc phải trên. «Gửi lại lời mời» vào menu | |
 | S12-9 (F-91) | `admin/AdminCourses.tsx` | – | chỉ áp token, `pagination`; trạng thái chỉ hiện khi đã lưu trữ | `admin__admin_courses` |
-| S12-10 (F-102) | `settings/IntegrationsSettings.tsx`, `settings.module.css` | nút nhỏ, «Bật» xa công tắc | «Bật» là `SettingRow` đầu khối; ô nhập lưới 2 cột; «Lưu» nút chính cỡ thường, «Kiểm tra kết nối» nút phụ; **mỗi khối một nút chính** vì là ba biểu mẫu độc lập. Placeholder `imap.truong.edu.vn` | `admin__settings_integrations`, `teacher__settings_integrations` |
+| S12-10 (F-102, P-11-242) | `settings/IntegrationsSettings.tsx`, `settings.module.css` | nút nhỏ, «Bật» xa công tắc | Chỉ IMAP và Teams khi có quyền sửa: `SettingRow` «Bật» đầu khối, ô nhập hai cột, «Lưu» là nút chính, «Kiểm tra kết nối» là nút phụ. IMAP dùng placeholder `imap.truong.edu.vn`. SMTP giữ chỉ đọc, không thêm form hay API. Giữ quyền, các lối thử/đồng bộ hiện có và luật khoá của Teams khi chưa bật. | `admin__settings_integrations`, `teacher__settings_integrations` |
 
 ### 6.11 PR-13: Chat riêng (làm sau khi các việc AI đang mở lên `main`)
 
@@ -923,11 +923,11 @@ Tệp: `settings/llm/ProviderSection.tsx`, `ProviderForm.tsx`, `DecisionSection.
 | # | Lỗi | Sửa thành |
 | --- | --- | --- |
 | S14-1 (F-98, F-16) | Thẻ trong thẻ, hai nút thêm | Với loại nhà cung cấp chưa có: một lối thêm đúng loại, không lặp nút cho cùng việc. Chỉ có Jev chưa phải đã có nhà cung cấp cho chat; chỉ có nhà cung cấp chat không được làm mất lối thêm mô hình quyết định. |
-| S14-2 (F-99) | «Mặc định máy chủ» sáu lần | Chỉ thu gọn phần **tóm tắt dự phòng**: chưa đổi tác vụ nào thì một dòng «Tất cả tác vụ dùng mặc định máy chủ»; nếu đã đổi một phần thì liệt kê tác vụ đã đổi và «Các tác vụ khác dùng mặc định máy chủ». Bảng chọn mô hình chính giữ đủ các tác vụ cho lần cấu hình đầu. Kiểm chưa có nhà cung cấp, chỉ Jev, chỉ chat và cấu hình một phần. |
+| S14-2 (F-99, P-11-243) | «Mặc định máy chủ» sáu lần | Chỉ thu gọn tóm tắt dự phòng: chưa đổi thì «Tất cả tác vụ dùng mặc định máy chủ»; đã đổi một phần thì liệt kê tác vụ đã đổi và «Các tác vụ khác dùng mặc định máy chủ». Giữ đủ tác vụ ở bảng chọn mô hình chính. Tác vụ chưa có mô hình chính: chọn ở bảng đó trước. Khi đã có mô hình chính, không bỏ lối thêm dự phòng đầu tiên, Lên/Xuống hoặc Bỏ. Không cho chọn Jev trong chuỗi chat. |
 | S14-3 (F-100) | Hàng Quyết định nhanh lệch | `SettingRow`: nhãn · trạng thái («Bật ở 2 lớp») · công tắc; «Cài đặt nâng cao», «Theo lớp» vào menu «⋯» của dòng |
 | S14-4 (F-12) | Nhãn «Đang bật / Đang tắt» cạnh công tắc | bỏ nhãn nhìn thấy, `aria-label` «Bật {tên}» |
 | S14-5 (F-101) | «Test kết nối», «Độ trễ p95» | bảng từ 4.1 |
-| S14-6 (F-101) | «Đổi hạn mức» nằm riêng dòng dưới | cùng hàng với con số, bên phải. Thanh mức dùng: mực; ≥ 80 % hổ phách; 100 % đỏ |
+| S14-6 (F-101, P-11-243) | «Đổi hạn mức» nằm riêng dòng dưới | Đặt «Đổi hạn mức» bên phải con số. Dùng tỷ lệ trước khi làm tròn: dưới 80% màu mực, từ 80% đến dưới 100% màu hổ phách, từ 100% màu đỏ. Thanh dài tối đa 100%; không có hạn mức thì không vẽ thanh. Không đổi cách tính hoặc cưỡng chế ngân sách. |
 | S14-7 | Dòng chi tiêu là một câu dài | `DefinitionList columns={2}`: Hôm nay · Tháng này |
 | S14-8 | Giảng viên chỉ xem | không nút, không công tắc; giá trị là chữ |
 

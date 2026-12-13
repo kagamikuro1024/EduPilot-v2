@@ -94,14 +94,14 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 06 | US-UIR-06 | M | 03 | `features/practice/*` |
 | 07 | US-UIR-07 | M | 02 | `features/members/*Settings*`, `*Section.tsx` |
 | 08 | US-UIR-08 | M | 03 | `features/admin/AdminAudit.tsx`, `auditLabels.ts` |
-| 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx` |
-| 10a | US-UIR-10 | M | 03 | `students`, `grading`, `assignments/AssignmentsTab.tsx`, `questions`, `exam` (phần Staff) |
-| 10b | US-UIR-10 | M | 03 | `gradebook`, `documents`, `calendar` |
+| 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx`, `app/error.tsx`. Kiểm cả hai nhánh tự phục hồi ở S09-17. |
+| 10a | US-UIR-10 | M | 03 | `students`, `grading`, `assignments/AssignmentsTab.tsx`, `questions`, `exam` (phần Staff). Kiểm URL bộ lọc theo S10-6. |
+| 10b | US-UIR-10 | M | 03 | `gradebook`, `documents`, `calendar`. Kiểm Sổ điểm theo vai, thả tệp trong vùng nội dung Tài liệu. |
 | 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox` |
-| 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security` |
-| 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx` |
+| 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm trùng hạn, gộp lớp và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
+| 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối Quan sát khi tổng quan rỗng; không đổi quyền hay các lối thử/đồng bộ Tích hợp. |
 | 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`) |
-| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*` |
+| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau khi thu gọn tóm tắt, mức dùng qua ngưỡng và khi không có hạn mức. |
 | 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7 |
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
