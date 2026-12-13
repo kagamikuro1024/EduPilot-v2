@@ -74,12 +74,13 @@ func (r *runner) insightScenarios(x examRig) {
 	db := r.rig.deps.DB
 	none := "00000000-0000-7000-8000-000000000000"
 	base := "/api/v1/courses/" + x.cid + "/insights/knowledge-gap"
+	frozen := r.rateWindow()
 	gen := func(who string, days int, want int) {
 		body := ""
 		if days > 0 {
 			body = fmt.Sprintf(`{"period_days":%d}`, days)
 		}
-		r.must(call{method: "POST", path: base + "/generate", token: who, headers: x.idem(), body: body}, want)
+		r.mustAt(call{method: "POST", path: base + "/generate", token: who, headers: x.idem(), body: body}, want, frozen)
 	}
 
 	r.must(call{method: "GET", path: base + "/latest", token: x.gv}, 404)

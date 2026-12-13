@@ -7,10 +7,12 @@ import (
 	"log/slog"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/edupilot/backend-go/internal/platform/clock"
 	"github.com/edupilot/backend-go/internal/thread"
 )
 
@@ -42,6 +44,7 @@ func (r *rig) verifiedWithVector(i int) (uuid.UUID, string) {
 func TestSimilarConfirmed(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
+	r.svc.Clock = clock.NewFake(time.Now().UTC()) // đứng yên: hạn mức THREAD_SUGGEST_RPM (ô phút) không bị cắt đôi khi qua phút thật
 	ctx := t.Context()
 	var embeds atomic.Int32
 	cur := unitVec(0)

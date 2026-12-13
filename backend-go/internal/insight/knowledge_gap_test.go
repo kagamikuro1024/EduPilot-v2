@@ -20,6 +20,7 @@ import (
 	"github.com/edupilot/backend-go/internal/insight"
 	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/llm"
+	"github.com/edupilot/backend-go/internal/platform/clock"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 	"github.com/edupilot/backend-go/internal/privacy"
 	"github.com/edupilot/backend-go/internal/testutil"
@@ -488,6 +489,8 @@ func TestKnowledgeGap(t *testing.T) {
 func TestKnowledgeGapGenerateGates(t *testing.T) {
 	r := newRig(t, 13)
 	ctx := t.Context()
+	// Đồng hồ đứng yên: các lần Generate luôn rơi vào MỘT ô giờ của trần 3 việc / giờ / lớp, không bị cắt đôi khi qua giờ thật.
+	r.svc.Clock = clock.NewFake(time.Now().UTC())
 
 	// < 20 câu → 409 NOT_ENOUGH_DATA, không xếp việc
 	for k := range 5 {

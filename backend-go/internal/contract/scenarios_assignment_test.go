@@ -280,8 +280,9 @@ func (r *runner) studentSubmitScenarios(x examRig, base, A, aid string) {
 	r.must(call{method: "POST", path: A + "/submit", token: x.sv, headers: x.idem(), body: `{"upload_id":"` + p.UploadID + `"}`}, 409)
 	// hạn 10 lượt presign / phút / người → 429
 	got429 := false
+	frozen := r.rateWindow()
 	for range 30 {
-		if st, _, _ := r.do(call{method: "POST", path: A + "/submit/presign", token: x.sv, body: body("bai.txt", len(data))}); st == http.StatusTooManyRequests {
+		if st, _, _ := r.doAt(call{method: "POST", path: A + "/submit/presign", token: x.sv, body: body("bai.txt", len(data))}, frozen); st == http.StatusTooManyRequests {
 			got429 = true
 			break
 		}

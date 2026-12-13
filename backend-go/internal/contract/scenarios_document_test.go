@@ -144,8 +144,9 @@ func (r *runner) documentScenarios(x examRig) {
 
 	// 1 (tiếp): hạn 10 lượt presign / phút / người → 429.
 	got429 := false
+	frozen := r.rateWindow()
 	for range 30 {
-		if st, _, _ := r.do(call{method: "POST", path: pre, token: x.ta, body: good}); st == http.StatusTooManyRequests {
+		if st, _, _ := r.doAt(call{method: "POST", path: pre, token: x.ta, body: good}, frozen); st == http.StatusTooManyRequests {
 			got429 = true
 			break
 		}

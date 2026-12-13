@@ -206,7 +206,12 @@ func (r *runner) add(o Observation) {
 
 func (r *runner) must(c call, want int) (http.Header, []byte) {
 	r.t.Helper()
-	st, h, b := r.do(c)
+	return r.mustAt(c, want, r.rig.srv.URL)
+}
+
+func (r *runner) mustAt(c call, want int, base string) (http.Header, []byte) {
+	r.t.Helper()
+	st, h, b := r.doAt(c, base)
 	if st != want {
 		r.t.Fatalf("%s %s → %d (cần %d): %s", c.method, c.path, st, want, b)
 	}
@@ -319,14 +324,24 @@ func (rg *rig) freshIP(t *testing.T) string {
 	return fmt.Sprintf("198.19.%d.%d", seq>>8, seq&255)
 }
 
+// rateWindow dùng router thật và các kho của rig; chỉ truyền đồng hồ đứng yên cho đoạn kiểm hạn mức.
+func (r *runner) rateWindow() string {
+	deps := r.rig.deps
+	deps.Clock = clock.NewFake(time.Now())
+	srv := httptest.NewServer(httpapi.NewRouter(deps))
+	r.t.Cleanup(srv.Close)
+	return srv.URL
+}
+
 // exhaust gọi c (với IP riêng) tới khi gặp 429; fail nếu 80 lần mà chưa thấy. Trả số lần gọi.
 func (r *runner) exhaust(c call) int {
 	r.t.Helper()
 	saved := r.xff
 	defer func() { r.xff = saved }()
 	r.freshIP()
+	base := r.rateWindow()
 	for i := 1; i <= 80; i++ {
-		if st, _, _ := r.do(c); st == 429 {
+		if st, _, _ := r.doAt(c, base); st == 429 {
 			return i
 		}
 	}
@@ -772,15 +787,12 @@ func (r *runner) passwordScenarios() {
 // Giữ đồng hồ riêng của gateway tại đầu một cửa sổ; 61 yêu cầu không thể bị chia qua hai phút.
 func (r *runner) refreshThrottle() {
 	r.t.Helper()
-	deps := r.rig.deps
-	deps.Clock = clock.NewFake(time.Now().Truncate(time.Minute))
-	srv := httptest.NewServer(httpapi.NewRouter(deps))
-	defer srv.Close()
+	base := r.rateWindow()
 	r.freshIP()
 	c := call{method: "POST", path: "/api/v1/auth/refresh", headers: map[string]string{"Origin": "https://localhost"}}
-	limit := deps.Cfg.AuthRefreshIPPerMin
+	limit := r.rig.deps.Cfg.AuthRefreshIPPerMin
 	for i := 1; i <= limit+1; i++ {
-		st, headers, b := r.doAt(c, srv.URL)
+		st, headers, b := r.doAt(c, base)
 		var problem struct {
 			Code string `json:"code"`
 		}
