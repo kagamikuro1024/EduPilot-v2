@@ -260,6 +260,9 @@ func BestCosine(hits []rag.Hit) float64 {
 
 // ToolBacked cho biết intent đã trả dữ liệu từ tool Go (độ tin cậy 1,000: số liệu lấy từ cơ sở dữ liệu, không phải suy đoán).
 func (o Outcome) ToolBacked() bool {
+	if o.Lead != "" { // phần model viết là câu trả lời từ tài liệu: chấm theo tài liệu
+		return false
+	}
 	switch o.Plan {
 	case IntentGradeFormula, IntentAttendance, IntentParticipation, IntentGrade, IntentWhatIf, IntentExamSchedule, IntentUpcoming, IntentLibrary:
 		return len(o.Blocks) > 0 || len(o.Sources) > 0
@@ -283,7 +286,7 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 	case o.ToolBacked():
 		m.RetrievalScore, m.Groundedness = one, one
 		m.Confidence = decimal.NullDecimal{Decimal: one.Round(3), Valid: true}
-	case o.Plan == IntentCourseQA && len(o.Hits) > 0:
+	case (o.Plan == IntentCourseQA || o.Lead != "") && len(o.Hits) > 0:
 		refused := IsRefusal(answer)
 		m.RetrievalScore, m.Groundedness = o.Sim.Retrieval(BestCosine(o.Hits)), Groundedness(answer, o.Hits)
 		if refused || !hasCitation(answer, len(o.Hits)) { // không dẫn nguồn nào = không có căn cứ (P-11-18 d); từ chối = chưa trả lời được (b)

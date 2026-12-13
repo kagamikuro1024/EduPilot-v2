@@ -29,9 +29,12 @@ func followUpOf(in Input) string {
 	if !followShape(in.Text) {
 		return ""
 	}
-	known := map[string]bool{}
-	for i := len(in.History) - 1; i >= 0; i-- {
-		m := in.History[i]
+	known, hist := map[string]bool{}, in.Prior
+	if hist == nil {
+		hist = in.History
+	}
+	for i := len(hist) - 1; i >= 0; i-- {
+		m := hist[i]
 		for _, w := range foldWords(m.Content) {
 			known[w] = true
 		}
@@ -59,4 +62,50 @@ func followShape(text string) bool {
 
 func foldWords(s string) []string {
 	return strings.FieldsFunc(auth.Fold(s), func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') })
+}
+
+var reScoreFollow = regexp.MustCompile(`\b(cuoi ky|giua ky|qua trinh|hang tuan|tong ket|diem|buoi|ngay|may|bao nhieu|neu|lan)\b`)
+
+// scoreFollowUp: câu nối tiếp của một câu hỏi về dữ liệu cá nhân vẫn do Go trả lời. Trả ý định và chữ để đọc thành phần / giả định; "" = không phải.
+func scoreFollowUp(prev, text string) (Intent, string) {
+	p := DetectIntent(prev)
+	s := scoreText(text)
+	if !reScoreFollow.MatchString(s) {
+		return "", ""
+	}
+	switch p {
+	case IntentWhatIf, IntentGrade:
+		got, bare := assumedScores(s)
+		if len(got)+len(bare) > 0 && reIfWord.MatchString(s) {
+			return IntentWhatIf, text
+		}
+		if p == IntentGrade {
+			return IntentGrade, text
+		}
+	case IntentAttendance, IntentParticipation:
+		return p, text
+	}
+	return "", ""
+}
+
+var (
+	reClause    = regexp.MustCompile(`[,;?!.\n]+(?:\s|$)|\s+(?:và|rồi|với lại|còn|va|roi|voi lai|con)\s+`)
+	reKnowledge = regexp.MustCompile(`\b(la gi|the nao|tai sao|vi sao|ra sao|khac (nhau|gi)|giai thich|dinh nghia|so sanh|vi du|gom nhung|hoat dong)\b`)
+)
+
+// knowledgePart: phần hỏi kiến thức của câu ghép («điểm giữa kỳ của em bao nhiêu, và tường lửa là gì?» → «tường lửa là gì»). "" = không có.
+func knowledgePart(text string) string {
+	var keep []string
+	for _, c := range reClause.Split(text, -1) {
+		c = strings.TrimSpace(c)
+		k := keyText(c)
+		if c == "" || DetectIntent(c) != IntentCourseQA || !reKnowledge.MatchString(k) || hasPersonalKeyword(c) || refersSelf(c) && len(strings.Fields(k)) < 5 {
+			continue
+		}
+		if got, bare := assumedScores(scoreText(c)); len(got) > 0 || len(bare) > 0 && reTotalAsk.MatchString(scoreText(c)) {
+			continue
+		}
+		keep = append(keep, c)
+	}
+	return strings.Join(keep, ". ")
 }

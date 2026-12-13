@@ -53,7 +53,7 @@ var (
 	reOutcome   = regexp.MustCompile(`\b(ket qua|tong ket)\b`)
 	reStudyWord = regexp.MustCompile(`\b(diem|hoc|bai|thi|kiem tra|mon|lop|ky)\b`)
 	reNotAbsent = regexp.MustCompile(`\bnghi (viec|le|he|tet|mat|duong|huu|ngoi|trua|ti|choi)\b|\bvang (khach|nguoi|ve)\b`)
-	reAbsent    = regexp.MustCompile(`\b(vang|diem danh|chuyen can)\b`)
+	reAbsent    = regexp.MustCompile(`\b(vang|diem danh|chuyen can|ghi (la )?(di )?muon|di (hoc )?muon (lan|may|buoi|bao nhieu))\b`)
 	reDayOff    = regexp.MustCompile(`\bnghi\b`)
 	reClassUnit = regexp.MustCompile(`\b(buoi|tiet|hoc|lop|phep)\b`)
 )

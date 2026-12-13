@@ -124,7 +124,7 @@ func TestDirectExamScore(t *testing.T) {
 	d.exams = nil
 	require.Equal(t, "Bạn chưa có bài thi nào được công bố điểm.", r.direct(t, "Bài kiểm tra tuần 9 em được mấy điểm?").Canned)
 	r, _ = directRig(t)
-	require.NotNil(t, r.respond(t, "Điểm giữa kỳ của em là bao nhiêu").Stream, "điểm thành phần đi công cụ điểm học phần")
+	require.NotEmpty(t, r.respond(t, "Điểm giữa kỳ của em là bao nhiêu").Canned)
 	require.EqualValues(t, 1, r.spy.grade.Load())
 }
 

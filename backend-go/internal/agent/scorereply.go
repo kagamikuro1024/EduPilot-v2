@@ -1,0 +1,341 @@
+package agent
+
+import (
+	"encoding/json"
+	"fmt"
+	"regexp"
+	"strings"
+	"time"
+
+	"github.com/edupilot/backend-go/internal/grade"
+)
+
+// Câu trả lời về điểm, chuyên cần, điểm cộng, công thức: Go dựng từ kết quả của tool. Model không thấy và không tính con số nào (luật 5).
+
+func decodeFacts(f Facts, v any) error {
+	raw, err := json.Marshal(f)
+	if err != nil {
+		return fmt.Errorf("agent: mã hoá dữ liệu: %w", err)
+	}
+	if err := json.Unmarshal(raw, v); err != nil {
+		return fmt.Errorf("agent: đọc dữ liệu: %w", err)
+	}
+	return nil
+}
+
+// vi: dấu thập phân tiếng Việt cho chuỗi số do Go tính.
+func vi(s string) string { return strings.Replace(trimZeros(s), ".", ",", 1) }
+
+func trimZeros(s string) string {
+	if !strings.Contains(s, ".") {
+		return s
+	}
+	return strings.TrimRight(strings.TrimRight(s, "0"), ".")
+}
+
+func viDate(s string) string {
+	if t, err := time.Parse(time.DateOnly, s); err == nil {
+		return t.Format("02/01/2006")
+	}
+	return s
+}
+
+var (
+	reAskFinal  = regexp.MustCompile(`\bcuoi ky\b`)
+	reAskMid    = regexp.MustCompile(`\bgiua ky\b`)
+	reAskWeekly = regexp.MustCompile(`\b(hang tuan|kiem tra tuan|chuyen can|bai tap)\b`)
+	reAskQT     = regexp.MustCompile(`\b(qua trinh|40 phan tram|phan 40)\b|40%`)
+	reAskTotal  = regexp.MustCompile(`\b(tong ket|hoc phan|xep loai|diem chu|chu gi|qua mon|truot mon|gpa)\b`)
+	reAskAll    = regexp.MustCompile(`\b(tung|cac|het|tat ca|liet ke|bang diem|thanh phan)\b`)
+	reAskWhy    = regexp.MustCompile(`\b(sao|vi sao|tai sao|cach tinh|tinh the nao|thap)\b`)
+)
+
+// componentAsked: thành phần có được nêu tên trong câu không (so tên của lớp và các cách gọi chung).
+func componentAsked(s string, c grade.MeComponent) bool {
+	n := scoreText(c.Name)
+	switch {
+	case strings.Contains(s, n):
+		return true
+	case reAskFinal.MatchString(n):
+		return reAskFinal.MatchString(s)
+	case reAskMid.MatchString(n):
+		return reAskMid.MatchString(s)
+	}
+	m := reAskWeekly.FindString(s)
+	return m != "" && strings.Contains(n, m)
+}
+
+func componentLine(c grade.MeComponent) string {
+	switch {
+	case c.Score != "":
+		return c.Name + ": " + vi(c.Score)
+	case c.Status == "PUBLISHED":
+		return c.Name + ": bạn không có điểm"
+	}
+	return c.Name + ": chưa công bố"
+}
+
+// gradeReply: điểm học phần của chính người hỏi. Số nào hệ thống chưa tính thì nói chưa có, không suy ra.
+func gradeReply(f Facts, text string) (string, error) {
+	var m grade.MeGrades
+	if err := decodeFacts(f, &m); err != nil {
+		return "", err
+	}
+	s := scoreText(text)
+	if strings.Contains(text, "40%") {
+		s += " 40%"
+	}
+	qt, total, all := reAskQT.MatchString(s), reAskTotal.MatchString(s), reAskAll.MatchString(s)
+	var asked []grade.MeComponent
+	for _, c := range m.Components {
+		if componentAsked(s, c) {
+			asked = append(asked, c)
+		}
+	}
+	if all || !qt && !total && len(asked) == 0 {
+		asked, qt, total = m.Components, true, true
+	}
+	var out []string
+	if len(asked) == 1 && !qt && !total {
+		c := asked[0]
+		switch {
+		case c.Score != "":
+			out = append(out, fmt.Sprintf("Điểm %s của bạn là %s.", lowerFirst(c.Name), vi(c.Score)))
+		case c.Status == "PUBLISHED":
+			out = append(out, fmt.Sprintf("Bạn không có điểm %s.", lowerFirst(c.Name)))
+		default:
+			out = append(out, fmt.Sprintf("Điểm %s chưa được công bố.", lowerFirst(c.Name)))
+		}
+	} else {
+		lines := make([]string, 0, len(asked)+2)
+		for _, c := range asked {
+			lines = append(lines, componentLine(c))
+		}
+		if len(lines) > 0 {
+			out = append(out, "Điểm của bạn:\n\n- "+strings.Join(lines, "\n- "))
+		}
+	}
+	if qt {
+		if m.QT != "" {
+			out = append(out, "Điểm quá trình: "+vi(m.QT)+".")
+			if reAskWhy.MatchString(s) {
+				out = append(out, calcLines(m.Calculation))
+			}
+		} else {
+			out = append(out, "Chưa đủ điểm để có điểm quá trình.")
+		}
+	}
+	if total {
+		if m.Final != nil {
+			t := fmt.Sprintf("Tổng kết: %s (%s).", vi(m.Final.NumericGrade), m.Final.Letter)
+			if m.Final.FailedReason != nil {
+				t += " " + *m.Final.FailedReason + "."
+			}
+			out = append(out, t)
+		} else {
+			out = append(out, "Lớp chưa chốt điểm tổng kết.")
+		}
+	}
+	return joinParts(out), nil
+}
+
+// joinParts ghép các câu; phần có danh sách đứng thành đoạn riêng.
+func joinParts(parts []string) string {
+	var b strings.Builder
+	for i, p := range parts {
+		if p == "" {
+			continue
+		}
+		if i > 0 && b.Len() > 0 {
+			if strings.Contains(p, "\n") || strings.Contains(parts[i-1], "\n") {
+				b.WriteString("\n\n")
+			} else {
+				b.WriteString(" ")
+			}
+		}
+		b.WriteString(p)
+	}
+	return b.String()
+}
+
+func lowerFirst(s string) string {
+	r := []rune(s)
+	if len(r) == 0 {
+		return s
+	}
+	return strings.ToLower(string(r[:1])) + string(r[1:])
+}
+
+// calcLines: giải trình do hàm tính trả ra, giữ nguyên chữ.
+func calcLines(ls []grade.MeLine) string {
+	var t []string
+	for _, l := range ls {
+		if l.Text != "" {
+			t = append(t, l.Text)
+		}
+	}
+	if len(t) == 0 {
+		return ""
+	}
+	return "Cách tính:\n\n- " + strings.Join(t, "\n- ")
+}
+
+// whatIfReply: kết quả tính thử của grade engine; lớp đã chốt sổ thì tool trả điểm đã chốt.
+func whatIfReply(f Facts, text string) (string, error) {
+	if _, locked := f["status"]; locked {
+		s, err := gradeReply(f, "tổng kết")
+		return "Điểm đã chốt nên không tính thử được nữa. " + s, err
+	}
+	var w grade.WhatIfOut
+	if err := decodeFacts(f, &w); err != nil {
+		return "", err
+	}
+	letter := targetLetter(text, scoreText(text))
+	switch {
+	case w.Reachable != nil && !*w.Reachable:
+		return fmt.Sprintf("Với điểm quá trình hiện tại, cuối kỳ được 10 cũng chưa tới %s.", letter), nil
+	case w.MinFinalExam != nil:
+		return fmt.Sprintf("Bạn cần thi cuối kỳ ít nhất %s để được %s.", vi(*w.MinFinalExam), letter), nil
+	case w.HP == "":
+		return ReplyNoData("điểm"), nil
+	}
+	out := []string{fmt.Sprintf("Tổng kết sẽ là %s (%s).", vi(w.HP), w.Letter)}
+	if w.Failed != nil {
+		out = append(out, *w.Failed+".")
+	}
+	return joinParts(append(out, calcLines(w.Calculation))), nil
+}
+
+var (
+	reAskLate    = regexp.MustCompile(`\b(muon|tre)\b`)
+	reAskPenalty = regexp.MustCompile(`\b(tru|cam thi|con (duoc )?(nghi|vang)|nghi them|mien)\b`)
+)
+
+// attendanceReply: số buổi đã điểm danh của chính người hỏi; penalty ≠ nil khi câu hỏi nhắc tới việc trừ điểm.
+func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, error) {
+	var a struct {
+		Recorded int `json:"recorded"`
+		Present  int `json:"present"`
+		Late     int `json:"late"`
+		Excused  int `json:"excused"`
+		Absent   int `json:"absent"`
+		Recent   []struct {
+			No   int    `json:"session_no"`
+			Date string `json:"date"`
+		} `json:"recent_absent"`
+	}
+	if err := decodeFacts(f, &a); err != nil {
+		return "", err
+	}
+	s := scoreText(text)
+	var parts []string
+	if a.Absent == 0 {
+		parts = append(parts, "Bạn chưa vắng buổi nào")
+	} else {
+		p := fmt.Sprintf("Bạn vắng %d buổi", a.Absent)
+		var ds []string
+		for _, r := range a.Recent {
+			ds = append(ds, fmt.Sprintf("buổi %d ngày %s", r.No, viDate(r.Date)))
+		}
+		if len(ds) > 0 {
+			lead := ""
+			if len(ds) < a.Absent { // chỉ liệt kê được một phần
+				lead = "gần nhất: "
+			}
+			p += " (" + lead + strings.Join(ds, ", ") + ")"
+		}
+		parts = append(parts, p)
+	}
+	if a.Late > 0 {
+		parts = append(parts, fmt.Sprintf("đi muộn %d buổi", a.Late))
+	} else if reAskLate.MatchString(s) {
+		parts = append(parts, "chưa đi muộn buổi nào")
+	}
+	if a.Excused > 0 {
+		parts = append(parts, fmt.Sprintf("nghỉ có phép %d buổi", a.Excused))
+	}
+	out := strings.Join(parts, ", ") + "."
+	if a.Recorded > 0 {
+		out += fmt.Sprintf(" Lớp đã điểm danh %d buổi.", a.Recorded)
+	}
+	if penalty != nil && penalty.Per != "" && reAskPenalty.MatchString(s) {
+		out += fmt.Sprintf(" Vắng quá %d buổi thì mỗi buổi trừ %s điểm; hiện bạn bị trừ %s.", penalty.Free, vi(penalty.Per), vi(penalty.Value))
+	}
+	return out, nil
+}
+
+// participationReply: số lần phát biểu và tổng điểm cộng đã ghi.
+func participationReply(f Facts, bonus *grade.MeBonus) (string, error) {
+	var p struct {
+		Speak  int    `json:"speak_count"`
+		Points string `json:"points_total"`
+	}
+	if err := decodeFacts(f, &p); err != nil {
+		return "", err
+	}
+	if p.Points == "" {
+		p.Points = "0"
+	}
+	out := fmt.Sprintf("Bạn đã phát biểu %d lần, điểm cộng là %s.", p.Speak, vi(p.Points))
+	if bonus != nil && bonus.Cap != "" {
+		out += " Điểm cộng tối đa của lớp là " + vi(bonus.Cap) + "."
+	}
+	return out, nil
+}
+
+// schemeReply: công thức điểm giảng viên ĐÃ xác nhận.
+func schemeReply(f Facts) (string, error) {
+	var s struct {
+		Components []struct {
+			Name   string `json:"name"`
+			Weight string `json:"weight_percent"`
+		} `json:"components"`
+		Bonus *struct {
+			Per string `json:"per_speak"`
+			Cap string `json:"cap"`
+		} `json:"bonus"`
+		Penalty *struct {
+			Free int    `json:"free_absences"`
+			Per  string `json:"per_absence"`
+		} `json:"penalty"`
+		Rounding *struct {
+			Step string `json:"step"`
+		} `json:"rounding"`
+		Letters []struct {
+			Min    string `json:"min"`
+			Letter string `json:"letter"`
+		} `json:"letter_scale"`
+		Source string `json:"source"`
+	}
+	if err := decodeFacts(f, &s); err != nil {
+		return "", err
+	}
+	if len(s.Components) == 0 {
+		return ReplyNoFormula, nil
+	}
+	var ls []string
+	for _, c := range s.Components {
+		ls = append(ls, c.Name+": "+vi(c.Weight)+"%")
+	}
+	if b := s.Bonus; b != nil {
+		ls = append(ls, fmt.Sprintf("Điểm cộng: mỗi lần phát biểu %s, tối đa %s", vi(b.Per), vi(b.Cap)))
+	}
+	if p := s.Penalty; p != nil {
+		ls = append(ls, fmt.Sprintf("Điểm trừ: vắng quá %d buổi thì mỗi buổi trừ %s", p.Free, vi(p.Per)))
+	}
+	if s.Rounding != nil {
+		ls = append(ls, "Làm tròn điểm tổng kết đến "+vi(s.Rounding.Step))
+	}
+	if len(s.Letters) > 0 {
+		var bands []string
+		for _, b := range s.Letters {
+			bands = append(bands, b.Letter+" từ "+vi(b.Min))
+		}
+		ls = append(ls, "Điểm chữ: "+strings.Join(bands, ", "))
+	}
+	out := "Điểm môn này tính như sau:\n\n- " + strings.Join(ls, "\n- ")
+	if s.Source != "" {
+		out += "\n\nTheo " + s.Source + "."
+	}
+	return out, nil
+}

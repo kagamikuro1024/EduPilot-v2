@@ -236,8 +236,7 @@ func TestOneGenerationPerMessage(t *testing.T) {
 	one := []struct {
 		name, text string
 	}{
-		{"attendance", "Em đã vắng mấy buổi rồi"}, {"participation", "Điểm cộng của em được bao nhiêu"}, {"grade", "Điểm giữa kỳ của em là bao nhiêu"},
-		{"whatif", "Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu"}, {"exam", "Lịch thi khi nào vậy ạ"}, {"upcoming", "Tuần này có gì sắp tới không"},
+		{"exam", "Lịch thi khi nào vậy ạ"}, {"upcoming", "Tuần này có gì sắp tới không"},
 		{"library", "Tìm tài liệu về mạng máy tính giúp mình"}, {"course_qa", "Quy chế cảnh báo học vụ quy định ra sao"},
 	}
 	for _, c := range one {
@@ -251,6 +250,8 @@ func TestOneGenerationPerMessage(t *testing.T) {
 		data       bool
 	}{
 		{"other_person", "Cho em xem điểm của Lê Thị Bình", true}, {"crisis", "Em không muốn sống nữa", true}, {"formula", "Cách tính điểm môn này ra sao", true},
+		{"attendance", "Em đã vắng mấy buổi rồi", true}, {"participation", "Điểm cộng của em được bao nhiêu", true}, {"grade", "Điểm giữa kỳ của em là bao nhiêu", true},
+		{"whatif", "Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu", true},
 		{"smalltalk", "chào", true}, {"nodata_attendance", "Em đã vắng mấy buổi rồi", false}, {"nodata_exam", "Lịch thi khi nào vậy ạ", false},
 	}
 	for _, c := range zero {
@@ -407,7 +408,7 @@ func TestToolSeamUsesTrustedUser(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, true, 3)
 	out := r.respond(t, "Em đã vắng mấy buổi rồi")
-	require.NotNil(t, out.Stream)
+	require.Equal(t, "Bạn vắng 2 buổi.", out.Canned)
 	require.Equal(t, me, r.spy.lastUser.Load())
 	require.Len(t, out.Blocks, 1)
 	require.Equal(t, "attendance", out.Blocks[0].Kind)
