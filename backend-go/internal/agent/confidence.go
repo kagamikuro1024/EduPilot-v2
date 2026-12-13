@@ -281,6 +281,10 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 		m.Confidence = decimal.NullDecimal{Decimal: Score(m.RetrievalScore, m.Groundedness), Valid: true}
 		m.LowConfidence = true
 		return m
+	case o.Cached: // phát lại: độ tin cậy của lần sinh đầu, so với ngưỡng hiện tại của lớp
+		m.Confidence, m.RetrievalScore, m.Groundedness = o.Replay.Confidence, o.Replay.RetrievalScore, o.Replay.Groundedness
+		m.LowConfidence = m.Confidence.Valid && m.Confidence.Decimal.LessThan(threshold)
+		return m
 	case o.Canned != "":
 		return m
 	case o.ToolBacked():

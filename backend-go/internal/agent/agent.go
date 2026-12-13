@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/grade"
@@ -66,6 +67,8 @@ type Outcome struct {
 	// Lead: phần đã trả lời bằng Go đứng trước Stream (câu ghép điểm + kiến thức). Không nằm trong lời nhắc gửi model.
 	Lead      string
 	Cached    bool
+	// Replay: nguồn và độ tin cậy của câu phát lại từ cache (chỉ khi Cached).
+	Replay CachedAnswer
 	Stream    <-chan llm.Chunk
 	Blocks    []Block
 	Hits      []rag.Hit
@@ -203,8 +206,8 @@ func (a *Agent) tool(ctx context.Context, tc TrustedContext, in Input, out Outco
 	// search_library không PII có thể cache (khoá theo lớp + phiên bản tri thức); mọi tool còn lại là dữ liệu cá nhân hoặc theo người.
 	if cl := out.Class; !cl.Intent.Personal() && !cl.HasPII && a.Cache != nil {
 		key := a.Cache.Key(ctx, tc.CourseID, in)
-		if c, ok := a.Cache.Get(ctx, key); ok {
-			out.Canned, out.Cached = c.Text, true
+		if c, ok := a.replay(ctx, tc.CourseID, key); ok && slices.Equal(c.Sources, out.Sources) { // tool vừa tìm lại: danh sách đã khác thì câu cũ không còn đúng
+			out.Canned, out.Cached, out.Replay = c.Text, true, c
 			return out, nil
 		}
 		out.CacheKey = key
@@ -331,8 +334,8 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 	cacheable := a.Cache != nil && !out.Class.HasPII && !out.Class.Intent.Personal() && prev == ""
 	if cacheable {
 		out.CacheKey = a.Cache.Key(ctx, tc.CourseID, in)
-		if c, ok := a.Cache.Get(ctx, out.CacheKey); ok {
-			out.Canned, out.Cached, out.CacheKey = c.Text, true, ""
+		if c, ok := a.replay(ctx, tc.CourseID, out.CacheKey); ok {
+			out.Canned, out.Cached, out.Replay, out.CacheKey = c.Text, true, c, ""
 			return out, nil
 		}
 	}
@@ -392,10 +395,38 @@ type AnswerCache struct {
 	TTL   int // giây; 0 = 3600
 }
 
-// CachedAnswer là giá trị cache.
+// CachedAnswer là giá trị cache: đủ để người hỏi sau thấy đúng câu trả lời, nguồn và độ tin cậy của lần đầu. Không có gì về người đã hỏi.
 type CachedAnswer struct {
-	Text      string   `json:"text"`
-	Citations []string `json:"citations,omitempty"`
+	Text           string              `json:"text"`
+	Citations      []Citation          `json:"citations,omitempty"`
+	Confidence     decimal.NullDecimal `json:"confidence"`
+	RetrievalScore decimal.Decimal     `json:"retrieval_score"`
+	Groundedness   decimal.Decimal     `json:"groundedness"`
+	Sources        []Source            `json:"sources,omitempty"` // LIBRARY_SEARCH
+	// Docs: mọi tài liệu đã đưa vào lời nhắc (không chỉ tài liệu được dẫn). Phát lại chỉ khi tất cả còn hiện với sinh viên.
+	Docs []uuid.UUID `json:"docs,omitempty"`
+}
+
+// sourceChecker là rag.Service; Retriever khác không có = không kiểm được, coi như không có cache.
+type sourceChecker interface {
+	VisibleToStudents(ctx context.Context, course uuid.UUID, docs []uuid.UUID) (bool, error)
+}
+
+// replay đọc cache rồi kiểm lại quyền xem nguồn ngay lúc phát: khoá đã đổi theo phiên bản tri thức, nhưng sự kiện đổi tài liệu tới trễ vài giây.
+func (a *Agent) replay(ctx context.Context, course uuid.UUID, key string) (CachedAnswer, bool) {
+	c, ok := a.Cache.Get(ctx, key)
+	if !ok || len(c.Docs) == 0 {
+		return c, ok
+	}
+	chk, can := a.Rag.(sourceChecker)
+	if !can {
+		return CachedAnswer{}, false
+	}
+	visible, err := chk.VisibleToStudents(ctx, course, c.Docs)
+	if err != nil && a.Log != nil {
+		a.Log.WarnContext(ctx, "agent: kiểm nguồn của câu đã cache lỗi", "error", err)
+	}
+	return c, err == nil && visible
 }
 
 // RedisKV là phần tối thiểu của Redis mà cache dùng.
@@ -407,7 +438,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "2"
+const answerRev = "3"
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {
@@ -459,12 +490,18 @@ func (c *AnswerCache) Put(ctx context.Context, key string, v CachedAnswer) error
 	return c.Redis.SetString(ctx, key, string(raw), ttl)
 }
 
-// StoreAnswer ghi câu trả lời đã sinh xong vào cache (key = Outcome.CacheKey). Không cache → bỏ qua.
-func (a *Agent) StoreAnswer(ctx context.Context, key, text string) {
-	if a.Cache == nil || key == "" {
+// StoreAnswer ghi câu trả lời đã sinh xong, nguồn và độ tin cậy của nó vào cache (khoá = Outcome.CacheKey). Không cache → bỏ qua.
+func (a *Agent) StoreAnswer(ctx context.Context, out Outcome, text string, cites []Citation, m ResponseMetadata) {
+	if a.Cache == nil || out.CacheKey == "" {
 		return
 	}
-	if err := a.Cache.Put(ctx, key, CachedAnswer{Text: text}); err != nil && a.Log != nil {
+	v := CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness, Sources: out.Sources}
+	for _, h := range out.Hits {
+		if !slices.Contains(v.Docs, h.DocumentID) {
+			v.Docs = append(v.Docs, h.DocumentID)
+		}
+	}
+	if err := a.Cache.Put(ctx, out.CacheKey, v); err != nil && a.Log != nil {
 		a.Log.WarnContext(ctx, "agent: ghi cache câu trả lời lỗi", "error", err)
 	}
 }

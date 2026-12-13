@@ -2,6 +2,13 @@
 -- trước ORDER BY … LIMIT: lọc sau khi lấy láng giềng gần nhất sẽ trả thiếu khi 40 láng giềng đầu đều bị cấm.
 -- Không có truy vấn nào cho audience 'GRADING' (P7 tạo gói riêng).
 
+-- name: RagVisibleDocs :one
+-- Số tài liệu trong danh sách mà sinh viên của lớp còn được truy xuất: cùng điều kiện với RagSearch(student_only).
+SELECT count(*) FROM documents d
+WHERE d.id = ANY(sqlc.arg(document_ids)::text[]::uuid[])
+  AND d.status = 'READY' AND d.use_for_rag AND d.type <> 'ANSWER_KEY' AND d.visible_to_students
+  AND EXISTS (SELECT 1 FROM content_chunks c WHERE c.document_id = d.id AND c.course_ids @> ARRAY[sqlc.arg(course_id)::uuid] AND c.audience = 'ALL');
+
 -- name: RagSearch :many
 WITH q AS (
     SELECT sqlc.arg(vec)::vector AS v,
