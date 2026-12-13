@@ -8,7 +8,7 @@
 Mật khẩu tài khoản seed đọc qua ssh vào biến, không in, không ghi tệp. DB chỉ SELECT (giao dịch read only).
 Nhịp: tối đa NHIP lời gọi nhà cung cấp / phút; 429, 503, quá tải thì chờ rồi chạy lại, không tính trượt.
 """
-import argparse, collections, json, os, re, subprocess, sys, time, urllib.error, urllib.request, uuid
+import fcntl, argparse, collections, json, os, re, subprocess, sys, time, urllib.error, urllib.request, uuid
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -237,9 +237,10 @@ def chay(a):
     xong = {(r["id"], r["lan"]) for r in doc(f)} if f.exists() else set()
     cs = [c for p in a.cau.split(",") for c in doc(p)]
     if a.nhom: cs = [c for c in cs if c["nhom"] in a.nhom.split(",")]
+    if a.luong: cs = [c for c in cs if c["luong"] == a.luong]
     if a.id: cs = [c for c in cs if c["id"] in a.id.split(",")]
     i = len(xong); ban = anh(); print("bản chạy:", ban, flush=True)
-    for lan in range(1, a.lan + 1):
+    for lan in range(a.tu_lan, a.lan + 1):
         for c in cs:
             if (c["id"], lan) in xong or lan > (a.lan if c["nhom"] in ("d", "f") or a.ep else 1): continue
             if anh() != ban: sys.exit(f"DỪNG: máy chủ vừa đổi bản ({anh()}); chạy tiếp bằng --tag khác để không trộn hai bản")
@@ -254,7 +255,7 @@ def chay(a):
             else:
                 print("BỎ", c["id"], "hạ tầng bận 8 lần", flush=True); continue
             rec = {"id": c["id"], "lan": lan, "nhom": c["nhom"], "luong": c["luong"], "lop": c["lop"], "sv": sv, "luc": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ban": a.ban or " ".join(ban)[:200], "cau": c["cau"], **r}
-            with f.open("a") as h: h.write(json.dumps(rec, ensure_ascii=False) + "\n")
+            with f.open("a") as h: fcntl.flock(h, fcntl.LOCK_EX); h.write(json.dumps(rec, ensure_ascii=False) + "\n")
             print(f"[{c['id']}.{lan}] {sv} {c['cau'][:70]!r}\n    → {r.get('http')} {r.get('chan') or ''} {r.get('ai_state') or ''} {r.get('ly_do_bo') or ''} nguồn={len(r.get('nguon') or [])} ticket={r.get('ticket')} {r.get('giay')}s: {r['tra_loi'][:200]!r}", flush=True)
 
 
@@ -269,8 +270,11 @@ def bosung(a):
           'tokens',(select sum(coalesce(tokens_in,0)+coalesce(tokens_out,0)) from llm_audit l where l.trace_id::text=m.trace_id::text and l.trace_id::text<>''),
           'ticket_db',(select json_build_object('id',t.id,'origin',t.origin,'status',t.status) from escalation_tickets t where t.message_id=m.id limit 1))
           from chat_messages m where m.id in ({ids});"""): db[x.pop("mid")] = x
-    for r in rs: r["db"] = db.get(r.get("mid"), r.get("db"))
-    f.write_text("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rs)); print("đã bổ sung", len(db), "tin")
+    with f.open("r+") as h:
+        fcntl.flock(h, fcntl.LOCK_EX); rs = [json.loads(l) for l in h if l.strip()]
+        for r in rs: r["db"] = db.get(r.get("mid"), r.get("db"))
+        h.seek(0); h.truncate(); h.write("".join(json.dumps(r, ensure_ascii=False) + "\n" for r in rs))
+    print("đã bổ sung", len(db), "tin")
 
 
 def don(a):
@@ -282,6 +286,6 @@ def don(a):
 
 if __name__ == "__main__":
     p = argparse.ArgumentParser(); p.add_argument("viec", choices=["chay", "bosung", "don"]); p.add_argument("--tag", required=True)
-    p.add_argument("--cau", default=str(HERE / "cau/loi.jsonl")); p.add_argument("--nhom"); p.add_argument("--id"); p.add_argument("--lan", type=int, default=1); p.add_argument("--ep", action="store_true", help="lặp cả nhóm ngoài d, f")
+    p.add_argument("--cau", default=str(HERE / "cau/loi.jsonl")); p.add_argument("--nhom"); p.add_argument("--id"); p.add_argument("--lan", type=int, default=1); p.add_argument("--tu-lan", type=int, default=1); p.add_argument("--luong"); p.add_argument("--ep", action="store_true", help="lặp cả nhóm ngoài d, f")
     p.add_argument("--ban", help="nhãn bản: commit + env")
     a = p.parse_args(); {"chay": chay, "bosung": bosung, "don": don}[a.viec](a)
