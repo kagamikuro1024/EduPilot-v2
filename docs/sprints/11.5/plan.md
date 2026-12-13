@@ -97,12 +97,12 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx`, `app/error.tsx`. Nav desktop đã có nền và vòng focus mới (#64); giữ ca kiểm. Đếm tự phục hồi theo đường dẫn, kiểm xoá dấu khi rời màn hoặc tải được (S09-17). |
 | 10a | US-UIR-10 | M | 03 | `students`, `grading`, `questions`, `exam` (phần Staff). Chỉ soát lại hai tab ở S10-5; kiểm URL bộ lọc theo S10-6. |
 | 10b | US-UIR-10 | M | 03 | `gradebook`, `documents`, `calendar`. Kiểm Sổ điểm theo vai, thả tệp trong vùng nội dung Tài liệu. |
-| 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox` |
+| 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox`. Kiểm cột «Vào lớp» khi tải thêm/đổi lọc, một dòng tiến độ, biểu đồ và «Gỡ» theo §7.5 (P-11-271…273). |
 | 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm gộp lớp, trùng hạn chọn hàng đứng trước, và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
 | 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối khi tổng quan rỗng. Vai không có quyền thử kết nối: 0 nút theo cả tên cũ và tên mới (§7.5); giữ quyền đồng bộ hiện có. |
-| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Sau K5, kiểm câu trả thẳng dài, câu nối tiếp, nguồn và tải lại theo S13-7 (P-11-244). |
+| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Sau K5 và đối chiếu SHA merge D2a, kiểm S13-7; mới chuyển neo đo từ `Panel` sang ngăn hội thoại/thanh dưới (P-11-244, P-11-274). |
 | 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau thu gọn và bốn tổ hợp nhà cung cấp. Kiểm mức dùng qua ngưỡng; cả hai hạn mức dùng tỷ lệ ngày, không hạn mức không vẽ thanh. |
-| 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7 |
+| 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7. Kiểm riêng hai khối số và nguồn ảnh; ở màn tài khoản chỉ đổi chữ và thứ tự Tab, giữ luồng xác thực và câu trả về giống hệt cho email có/không có tài khoản (P-11-275/276). |
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 
