@@ -27,6 +27,13 @@ type Policy interface {
 	judge(DecideResponse, float64) (Verdict, bool)
 }
 
+// DecidePolicy áp chính sách của bên gọi lên mọi câu trả lời trong một lần Decide.
+type DecidePolicy func(DecideResponse, float64) (Verdict, bool)
+
+func (p DecidePolicy) judge(r DecideResponse, threshold float64) (Verdict, bool) {
+	return p(r, threshold)
+}
+
 // Symmetric: nhận kết quả khi confidence ≥ τ (cổng CHAT_ROUTING, choice QID).
 type Symmetric struct {
 	QID string

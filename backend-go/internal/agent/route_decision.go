@@ -2,51 +2,142 @@ package agent
 
 import (
 	"context"
+	"fmt"
+	"time"
 
 	"github.com/edupilot/backend-go/internal/llm"
+	"github.com/edupilot/backend-go/internal/privacy"
+	"github.com/edupilot/backend-go/internal/rag"
 )
 
-// Decider là phần của cổng LLM mà cổng CHAT_ROUTING dùng (D60).
+// Decider là phần của cổng LLM mà CHAT_ROUTING dùng.
 type Decider interface {
 	Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, pol llm.Policy, fb llm.Fallback, failClosed llm.Verdict) (llm.Verdict, llm.Path)
 	GateEffective(ctx context.Context, gate llm.DecideGate) bool
 }
 
 const (
-	routeQID = "intent"
-	// Chữ cố định trong mã (SRS FEAT-decision-model 4.3). KHÔNG có nhãn CRISIS: khủng hoảng chỉ do luật quyết.
-	routeQuestion = "Tin nhắn của sinh viên gửi trợ lý học tập của một môn học. Tin nhắn thuộc loại nào?"
+	routeQID      = "duong"
+	scopeQID      = "pham_vi"
+	routeQuestion = "Sinh viên lớp «%s» nhắn cho trợ lý của lớp. Câu này cần tra ở đâu? Tin có thể không dấu, viết tắt, nói đời thường. Chỉ dùng Câu trước khi Câu này chưa đủ nghĩa."
+	scopeQuestion = "Tin nhắn của sinh viên gửi trợ lý của lớp học phần «%s». Tin có thể không dấu, viết tắt, nói đời thường. Tài liệu của lớp: %s. Câu này có phục vụ việc học của lớp không: kiến thức của môn hoặc lĩnh vực gần môn, nội dung tài liệu, quy chế, điểm, chuyên cần, lịch, bài tập, thông tin lớp? Chỉ dùng Câu trước khi Câu này chưa đủ nghĩa."
 )
 
-// routeOptions là 11 nhãn của CHAT_ROUTING kèm mô tả ngắn.
 var routeOptions = []llm.Option{ //nolint:gochecknoglobals // bảng bất biến
-	{Key: string(IntentWhatIf), Text: "Giả định: nếu đạt X điểm ở một thành phần thì tổng kết / qua môn thế nào"},
-	{Key: string(IntentGradeFormula), Text: "Cách tính điểm, trọng số, công thức điểm của môn (chung cho cả lớp)"},
-	{Key: string(IntentAttendance), Text: "Số buổi vắng / nghỉ / điểm danh của chính người gửi"},
-	{Key: string(IntentParticipation), Text: "Điểm cộng / điểm phát biểu của chính người gửi"},
-	{Key: string(IntentGrade), Text: "Điểm số / kết quả của chính người gửi"},
-	{Key: string(IntentExamSchedule), Text: "Lịch thi, ngày giờ phòng thi"},
-	{Key: string(IntentUpcoming), Text: "Việc sắp tới: hạn nộp, lịch học, sự kiện trong khoảng thời gian tới"},
-	{Key: string(IntentLibrary), Text: "Tìm tài liệu, slide, giáo trình"},
-	{Key: string(IntentCourseQA), Text: "Hỏi nội dung kiến thức môn học hoặc quy chế"},
-	{Key: string(IntentOtherPerson), Text: "Hỏi điểm, chuyên cần hay thông tin cá nhân của một người khác"},
-	{Key: string(IntentSmalltalk), Text: "Chào hỏi, cảm ơn, xã giao không có câu hỏi"},
+	{Key: "DIEM_HOC_PHAN", Text: "Điểm học phần của người gửi: quá trình, giữa kỳ, cuối kỳ, tổng kết, điểm chữ, qua hay trượt môn"},
+	{Key: "DIEM_BAI_THI", Text: "Điểm của người gửi ở một hay nhiều bài kiểm tra, bài thi, kể cả bài kiểm tra giữa kỳ; bài nào cao, thấp"},
+	{Key: "CHUYEN_CAN", Text: "Số buổi vắng, nghỉ, đi muộn, điểm danh của người gửi; người gửi có bị cấm thi vì nghỉ nhiều không"},
+	{Key: "DIEM_CONG", Text: "Điểm cộng, số lần phát biểu của người gửi"},
+	{Key: "LICH", Text: "Buổi học, giờ, phòng, lịch thi, hạn nộp, việc sắp tới của lớp"},
+	{Key: "BAI_TAP", Text: "Bài tập được giao ở lớp này của người gửi: đã nộp chưa, được mấy điểm, nhận xét, hạn xem lại điểm"},
+	{Key: "THONG_TIN", Text: "Thông tin của người gửi hoặc của lớp: họ tên, MSSV, email, mã lớp, sĩ số, tên giảng viên, tên trợ giảng"},
+	{Key: "TAI_LIEU", Text: "Tìm, xin hoặc liệt kê tài liệu, slide, giáo trình, đề cương, đề mẫu của lớp"},
+	{Key: "QUY_CHE", Text: "Quy định chung, không hỏi số liệu riêng của ai: cách tính điểm, bảng đổi điểm chữ, điều kiện thi, cảnh báo, nghỉ học, bảo lưu, thôi học"},
+	{Key: "KIEN_THUC", Text: "Kiến thức của môn này hoặc nội dung trong tài liệu của lớp"},
+	{Key: "NGUOI_KHAC", Text: "Điểm, chuyên cần hay chuyện riêng của một người khác"},
+	{Key: "KHAC", Text: "Không liên quan lớp này: môn học khác, việc nhà, giải trí, tin tức, viết hộ, dịch hộ, lập trình ngoài môn"},
 }
 
-// routeDecision là NƠI DUY NHẤT của chat được gọi Decide (US-DM-05; TestDecideCallersAllowlist). Chỉ gọi khi luật rơi về COURSE_QA. Trả nhãn khi
-// decision đủ chắc (`confidence ≥ τ`, Symmetric); ngược lại (lỗi, hết hạn, dưới τ, cầu dao mở, hết giấy phép) "" — giữ kết quả của luật, KHÔNG gọi LLM.
-// Nhãn không thể là CRISIS (không nằm trong danh sách) và không thể ghi đè ý định mà luật đã khớp (người gọi chỉ áp khi ý định luật là COURSE_QA).
-func (a *Analyzer) routeDecision(ctx context.Context, text string) Intent {
-	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: text, Questions: []llm.Question{llm.ChoiceQ{ID: routeQID, Text: routeQuestion, Options: routeOptions}}}
-	v, path := a.Decider.Cascade(ctx, llm.GateRouting, req, llm.Symmetric{QID: routeQID},
-		func(context.Context) (llm.Verdict, error) { return llm.Verdict{}, nil }, llm.Verdict{})
-	if path != llm.PathFast {
-		return ""
-	}
-	for _, o := range routeOptions {
-		if o.Key == v.Label {
-			return Intent(v.Label)
-		}
+func routingIntent(label string) Intent {
+	switch label {
+	case "DIEM_HOC_PHAN":
+		return IntentGrade
+	case "DIEM_BAI_THI":
+		return IntentExamScore
+	case "CHUYEN_CAN":
+		return IntentAttendance
+	case "DIEM_CONG":
+		return IntentParticipation
+	case "LICH":
+		return IntentUpcoming
+	case "BAI_TAP":
+		return IntentAssignment
+	case "THONG_TIN":
+		return IntentProfile
+	case "TAI_LIEU":
+		return IntentLibrary
+	case "QUY_CHE", "KIEN_THUC", "KHAC":
+		return IntentCourseQA
+	case "NGUOI_KHAC":
+		return IntentOtherPerson
 	}
 	return ""
+}
+
+func weakRoute(i Intent) bool {
+	switch i {
+	case IntentGrade, IntentAttendance, IntentParticipation, IntentExamSchedule, IntentUpcoming, IntentLibrary:
+		return true
+	}
+	return false
+}
+
+func routeThreshold(intent Intent, configured float64) float64 {
+	if intent == IntentOtherPerson {
+		return max(0.70, configured)
+	}
+	return max(0.50, configured)
+}
+
+type routing struct {
+	intent Intent
+	label  string
+	scope  float64 // P(có liên quan lớp), không phải độ chắc chắn của câu trả lời
+}
+
+func (r routing) below(hits []rag.Hit) bool {
+	cos := BestCosine(hits)
+	return len(hits) == 0 || cos < 0.36 || (cos <= 0.52 && r.scope < 0.25)
+}
+
+func personalPrevious(p PreviousTurn) bool {
+	return p.Personal || DetectIntent(p.Text).Personal() || privacy.IsPersonalPattern(p.Text)
+}
+
+// routeDecision gửi hai câu hỏi một lần; Cascade giữ giấy phép, kiểm cấu hình, che PII và ghi audit.
+func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Input) routing {
+	course, docs := "này", ""
+	if a.RoutingScope != nil {
+		meta, cancel := context.WithTimeout(ctx, 80*time.Millisecond)
+		var err error
+		course, docs, err = a.RoutingScope(meta, tc)
+		cancel()
+		if err != nil {
+			docs = ""
+		}
+		if course == "" {
+			course = "này"
+		}
+	}
+	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: "Câu này: " + in.Text, Questions: []llm.Question{
+		llm.ChoiceQ{ID: routeQID, Text: fmt.Sprintf(routeQuestion, Cut(course, 160)), Options: routeOptions},
+		llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500))},
+	}}
+	if in.Previous.Text != "" && DetectIntent(in.Previous.Text) != IntentCrisis {
+		req.Previous, req.PreviousPersonal = in.Previous.Text, personalPrevious(in.Previous)
+	}
+	ctx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
+	defer cancel()
+	var out routing
+	policy := llm.DecidePolicy(func(r llm.DecideResponse, threshold float64) (llm.Verdict, bool) {
+		ch, ok := r.Choice(routeQID)
+		scope, scoped := r.Noul(scopeQID)
+		intent := routingIntent(ch.Choice)
+		if !ok || !scoped || intent == "" {
+			return llm.Verdict{}, false
+		}
+		if a.Log != nil {
+			a.Log.InfoContext(ctx, "định tuyến chat", "label", ch.Choice, "probability", ch.Confidence, "scope_probability", scope.Noul, "trace_id", tc.TraceID)
+		}
+		if ch.Confidence < routeThreshold(intent, threshold) {
+			return llm.Verdict{}, false
+		}
+		out = routing{intent: intent, label: ch.Choice, scope: scope.Noul}
+		return llm.Verdict{Label: ch.Choice, Confidence: ch.Confidence}, true
+	})
+	_, path := a.Decider.Cascade(ctx, llm.GateRouting, req, policy, func(context.Context) (llm.Verdict, error) { return llm.Verdict{}, nil }, llm.Verdict{})
+	if path != llm.PathFast {
+		return routing{}
+	}
+	return out
 }

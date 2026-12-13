@@ -6,6 +6,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/edupilot/backend-go/internal/llm/provider"
@@ -103,18 +104,32 @@ func validDecide(r DecideRequest) error {
 	return nil
 }
 
-func toOpts(model, input string, qs []Question) provider.DecideOpts {
+func decisionText(q Question) string {
+	switch v := q.(type) {
+	case NoulQ:
+		return v.Text
+	case ChoiceQ:
+		return v.Text
+	}
+	return ""
+}
+
+func toOpts(model, input string, qs []Question, maskedInstructions []string) provider.DecideOpts {
 	m := make(map[string]provider.DecideQuestion, len(qs))
-	for _, q := range qs {
+	for i, q := range qs {
+		text := decisionText(q)
+		if len(maskedInstructions) != 0 {
+			text = clip(maskedInstructions[i], maxInstructionRunes, false)
+		}
 		switch v := q.(type) {
 		case NoulQ:
-			m[v.ID] = provider.DecideQuestion{Type: provider.QuestionNoul, Instructions: v.Text}
+			m[v.ID] = provider.DecideQuestion{Type: provider.QuestionNoul, Instructions: text}
 		case ChoiceQ:
 			crit := make(map[string]string, len(v.Options))
 			for _, o := range v.Options {
 				crit[o.Key] = o.Text
 			}
-			m[v.ID] = provider.DecideQuestion{Type: provider.QuestionChoice, Instructions: v.Text, Criteria: crit}
+			m[v.ID] = provider.DecideQuestion{Type: provider.QuestionChoice, Instructions: text, Criteria: crit}
 		}
 	}
 	return provider.DecideOpts{Model: model, Input: input, Questions: m}
@@ -217,12 +232,38 @@ func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Dura
 	var cancel context.CancelFunc
 	c.ctx, cancel = context.WithTimeout(ctx, timeout) // không vượt phần hạn còn lại của request gốc: WithTimeout lấy hạn sớm hơn
 	c.cancel = cancel
-	in, _, err := g.maskTexts(c, []string{r.Input}) // CHE như Embed; Text của câu hỏi là chữ tĩnh, không che
+	texts := []string{r.Input}
+	history := r.Gate == GateRouting && r.Previous != ""
+	if history {
+		texts = append(texts, r.Previous)
+	}
+	if r.Gate == GateRouting { // tên môn, tài liệu và chương trong chỉ thị cũng có thể chứa dữ liệu nhận diện
+		for _, q := range r.Questions {
+			texts = append(texts, decisionText(q))
+		}
+	}
+	in, _, err := g.maskTexts(c, texts)
 	if err != nil {
 		c.seal(nil, err)
 		return DecideResponse{}, p, err
 	}
-	input := clip(in[0], inputCap(r.Gate), r.Gate == GateInjection)
+	current, instructions := in[0], in[1:]
+	if history {
+		prev := in[1]
+		instructions = in[2:]
+		if r.PreviousPersonal {
+			prev = strings.Map(func(c rune) rune {
+				if unicode.IsDigit(c) {
+					return -1
+				}
+				return c
+			}, prev)
+		}
+		if prev = strings.TrimSpace(prev); prev != "" {
+			current = "Câu trước: " + clip(prev, 450, false) + "\n" + clip(current, 1509, false)
+		}
+	}
+	input := clip(current, inputCap(r.Gate), r.Gate == GateInjection)
 	type decVal struct {
 		res provider.DecideResult
 	}
@@ -233,7 +274,7 @@ func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Dura
 			if !ok {
 				return decVal{}, 0, &provider.Error{Kind: provider.KindBadRequest}
 			}
-			res, err := d.Decide(ctx, toOpts(t.Model, input, r.Questions))
+			res, err := d.Decide(ctx, toOpts(t.Model, input, r.Questions, instructions))
 			return decVal{res}, res.TokensIn, err
 		})
 	if err != nil {

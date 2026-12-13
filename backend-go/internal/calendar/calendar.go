@@ -350,6 +350,23 @@ func (s *Service) ExamSchedule(ctx context.Context, tc agent.TrustedContext) (ag
 	return s.facts(rs), true, nil
 }
 
+// RoutedUpcoming: lịch lớp trong khoảng hỏi, nếu trống thì lấy một mục gần nhất sau đó.
+func (s *Service) RoutedUpcoming(ctx context.Context, tc agent.TrustedContext, days int, onlyExam bool) (agent.Facts, bool, error) {
+	now := s.now()
+	until := now.AddDate(0, 0, days)
+	rs, err := s.rows(ctx, s.viewer(tc), tc.CourseID, now, until, onlyExam, 20, nil)
+	if err != nil {
+		return nil, false, fmt.Errorf("calendar: lịch cho chat: %w", err)
+	}
+	if len(rs) == 0 {
+		rs, err = s.rows(ctx, s.viewer(tc), tc.CourseID, until, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), onlyExam, 1, nil)
+		if err != nil {
+			return nil, false, fmt.Errorf("calendar: mục kế tiếp cho chat: %w", err)
+		}
+	}
+	return s.facts(rs), len(rs) > 0, nil
+}
+
 // Upcoming: mọi nguồn trong `days` ngày tới (kẹp 1–30; ≤ 0 → 7), tối đa 20.
 func (s *Service) Upcoming(ctx context.Context, tc agent.TrustedContext, days int) (agent.Facts, bool, error) {
 	if days <= 0 {

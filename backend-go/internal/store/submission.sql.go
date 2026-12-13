@@ -13,6 +13,76 @@ import (
 	"github.com/shopspring/decimal"
 )
 
+const chatMyAssignments = `-- name: ChatMyAssignments :many
+select a.id, a.title, a.due_at, a.max_score, a.appeal_days, (s.id is not null)::bool as submitted,
+       (r.id is not null)::bool as graded, coalesce(r.total, 0)::numeric(5,2) as score,
+       coalesce(r.overall_feedback, '')::text as feedback, coalesce(r.published_at, 'epoch'::timestamptz)::timestamptz as result_at
+from assignments a
+left join lateral (
+  select s.id from submissions s
+  where s.course_id = a.course_id and s.assignment_id = a.id and s.student_id = $1::uuid and s.match_status = 'MATCHED'
+  order by s.version desc limit 1
+) s on true
+left join lateral (
+  select r.id, r.total, r.overall_feedback, r.published_at from grading_results r
+  where r.course_id = a.course_id and r.submission_id = s.id and r.status = 'PUBLISHED'
+  order by r.round desc limit 1
+) r on true
+where a.course_id = $2 and a.published_at is not null
+order by a.due_at desc, a.id desc
+limit 100
+`
+
+type ChatMyAssignmentsParams struct {
+	UserID   uuid.UUID
+	CourseID uuid.UUID
+}
+
+type ChatMyAssignmentsRow struct {
+	ID         uuid.UUID
+	Title      string
+	DueAt      time.Time
+	MaxScore   decimal.Decimal
+	AppealDays int16
+	Submitted  bool
+	Graded     bool
+	Score      decimal.Decimal
+	Feedback   string
+	ResultAt   time.Time
+}
+
+// Chat riêng: bài đã mở cho lớp và bản nộp MATCHED mới nhất của chính người hỏi. Không đọc điểm/nhận xét nháp.
+func (q *Queries) ChatMyAssignments(ctx context.Context, arg ChatMyAssignmentsParams) ([]ChatMyAssignmentsRow, error) {
+	rows, err := q.db.Query(ctx, chatMyAssignments, arg.UserID, arg.CourseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []ChatMyAssignmentsRow{}
+	for rows.Next() {
+		var i ChatMyAssignmentsRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Title,
+			&i.DueAt,
+			&i.MaxScore,
+			&i.AppealDays,
+			&i.Submitted,
+			&i.Graded,
+			&i.Score,
+			&i.Feedback,
+			&i.ResultAt,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const gradeAssignmentFacts = `-- name: GradeAssignmentFacts :many
 select i.id as item_id,
        ((select count(*) from submissions s where s.course_id = i.course_id and s.assignment_id = i.assignment_id and s.match_status = 'UNMATCHED' and s.dismissed_at is null)

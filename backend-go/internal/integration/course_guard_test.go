@@ -149,5 +149,6 @@ func TestNoUnscopedChunkQuery(t *testing.T) {
 	// P10 (US-P10-04) thêm InsightNearestChunk: chương / tuần của đoạn tài liệu gần tâm cụm; lọc course_ids, loại tài liệu tri thức.
 	// P9 (US-P9-02 / 03) thêm hai đường đọc đoạn cho trích / sinh câu hỏi (PracticeDocChunks, PracticeChunksByIDs): cùng lọc course_ids, không đọc tài liệu tri thức.
 	// L23 (P-11-164) thêm RagVisibleDocs: chỉ ĐẾM tài liệu nguồn của câu đã cache còn mở cho sinh viên của lớp; lọc course_ids, không trả chữ của đoạn nào.
-	require.ElementsMatch(t, []string{"ChunksForCourse", "RagSearch", "RagVisibleDocs", "ListChunkTexts", "DocChunks", "DocChunkLock", "DocStats", "DocDeleteImpact", "LibList", "LibGet", "LibSearchTool", "ChatDocumentUsable", "PracticeDocChunks", "PracticeChunksByIDs", "InsightNearestChunk", "KnowledgeSimilarPosts"}, reads, "danh sách đường ĐỌC content_chunks được phép")
+	// P-11-184: LibRoutingScope lấy tối đa ba heading mỗi tài liệu, không lấy nội dung đoạn.
+	require.ElementsMatch(t, []string{"ChunksForCourse", "RagSearch", "RagVisibleDocs", "ListChunkTexts", "DocChunks", "DocChunkLock", "DocStats", "DocDeleteImpact", "LibList", "LibGet", "LibSearchTool", "LibRoutingScope", "ChatDocumentUsable", "PracticeDocChunks", "PracticeChunksByIDs", "InsightNearestChunk", "KnowledgeSimilarPosts"}, reads, "danh sách đường ĐỌC content_chunks được phép")
 }

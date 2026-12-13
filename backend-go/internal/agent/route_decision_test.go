@@ -38,10 +38,10 @@ func routedAnalyzerAudited(ctl *fake.Controller, tc agent.TrustedContext, gateOn
 
 func choice(label string, conf float64) fake.DecisionRecord {
 	other := (1 - conf)
-	return fake.DecisionRecord{Choice: label, Probabilities: map[string]float64{label: conf, "COURSE_QA": other}}
+	return fake.DecisionRecord{Choice: label, Probabilities: map[string]float64{label: conf, "KIEN_THUC": other}}
 }
 
-// TestRouteDecisionTable — AC1/AC3/AC5: chỉ khi luật rơi về COURSE_QA mới hỏi decision; ≥ τ nhận nhãn, còn lại giữ luật; OTHER_PERSON đi đường từ chối.
+// TestRouteDecisionTable — D2a-03/04: ≥ τ nhận nhãn, còn lại giữ luật; NGUOI_KHAC đi đường từ chối.
 func TestRouteDecisionTable(t *testing.T) {
 	require.Equal(t, agent.IntentCourseQA, agent.DetectIntent(paraphrase), "tiền đề: luật không nhận câu này")
 	tc := agent.TrustedContext{UserID: uuid.New(), CourseID: uuid.New(), Role: "STUDENT", SessionID: uuid.New()}
@@ -55,20 +55,20 @@ func TestRouteDecisionTable(t *testing.T) {
 		wantCalls int64
 		wantPath  string // `cascade_path` của dòng llm_audit DECIDE; "" = không có dòng
 	}{
-		{"≥ τ → nhận nhãn", true, ptrRec(choice("UPCOMING_EVENTS", 0.97)), "", agent.IntentUpcoming, false, 1, "FAST"},
-		{"= τ → nhận nhãn", true, ptrRec(choice("PERSONAL_GRADE", 0.95)), "", agent.IntentGrade, false, 1, "FAST"},
-		{"dưới τ → giữ luật", true, ptrRec(choice("UPCOMING_EVENTS", 0.94)), "", agent.IntentCourseQA, false, 1, "FALLBACK"},
+		{"≥ τ → nhận nhãn", true, ptrRec(choice("LICH", 0.97)), "", agent.IntentUpcoming, false, 1, "FAST"},
+		{"= τ → nhận nhãn", true, ptrRec(choice("DIEM_HOC_PHAN", 0.95)), "", agent.IntentGrade, false, 1, "FAST"},
+		{"dưới τ → giữ luật", true, ptrRec(choice("LICH", 0.94)), "", agent.IntentCourseQA, false, 1, "FALLBACK"},
 		{"đầu vào lạ (chia đều) → giữ luật", true, nil, "", agent.IntentCourseQA, false, 1, "FALLBACK"},
-		{"decision lỗi → giữ luật", true, ptrRec(choice("UPCOMING_EVENTS", 0.99)), "error", agent.IntentCourseQA, false, 1, "FALLBACK"},
-		{"decision treo → giữ luật", true, ptrRec(choice("UPCOMING_EVENTS", 0.99)), "timeout", agent.IntentCourseQA, false, 1, "FALLBACK"},
-		{"OTHER_PERSON → đường từ chối", true, ptrRec(choice("OTHER_PERSON", 0.99)), "", agent.IntentOtherPerson, true, 1, "FAST"},
-		{"nhãn lạ (không trong 11 nhãn) → giữ luật", true, ptrRec(choice("CRISIS", 0.99)), "", agent.IntentCourseQA, false, 1, "FALLBACK"},
-		{"cổng tắt ở lớp → không gọi", false, ptrRec(choice("UPCOMING_EVENTS", 0.99)), "", agent.IntentCourseQA, false, 0, ""},
+		{"decision lỗi → giữ luật", true, ptrRec(choice("LICH", 0.99)), "error", agent.IntentCourseQA, false, 1, "FALLBACK"},
+		{"decision treo → giữ luật", true, ptrRec(choice("LICH", 0.99)), "timeout", agent.IntentCourseQA, false, 1, "FALLBACK"},
+		{"NGUOI_KHAC → đường từ chối", true, ptrRec(choice("NGUOI_KHAC", 0.99)), "", agent.IntentOtherPerson, true, 1, "FAST"},
+		{"nhãn lạ (không trong 12 nhãn) → giữ luật", true, ptrRec(choice("CRISIS", 0.99)), "", agent.IntentCourseQA, false, 1, "FALLBACK"},
+		{"cổng tắt ở lớp → không gọi", false, ptrRec(choice("LICH", 0.99)), "", agent.IntentCourseQA, false, 0, ""},
 	} {
 		t.Run(tc2.name, func(t *testing.T) {
 			ctl := fake.NewController(fake.Settings{DecisionMode: tc2.mode})
 			if tc2.rec != nil {
-				ctl.AddDecision(paraphrase, "intent", *tc2.rec)
+				ctl.AddDecision("Câu này: "+paraphrase, "duong", *tc2.rec)
 			}
 			a, gw, audit := routedAnalyzerAudited(ctl, tc, tc2.on)
 			got, err := a.Analyze(context.Background(), tc, paraphrase)
@@ -87,24 +87,32 @@ func TestRouteDecisionTable(t *testing.T) {
 
 func ptrRec(r fake.DecisionRecord) *fake.DecisionRecord { return &r }
 
-// TestRouteDecisionNoOverride — AC4: luật đã khớp ý định cụ thể thì decision KHÔNG được gọi và không ghi đè (dù decision "muốn" nhãn khác).
+// TestRouteDecisionNoOverride — D2a-01: luật chắc không tới Jev; luật yếu giữ nguyên nếu Jev lỗi.
 func TestRouteDecisionNoOverride(t *testing.T) {
 	tc := agent.TrustedContext{UserID: uuid.New(), CourseID: uuid.New(), Role: "STUDENT", SessionID: uuid.New()}
 	for q, want := range map[string]agent.Intent{
-		"Em đã vắng mấy buổi rồi":             agent.IntentAttendance,
-		"Điểm giữa kỳ của em là bao nhiêu":    agent.IntentGrade,
-		"Khi nào em thi cuối kỳ?":             agent.IntentExamSchedule,
-		"cách tính điểm của lớp mình thế nào": agent.IntentGradeFormula,
-		"Tìm slide về chữ ký số":              agent.IntentLibrary,
-		"Xin chào":                            agent.IntentSmalltalk,
-		"Bùi Thanh Khải được mấy điểm lab?":   agent.IntentOtherPerson,
+		"Em đã vắng mấy buổi rồi":                       agent.IntentAttendance,
+		"Điểm giữa kỳ của em là bao nhiêu":              agent.IntentGrade,
+		"Khi nào em thi cuối kỳ?":                       agent.IntentExamSchedule,
+		"cách tính điểm của lớp mình thế nào":           agent.IntentGradeFormula,
+		"Tìm slide về chữ ký số":                        agent.IntentLibrary,
+		"Xin chào":                                      agent.IntentSmalltalk,
+		"Bùi Thanh Khải được mấy điểm lab?":             agent.IntentOtherPerson,
+		"Viết giúp em một bài thơ về mùa thu Hà Nội":    agent.IntentOffTopic,
+		"Em tên là gì?":                                 agent.IntentProfile,
+		"Mã lớp là gì?":                                 agent.IntentCourseInfo,
+		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?": agent.IntentWhatIf,
 	} {
-		ctl := fake.NewController(fake.Settings{DecisionMode: "always_yes"})
-		ctl.AddDecision(q, "intent", choice("LIBRARY_SEARCH", 0.99))
+		ctl := fake.NewController(fake.Settings{DecisionMode: "error"})
 		got, err := routedAnalyzer(ctl, tc, true).Analyze(context.Background(), tc, q)
 		require.NoError(t, err, q)
 		require.Equal(t, want, got.Intent, q)
-		require.Zero(t, ctl.Decisions(), "luật đã khớp: không gọi decision: "+q)
+		wantCalls := int64(0)
+		switch want {
+		case agent.IntentAttendance, agent.IntentGrade, agent.IntentExamSchedule, agent.IntentLibrary:
+			wantCalls = 1
+		}
+		require.Equal(t, wantCalls, ctl.Decisions(), q)
 	}
 }
 
@@ -160,7 +168,7 @@ func TestCallBudgetPerMessage(t *testing.T) {
 	require.NoError(t, err)
 	require.LessOrEqual(t, embeds, 1)
 	require.EqualValues(t, 1, ctl.Decisions())
-	_, err = a.Analyze(context.Background(), tc, "Điểm giữa kỳ của em là bao nhiêu") // luật quyết: không decision
+	_, err = a.Analyze(context.Background(), tc, "Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?") // luật chắc: không decision
 	require.NoError(t, err)
 	require.EqualValues(t, 1, ctl.Decisions())
 }

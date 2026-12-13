@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
@@ -33,14 +34,18 @@ type Generator interface {
 
 // Agent định tuyến tất định: phân loại một lần → Route → (câu mẫu | tool | truy xuất) → đúng MỘT lần sinh chữ.
 type Agent struct {
-	An      *Analyzer
-	Private *PrivateRegistry
-	Schemes GradeSchemeSource // nil = chưa có công thức (P6)
-	Rag     Retriever
-	Gen     Generator
-	Cache   *AnswerCache // nil = không cache
-	Events  EventSink    // nil = không ghi sự kiện
-	Log     *slog.Logger
+	RoutedSchedule func(context.Context, TrustedContext, int, bool) (Facts, bool, error)
+	Assignments    func(context.Context, TrustedContext) ([]AssignmentFact, error)
+	Now            func() time.Time
+	StudentCount   func(context.Context, uuid.UUID) (int32, error)
+	An             *Analyzer
+	Private        *PrivateRegistry
+	Schemes        GradeSchemeSource // nil = chưa có công thức (P6)
+	Rag            Retriever
+	Gen            Generator
+	Cache          *AnswerCache // nil = không cache
+	Events         EventSink    // nil = không ghi sự kiện
+	Log            *slog.Logger
 	// SupportResources là SUPPORT_RESOURCES_VI; rỗng → DefaultSupport.
 	SupportResources string
 	TopK             int
@@ -53,10 +58,17 @@ type Input struct {
 	Text    string
 	History []llm.Message
 	// Prior: mọi lượt gần nhất, gồm cả lượt về dữ liệu cá nhân, CHỈ để nhận ra câu nối tiếp; không bao giờ vào lời nhắc. nil = dùng History.
-	Prior      []llm.Message
+	Prior []llm.Message
+	// Previous: tin gần nhất của sinh viên trong cùng phiên, tối đa 30 phút; không đưa vào lời nhắc sinh chữ.
+	Previous   PreviousTurn
 	DocumentID *uuid.UUID // phiên "Hỏi AI về tài liệu này": giới hạn truy xuất
 	// OnStage (tuỳ chọn) được gọi khi bắt đầu một giai đoạn người dùng thấy được: "searching" trước truy xuất.
 	OnStage func(stage string)
+}
+
+type PreviousTurn struct {
+	Text     string
+	Personal bool
 }
 
 // Outcome là kết quả định tuyến. Đúng một trong: Canned (câu mẫu, 0 lời gọi LLM) hoặc Stream (một lần sinh chữ).
@@ -85,16 +97,27 @@ type Outcome struct {
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
 func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outcome, error) {
 	prev := followUpOf(in) // "" = câu tự đứng được
-	cl, err := a.An.analyze(ctx, tc, in.Text, prev != "")
+	cl, err := a.An.analyze(ctx, tc, in, prev != "")
 	if err != nil {
 		return Outcome{}, err
 	}
-	if cl.Intent == IntentCourseQA && prev != "" {
+	if cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" {
 		if p, text := scoreFollowUp(prev, in.Text); p != "" { // «Còn cuối kỳ?», «Thế nếu được 9 thì sao?»
 			cl.Intent, in.Text = p, text
 		}
 	}
 	out := Outcome{Class: cl, Plan: cl.Intent, Sim: a.Sim}
+	if cl.routing.intent != "" {
+		if cl.Intent == IntentCourseQA {
+			if followShape(in.Text) && in.Previous.Text != "" && !personalPrevious(in.Previous) && (prev != "" || cl.Vec == nil) {
+				prev = in.Previous.Text
+			} else {
+				prev = ""
+			}
+		} else {
+			return a.routedData(ctx, tc, in, out)
+		}
+	}
 	if text, ok, err := a.direct(ctx, tc, in, cl); err != nil || ok {
 		out.Canned = text
 		return out, err
@@ -331,7 +354,8 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // courseQA: prev khác rỗng = câu nối tiếp → tìm bằng câu trước ghép câu này ngay từ đầu («Cho ví dụ đi» đứng riêng khớp nhầm tài liệu có chữ «ví dụ»);
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
-	cacheable := a.Cache != nil && !out.Class.HasPII && !out.Class.Intent.Personal() && prev == ""
+	r := out.Class.routing
+	cacheable := a.Cache != nil && r.intent == "" && !out.Class.HasPII && !out.Class.Intent.Personal() && prev == ""
 	if cacheable {
 		out.CacheKey = a.Cache.Key(ctx, tc.CourseID, in)
 		if c, ok := a.replay(ctx, tc.CourseID, out.CacheKey); ok {
@@ -361,8 +385,11 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 		return out, fmt.Errorf("agent: truy xuất: %w", err)
 	}
 	out.Hits = hits
-	if a.Sim.Below(hits) {
+	if (r.intent == "" && a.Sim.Below(hits)) || (r.intent != "" && r.below(hits)) {
 		out.NoContext, out.Canned, out.CacheKey = true, ReplyNoContext, ""
+		if r.label == "KHAC" || r.intent != "" && r.scope < 0.30 {
+			out.Canned = offTopicReply(in)
+		}
 		return out, nil
 	}
 	return a.generate(ctx, in, out, ContextFromHits(hits))

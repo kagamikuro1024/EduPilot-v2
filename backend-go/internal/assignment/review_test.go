@@ -10,6 +10,7 @@ import (
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 
+	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/assignment"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 )
@@ -54,6 +55,40 @@ func (e *env) queue(f assignment.QueueFilter) assignment.QueuePage {
 	p, err := e.svc.Queue(e.ctx, e.course, f)
 	require.NoError(e.t, err)
 	return p
+}
+
+func TestChatAssignmentFactsArePublishedAndOwnOnly(t *testing.T) {
+	e := newEnv(t)
+	open, hidden := e.create("OPEN01"), e.create("DRAFT1")
+	e.publish(open)
+	at := due.Add(-time.Hour)
+	self := e.rrow(open, e.students[0], 1, at, "", "", "", nil)
+	classmate := e.rrow(open, e.students[1], 1, at, "DONE", "PUBLISHED", crit10, nil)
+	e.exec(`update grading_results set overall_feedback = 'của người khác' where id = $1`, classmate.res)
+	e.rrow(hidden, e.students[0], 1, at, "DONE", "PUBLISHED", crit10, nil)
+	other := newEnvPool(t, e.pool)
+	other.publish(other.create("OTHER1"))
+	dir := agent.StoreDirectory{Pool: e.pool}
+	tc := agent.TrustedContext{CourseID: e.course, UserID: e.students[0], Role: "STUDENT"}
+	before, err := dir.Assignments(t.Context(), tc)
+	require.NoError(t, err)
+	require.Len(t, before, 1)
+	require.Equal(t, open.ID, before[0].ID)
+	require.True(t, before[0].Submitted)
+	require.False(t, before[0].Graded)
+	require.Empty(t, before[0].Feedback)
+	e.exec(`insert into grading_results (course_id, submission_id, run_state, status, criteria, total, ai_total_before_late, overall_feedback)
+		values ($1,$2,'DONE','DRAFT',$3::jsonb,8.75,8.75,'nhận xét nháp')`, e.course, self.sub, crit10)
+	draft, err := dir.Assignments(t.Context(), tc)
+	require.NoError(t, err)
+	require.Equal(t, before, draft, "nháp và chưa có bản ghi trả y hệt")
+	e.exec(`update grading_results set status = 'PUBLISHED', published_at = now(), overall_feedback = 'đã duyệt' where submission_id = $1`, self.sub)
+	after, err := dir.Assignments(t.Context(), tc)
+	require.NoError(t, err)
+	require.Len(t, after, 1)
+	require.True(t, after[0].Graded)
+	require.Equal(t, "8.75", after[0].Score.String())
+	require.Equal(t, "đã duyệt", after[0].Feedback)
 }
 
 func resultIDs(p assignment.QueuePage) []uuid.UUID {

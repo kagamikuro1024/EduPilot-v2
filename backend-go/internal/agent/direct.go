@@ -23,7 +23,7 @@ type CourseInfo struct {
 }
 
 // Profile là thông tin của chính người hỏi.
-type Profile struct{ FullName, StudentCode string }
+type Profile struct{ FullName, StudentCode, Email string }
 
 // ExamScore là điểm CHÍNH THỨC của chính người hỏi ở một bài thi ĐÃ công bố.
 type ExamScore struct {
@@ -261,13 +261,17 @@ func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (
 	if !reExamWord.MatchString(k) {
 		return "", false, nil
 	}
+	return a.publishedExamScore(ctx, tc, k, false)
+}
+
+func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k string, routed bool) (string, bool, error) {
 	all, err := a.Dir.ExamScores(ctx, tc)
 	if err != nil {
 		return "", false, fmt.Errorf("agent: điểm bài thi: %w", err)
 	}
 	got, specific := matchExams(k, all)
 	if len(got) == 0 {
-		if reCourseEnd.MatchString(k) {
+		if !routed && reCourseEnd.MatchString(k) {
 			return "", false, nil
 		}
 		if specific && len(all) > 0 {
@@ -275,7 +279,7 @@ func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (
 		}
 		return "Bạn chưa có bài thi nào được công bố điểm.", true, nil
 	}
-	if !specific && reCourseEnd.MatchString(k) { // «điểm thi cuối kỳ của em»: thành phần điểm, không phải một bài trong danh sách
+	if !routed && !specific && reCourseEnd.MatchString(k) { // đường cũ: điểm thi cuối kỳ là thành phần học phần
 		return "", false, nil
 	}
 	if len(got) == 1 {

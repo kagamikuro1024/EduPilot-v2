@@ -118,8 +118,8 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		}
 	}()
 
-	hist, prior := s.history(ctx, r)
-	in := agent.Input{Text: r.text, History: hist, Prior: prior, DocumentID: r.sess.DocumentID,
+	hist, prior, previous := s.history(ctx, r)
+	in := agent.Input{Text: r.text, History: hist, Prior: prior, Previous: previous, DocumentID: r.sess.DocumentID,
 		OnStage: func(st string) { s.emit(ctx, mid, att, EvStatus, map[string]any{"message_id": mid, "stage": st}) }}
 	out, err := s.Agent.Respond(ctx, tc, in)
 	if err != nil {
@@ -407,11 +407,19 @@ func classify(err error) (string, int) {
 	}
 }
 
-// history: hist đưa vào lời nhắc (không có lượt về dữ liệu cá nhân); prior là mọi lượt, chỉ để nhận ra câu nối tiếp.
-func (s *Service) history(ctx context.Context, r *run) (hist, prior []llm.Message) {
+// history: hist đưa vào lời nhắc (không có lượt về dữ liệu cá nhân); prior để nhận ra câu nối tiếp theo luật.
+func (s *Service) history(ctx context.Context, r *run) (hist, prior []llm.Message, previous agent.PreviousTurn) {
 	rows, err := store.New(s.Pool).ChatHistory(ctx, store.ChatHistoryParams{SessionID: r.sess.ID, BeforeAt: r.user.CreatedAt, BeforeID: r.user.ID, PageLimit: int32(s.c().History)}) //nolint:gosec // nhỏ
 	if err != nil {
-		return nil, nil
+		return nil, nil, previous
+	}
+	for _, row := range rows {
+		if row.Role == store.ChatRoleUSER {
+			if r.user.CreatedAt.Sub(row.CreatedAt) <= 30*time.Minute {
+				previous = agent.PreviousTurn{Text: row.Content, Personal: row.Personal}
+			}
+			break
+		}
 	}
 	hist, prior = make([]llm.Message, 0, len(rows)), make([]llm.Message, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
@@ -424,7 +432,7 @@ func (s *Service) history(ctx context.Context, r *run) (hist, prior []llm.Messag
 			hist = append(hist, m)
 		}
 	}
-	return hist, prior
+	return hist, prior, previous
 }
 
 // Citation là một nguồn được trích [n] trong câu trả lời (định nghĩa chung ở agent: Threads dùng lại).
