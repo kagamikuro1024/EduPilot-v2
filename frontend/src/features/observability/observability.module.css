@@ -4,6 +4,9 @@
 
 .task { display: block; font-weight: 500; }
 .sub { font-size: var(--ep-text-meta); color: var(--ep-ink-3); line-height: 1.45; }
+@media (max-width: 719px) {
+  .requestTitle { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--ep-space-2); }
+}
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--ep-text-meta); }
 
 .gate { display: grid; gap: var(--ep-space-4); justify-items: start; }

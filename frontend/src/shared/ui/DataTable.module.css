@@ -69,7 +69,7 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
 .itemMain { min-width: 0; font-weight: 500; font-size: var(--ep-text-item); line-height: 1.4; overflow-wrap: anywhere; }
 .itemMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ep-space-1) var(--ep-space-3); margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-label); }
 .itemField { min-width: 0; overflow-wrap: anywhere; }
-.itemField:has([data-ep-overflow]) { flex-basis: 0; }
+.itemField:has([data-ep-overflow]) { flex: none; }
 .itemLabel { color: var(--ep-ink-3); white-space: nowrap; }
 
 .scrollHint { display: none; }
@@ -81,13 +81,13 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
   .tableOnly { display: none; }
   .list { display: block; }
   .item { position: relative; }
-  .item:has([data-ep-overflow]) .itemMain { padding-inline-end: 44px; }
+  .item:has([data-ep-overflow]) :is(.itemMain, .itemMeta) { padding-inline-end: 44px; }
   .item:has(.chevron):not(:has([data-ep-overflow])) .itemMain > :not(.target), .item:has(.chevron):not(:has([data-ep-overflow])) .target { padding-inline-end: var(--ep-space-6); }
   .itemStatic > .chevron { position: absolute; inset-inline-end: var(--ep-space-1); inset-block-start: var(--ep-space-3); pointer-events: none; }
   .item:has([data-ep-overflow]) .chevron { inset-inline-end: 48px; }
   .item .target { display: flex; align-items: center; min-height: 44px; width: 100%; }
   .item .target::after { content: ""; position: absolute; inset: 0; }
-  .item :is(.itemCheck, .itemField a, .itemField button, .itemField input, .itemField select, .itemField textarea, .itemField label) { position: relative; z-index: 1; }
+  .item :is(.itemCheck, .itemField a, .itemField button:where(:not([data-ep-overflow])), .itemField input, .itemField select, .itemField textarea, .itemField label) { position: relative; z-index: 1; }
   .item [data-ep-overflow] { position: absolute; inset-block-start: var(--ep-space-1); inset-inline-end: 0; z-index: 1; }
   /* 03-AC7: bảng cuộn ngang giữ cột tên dính trái và nói trước là cuộn được. */
   .scrollHint { display: block; margin-bottom: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-ink-3); }

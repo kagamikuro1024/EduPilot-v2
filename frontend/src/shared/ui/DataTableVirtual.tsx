@@ -1,7 +1,7 @@
 "use client";
 
 import { observeWindowOffset, useVirtualizer, useWindowVirtualizer } from "@tanstack/react-virtual";
-import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState, type CSSProperties, type FocusEvent, type KeyboardEvent } from "react";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { useScrollRow } from "@/shared/lib/useScrollRow";
 import type { Column, VirtualProps } from "./DataTable";
@@ -221,14 +221,21 @@ export default function VirtualTable<T>({
   }
 
   const pendingRowFocus = useRef<number | null>(null);
+  function focusRow(index: number) {
+    const opener = bodyRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [data-row-target]`);
+    pendingRowFocus.current = opener ? null : index;
+    opener?.focus({ preventScroll: true });
+  }
   useLayoutEffect(() => {
-    if (pendingRowFocus.current === null) return;
-    const opener = bodyRef.current?.querySelector<HTMLElement>(`[data-index="${pendingRowFocus.current}"] [data-row-target]`);
-    if (opener) {
-      pendingRowFocus.current = null;
-      opener.focus({ preventScroll: true });
-    }
+    if (pendingRowFocus.current !== null) focusRow(pendingRowFocus.current);
   });
+  function onFocus(e: FocusEvent<HTMLElement>) {
+    const row = (e.target as HTMLElement).closest("[data-row-target]")?.closest<HTMLElement>("[data-index]");
+    if (row) {
+      pendingRowFocus.current = null;
+      setCursorIdx(Number(row.dataset.index));
+    }
+  }
   function navigateLocal(e: KeyboardEvent<HTMLElement>) {
     if (e.target !== e.currentTarget) return;
     const move = (i: number) => {
@@ -271,8 +278,7 @@ export default function VirtualTable<T>({
           // Căn giữa dòng, không dùng "end" của bộ cuộn vì cuối trang có thể nằm sau bảng.
           v.scrollToIndex(n, { align: "center" });
         }
-        setCursorIdx(n);
-        pendingRowFocus.current = n;
+        focusRow(n);
         return;
       }
     };
@@ -297,7 +303,7 @@ export default function VirtualTable<T>({
 
   if (list) return (
     <div ref={parentRef} style={{ minHeight: totalHeight }} data-part="virtual-page">
-      <ul ref={setBody} className={s.list} aria-label={caption} onKeyDown={onKeyDown}>
+      <ul ref={setBody} className={s.list} aria-label={caption} onKeyDown={onKeyDown} onFocus={onFocus}>
         {padTop > 0 && <li aria-hidden style={{ height: padTop }} />}
         {items.map((it) => {
           const row = rows[it.index];
@@ -335,6 +341,7 @@ export default function VirtualTable<T>({
         aria-rowcount={count + 1 + (footer ? 1 : 0)}
         aria-activedescendant={activeRendered ? `vt-${rowKey(rows[activeIdx])}` : undefined}
         onKeyDown={onKeyDown}
+        onFocus={local ? undefined : onFocus}
       >
         <caption className="ep-sr-only">{caption}</caption>
         <thead>

@@ -717,6 +717,40 @@ async function openUsers(page: Page, handlers: { patch?: (id: string, body: Reco
   return log;
 }
 
+test("PR-03: Người dùng 375 giữ action một dòng và menu cố định ở đầu hàng", async ({ page }, info) => {
+  test.skip(!info.project.name.startsWith("desktop"), "đo ở 375");
+  await page.setViewportSize({ width: 375, height: 844 });
+  const log = await openUsers(page);
+  const resend = page.getByRole("button", { name: "Gửi lại lời mời" });
+  await expect(resend).toBeVisible();
+  await expect.poll(() => resend.evaluate((button) => {
+    const range = document.createRange();
+    range.selectNodeContents(button);
+    const rects = Array.from(range.getClientRects()).filter(({ width, height }) => width > 0 && height > 0);
+    const css = getComputedStyle(button);
+    const single = Math.max(parseFloat(css.minHeight), rects[0].height + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth));
+    return { lines: new Set(rects.map((r) => r.y)).size, excess: Math.max(0, Math.round(button.getBoundingClientRect().height - single)) };
+  })).toEqual({ lines: 1, excess: 0 });
+
+  const menus = page.getByRole("button", { name: /^Thao tác cho / });
+  await expect(menus).toHaveCount(3);
+  const positions = await menus.evaluateAll((buttons) => buttons.map((button) => {
+    const box = button.getBoundingClientRect();
+    const row = button.closest("li")!.getBoundingClientRect();
+    return { top: Math.round(box.top - row.top), right: Math.round(row.right - box.right) };
+  }));
+  expect(positions).toEqual(Array(3).fill({ top: 4, right: 0 }));
+
+  const last = page.getByRole("list", { name: "Danh sách người dùng" }).getByText("Chưa đăng nhập", { exact: true });
+  const caption = last.locator("..").getByText("Lần cuối:", { exact: true });
+  const labelBox = (await caption.boundingBox())!;
+  const valueBox = (await last.boundingBox())!;
+  expect(valueBox.x).toBeGreaterThanOrEqual(labelBox.x + labelBox.width);
+  expect(Math.abs(valueBox.y - labelBox.y)).toBeLessThanOrEqual(3);
+  await resend.click();
+  await expect.poll(() => log.resend).toEqual(["gv2"]);
+});
+
 test("admin users page: bảng, một nút chính, lọc theo vai, tìm, khung mời mở tại chỗ, khoá lạc quan + Hoàn tác, gửi lại lời mời", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "bảng dùng chung; 375 px kiểm trong ca riêng");
   const log = await openUsers(page);

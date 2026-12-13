@@ -359,6 +359,25 @@ test.describe("datatable 1.000 dòng", () => {
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   });
 
+  test("PR-03: Tab sang dòng 003 sau phím xuống rồi lên trở lại 002", async ({ page, browserName }) => {
+    await page.goto("/dev/ui");
+    const box = page.locator("[data-part=datatable-1000] [data-part=virtual-page]");
+    const opener = (i: number) => box.locator(`[data-index="${i}"]`).getByRole("button");
+    const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+    await expect(opener(0)).toBeVisible();
+    await page.locator("[data-part=loading-button-geometry] button").last().focus();
+    await page.keyboard.press(tab);
+    await expect(opener(0)).toBeFocused();
+    await page.keyboard.press("ArrowDown");
+    await expect(opener(1)).toBeFocused();
+    await page.keyboard.press(tab);
+    await expect(opener(2)).toBeFocused();
+    await expect(box.locator('[data-index="2"]')).toHaveAttribute("aria-current", "true");
+    await page.keyboard.press("ArrowUp");
+    await expect(opener(1)).toBeFocused();
+    await expect(box.locator('[data-index="1"]')).toHaveAttribute("aria-current", "true");
+  });
+
   test("K5: dòng không có đích không mở ngăn, không có nút", async ({ page }) => {
     await page.goto("/dev/ui?noDestination=1");
     const box = page.locator("[data-part=datatable-1000]");

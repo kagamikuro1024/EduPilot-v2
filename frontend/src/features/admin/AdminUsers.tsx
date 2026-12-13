@@ -91,7 +91,7 @@ export function AdminUsers() {
         return <StatusText tone={st.tone}>{st.text}</StatusText>;
       },
     },
-    { key: "last", header: "Lần cuối", render: (u) => <span className={s.sub}>{lastSeen(u.last_login_at)}</span> },
+    { key: "last", header: "Lần cuối", render: (u) => <span className={`${s.sub} ${s.lastSeen}`}>{lastSeen(u.last_login_at)}</span> },
     {
       key: "action",
       header: "",
