@@ -175,7 +175,7 @@ export function ProfileNotes({ courseId, studentId, userId, focusSignal }: { cou
                       <>
                         {" · "}
                         <Button variant="text" size="sm" onClick={() => setEditing({ id: n.id, version: n.version, text: n.body })}>Sửa</Button>
-                        <Button variant="text" size="sm" onClick={() => void remove(n.id)}>Xoá</Button>
+                        <Button variant="text" size="sm" danger onClick={() => void remove(n.id)}>Xoá</Button>
                       </>
                     )}
                   </p>

@@ -8,7 +8,7 @@ import { ApiError, useAutosaveDraft, useUndoableAction } from "@/shared/data";
 import { Button, ButtonLink, Field, InlineNotice, Input, Kbd, Page, PageHeader, PageState, Panel, Skeleton, Split, StatusText, Textarea } from "@/shared/ui";
 import { useSession } from "@/shared/session/session";
 import { fromUnits, toUnits, vi } from "@/features/assignments/assignmentApi";
-import { fmtLong } from "@/features/calendar/calendarApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import { submissionFileUrl } from "./submissionApi";
 import {
   FLAG_TEXT, FLAG_TODO, editResult, resultKey, reviewResult, useQueue, useResult,
@@ -82,7 +82,7 @@ function Review({ courseId, submissionId }: { courseId: string; submissionId: st
             ? [
                 <span key="m0">{`Phiên bản ${view.submission.version}`}</span>,
                 <span key="m1">
-                  {`Nộp ${fmtLong(view.submission.received_at)}`}
+                  {`Nộp ${formatWhen(view.submission.received_at)}`}
                   {view.submission.late_days > 0 ? ` · muộn ${view.submission.late_days} ngày` : ""}
                 </span>,
                 <StatusText key="m2" tone={view.result.status === "PUBLISHED" ? "green" : view.result.status === "REVIEWED" ? "blue" : "amber"}>

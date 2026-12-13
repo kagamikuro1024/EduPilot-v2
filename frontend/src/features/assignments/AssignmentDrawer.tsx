@@ -3,7 +3,8 @@
 import { Plus, Sparkles, Trash2, X } from "lucide-react";
 import { useRef, useState } from "react";
 import { ApiError, fieldErrors, newIdempotencyKey, useAutosaveDraft } from "@/shared/data";
-import { fmtLong, fromLocalInput, toLocalInput } from "@/features/calendar/calendarApi";
+import { fromLocalInput, toLocalInput } from "@/features/calendar/calendarApi";
+import { formatFull } from "@/shared/lib/datetime";
 import { Button, ButtonLink, Checkbox, ConfirmIrreversible, Drawer, Field, IconButton, InlineNotice, Input, Skeleton, StatusText, Switch, Textarea } from "@/shared/ui";
 import {
   CHANNELS, CHANNEL_LABEL, createAssignment, deleteAssignment, fromUnits, publishAssignment, putRubric, suggestRubric, sumUnits, toUnits, updateAssignment, useAssignment, vi,
@@ -423,7 +424,7 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
         consequence={
           confirm === "delete"
             ? `Xoá “${detail?.title ?? ""}”. Không khôi phục được.`
-            : `Công bố cho ${detail?.counts?.total ?? 0} sinh viên · hạn ${detail ? fmtLong(detail.due_at) : ""}`
+            : `Công bố cho ${detail?.counts?.total ?? 0} sinh viên · hạn ${detail ? formatFull(detail.due_at) : ""}`
         }
         confirmLabel={confirm === "delete" ? "Xoá" : "Công bố bài"}
         loading={phase !== "idle"}

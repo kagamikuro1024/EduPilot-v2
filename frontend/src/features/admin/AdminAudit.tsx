@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useCursorList } from "@/shared/data";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
+import { formatWhen } from "@/shared/lib/datetime";
 import { X } from "lucide-react";
 import { Button, type Column, DataTable, EmptyState, Field, Input, Page, PageHeader, PageState, Panel, SegmentedControl, Toolbar } from "@/shared/ui";
 import s from "./admin.module.css";
@@ -19,7 +20,7 @@ const ENTITY = /^[a-z][a-z0-9_]{0,63}$/;
 
 const personLabel = (r: Row) => (r.actor_name ? `${r.actor_name}${r.actor_role ? ` · ${ROLE[r.actor_role] ?? r.actor_role}` : ""}` : "Hệ thống");
 const columns = (pick: (r: Row) => void): Column<Row>[] => [
-  { key: "at", header: "Thời điểm", width: "170px", render: (r) => <span className="ep-num">{new Date(r.at).toLocaleString("vi-VN", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span> },
+  { key: "at", header: "Thời điểm", width: "170px", render: (r) => <span className="ep-num">{formatWhen(r.at)}</span> },
   { key: "actor", header: "Người", frozen: true, primary: true, render: (r) => (r.actor_id ? <Button size="sm" variant="ghost" onClick={() => pick(r)} aria-label={`Lọc theo ${personLabel(r)}`}>{personLabel(r)}</Button> : personLabel(r)) },
   { key: "entity", header: "Thực thể", render: (r) => <span className={s.mono}>{r.entity}</span> },
   { key: "action", header: "Hành động", render: (r) => <span className={s.mono}>{r.action}</span> },

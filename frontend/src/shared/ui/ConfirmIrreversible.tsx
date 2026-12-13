@@ -57,7 +57,7 @@ export function ConfirmIrreversible({
           <Button
             variant="primary"
             disabled={Boolean(disabledReason)}
-            loading={loading}
+            loading={loading ?? false}
             aria-describedby={disabledReason ? descId : undefined}
             onClick={() => {
               onConfirm();

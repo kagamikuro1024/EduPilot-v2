@@ -228,6 +228,7 @@ const picker = (page: Page) => page.getByLabel("Chọn tệp bài nộp");
 const statusLine = (page: Page) => page.locator("[data-part=submit-status]");
 
 async function openStudent(page: Page, context: Parameters<typeof asDemo>[0], opts: Parameters<typeof studentApi>[1] = {}) {
+  await page.clock.setFixedTime(new Date("2026-10-30T02:00:00.000Z"));
   await asDemo(context, "student");
   const api = await studentApi(page, opts);
   await page.goto(STUDENT_URL);
@@ -311,7 +312,7 @@ test("submit confirms with server timestamp: presign → PUT kho tệp → submi
   await picker(page).setInputFiles(PDF);
   await expect(page.locator("[data-part=picked]")).toHaveText("bt03.pdf");
   await page.getByRole("button", { name: "Nộp bài" }).click();
-  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc 08:10 Thứ Sáu, 23/10");
+  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc Thứ Sáu, 23/10 · 08:10");
   const sent = JSON.parse(api.presigns()[0].body) as { filename: string; size_bytes: number; sha256: string };
   expect(sent.filename).toBe("bt03.pdf");
   expect(sent.size_bytes).toBe(PDF.buffer.length);
@@ -334,7 +335,7 @@ test("submit late: xác nhận vừa nộp kèm «Nộp muộn n ngày» ngay (k
   });
   await picker(page).setInputFiles(PDF);
   await page.getByRole("button", { name: "Nộp bài" }).click();
-  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc 08:10 Thứ Sáu, 23/10 · Nộp muộn 1 ngày");
+  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc Thứ Sáu, 23/10 · 08:10 · Nộp muộn 1 ngày");
   graded = true; // giảng viên công bố điểm; trang đang mở lấy lại dữ liệu khi lấy lại tiêu điểm
   await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
   await expect(statusLine(page)).toHaveText("Đã có điểm");
@@ -351,7 +352,7 @@ test("submit offline retry: kho tệp hỏng giữ nguyên tệp đã chọn, Th
   expect(api.submits()).toHaveLength(0);
   down = false;
   await page.getByRole("button", { name: "Thử lại" }).click();
-  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc 08:10 Thứ Sáu, 23/10");
+  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc Thứ Sáu, 23/10 · 08:10");
   expect(api.presigns().length).toBeGreaterThanOrEqual(2);
   expect(api.submits()).toHaveLength(1);
 });
@@ -368,7 +369,7 @@ test("submit double click: bấm đúp Nộp bài chỉ tạo một bản nộp"
   });
   await picker(page).setInputFiles(PDF);
   await page.getByRole("button", { name: "Nộp bài" }).dblclick();
-  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc 08:10 Thứ Sáu, 23/10", { timeout: 15_000 });
+  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc Thứ Sáu, 23/10 · 08:10", { timeout: 15_000 });
   await page.waitForTimeout(800);
   expect(api.submits()).toHaveLength(1);
   expect(api.presigns()).toHaveLength(1);
@@ -384,7 +385,7 @@ test("submit resume complete: vé còn hạn hiện Chưa hoàn tất nộp, Ho�
   await page.reload();
   await expect(page.getByText("Chưa hoàn tất nộp · bt03.pdf")).toBeVisible();
   await page.getByRole("button", { name: "Hoàn tất" }).click();
-  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc 08:10 Thứ Sáu, 23/10");
+  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc Thứ Sáu, 23/10 · 08:10");
   expect(api.presigns()).toHaveLength(0);
   expect(JSON.parse(api.submits()[0].body)).toEqual({ upload_id: UPLOAD_ID });
   expect(await page.evaluate((k) => localStorage.getItem(k), `ep:submit:00000000-0000-7000-8000-00000000c001:${A1}`)).toBeNull();
@@ -425,7 +426,7 @@ test("assignment page 375 (M15): «Nộp bài» ở thanh đáy mở chọn tệ
   await picker(page).setInputFiles(PDF);
   await expect(page.locator("[data-part=picked]")).toHaveText("bt03.pdf");
   await dock.getByRole("button", { name: "Nộp bài" }).click(); // có tệp: nộp
-  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc 08:10 Thứ Sáu, 23/10");
+  await expect(statusLine(page)).toHaveText("Đã nhận bài lúc Thứ Sáu, 23/10 · 08:10");
   expect(api.submits()).toHaveLength(1);
 });
 });

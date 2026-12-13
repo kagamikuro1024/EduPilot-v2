@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiErrorNotice, apiClient, useCursorList, useIdempotentMutation } from "@/shared/data";
 import { Button, EmptyState, Field, Input, InlineNotice, SegmentedControl, Select, Skeleton, StatusText, Textarea } from "@/shared/ui";
-import { fmtClock } from "../examApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import { resPath, vnum, type Appeal } from "./resultsApi";
 import s from "./Results.module.css";
 
@@ -51,7 +51,7 @@ function AppealRow({ a, course, exam, teacher, onDone }: { a: Appeal; course: st
   return (
     <article className={s.appeal} data-part="appeal">
       <p className={s.subHead}>{a.student?.full_name} · {a.student?.student_code || "chưa có MSSV"} <StatusText tone={a.status === "OPEN" ? "amber" : "green"}>{STATUS[a.status]}</StatusText></p>
-      <p className={s.muted}>Gửi lúc {fmtClock(a.created_at)}</p>
+      <p className={s.muted}>Gửi lúc {formatWhen(a.created_at)}</p>
       <p>{a.reason}</p>
       {a.status !== "OPEN" && (
         <InlineNotice compact>

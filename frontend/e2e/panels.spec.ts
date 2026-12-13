@@ -302,6 +302,41 @@ test.describe("student mock routes", () => {
   });
 });
 
+test("Inbox 390 px: chấm trạng thái cùng dòng tên sinh viên", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "mobile", "ảnh mốc hẹp 390");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asDemo(context, "teacher");
+  await page.goto("/inbox");
+  const row = page.getByRole("button", { name: /Sinh Viên Thử/ });
+  const name = row.getByText("Sinh Viên Thử", { exact: true });
+  const dot = row.locator("[data-ep-action-dot]");
+  await expect(dot).toBeVisible();
+  await expect(name).toBeVisible();
+  const a = (await dot.boundingBox())!;
+  const b = (await name.boundingBox())!;
+  expect(a.x + a.width).toBeLessThanOrEqual(b.x);
+  expect(a.y + a.height / 2).toBeGreaterThanOrEqual(b.y);
+  expect(a.y + a.height / 2).toBeLessThanOrEqual(b.y + b.height);
+});
+
+test("K2: chi tiết Threads có trả lời cách Panel 32 px dưới 720; 720 giữ 24 px", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "đo ba kích thước một lần");
+  await asDemo(context, "student");
+  const path = `/courses/${COURSE}/threads/${TID}`;
+  await threadApi(page, { [`GET ${path}`]: json(threadView()), [`GET ${path}/similar`]: json({ items: [] }) });
+  await page.goto(`/threads/${TID}`);
+  const question = page.locator("[data-part=thread-question]");
+  const panels = page.locator("main [data-ep-panel]:visible");
+  await expect(question).toBeVisible();
+  await expect(panels.nth(1)).toBeVisible();
+  for (const [width, gap] of [[375, 32], [719, 32], [720, 24]]) {
+    await page.setViewportSize({ width, height: 900 });
+    const bottom = (await panels.nth(0).boundingBox())!;
+    const next = (await panels.nth(1).boundingBox())!;
+    expect(next.y - bottom.y - bottom.height, `${width}px`).toBeCloseTo(gap, 0);
+  }
+});
+
 test.describe("exams student", () => {
   test("/exams: số Panel = số nhóm có dữ liệu; hàng không có Panel; tiêu đề nhóm ngoài panel; rỗng = một Panel", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
@@ -373,7 +408,7 @@ test.describe("join|settings", () => {
 
 test.describe("mobile gutter", () => {
   for (const w of [375, 390]) {
-    test(`mọi Panel con của main cách mép viewport đúng 12 px @${w}; AUDIT + vùng chạm sạch`, async ({ page, context }, info) => {
+    test(`mọi Panel con của main cách mép viewport đúng 16 px @${w}; AUDIT + vùng chạm sạch`, async ({ page, context }, info) => {
       test.skip(info.project.name !== "desktop", "đo cả hai bề rộng");
       test.setTimeout(180_000);
       await asDemo(context, "student");
@@ -387,7 +422,7 @@ test.describe("mobile gutter", () => {
         await page.goto(route);
         await page.locator("main [data-ep-panel]:visible, main [role=alert]").first().waitFor();
         const v = await violations(page);
-        const off = v.left.concat(v.right).filter((x) => Math.abs(x - 12) > 0.5);
+        const off = v.left.concat(v.right).filter((x) => Math.abs(x - 16) > 0.5);
         if (off.length) bad.push(`${route}@${w} lề: ${JSON.stringify({ left: v.left, right: v.right })}`);
         const a = await runAudit(page, AUDIT_SRC);
         if (a.ox || a.cut.length) bad.push(`${route}@${w} AUDIT ${JSON.stringify({ ox: a.ox, cut: a.cut })}`);
@@ -600,7 +635,7 @@ test.describe("staff routes", () => {
     expect(g).toMatchObject({ panels: 2, nest: 0, title: 0, wall: 0 });
     expect(Math.abs(g.left[0] - g.left[1]), "hai Panel cạnh nhau").toBeGreaterThan(300);
   });
-  test("/attendance và /inbox ở 375: không tràn ngang, không bị cắt, vùng chạm ≥ 44 px, Panel cách mép 12 px", async ({ page, context }, info) => {
+  test("/attendance và /inbox ở 375: không tràn ngang, không bị cắt, vùng chạm ≥ 44 px, Panel cách mép 16 px", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     await asDemo(context, "teacher");
     // /attendance lee chính sách điểm danh bằng mã của lớp trước khi dựng lưới (10.8): mặc định tắt
@@ -615,7 +650,7 @@ test.describe("staff routes", () => {
       const t = await page.evaluate(TOUCH_SRC);
       expect(Array.isArray(t) ? t.filter((x: { text?: string }) => !String(x?.text ?? JSON.stringify(x)).includes("Bỏ qua điều hướng")) : t, `TOUCH ${route}`).toEqual([]);
       const v = await violations(page);
-      expect(v.left.concat(v.right).filter((x) => Math.abs(x - 12) > 0.5), `lề ${route}`).toEqual([]);
+      expect(v.left.concat(v.right).filter((x) => Math.abs(x - 16) > 0.5), `lề ${route}`).toEqual([]);
     }
   });
 });
@@ -626,6 +661,20 @@ async function adminSetup(page: Page, context: Parameters<typeof asDemo>[0]) {
   await mockAdminApi(page);
   await mockLlmApi(page);
 }
+
+test("K2: tại 719 Panel bỏ khung; từ 720 giữ đệm 24px, không bóng ở cả hai", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "đo hai kích thước một lần");
+  await adminSetup(page, context);
+  await page.goto("/admin/courses");
+  const panel = page.locator("main [data-ep-panel]:visible").first();
+  for (const width of [719, 720]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expect(panel).toHaveCSS("box-shadow", "none");
+    await expect(panel).toHaveCSS("border-top-width", width === 719 ? "0px" : "1px");
+    await expect(panel).toHaveCSS("padding-inline-start", width === 719 ? "0px" : "24px");
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
 
 test.describe("admin users", () => {
   test("/admin/users: 1 Panel (Toolbar + bảng), 1 nút chính, NEST / TITLE / WALL = 0, AUDIT sạch ở 1440 / 1024 / 375", async ({ page, context }, info) => {

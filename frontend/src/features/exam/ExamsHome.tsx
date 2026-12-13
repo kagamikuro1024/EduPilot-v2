@@ -7,7 +7,8 @@ import { ApiErrorNotice, apiClient, fieldErrors, useCursorList, useIdempotentMut
 import { useClassCourse } from "@/features/members/classApi";
 import { useSession } from "@/shared/session/session";
 import { ActionList, ActionRow, Button, ButtonLink, EmptyState, Field, Input, Page, PageHeader, PageState, Panel, Section, Skeleton, type Tone } from "@/shared/ui";
-import { eKey, ePath, fmtClock, STATUS_LABEL, windowLine, type ExamDetail, type ExamRow, type ExamStatus, type StudentExam } from "./examApi";
+import { formatFull } from "@/shared/lib/datetime";
+import { eKey, ePath, STATUS_LABEL, windowLine, type ExamDetail, type ExamRow, type ExamStatus, type StudentExam } from "./examApi";
 import s from "./Exam.module.css";
 
 const TONE: Record<ExamStatus, Tone> = { DRAFT: "neutral", SCHEDULED: "blue", OPEN: "green", CLOSED: "amber", PUBLISHED: "neutral" };
@@ -156,8 +157,8 @@ function actionFor(e: StudentExam): { label: string } | null {
 
 function contextFor(e: StudentExam): string {
   const dur = e.duration_minutes ? ` · ${e.duration_minutes} phút` : "";
-  if (e.status === "OPEN") return `Mở đến ${e.closes_at ? fmtClock(e.closes_at) : "—"}${dur}`;
-  if (e.status === "SCHEDULED") return `Mở lúc ${e.opens_at ? fmtClock(e.opens_at) : "—"}${dur}`;
+  if (e.status === "OPEN") return `Mở đến ${e.closes_at ? formatFull(e.closes_at) : "—"}${dur}`;
+  if (e.status === "SCHEDULED") return `Mở lúc ${e.opens_at ? formatFull(e.opens_at) : "—"}${dur}`;
   if (e.status === "PUBLISHED") return e.my_score ? `Điểm ${e.my_score.replace(".", ",")} / ${e.max_score.replace(".", ",")}` : "Bạn không làm bài này";
   return e.my_attempt ? "Đã nộp — điểm hiện khi giảng viên công bố" : "Đã đóng";
 }

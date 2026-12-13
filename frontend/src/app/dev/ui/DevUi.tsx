@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Check, ChevronDown } from "lucide-react";
 import { ButtonLink, Button, Kbd, PageHeader, PrivateMark, Section, SegmentedControl, Drawer, ActionList, ActionRow, DataTable, type Column } from "@/shared/ui";
 import { TrendChart } from "@/shared/ui/Chart";
 import { VerificationState } from "@/shared/domain";
@@ -13,6 +14,21 @@ import { useQueryParam } from "./useQueryParam";
 import s from "./DevUi.module.css";
 
 const WIDTHS = ["375", "900", "1280", "1440"] as const;
+
+function LoadingButton({ size, icons, variant }: { size: "md" | "sm"; icons: "none" | "start" | "end" | "both"; variant: "secondary" | "text" }) {
+  const [loading, setLoading] = useState(false);
+  const props = {
+    size,
+    variant,
+    icon: icons === "start" || icons === "both" ? <Check aria-hidden /> : undefined,
+    iconEnd: icons === "end" || icons === "both" ? <ChevronDown aria-hidden /> : undefined,
+    children: `Lưu ${variant} ${size} ${icons}`,
+  };
+  return <>
+    <Button {...props} data-case="toggled-loading" loading={loading} onClick={() => setLoading(true)} />
+    {icons !== "none" && <Button {...props} data-case="no-loading" />}
+  </>;
+}
 
 function StateCell({ block, st, role }: { block: string; st: (typeof STATES)[number]; role: string }) {
   const [calls, setCalls] = useState(0);
@@ -180,6 +196,15 @@ export default function DevUi() {
         <div className={s.bar}>
           {/* có lý do nhưng KHÔNG khoá: lý do bị bỏ qua, nút bấm bình thường, không có tooltip */}
           <Button variant="primary" disabledReason="Lý do này không được hiện" data-case="reason-not-disabled">Nút có lý do, không khoá</Button>
+        </div>
+        <div className={s.bar} data-part="loading-button-geometry">
+          {(["secondary", "text"] as const).flatMap((variant) =>
+            (["md", "sm"] as const).flatMap((size) =>
+              (["none", "start", "end", "both"] as const).map((icons) =>
+                <LoadingButton key={`${variant}-${size}-${icons}`} size={size} icons={icons} variant={variant} />
+              )
+            )
+          )}
         </div>
         <div className={s.long}>
           {[150, -10, Number.NaN, 50].map((v, i) => (

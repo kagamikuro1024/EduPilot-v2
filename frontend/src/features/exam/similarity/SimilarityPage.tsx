@@ -7,7 +7,7 @@ import { ApiErrorNotice, apiClient, useCursorList, useJob } from "@/shared/data"
 import { useClassCourse } from "@/features/members/classApi";
 import { useSession } from "@/shared/session/session";
 import { Button, type Column, DataTable, EmptyState, Field, InlineNotice, Page, PageHeader, Panel, PanelSection, SegmentedControl, Skeleton, StatusText, Textarea } from "@/shared/ui";
-import { fmtWhen } from "../examApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import { percent, simPath, STATE_LABEL, type Pair, type PairDetail } from "./similarityApi";
 import s from "./Similarity.module.css";
 
@@ -164,7 +164,7 @@ function PairView({ course, exam, id, onReviewed }: { course: string; exam: stri
   return (
     <section className={s.head} aria-label="Hai mã cạnh nhau" data-part="pair-view">
       <p className={s.title}>{p.problem_title} · {percent(p.score)} · {p.shared_fingerprints} đoạn trùng</p>
-      <p className={s.meta}>{STATE_LABEL[p.review_state]}{p.reviewed_at ? ` · ${fmtWhen(p.reviewed_at)}` : ""}</p>
+      <p className={s.meta}>{STATE_LABEL[p.review_state]}{p.reviewed_at ? ` · ${formatWhen(p.reviewed_at)}` : ""}</p>
       <div className={s.side}>
         <div><PanelSection tone="strong"><p className={s.title}>{p.a.name}</p><Code source={d.a.source} hits={d.a.match_lines} /></PanelSection></div>
         <div><PanelSection tone="strong"><p className={s.title}>{p.b.name}</p><Code source={d.b.source} hits={d.b.match_lines} /></PanelSection></div>

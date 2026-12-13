@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useCursorList } from "@/shared/data";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
+import { formatCalendarDay, formatWhen } from "@/shared/lib/datetime";
 import { Button, type Column, DataTable, EmptyState, PageState, Section, SegmentedControl, Select, Skeleton, StatusText } from "@/shared/ui";
 import { DecisionTable } from "./DecisionTable";
 import { FailedMail } from "./FailedMail";
@@ -16,7 +17,7 @@ const RANGE_MS: Record<Range, number> = { "1h": 3_600_000, "24h": 86_400_000, "7
 const fromIso = (r: Range) => new Date(Date.now() - RANGE_MS[r]).toISOString();
 
 const DAY_COLUMNS: Column<DayRow>[] = [
-  { key: "day", header: "Ngày", primary: true, render: (d) => new Date(`${d.day}T00:00:00`).toLocaleDateString("vi-VN", { weekday: "short", day: "2-digit", month: "2-digit" }) },
+  { key: "day", header: "Ngày", primary: true, render: (d) => formatCalendarDay(d.day) },
   { key: "requests", header: "Yêu cầu", align: "end", render: (d) => <span className="ep-num">{d.requests.toLocaleString("vi-VN")}</span> },
   { key: "p95", header: "p95", align: "end", render: (d) => <span className="ep-num">{secs(d.p95_ms)}</span> },
   { key: "errors", header: "Lỗi", align: "end", render: (d) => <span className="ep-num">{d.errors}</span> },
@@ -43,7 +44,7 @@ export function AdminView() {
   const list = useCursorList<RequestRow>(["observability", "requests", filter, range, task], "/admin/observability/requests", { limit: 50, query: { filter, task: task || undefined, from } });
 
   const columns: Column<RequestRow>[] = [
-    { key: "at", header: "Lúc", width: "88px", render: (r) => <span className="ep-num">{new Date(r.at).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", second: "2-digit" })}</span> },
+    { key: "at", header: "Lúc", width: "88px", render: (r) => <span className="ep-num">{formatWhen(r.at)}</span> },
     { key: "task", header: "Tác vụ", frozen: true, render: (r) => <><span className={s.task}>{TASK_LABEL[r.task] ?? r.task}</span><span className={s.sub}>{r.course_code ? `Lớp ${r.course_code}` : "Ngoài lớp"}</span></> },
     { key: "model", header: "Model", render: (r) => <span className={s.mono}>{r.model ?? "—"}</span> },
     { key: "latency", header: "Độ trễ", align: "end", render: (r) => <span className="ep-num">{secs(r.latency_ms)}</span> },

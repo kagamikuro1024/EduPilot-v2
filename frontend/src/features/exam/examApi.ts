@@ -1,3 +1,4 @@
+import { formatFull } from "@/shared/lib/datetime";
 import type { StatusTone } from "@/shared/ui";
 
 // Hợp đồng thật: backend-go/api/openapi.yaml (`/courses/{id}/exams…`, thao tác 17–25, 27, 28 của SRS FEAT-weekly-exam 6.2).
@@ -80,22 +81,11 @@ export const STATUS_LABEL: Record<ExamStatus, string> = { DRAFT: "Nháp", SCHEDU
 export const STATUS_TONE: Record<ExamStatus, StatusTone> = { DRAFT: "neutral", SCHEDULED: "blue", OPEN: "green", CLOSED: "amber", PUBLISHED: "neutral" };
 export const KIND_LABEL: Record<ExamKind, string> = { MCQ: "Trắc nghiệm", CODE: "Lập trình", MIXED: "Trắc nghiệm và lập trình" };
 
-// ---- Giờ theo Asia/Ho_Chi_Minh (UTC+7, không có giờ mùa hè) ------------------------------------------------------------------
+// Giá trị datetime-local theo giờ Việt Nam; chữ hiển thị qua shared/lib/datetime.
 const ICT_MS = 7 * 3600 * 1000;
-const DOW = ["Chủ nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 const p2 = (n: number) => String(n).padStart(2, "0");
 const ict = (iso: string) => new Date(new Date(iso).getTime() + ICT_MS);
 
-/** "Thứ Ba, 09:00 01/12" */
-export function fmtWhen(iso: string): string {
-  const d = ict(iso);
-  return `${DOW[d.getUTCDay()]}, ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} ${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}`;
-}
-/** "09:00 01/12" */
-export function fmtClock(iso: string): string {
-  const d = ict(iso);
-  return `${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())} ${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)}`;
-}
 /** Giá trị cho `<input type="datetime-local">`: "2026-12-01T09:00" theo giờ Việt Nam. */
 export function toInput(iso: string | null): string {
   if (!iso) return "";
@@ -109,9 +99,9 @@ export function fromInput(v: string): string | null {
   return Number.isNaN(t.getTime()) ? null : t.toISOString();
 }
 
-/** Khung giờ một dòng: "Thứ Ba, 09:00 01/12 · 45 phút · 12 câu". */
+/** Khung giờ một dòng: "Thứ Ba, 01/12 · 09:00 · 45 phút · 12 câu". */
 export function windowLine(e: Pick<ExamRow, "opens_at" | "duration_minutes" | "items_count">): string {
-  const parts = [e.opens_at ? fmtWhen(e.opens_at) : "Chưa đặt giờ mở"];
+  const parts = [e.opens_at ? formatFull(e.opens_at) : "Chưa đặt giờ mở"];
   if (e.duration_minutes) parts.push(`${e.duration_minutes} phút`);
   parts.push(`${e.items_count} câu`);
   return parts.join(" · ");

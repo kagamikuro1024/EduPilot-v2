@@ -160,6 +160,79 @@ const createMenu = (page: Page, item: string) => async () => {
   await page.getByRole("menuitem", { name: item, exact: true }).click();
 };
 
+test("P-11-233: Gắn nhãn giữ ô Chủ đề và con trỏ khi bàn phím co cửa sổ 375px", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile", "tọa độ bàn phím ở màn cảm ứng");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await setup(page);
+  await page.goto("/questions");
+  await expect(row(page, "RSA dựa trên bài toán nào?")).toBeVisible();
+  await page.getByRole("checkbox", { name: "Chọn hàng", exact: true }).nth(1).check();
+  const trigger = page.getByRole("toolbar", { name: "Thao tác với câu đã chọn" }).getByRole("button", { name: "Gắn nhãn" });
+  await trigger.click();
+  const overlay = page.getByRole("dialog", { name: "Gắn nhãn" });
+  const field = overlay.getByRole("combobox", { name: "Chủ đề" });
+  await field.click();
+  await field.fill("Mật mã nâng cao");
+  await field.press("Home");
+  await field.press("ArrowRight");
+  const caret = await field.evaluate((input: HTMLInputElement) => input.selectionStart);
+  for (const height of [440, 812]) {
+    await page.setViewportSize({ width: 375, height });
+    await expect.poll(async () => {
+      const box = await overlay.boundingBox();
+      return !!box && box.y >= 0 && box.y + box.height <= height;
+    }).toBe(true);
+    await expect(field).toBeFocused();
+    await expect(field).toHaveValue("Mật mã nâng cao");
+    expect(await field.evaluate((input: HTMLInputElement) => input.selectionStart)).toBe(caret);
+  }
+  await page.keyboard.press("Escape");
+  await expect(overlay).toBeHidden();
+  await expect(trigger).toBeFocused();
+
+  await trigger.click();
+  await field.focus();
+  await field.fill("Mật mã nâng cao");
+  const anchor = (await trigger.boundingBox())!;
+  await page.setViewportSize({ width: 375, height: Math.floor(anchor.y - 40) });
+  await expect(trigger).not.toBeInViewport();
+  await page.evaluate(() => window.scrollBy(0, 12));
+  await expect(trigger).not.toBeInViewport();
+  await expect(field).toBeFocused();
+  await expect(field).toBeInViewport();
+  await expect(field).toHaveValue("Mật mã nâng cao");
+  await page.keyboard.press("Escape");
+  await expect(overlay).toHaveCount(0);
+  await expect(trigger).not.toBeFocused();
+});
+
+test("P-11-233: cuộn menu trong ngăn câu hỏi; Esc đóng từng lớp", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo ngăn kéo desktop một lần");
+  await setup(page);
+  await page.goto("/questions");
+  await row(page, "RSA dựa trên bài toán nào?").click();
+  const drawer = page.locator("dialog[open]");
+  const trigger = drawer.getByRole("button", { name: "Thêm hành động với câu hỏi" });
+  await page.setViewportSize({ width: 1440, height: 150 });
+  await trigger.click(); // cuộn trong ngăn để neo vẫn trong màn trước khi mở lớp con.
+  await expect(trigger).toBeInViewport();
+  const overlay = drawer.getByRole("dialog", { name: "Thêm hành động với câu hỏi" });
+  const last = overlay.getByRole("menuitem", { name: "Lưu trữ" });
+  await expect(overlay).toBeVisible();
+  await page.keyboard.press("End");
+  await expect(last).toBeFocused();
+  await expect(last).toBeInViewport();
+  await expect.poll(() => overlay.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
+  await overlay.hover();
+  await page.mouse.wheel(0, 300);
+  await page.keyboard.press("Escape");
+  await expect(overlay).toBeHidden();
+  await expect(drawer).toBeVisible();
+  await expect(trigger).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+});
+
 test("questions bank: bảng, bộ lọc, tạo MCQ (lỗi tại ô → sửa → tạo), câu AI có nhãn, câu đã dùng bị khoá", async ({ page }) => {
   const bank = await setup(page);
   await page.goto("/questions");
@@ -499,7 +572,7 @@ test("exam editor: tạo bài, lỗi lên lịch có danh sách, chọn câu, đ
   await expect(extend.getByText("Giờ đóng mới phải muộn hơn giờ đóng hiện tại.")).toBeVisible();
   await extend.getByRole("button", { name: "+30 phút" }).click();
   await extend.getByRole("button", { name: "Gia hạn" }).click();
-  await expect(page.getByText(/Đã gia hạn đến 10:30 01\/12/)).toBeVisible();
+  await expect(page.getByText(/Đã gia hạn đến Thứ Ba, 01\/12 · 10:30/)).toBeVisible();
   expect(ex.calls.extend.at(-1)).toBe("2026-12-01T03:30:00.000Z");
 });
 
@@ -779,6 +852,20 @@ const startExam = async (page: Page) => {
   await page.getByRole("button", { name: "Bắt đầu làm bài" }).click();
   await expect(page.getByText("Câu 1/3")).toBeVisible();
 };
+
+test("take: còn 7 phút trước giờ đóng, cảnh báo chỉ hiện giờ Việt Nam", async ({ page }) => {
+  await studentSetup(page, []);
+  await page.clock.setFixedTime(new Date("2026-10-30T03:58:00Z"));
+  await page.route(new RegExp(`/api/v1/courses/${C1}/exams/${E1}/attempts/mine`), (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    return r.fulfill({
+      headers: cors,
+      json: { attempt: null, exam: { id: E1, title: "Tuần 9", kind: "MCQ", duration_minutes: 45, max_score: "10.00", status: "OPEN", opens_at: "2026-10-30T03:00:00Z", closes_at: "2026-10-30T04:05:00Z", my_attempt: null, my_score: null } },
+    });
+  });
+  await page.goto(`/exams/${E1}/take?course=${C1}`);
+  await expect(page.getByText("Bài thi đóng lúc 11:05, bạn chỉ còn 7 phút.", { exact: true })).toBeVisible();
+});
 
 test("take: clock skew — máy lệch 5 phút vẫn hiện đúng thời gian còn lại", async ({ page }) => {
   const f = fakeTake({ skewMs: 5 * 60_000 }); // máy chủ nhanh hơn máy khách 5 phút

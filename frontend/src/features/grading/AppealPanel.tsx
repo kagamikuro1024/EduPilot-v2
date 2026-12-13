@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, newIdempotencyKey } from "@/shared/data";
 import { Button, ConfirmIrreversible, Field, InlineNotice, Input, Textarea } from "@/shared/ui";
-import { fmtLong } from "@/features/calendar/calendarApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import { vi } from "@/features/assignments/assignmentApi";
 import { decideAppeal, resultKey, type Appeal, type ResultView } from "./gradingApi";
 import s from "./SubmissionReview.module.css";
@@ -65,7 +65,7 @@ export function AppealPanel({ courseId, submissionId, view, appeal, teacher }: {
     <section className={s.appeal} data-part="appeal" aria-label="Yêu cầu xem lại">
       <p className={s.critHead}>
         <span className={s.critName}>Yêu cầu xem lại</span>
-        <span className={s.aiTag}>{fmtLong(appeal.created_at)}</span>
+        <span className={s.aiTag}>{formatWhen(appeal.created_at)}</span>
       </p>
       <p className={s.aiTag} data-part="appeal-who">{`${appeal.student.full_name} · ${appeal.student.student_code}`}</p>
       <p className={s.aiTag} data-part="appeal-criteria">{appeal.criteria.map((c) => c.name).join(" · ")}</p>

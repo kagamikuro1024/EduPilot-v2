@@ -34,7 +34,7 @@ export async function measureFrame(page: Page, opts: { wide: boolean; state?: "d
         if (!near(colL - area.left, area.right - colR, 2)) add("W2", `read lệch tâm ${Math.round(colL - area.left)} / ${Math.round(area.right - colR)}`);
       }
       if (kind === "work" && !near(colL, 240, 2) && colW < 1600) add("W2", `work mép trái ${Math.round(colL)} ≠ 240`);
-    } else if (!near(colW, window.innerWidth - 24, 2)) add("W5", `cột ${Math.round(colW)} ≠ ${window.innerWidth - 24}`);
+    } else if (!near(colW, window.innerWidth - 32, 2)) add("W5", `cột ${Math.round(colW)} ≠ ${window.innerWidth - 32}`);
     if (document.documentElement.scrollWidth > window.innerWidth + 1) add("W5", `tràn ngang ${document.documentElement.scrollWidth - window.innerWidth}`);
     // W3: panel cấp cao nhất phủ đúng cột
     const top = [...pg.querySelectorAll<HTMLElement>("[data-ep-panel]")].filter((p) => vis(p) && !p.parentElement?.closest("[data-ep-panel]") && !p.closest("[data-ep-split]:not([data-ep-split=list-detail])"));
@@ -79,10 +79,11 @@ export async function measureFrame(page: Page, opts: { wide: boolean; state?: "d
     if (headers[0]?.querySelector('[data-variant="primary"]') && stray.length && sections === 0) add("H6", `${stray.length} nút primary ngoài đầu trang`);
     // P1: đệm panel
     for (const p of top) {
-      if (p.querySelector(":scope > [data-ep-split=list-detail]")) continue;
-      const pad = parseFloat(getComputedStyle(p).paddingLeft);
-      const want = wide ? 24 : 16;
+      const c = getComputedStyle(p);
+      const pad = parseFloat(c.paddingLeft);
+      const want = wide && !p.querySelector(":scope > [data-ep-split=list-detail]") ? 24 : 0;
       if (!near(pad, want, 1)) add("P1", `đệm ${pad} ≠ ${want}`);
+      if (c.boxShadow !== "none" || (!wide && parseFloat(c.borderLeftWidth) !== 0)) add("P1", "panel còn bóng hoặc viền trên màn hẹp");
     }
     // P3 / P4
     if (document.querySelectorAll("[data-ep-panel] [data-ep-panel]").length) add("P3", "panel lồng panel");
@@ -92,14 +93,13 @@ export async function measureFrame(page: Page, opts: { wide: boolean; state?: "d
       const kids = [...e.children];
       const svgs = [...e.querySelectorAll("svg")].filter((s) => !s.closest("button, a"));
       if (svgs.length) add("E1", "icon trong rỗng");
-      if (kids.some((k) => k.tagName === "P" && k !== kids[0])) add("E1", "chữ thừa trong rỗng");
+      const extra = kids.slice(1).filter((k) => k.tagName === "P");
+      if (extra.length > 1 || extra.some((k) => !k.hasAttribute("data-ep-empty-hint"))) add("E1", "chữ thừa trong rỗng");
       const title = (e.querySelector("p")?.textContent ?? "").trim();
       if (title.length > 40 || /\.\s/.test(title) || title.endsWith(".")) add("E3", `tiêu đề rỗng là câu «${title.slice(0, 40)}»`);
       const er = e.getBoundingClientRect();
-      const cr = (e.parentElement ?? e).getBoundingClientRect();
       const kid = e.firstElementChild?.getBoundingClientRect();
-      if (kid && wide && Math.abs(kid.left + kid.width / 2 - (er.left + er.width / 2)) > 2) add("E2", "khối rỗng không căn giữa");
-      void cr;
+      if (kid && !near(kid.left, er.left, 2)) add("E2", "khối rỗng không căn trái");
       const btn = e.querySelector<HTMLElement>("button, a");
       if (btn && btn.getAttribute("data-variant") === "primary") add("E5", "nút rỗng là primary");
       const label = (btn?.textContent ?? "").trim();

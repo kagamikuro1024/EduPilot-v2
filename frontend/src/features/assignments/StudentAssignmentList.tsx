@@ -5,7 +5,7 @@ import { ApiErrorNotice } from "@/shared/data";
 import { withCourse } from "@/shared/lib/courseHref";
 import { CourseGate } from "@/shared/session/CourseGate";
 import { ActionList, ActionRow, ButtonLink, EmptyState, Page, PageHeader, Section } from "@/shared/ui";
-import { fmtLong } from "@/features/calendar/calendarApi";
+import { formatFull, formatWhen } from "@/shared/lib/datetime";
 import { dueLabel, useMyAssignments, type StudentListItem } from "./assignmentApi";
 
 /** Một dòng chữ trạng thái (US-P7-03 AC1): không điểm nháp, không cờ, không tiến độ chấm. */
@@ -19,7 +19,7 @@ function statusLine(a: StudentListItem): string {
     case "GRADED":
       return "Đã có điểm";
     default:
-      return `Đã nộp${m.submitted_at ? ` ${fmtLong(m.submitted_at)}` : ""}${m.late_days > 0 ? ` · Nộp muộn ${m.late_days} ngày` : ""}`;
+      return `Đã nộp${m.submitted_at ? ` ${formatWhen(m.submitted_at)}` : ""}${m.late_days > 0 ? ` · Nộp muộn ${m.late_days} ngày` : ""}`;
   }
 }
 
@@ -63,7 +63,7 @@ function List({ courseId }: { courseId: string }) {
                     href={withCourse(`/assignments/${a.id}`, courseId)}
                     title={a.title}
                     context={statusLine(a)}
-                    meta={`Hạn ${fmtLong(a.due_at)} · ${dueLabel(a.due_at, now)}`}
+                    meta={`Hạn ${formatFull(a.due_at, new Date(now))} · ${dueLabel(a.due_at, now)}`}
                     action={<ButtonLink href={withCourse(`/assignments/${a.id}`, courseId)} variant={g.part === "todo" ? "primary" : "secondary"} size="sm">{g.action(a)}</ButtonLink>}
                     data={{ "data-part": "assignment-row" }}
                   />

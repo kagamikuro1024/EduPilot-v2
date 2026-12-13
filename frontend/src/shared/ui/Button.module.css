@@ -1,11 +1,13 @@
 .btn {
+  --btn-inline: var(--ep-space-4);
+  position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   gap: var(--ep-space-2);
   min-height: 36px;
   max-width: 100%;
-  padding: var(--ep-space-2) var(--ep-space-4);
+  padding: var(--ep-space-2) var(--btn-inline);
   border: 1px solid transparent;
   border-radius: var(--ep-radius-sm);
   font-size: var(--ep-text-label);
@@ -17,7 +19,7 @@
 }
 .btn:active:not(:disabled, [aria-disabled="true"]) { transform: scale(0.97); } /* phản hồi bấm (US-04 AC1) */
 .btn svg { width: 16px; height: 16px; flex: none; stroke-width: 2; }
-.sm { min-height: 30px; padding: var(--ep-space-1) var(--ep-space-3); font-size: var(--ep-text-meta); }
+.sm { --btn-inline: var(--ep-space-3); min-height: 32px; padding-block: var(--ep-space-1); font-size: var(--ep-text-meta); }
 
 .primary { background: var(--ep-primary); color: var(--ep-on-primary); }
 @media (hover: hover) and (pointer: fine) { .primary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ep-primary-hover); } }
@@ -28,8 +30,11 @@
 .ghost { background: transparent; color: var(--ep-ink-2); }
 @media (hover: hover) and (pointer: fine) { .ghost:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ep-surface-subtle); color: var(--ep-ink); } }
 
-.text { background: transparent; color: var(--ep-ink); padding: var(--ep-space-1); min-height: 30px; }
+.text { --btn-inline: var(--ep-space-1); background: transparent; color: var(--ep-ink); padding-block: var(--ep-space-1); }
 @media (hover: hover) and (pointer: fine) { .text:hover:not(:disabled, [aria-disabled="true"]) { text-decoration: underline; text-underline-offset: 3px; } }
+
+.btn.danger { color: var(--ep-red); }
+@media (hover: hover) and (pointer: fine) { .btn.danger:hover:not(:disabled, [aria-disabled="true"]) { color: var(--ep-red-hover); } }
 
 /* khoá = nền trung tính, không đỏ mờ (đỏ chỉ mang nghĩa; M6, 11/2026) */
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--ep-surface-subtle); color: var(--ep-ink-3); border-color: var(--ep-rule); }
@@ -67,12 +72,24 @@
 @media (hover: hover) and (pointer: fine) { .iconBtn:hover:not(:disabled) { background: var(--ep-surface-subtle); color: var(--ep-ink); } }
 .iconBtn:disabled { opacity: 0.45; cursor: not-allowed; }
 .iconBtn svg { width: 18px; height: 18px; stroke-width: 1.8; }
-.iconSm { width: 30px; height: 30px; }
+.iconSm { width: 32px; height: 32px; }
 .iconSm svg { width: 16px; height: 16px; }
 
+.busyText { --btn-inline: var(--ep-space-3); } /* nút chữ không icon: chừa đệm đủ cho vòng quay nhỏ */
+.spinnerInset {
+  position: absolute;
+  inset-block: 0;
+  inset-inline-start: 0;
+  display: grid;
+  place-items: center;
+  width: var(--btn-inline);
+  pointer-events: none;
+}
+.spinnerInset .spinner { width: calc(var(--btn-inline) - var(--ep-space-1)); height: calc(var(--btn-inline) - var(--ep-space-1)); }
 .spinner {
-  width: 14px;
-  height: 14px;
+  flex: none;
+  width: 16px;
+  height: 16px;
   border-radius: var(--ep-radius-pill);
   border: 2px solid currentColor;
   border-right-color: transparent;
@@ -84,6 +101,7 @@
 @media (max-width: 719px), (pointer: coarse) {
   .btn { min-height: 44px; min-width: 44px; }
   .sm { min-height: 44px; }
-  .text { min-height: 44px; padding: 0 var(--ep-space-2); }
+  .text { --btn-inline: var(--ep-space-2); min-height: 44px; padding-block: 0; }
+  .busyText { --btn-inline: var(--ep-space-3); }
   .iconBtn, .iconSm { width: 44px; height: 44px; }
 }

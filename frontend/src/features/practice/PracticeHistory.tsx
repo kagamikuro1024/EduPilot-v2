@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useCursorList } from "@/shared/data";
-import { fmtWhen } from "@/features/exam/examApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import { ActionList, ActionRow, BarList, Button, ButtonLink, EmptyState, Page, PageHeader, PageState, Panel, Section, Skeleton, StatusText } from "@/shared/ui";
 import { getWeakness, pKey, pPath, useStudentCourse, type PHistoryRow } from "./practiceApi";
 import { HistoryShell } from "./PracticeShell";
@@ -55,7 +55,7 @@ function History({ courseId }: { courseId: string }) {
                   context={r.status === "IN_PROGRESS" ? "Đang làm" : `Đúng ${r.correct ?? 0}/${r.item_count}`}
                   meta={
                     <>
-                      {`${fmtWhen(r.started_at)}${r.status === "EXPIRED" ? " · hết giờ" : ""}`}
+                      {`${formatWhen(r.started_at)}${r.status === "EXPIRED" ? " · hết giờ" : ""}`}
                       {share !== null && (
                         <>
                           {" · "}

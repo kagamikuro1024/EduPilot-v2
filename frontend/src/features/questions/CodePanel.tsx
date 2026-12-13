@@ -197,7 +197,7 @@ function Tests({ courseId, q, code, canEditTests, locked, onChanged }: Props & {
       header: <span className={s.srOnly}>Hành động</span>,
       width: "56px",
       align: "end",
-      render: (t) => (readOnly ? null : <Button size="sm" variant="text" aria-label={`Xoá test ${t.name}`} icon={<Trash2 aria-hidden />} onClick={() => void remove(t)} />),
+      render: (t) => (readOnly ? null : <Button size="sm" variant="text" danger aria-label={`Xoá test ${t.name}`} icon={<Trash2 aria-hidden />} onClick={() => void remove(t)} />),
     },
   ];
   const pendingAi = list.items.filter((t) => !t.approved);

@@ -7,7 +7,7 @@ import { Markdown } from "@/shared/domain";
 import { makeExamClock } from "@/shared/lib/examClock";
 import { useSession } from "@/shared/session/session";
 import { Button, EmptyState, InlineNotice, Page, PageHeader, Panel, Skeleton } from "@/shared/ui";
-import { fmtClock, fmtWhen } from "../examApi";
+import { formatFull, formatTime } from "@/shared/lib/datetime";
 import { StudentResultView } from "../results/StudentResult";
 import { IntegrityNotice } from "./IntegrityNotice";
 import { TakeRunning } from "./TakeRunning";
@@ -130,7 +130,7 @@ function Intro({ mine, start, onStarted }: { mine: NoAttempt; start: (key: strin
           <>
             <p className={s.introNote}>Bạn có {e.duration_minutes} phút. Đồng hồ chạy ngay khi bạn bấm Bắt đầu và không dừng lại nếu bạn thoát.</p>
             {e.kind !== "MCQ" && <p className={s.introNote}>Bài này có phần lập trình, cần màn hình ≥ 1024 px.</p>}
-            {short && e.closes_at && <p className={s.introNote}>Bài thi đóng lúc {fmtClock(e.closes_at).slice(0, 5)}, bạn chỉ còn {minutesLeft} phút.</p>}
+            {short && e.closes_at && <p className={s.introNote}>Bài thi đóng lúc {formatTime(e.closes_at)}, bạn chỉ còn {minutesLeft} phút.</p>}
             <IntegrityNotice onSeen={() => setSeen(true)} />
             {run.error && <ApiErrorNotice error={run.error} onRetry={() => void run.retry().then((r) => r && onStarted(r.data), () => undefined)} />}
             <div>
@@ -138,7 +138,7 @@ function Intro({ mine, start, onStarted }: { mine: NoAttempt; start: (key: strin
             </div>
           </>
         )}
-        {e.status === "SCHEDULED" && <InlineNotice>Bài thi mở lúc {e.opens_at ? fmtWhen(e.opens_at) : "—"}. Bạn có {e.duration_minutes} phút để làm.</InlineNotice>}
+        {e.status === "SCHEDULED" && <InlineNotice>Bài thi mở lúc {e.opens_at ? formatFull(e.opens_at) : "—"}. Bạn có {e.duration_minutes} phút để làm.</InlineNotice>}
         {(e.status === "CLOSED" || e.status === "PUBLISHED") && <InlineNotice>Bạn không làm bài này.</InlineNotice>}
       </div>
       </Panel>
@@ -159,7 +159,7 @@ function Done({ course, id, mine }: { course: string; id: string; mine: Submitte
           <StudentResultView course={course} exam={id} attempt={a.id} />
         ) : (
           <InlineNotice tone="success" title={a.submit_reason === "MANUAL" ? `Đã nộp lúc ${when}.` : `Hết giờ — bài của bạn đã được nộp lúc ${when}.`}>
-            {mine.exam.status === "CLOSED" ? "Điểm đang được chấm." : `Điểm sẽ hiện khi bài thi đóng với cả lớp${mine.exam.closes_at ? ` (${fmtWhen(mine.exam.closes_at)})` : ""}.`}
+            {mine.exam.status === "CLOSED" ? "Điểm đang được chấm." : `Điểm sẽ hiện khi bài thi đóng với cả lớp${mine.exam.closes_at ? ` (${formatFull(mine.exam.closes_at)})` : ""}.`}
           </InlineNotice>
         )}
         </Panel>

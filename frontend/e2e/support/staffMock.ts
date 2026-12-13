@@ -104,11 +104,11 @@ const COURSES = [
 ];
 
 /** `/admin/users` và `/admin/courses` (chỉ đọc). */
-export async function mockAdminApi(page: Page) {
+export async function mockAdminApi(page: Page, limit?: number) {
   await page.route(/\/api\/v1\/admin\/(users|courses)/, async (route) => {
     const req = route.request();
     if (req.method() === "OPTIONS") return route.fulfill({ status: 204, headers: { ...cors, "Access-Control-Allow-Headers": "*", "Access-Control-Allow-Methods": "*" } });
     const p = new URL(req.url()).pathname;
-    return j(route, { items: p.endsWith("/users") ? USERS : COURSES, next_cursor: null });
+    return j(route, { items: (p.endsWith("/users") ? USERS : COURSES).slice(0, limit), next_cursor: null });
   });
 }

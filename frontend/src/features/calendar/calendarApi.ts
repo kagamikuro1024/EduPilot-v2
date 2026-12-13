@@ -20,7 +20,6 @@ export const TYPE_LABEL: Record<CalType, string> = { CLASS_SESSION: "Buổi họ
 // Giờ Việt Nam: múi giờ cố định UTC+7 (không DST). "Nhãn ngày" = nửa đêm UTC của ngày dương lịch ở Việt Nam, để làm số học ngày bằng getUTC*.
 export const VN = 7 * 3_600_000;
 export const DAY = 86_400_000;
-export const WD = ["Chủ Nhật", "Thứ Hai", "Thứ Ba", "Thứ Tư", "Thứ Năm", "Thứ Sáu", "Thứ Bảy"];
 export const WD_SHORT = ["T2", "T3", "T4", "T5", "T6", "T7", "CN"];
 
 export const dayLabel = (t: number | string | Date): number => {
@@ -29,14 +28,6 @@ export const dayLabel = (t: number | string | Date): number => {
 };
 export const labelToIso = (label: number): string => new Date(label - VN).toISOString();
 export const weekStartLabel = (label: number): number => label - ((new Date(label).getUTCDay() + 6) % 7) * DAY;
-const p2 = (n: number) => String(n).padStart(2, "0");
-export const fmtDM = (label: number) => `${p2(new Date(label).getUTCDate())}/${p2(new Date(label).getUTCMonth() + 1)}`;
-export const fmtHM = (t: string | number | Date) => {
-  const x = new Date(new Date(t).getTime() + VN);
-  return `${p2(x.getUTCHours())}:${p2(x.getUTCMinutes())}`;
-};
-/** "Thứ Hai, 21/09 · 14:00" */
-export const fmtLong = (iso: string) => `${WD[new Date(dayLabel(iso)).getUTCDay()]}, ${fmtDM(dayLabel(iso))} · ${fmtHM(iso)}`;
 /** giá trị cho <input type="datetime-local"> theo giờ Việt Nam */
 export const toLocalInput = (iso: string) => new Date(new Date(iso).getTime() + VN).toISOString().slice(0, 16);
 export const fromLocalInput = (v: string) => new Date(`${v}:00+07:00`).toISOString();

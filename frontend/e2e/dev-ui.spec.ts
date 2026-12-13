@@ -13,17 +13,60 @@ test.beforeEach(async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
 });
 
-test("matrix: 25 khối, 125 ô, 75 ô N/A có lý do", async ({ page }) => {
+test("matrix: 27 khối, 136 ô, 80 ô N/A có lý do", async ({ page }) => {
   await page.goto("/dev/ui");
-  await expect(page.locator("[data-part=primitive]")).toHaveCount(25);
-  await expect(page.locator("[data-part=state-cell]:not([data-na])")).toHaveCount(125);
-  await expect(page.locator("[data-part=state-cell][data-na]")).toHaveCount(75);
+  await expect(page.locator("[data-part=primitive]")).toHaveCount(27);
+  await expect(page.locator("[data-part=state-cell]:not([data-na])")).toHaveCount(136);
+  await expect(page.locator("[data-part=state-cell][data-na]")).toHaveCount(80);
   const noReason = await page.locator("[data-part=state-cell][data-na]").evaluateAll((els) => els.filter((e) => !(e.getAttribute("data-reason") ?? "").trim()).length);
   expect(noReason).toBe(0);
   const names = await page.locator("[data-part=primitive]").evaluateAll((els) => els.map((e) => e.getAttribute("data-name")));
   expect(names).toEqual(REGISTRY.map((b) => b.name));
   const states = await page.locator("[data-part=state-cell]:not([data-na])").evaluateAll((els) => els.map((e) => e.getAttribute("data-state")));
   expect(states.every((x) => ["default", "hover", "focus", "selected", "disabled", "loading", "empty", "error"].includes(x ?? ""))).toBe(true);
+});
+
+test("SettingRow: lỗi 409 và 500 trả giá trị cũ, thử lại rồi ẩn xác nhận", async ({ page }) => {
+  await page.goto("/dev/ui");
+  const c = cell(page, "SettingRow", "error");
+  for (const status of [409, 500]) {
+    const control = c.getByRole("switch", { name: `Cho nộp muộn (${status})` });
+    const row = c.locator("label").filter({ hasText: `Cho nộp muộn (${status})` }).locator("..");
+    await expect(control).not.toBeChecked();
+    await control.click();
+    await expect(row.getByText("Đang lưu")).toBeVisible();
+    await expect(row.getByRole("alert")).toHaveText("Chưa lưu được");
+    await expect(control).not.toBeChecked();
+    await row.getByRole("button", { name: "Thử lại" }).click();
+    await expect(control).toBeChecked();
+    await expect(row.getByRole("status")).toHaveText("Đã lưu");
+    await expect(row.getByRole("status")).toHaveCount(0);
+    await expect(control).toBeChecked();
+  }
+});
+
+test("SettingRow khoá đọc được lý do, Range có đơn vị và bộ chọn nhận phím mũi tên", async ({ page }) => {
+  await page.goto("/dev/ui");
+  const locked = cell(page, "SettingRow", "disabled").getByRole("switch");
+  await locked.focus();
+  await expect(locked).toBeFocused();
+  await expect(locked).toHaveAccessibleDescription("Chỉ giảng viên được sửa");
+  await locked.press("Space");
+  await expect(locked).not.toBeChecked();
+  const range = cell(page, "Range", "default").getByRole("slider", { name: "Số buổi vắng" });
+  await range.press("ArrowRight");
+  await expect(range).toHaveAttribute("aria-valuetext", "4 buổi");
+
+  const filters = cell(page, "SegmentedControl", "default").getByRole("radiogroup");
+  const first = filters.getByRole("radio", { name: /Tất cả/ });
+  const next = filters.getByRole("radio", { name: /Chưa chấm/ });
+  await first.press("ArrowRight");
+  await expect(next).toBeFocused();
+  await expect(next).toBeChecked();
+  await expect(next).toHaveCSS("border-top-width", "1px");
+  await next.press("ArrowLeft");
+  await expect(first).toBeFocused();
+  await expect(first).toBeChecked();
 });
 
 test.describe("states", () => {
@@ -157,6 +200,61 @@ test("nút khoá có lý do: focus / rê / chạm hiện lý do, bấm không k�
   await expect(free.locator("xpath=..").locator("[role=tooltip]")).toHaveCount(0);
 });
 
+test.describe("Button đổi trạng thái tải", () => {
+  test.use({ reducedMotion: "reduce" });
+  const labels = ["secondary", "text"].flatMap((variant) =>
+    ["md", "sm"].flatMap((size) => ["none", "start", "end", "both"].map((icons) => `Lưu ${variant} ${size} ${icons}`))
+  );
+
+  test("nút không icon: tâm chữ lệch tâm nút không quá 1 px lúc nghỉ", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const region = page.locator("[data-part=loading-button-geometry]");
+    for (const label of labels.filter((name) => name.endsWith(" none"))) {
+      const btn = region.getByRole("button", { name: label, exact: true });
+      await expect(btn).toBeVisible();
+      const delta = await btn.evaluate((el) => {
+        const text = [...el.childNodes].find((n) => n.nodeType === Node.TEXT_NODE && n.textContent?.trim());
+        if (!text) throw new Error("Nút thiếu nhãn");
+        const range = document.createRange();
+        range.selectNodeContents(text);
+        const a = range.getBoundingClientRect();
+        const b = el.getBoundingClientRect();
+        return Math.abs(a.left + a.width / 2 - b.left - b.width / 2);
+      });
+      expect(delta, label).toBeLessThanOrEqual(1);
+    }
+  });
+
+  test("lúc tải giữ nguyên bề rộng, còn nhãn và vòng quay", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const region = page.locator("[data-part=loading-button-geometry]");
+    for (const label of labels) {
+      const named = region.getByRole("button", { name: label, exact: true });
+      const btn = named.and(region.locator("[data-case=toggled-loading]"));
+      await expect(btn).toBeVisible();
+      const before = (await btn.boundingBox())!;
+      const hasIcon = !label.endsWith(" none");
+      const icon = hasIcon ? (await btn.locator("svg").first().boundingBox())! : null;
+      if (hasIcon) {
+        const plain = named.and(region.locator("[data-case=no-loading]"));
+        await expect(plain).toBeVisible();
+        expect(Math.abs((await plain.boundingBox())!.width - before.width), label).toBeLessThanOrEqual(1);
+      }
+      await btn.click();
+      await expect(btn).toHaveAttribute("aria-busy", "true");
+      await expect(btn).toHaveText(label);
+      const spinner = btn.locator("[data-ep-button-spinner]");
+      await expect(spinner).toBeVisible();
+      const during = (await btn.boundingBox())!;
+      expect(Math.abs(during.width - before.width), label).toBeLessThanOrEqual(1);
+      if (icon) {
+        const ring = (await spinner.boundingBox())!;
+        expect(Math.abs((ring.x + ring.width / 2 - during.x) - (icon.x + icon.width / 2 - before.x)), label).toBeLessThanOrEqual(1);
+      }
+    }
+  });
+});
+
 test("loading / empty / error đúng quy ước", async ({ page }) => {
   await page.goto("/dev/ui");
   const bad: string[] = [];
@@ -187,7 +285,7 @@ test("overflow: tràn chữ Việt ở 5 bề rộng, AUDIT sạch và TOUCH ở
   for (const width of [375, 640, 900, 1280, 1440]) {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/dev/ui");
-    await expect(page.locator("[data-part=primitive]")).toHaveCount(25);
+    await expect(page.locator("[data-part=primitive]")).toHaveCount(27);
     await page.waitForTimeout(300);
     const res = await runAudit(page, AUDIT_SRC);
     expect(res, `AUDIT ${width}px`).toEqual({ ox: 0, cut: [], ell: [] });
@@ -350,19 +448,20 @@ test.describe("overlay", () => {
     }
   });
 
-  test("Popover: đóng khi bấm ngoài / Esc; Menu: ↑ ↓ đổi mục", async ({ page }) => {
+  test("Popover: không nổi khỏi neo, đóng khi bấm ngoài / Esc; Menu: ↑ ↓ đổi mục", async ({ page }) => {
     await page.goto("/dev/ui");
+    await expect(page.getByRole("dialog", { name: "Bộ lọc" })).toHaveCount(0);
     const c = cell(page, "Popover", "default");
     const trigger = c.getByRole("button", { name: "Bộ lọc" });
     await trigger.scrollIntoViewIfNeeded();
     await trigger.click();
-    await expect(c.getByRole("dialog", { name: "Bộ lọc" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Bộ lọc" })).toBeVisible();
     await page.keyboard.press("Escape");
-    await expect(c.getByRole("dialog", { name: "Bộ lọc" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Bộ lọc" })).toHaveCount(0);
     await expect(trigger).toBeFocused();
     await trigger.click();
     await page.mouse.click(5, 5);
-    await expect(c.getByRole("dialog", { name: "Bộ lọc" })).toHaveCount(0);
+    await expect(page.getByRole("dialog", { name: "Bộ lọc" })).toHaveCount(0);
 
     const items = cell(page, "Menu", "default").getByRole("menuitem");
     await items.first().focus();
@@ -462,7 +561,7 @@ test("domain: CitationList mở tại chỗ; VerificationState bốn lời, nút
 
 test("one-primary: mỗi vùng làm việc ≤ 1 nút primary", async ({ page }) => {
   await page.goto("/dev/ui");
-  await expect(page.locator("[data-part=primitive]")).toHaveCount(25);
+  await expect(page.locator("[data-part=primitive]")).toHaveCount(27);
   const bad = await page.locator("[data-part=work-region]").evaluateAll((els) =>
     els.map((e, i) => [i, e.querySelectorAll('[data-variant="primary"]').length] as const).filter(([, n]) => n > 1).map(([i]) => i),
   );

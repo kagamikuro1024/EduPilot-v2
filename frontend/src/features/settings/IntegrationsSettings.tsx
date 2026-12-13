@@ -5,7 +5,7 @@ import { useState } from "react";
 import { ApiError, ApiErrorNotice, fieldErrors, newIdempotencyKey, useJob } from "@/shared/data";
 import { Button, DefinitionList, EmptyState, Field, InlineNotice, Input, Page, PageHeader, Panel, PanelSection, PasswordInput, Select, Skeleton, StatusText, Switch } from "@/shared/ui";
 import { useSession } from "@/shared/session/session";
-import { dayLabel, fmtDM, fmtHM } from "@/features/calendar/calendarApi";
+import { formatWhen } from "@/shared/lib/datetime";
 import {
   ERROR_SHORT, IMAP_TEST_TEXT, SECURITY_LABEL, STATUS_TEXT, STATUS_TONE, TEAMS_TEST_TEXT,
   integrationKey, saveImap, saveTeams, syncImapNow, testImap, testSmtp, testTeams, useAdminCourses, useImap, useSmtp, useTeams,
@@ -15,8 +15,6 @@ import s from "./settings.module.css";
 
 const CONFLICT = "Cấu hình vừa được người khác đổi";
 const SECURITIES: Security[] = ["TLS", "STARTTLS", "NONE"];
-/** "09:12 23/10" */
-const when = (iso: string) => `${fmtHM(iso)} ${fmtDM(dayLabel(iso))}`;
 
 /** `/settings/integrations` (US-P7-05, US-P7-11): ba đường thư và Teams của MỘT lớp. Admin sửa, giảng viên xem và đồng bộ. */
 export function IntegrationsSettings() {
@@ -127,7 +125,7 @@ function Trouble({ v }: { v: IntegrationView<unknown> }) {
   const head = ERROR_SHORT[v.last_error] ?? v.last_error;
   return (
     <p className={s.trouble} data-part="integration-error">
-      {v.error_since ? `${head} từ ${when(v.error_since)}` : head}
+      {v.error_since ? `${head} từ ${formatWhen(v.error_since)}` : head}
     </p>
   );
 }
@@ -342,7 +340,7 @@ function ImapBlock({ courseId, v, admin }: { courseId: string; v: IntegrationVie
       )}
 
       <Trouble v={v} />
-      {v.last_sync_at && <p className={s.meta} data-part="imap-last-sync">{`Lần đồng bộ cuối ${when(v.last_sync_at)}`}</p>}
+      {v.last_sync_at && <p className={s.meta} data-part="imap-last-sync">{`Lần đồng bộ cuối ${formatWhen(v.last_sync_at)}`}</p>}
 
       <div className={s.inlineFormActions}>
         {canEdit && (

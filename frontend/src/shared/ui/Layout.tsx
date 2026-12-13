@@ -57,7 +57,7 @@ function ActionButton({ a, variant }: { a: HeaderAction; variant: ButtonVariant 
         label={a.label}
         width={240}
         trigger={(p) => (
-          <Button variant={variant} icon={a.icon} iconEnd={<ChevronDown aria-hidden />} disabled={a.disabled} disabledReason={a.reason} loading={a.busy} onClick={p.toggle} aria-expanded={p["aria-expanded"]} aria-haspopup="true">
+          <Button variant={variant} icon={a.icon} iconEnd={<ChevronDown aria-hidden />} disabled={a.disabled} disabledReason={a.reason} loading={a.busy ?? false} onClick={p.toggle} aria-expanded={p["aria-expanded"]} aria-haspopup="true">
             {a.label}
           </Button>
         )}
@@ -67,7 +67,7 @@ function ActionButton({ a, variant }: { a: HeaderAction; variant: ButtonVariant 
     );
   }
   return (
-    <Button variant={variant} icon={a.icon} disabled={a.disabled} disabledReason={a.reason} loading={a.busy} onClick={a.onClick} aria-expanded={a.expanded}>
+    <Button variant={variant} icon={a.icon} disabled={a.disabled} disabledReason={a.reason} loading={a.busy ?? false} onClick={a.onClick} aria-expanded={a.expanded}>
       {a.label}
     </Button>
   );
@@ -232,7 +232,6 @@ export function Split({
   listCollapsed = false,
   pending = false,
   only,
-  barePanel = false,
 }: {
   main: ReactNode;
   aside: ReactNode;
@@ -247,12 +246,10 @@ export function Split({
   pending?: boolean;
   /** `main-aside` / `half` dưới 1100 px: chỉ hiện một ngăn (màn có tab «Bài làm / Chấm») */
   only?: "main" | "aside";
-  /** `list-detail`: bỏ khung Panel ở màn hẹp + cảm ứng (vùng toàn cột, vd `/chat`) */
-  barePanel?: boolean;
 }) {
   if (ratio === "list-detail") {
     return (
-      <Panel bareMobile={barePanel}>
+      <Panel>
         <div className={s.listDetail} data-ep-split="list-detail" data-ep-split-fill={fill ? "" : undefined} data-detail-open={detailOpen ? "" : undefined} data-list-collapsed={listCollapsed ? "" : undefined} data-pending={pending ? "" : undefined}>
           <div className={s.ldList}>{main}</div>
           <div className={s.ldDetail}>{aside}</div>
@@ -269,9 +266,9 @@ export function Split({
 }
 
 /** Danh sách cặp nhãn–giá trị dạng dòng, cho thông tin tĩnh. */
-export function DefinitionList({ items }: { items: Array<{ term: ReactNode; value: ReactNode }> }) {
+export function DefinitionList({ items, columns = 1 }: { items: Array<{ term: ReactNode; value: ReactNode }>; columns?: 1 | 2 }) {
   return (
-    <dl className={s.dl}>
+    <dl className={s.dl} data-columns={columns}>
       {items.map((it, i) => (
         <div key={i} className={s.dlRow}>
           <dt>{it.term}</dt>

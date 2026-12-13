@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { CalendarPlus, Download, Pin, Sparkles } from "lucide-react";
 import { ApiError, useJob } from "@/shared/data";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
+import { formatDay, formatTime } from "@/shared/lib/datetime";
 import { Button, EmptyState, type HeaderAction, InlineNotice, Page, PageHeader, PageState, Panel, Section, SegmentedControl, Skeleton, StatusText } from "@/shared/ui";
 import { downloadMarkdown, type Latest, type Period, type Topic, useGenerate, useLatest, useRefreshLatest } from "./insightsApi";
 import { PinThreadForm, ReviewForm } from "./TopicForms";
@@ -11,8 +12,6 @@ import s from "./insights.module.css";
 
 const TOP = 8; // SRS 4.1: hiển thị tối đa 8 chủ đề đầu, còn lại gập «Chủ đề khác»
 
-const dmy = (iso: string) => new Date(iso).toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" });
-const hm = (iso: string) => new Date(iso).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit", timeZone: "Asia/Ho_Chi_Minh" });
 const stageOf = (pct: number) => (pct < 25 ? "Đang gom câu hỏi của lớp…" : pct < 70 ? "Đang nhóm câu hỏi theo chủ đề…" : "Đang đặt tên và soạn gợi ý…");
 
 export function KnowledgeGap({ courseId }: { courseId: string }) {
@@ -36,7 +35,7 @@ export function KnowledgeGap({ courseId }: { courseId: string }) {
     setJobId(null);
     try {
       const r = await gen.mutateAsync(period);
-      if (r.reused) setReusedAt(latest.data ? dmy(latest.data.report.data_watermark) : dmy(new Date().toISOString()));
+      if (r.reused) setReusedAt(latest.data ? formatDay(latest.data.report.data_watermark) : formatDay(new Date().toISOString()));
       else setJobId(r.job_id ?? null);
     } catch {
       /* gen.error hiện tại chỗ */
@@ -59,7 +58,7 @@ export function KnowledgeGap({ courseId }: { courseId: string }) {
         primary={data?.has_new_data ? create : undefined}
         secondary={data && !data.has_new_data ? [create] : undefined}
         more={more}
-        meta={data ? [`Báo cáo ${dmy(data.report.created_at)}, ${hm(data.report.created_at)}`, `${data.report.payload.counts.questions} câu hỏi · ${data.report.payload.counts.students} sinh viên`] : undefined}
+        meta={data ? [`Báo cáo ${formatDay(data.report.created_at)}, ${formatTime(data.report.created_at)}`, `${data.report.payload.counts.questions} câu hỏi · ${data.report.payload.counts.students} sinh viên`] : undefined}
       />
 
       <div className={s.period}>
@@ -132,7 +131,7 @@ function Body({ data, courseId, open, setOpen }: { data: Latest; courseId: strin
       )}
 
       {data.previous && (
-        <Section title={`So với báo cáo ngày ${dmy(data.previous.created_at)}`}>
+        <Section title={`So với báo cáo ngày ${formatDay(data.previous.created_at)}`}>
           <ul className={s.compare}>
             {data.previous.new_topics.map((n) => <li key={`n-${n}`}>Chủ đề mới: {n}</li>)}
             {(data.previous.moved ?? []).map((m) => <li key={`m-${m.name}`}>{m.to < m.from ? "Tăng hạng" : "Giảm hạng"}: {m.name} (hạng {m.from} → {m.to})</li>)}

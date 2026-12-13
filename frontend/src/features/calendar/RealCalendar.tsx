@@ -1,12 +1,14 @@
 "use client";
 
+import { formatDay, formatFull, formatTime } from "@/shared/lib/datetime";
+
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { ActionList, ActionRow, Button, ConfirmIrreversible, EmptyState, Field, IconButton, Input, OverflowMenu, Page, PageHeader, PageState, Panel, SegmentedControl, Select, Skeleton, StatusText, Toolbar, UndoLine } from "@/shared/ui";
 import {
-  DAY, STATE_LABEL, TYPE_LABEL, WD_SHORT, dayLabel, fmtDM, fmtHM, fmtLong, fromLocalInput, isSoonExam, labelToIso, toLocalInput, useCalendar, useEventMutations, useIcsState, useIssueIcs, weekStartLabel,
+  DAY, STATE_LABEL, TYPE_LABEL, WD_SHORT, dayLabel, fromLocalInput, isSoonExam, labelToIso, toLocalInput, useCalendar, useEventMutations, useIcsState, useIssueIcs, weekStartLabel,
   type CalItem,
 } from "./calendarApi";
 import { withCourse } from "@/shared/lib/courseHref";
@@ -69,7 +71,7 @@ export function RealCalendar({ courseId, staff }: { courseId: string; staff: boo
   };
 
   const monthName = new Date(monthFirst);
-  const title = view === "month" ? `Tháng ${monthName.getUTCMonth() + 1} năm ${monthName.getUTCFullYear()}` : view === "week" ? `Tuần ${fmtDM(weekStart)} – ${fmtDM(weekStart + 6 * DAY)}` : "";
+  const title = view === "month" ? `Tháng ${monthName.getUTCMonth() + 1} năm ${monthName.getUTCFullYear()}` : view === "week" ? `Tuần ${formatDay(new Date(weekStart))} – ${formatDay(new Date(weekStart + 6 * DAY))}` : "";
   const edit = staff ? (e: CalItem) => setForm(e) : undefined;
   const del = staff ? (e: CalItem) => { if (pending) commitDelete(); setPending(e); } : undefined;
 
@@ -168,7 +170,7 @@ function itemMenu(e: CalItem, onEdit?: (e: CalItem) => void, onDelete?: (e: CalI
 function Line({ e, now, onEdit, onDelete }: { e: CalItem; now: number; onEdit?: (e: CalItem) => void; onDelete?: (e: CalItem) => void }) {
   const inner = (
     <>
-      <span className={s.eventTime}>{fmtHM(e.starts_at)}</span>
+      <span className={s.eventTime}>{formatTime(e.starts_at)}</span>
       <span className={s.eventTitle} data-part="cal-event">{e.title}</span>
       {e.personal_state && <span className={s.eventNote}>{STATE_LABEL[e.personal_state]}</span>}
     </>
@@ -191,7 +193,7 @@ function WeekView({ start, today, items, now, onEdit, onDelete }: { start: numbe
             <section key={d} className={[s.day, d === today ? s.today : ""].join(" ")}>
               <h3 className={s.dayHead}>
                 <span className={s.dayName}>{WD_SHORT[i]}</span>
-                <span className={s.dayNum}>{fmtDM(d)}</span>
+                <span className={s.dayNum}>{formatDay(new Date(d))}</span>
               </h3>
               {day.length === 0 ? <p className={s.dayEmpty}>—</p> : day.map((e) => <Line key={e.id} e={e} now={now} onEdit={onEdit} onDelete={onDelete} />)}
             </section>
@@ -233,11 +235,10 @@ function ListView({ items, now, onEdit, onDelete }: { items: CalItem[]; now: num
           return (
             <ActionRow
               key={e.id}
-              tone="red"
-              noDot={!isSoonExam(e, now)}
+              tone={isSoonExam(e, now) ? "red" : "neutral"}
               href={e.href ?? undefined}
               title={e.title}
-              meta={<>{fmtLong(e.starts_at)}{e.ends_at ? `–${fmtHM(e.ends_at)}` : ""}{e.location ? ` · ${e.location}` : ""} · {TYPE_LABEL[e.type]}{running && <> · <StatusText tone="green">Đang diễn ra</StatusText></>}{e.personal_state ? ` · ${STATE_LABEL[e.personal_state]}` : ""}</>}
+              meta={<>{formatFull(e.starts_at)}{e.ends_at ? `–${formatTime(e.ends_at)}` : ""}{e.location ? ` · ${e.location}` : ""} · {TYPE_LABEL[e.type]}{running && <> · <StatusText tone="green">Đang diễn ra</StatusText></>}{e.personal_state ? ` · ${STATE_LABEL[e.personal_state]}` : ""}</>}
               action={itemMenu(e, onEdit, onDelete)}
             />
           );

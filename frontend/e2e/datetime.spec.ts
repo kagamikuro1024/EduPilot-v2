@@ -1,9 +1,25 @@
 import { expect, test } from "@playwright/test";
-import { dateInputValue, formatDay, formatTime, formatWhen, longDate } from "../src/shared/lib/datetime";
+import { dateInputValue, formatCalendarDay, formatDay, formatFull, formatTime, formatWhen, longDate } from "../src/shared/lib/datetime";
 
 // FEAT-uiux-91 US-02: một mô-đun ngày giờ, luôn múi giờ Việt Nam. Đồng hồ cố định: 2026-11-08 14:00 ICT (Chủ Nhật) = 07:00Z.
 const now = new Date("2026-11-08T07:00:00Z");
 const ict = (s: string) => new Date(`${s}+07:00`).toISOString();
+
+test("formatFull: hôm nay vẫn đủ ngày, khác năm thêm năm; ngày lịch không dịch theo máy", () => {
+  for (const tz of ["Asia/Ho_Chi_Minh", "America/Los_Angeles", "Pacific/Kiritimati"]) {
+    const before = process.env.TZ;
+    process.env.TZ = tz;
+    try {
+      expect(formatFull(ict("2026-11-08T09:20:00"), now)).toBe("Chủ Nhật, 08/11 · 09:20");
+      expect(formatFull(ict("2025-09-21T14:00:00"), now)).toBe("Chủ Nhật, 21/09/2025 · 14:00");
+      expect(formatFull("", now)).toBe("—");
+      expect(formatCalendarDay("2026-09-21")).toBe("Thứ Hai, 21/09");
+    } finally {
+      if (before === undefined) delete process.env.TZ;
+      else process.env.TZ = before;
+    }
+  }
+});
 
 test("formatWhen: bảng quy ước AC2", () => {
   expect(formatWhen(ict("2026-11-08T09:20:00"), now)).toBe("Hôm nay, 09:20");

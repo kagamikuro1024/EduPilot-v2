@@ -83,8 +83,8 @@ test("states: bốn trạng thái, lời test kết nối, đồng bộ ngay 202
   await expect(section(page, "smtp").locator("[data-part=integration-status]")).toHaveText("Đã kết nối");
   await expect(section(page, "imap").locator("[data-part=integration-status]")).toHaveText("Lỗi");
   await expect(section(page, "teams").locator("[data-part=integration-status]")).toHaveText("Chưa kết nối");
-  await expect(block(page, "imap").locator("[data-part=integration-error]")).toHaveText("Không kết nối được từ 09:12 23/10");
-  await expect(block(page, "imap").locator("[data-part=imap-last-sync]")).toHaveText("Lần đồng bộ cuối 08:10 23/10");
+  await expect(block(page, "imap").locator("[data-part=integration-error]")).toHaveText("Không kết nối được từ Thứ Sáu, 23/10 · 09:12");
+  await expect(block(page, "imap").locator("[data-part=imap-last-sync]")).toHaveText("Lần đồng bộ cuối Thứ Sáu, 23/10 · 08:10");
 
   await block(page, "imap").getByRole("button", { name: "Test kết nối" }).click();
   await expect(page.locator("[data-part=imap-test]")).toHaveText("Tài khoản hoặc mật khẩu không đúng");

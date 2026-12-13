@@ -4,7 +4,8 @@ import { X } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, ApiErrorNotice, fieldErrors } from "@/shared/data";
 import { ActionList, ActionRow, Button, DataTable, Drawer, EmptyState, Field, FilterChips, IconButton, Input, OverflowMenu, Panel, Skeleton, StatusText, UndoLine, type Column } from "@/shared/ui";
-import { WD, dayLabel, fmtDM, fmtHM, fromLocalInput, toLocalInput } from "./calendarApi";
+import { formatTime, longDate } from "@/shared/lib/datetime";
+import { fromLocalInput, toLocalInput } from "./calendarApi";
 import { useGenerateSessions, usePreviewSessions, useSessionMutations, useSessions, type GenerateInput, type PlannedSession, type Preview, type SessionRow } from "./sessionsApi";
 import s from "./Calendar.module.css";
 
@@ -13,13 +14,12 @@ const DAYS = [
   { value: "5", label: "T6" }, { value: "6", label: "T7" }, { value: "7", label: "CN" },
 ];
 
-const dateLabel = (iso: string) => `${WD[new Date(dayLabel(iso)).getUTCDay()]}, ${fmtDM(dayLabel(iso))}`;
 const ymdLabel = (ymd: string) => { const [y, m, d] = ymd.split("-"); return `${d}/${m}/${y}`; };
 
 const COLUMNS: Column<PlannedSession>[] = [
   { key: "no", header: "Buổi", render: (r) => r.session_no, width: "72px", primary: true },
-  { key: "day", header: "Ngày", render: (r) => dateLabel(r.starts_at) },
-  { key: "time", header: "Giờ", render: (r) => `${fmtHM(r.starts_at)}–${fmtHM(r.ends_at)}` },
+  { key: "day", header: "Ngày", render: (r) => longDate(new Date(r.starts_at)) },
+  { key: "time", header: "Giờ", render: (r) => `${formatTime(r.starts_at)}–${formatTime(r.ends_at)}` },
 ];
 
 /** Ngăn kéo "Lịch buổi học" (Staff, FEAT-crm-360 7.1): tạo hàng loạt có xem trước; sửa / xoá từng buổi. */
@@ -174,8 +174,8 @@ function SessionList({ courseId }: { courseId: string }) {
               <ActionRow
                 key={x.id}
                 tone="neutral"
-                title={`Buổi ${x.session_no} · ${dateLabel(x.starts_at)}`}
-                context={`${fmtHM(x.starts_at)}–${fmtHM(x.ends_at)}${x.room ? ` · ${x.room}` : ""}${x.topic ? ` · ${x.topic}` : ""}`}
+                title={`Buổi ${x.session_no} · ${longDate(new Date(x.starts_at))}`}
+                context={`${formatTime(x.starts_at)}–${formatTime(x.ends_at)}${x.room ? ` · ${x.room}` : ""}${x.topic ? ` · ${x.topic}` : ""}`}
                 action={
                   <OverflowMenu
                     label={`Thêm với buổi ${x.session_no}`}

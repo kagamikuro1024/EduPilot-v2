@@ -16,7 +16,6 @@ export function ActionList({ children, label, loading, compact }: { children?: R
         {Array.from({ length: loading }, (_, i) => (
           <li key={i} className={s.row} aria-hidden>
             <div className={s.main}>
-              <span className={s.dot} />
               <span className={s.text}>
                 <span className={[s.title, s.sk].join(" ")}>&nbsp;</span>
                 <span className={[s.context, s.sk].join(" ")}>&nbsp;</span>
@@ -51,7 +50,6 @@ export function ActionRow({
   lead,
   data,
   inlineAction,
-  noDot,
 }: {
   tone?: Tone;
   title: ReactNode;
@@ -67,14 +65,15 @@ export function ActionRow({
   data?: Record<`data-${string}`, string>;
   /** dưới 720 px hành động vẫn nằm cuối cùng hàng (mặc định xuống hàng riêng): cho hành động nhỏ như «⋯» */
   inlineAction?: boolean;
-  /** không chấm trạng thái ở đầu hàng (hàng không mang tín hiệu nào) */
-  noDot?: boolean;
 }) {
+  const dotted = tone === "red" || tone === "amber";
   const body = (
     <>
-      {lead ?? (noDot ? null : <span className={[s.dot, s[tone]].join(" ")} aria-hidden />)}
+      {lead}
       <span className={s.text}>
-        <span className={s.title}>{title}</span>
+        <span className={dotted ? `${s.title} ${s.dotted}` : s.title}>
+          {dotted ? <><span className={`${s.dot} ${s[tone]}`} data-ep-action-dot aria-hidden /><span className={s.titleText}>{title}</span></> : title}
+        </span>
         {context && <span className={s.context}>{context}</span>}
         {meta && <span className={s.meta}>{meta}</span>}
       </span>

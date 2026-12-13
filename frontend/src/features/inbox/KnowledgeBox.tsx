@@ -61,7 +61,7 @@ export function KnowledgeBox({ t, state, onChanged }: { t: StaffTicket; state?: 
         <div className={s.claimRow}>
           {state.loaded ? <StatusText tone="green">Đã lưu</StatusText> : <StatusText tone="amber">Chưa nạp vào tri thức</StatusText>}
           {!state.loaded && <Button variant="secondary" size="sm" disabled={busy || !state.question} onClick={() => void save(state.question ?? "", state.answer ?? "")}>Thử lại</Button>}
-          <Button variant="text" size="sm" disabled={busy} onClick={() => void remove()}>Gỡ</Button>
+          <Button variant="text" size="sm" danger disabled={busy} onClick={() => void remove()}>Gỡ</Button>
         </div>
       )}
       {form && (

@@ -8,7 +8,8 @@ import { useClassCourse } from "@/features/members/classApi";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { useSession } from "@/shared/session/session";
 import { Button, type Column, ConfirmIrreversible, DataTable, EmptyState, Field, InlineNotice, Input, Page, PageHeader, Panel, SegmentedControl, Select, Skeleton, StatusText, Tabs, Textarea } from "@/shared/ui";
-import { eKey, fmtClock, type ExamDetail } from "../examApi";
+import { formatWhen } from "@/shared/lib/datetime";
+import { eKey, type ExamDetail } from "../examApi";
 import { AppealsPanel } from "./AppealsPanel";
 import { ResultDrawer } from "./ResultDrawer";
 import { StatsPanel } from "./StatsPanel";
@@ -137,7 +138,7 @@ function Table({ course, exam, teacher, e, onChanged }: { course: string; exam: 
     ...(roomy ? [{ key: "code", header: "MSSV", width: "120px", render: (r: Row) => r.student.student_code || "—" } satisfies Column<Row>] : []),
     { key: "status", header: "Trạng thái", width: roomy ? "130px" : "90px", render: (r) => <StatusText tone={STATUS_TONE[r.status]}>{STATUS_VI[r.status]}</StatusText> },
     { key: "score", header: "Điểm", align: "end", width: roomy ? "130px" : "70px", render: (r) => (r.score ? <span>{vnum(r.score)}{r.adjusted ? " (đã sửa)" : ""}</span> : "—") },
-    ...(roomy ? [{ key: "at", header: "Nộp lúc", width: "150px", render: (r: Row) => (r.submitted_at ? `${fmtClock(r.submitted_at)}${r.submit_reason && r.submit_reason !== "MANUAL" ? ` · ${REASON_VI[r.submit_reason] ?? ""}` : ""}` : "—") } satisfies Column<Row>] : []),
+    ...(roomy ? [{ key: "at", header: "Nộp lúc", width: "150px", render: (r: Row) => (r.submitted_at ? `${formatWhen(r.submitted_at)}${r.submit_reason && r.submit_reason !== "MANUAL" ? ` · ${REASON_VI[r.submit_reason] ?? ""}` : ""}` : "—") } satisfies Column<Row>] : []),
     ...(teacher && roomy ? [{ key: "signal", header: "Tín hiệu", width: "190px", render: (r: Row) => signal(r) } satisfies Column<Row>] : []),
   ];
 

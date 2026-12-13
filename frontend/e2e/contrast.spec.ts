@@ -38,6 +38,27 @@ test("nút chính ≥ 4,5 : 1; viền điều khiển ≥ 3 : 1 trên ba nền",
   expect(Math.min(...ratios.control)).toBeGreaterThanOrEqual(3);
 });
 
+test("viền ô trống chưa focus ở 375 đạt 3:1 so với nền kề", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/dev/ui");
+  const sel = '[data-name="Field"] [data-state=empty] :is(input, select, textarea)';
+  await expect(page.locator(sel)).toHaveCount(3);
+  const ratios = await page.evaluate(`(() => {
+    const t = ${COLOR_TOOLS};
+    const result = [...document.querySelectorAll(${JSON.stringify(sel)})].map(el => {
+      if (el.value || el.matches(':focus')) throw Error('Cần ô trống chưa focus');
+      let ground = el.parentElement;
+      while (ground && getComputedStyle(ground).backgroundColor === 'rgba(0, 0, 0, 0)') ground = ground.parentElement;
+      if (parseFloat(getComputedStyle(el).borderTopWidth) < 1) throw Error('Viền phải hiện khi chưa focus');
+      const border = getComputedStyle(el).borderTopColor;
+      const background = ground ? getComputedStyle(ground).backgroundColor : 'white';
+      return t.ratio(t.rgb(border), t.rgb(background));
+    });
+    t.done(); return result;
+  })()`) as number[];
+  expect(Math.min(...ratios)).toBeGreaterThanOrEqual(3);
+});
+
 // P-107-8: vàng ĐHBK chỉ làm nền / chấm / vạch — chữ `--ep-ink` trên vàng đạt AAA; vàng đứng một mình trên trắng KHÔNG đạt (nên cấm chữ vàng, ui-antipatterns 31).
 test("vàng: chữ ink trên vàng / vàng nhạt ≥ 4,5 : 1; chấm vàng có viền amber ≥ 3 : 1 trên trắng", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "đo token một lần");
