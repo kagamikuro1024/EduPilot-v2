@@ -1,0 +1,246 @@
+# SRS đợt 0: cổng phạm vi cho Threads, luật hết lượt, trần toàn hệ thống
+Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
+
+Chủ dự án dời hai việc vào Sprint 12 ngày 14/12: **D2b** và **C**. Làm trước mọi đợt khác vì `@AI` phụ thuộc.
+Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2 của dev (PM duyệt 14/12), kế hoạch hạn mức (b), SRS 3.2.
+**Mã đối chiếu:** `main` @ `4ea50e8a` (đã có #43). Chưa chạy gì, chỉ đọc mã.
+
+## 1. Đã có gì, thiếu gì
+
+| Phần | Hiện trạng | Thiếu |
+| --- | --- | --- |
+| Cổng `Cascade` (`llm/cascade.go`) | trả kết luận và đường đi | **không** trả nguyên nhân, nên hết lượt và lỗi thật đi chung một đường |
+| Trần decision | đếm ở Redis `ep:decision:real:{yyyymmdd}`; trần đặt trên web (`daily_call_limit`, #43, đã vào `main`), trống thì 300 | cảnh báo |
+| Làn của decision | `decide()` ép mọi làn khác `BATCH` về `INTERACTIVE` | `NEAR_REALTIME` cho worker |
+| Cảnh báo ADMIN | `decision.Alerter` chạy ở worker, 5 phút một lần, chỉ có `DECISION_FAIL_CLOSED` | hai mức 80 % và hết |
+| Câu AI đầu ở Threads (`thread/answer.go`) | nhúng → tìm tài liệu → sàn → sinh chữ | cổng phạm vi |
+| `503 POST_CHECK_UNAVAILABLE` | xong mã ở **PR #47** (P-11-166), chờ vào `main`: đăng, sửa câu hỏi và bình luận | kiểm lại |
+| Hạn mức người | 30 câu chat, 5 lượt AI Threads mỗi ngày (PR #34) | – |
+| Trần hệ thống | chưa có. Nhánh `feat/llm-guardrail` (`8d0d36e5`) có bản dở **chưa biên dịch**, dùng tham khảo được | toàn bộ |
+
+**Cần có trước:** D2a trên `main` (hàm hỏi nhiều câu trong một lời gọi, câu hỏi `pham_vi`, ngưỡng đã chỉnh); #47. (#43 và migration 00032 đã có.)
+**Không migration, không thư viện mới** ở cả đợt 0.
+
+## 2. D2b
+
+### 2.1 `Cascade` trả nguyên nhân
+
+Hàm dự phòng của người gọi nhận thêm `Cause`, và `Cascade` trả `Cause` cùng đường đi.
+
+| `Cause` | Khi nào |
+| --- | --- |
+| `NONE` | cổng kết luận được, hoặc cổng tắt |
+| `UNSURE` | có trả lời nhưng ở vùng phân vân |
+| `QUOTA` | đụng trần riêng trong ngày; hết ngân sách tiền; hoặc đang ở trạng thái «429 kéo dài» (2.2) |
+| `ERROR` | còn lại: quá 800 ms, `5xx`, mất kết nối, trả lời thiếu, và một `429` lẻ |
+
+- `llm_audit` không đổi cột: `cascade_path` như cũ, `error_kind` = `REAL_DAILY_CAP`, `BUDGET`, `RATE_LIMIT`….
+- Hai cổng còn lại (`INJECTION_FLAG`, `CHAT_ROUTING`) bỏ qua `Cause`: hành vi không đổi, có test.
+- `QUOTA` không tính vào tỷ lệ của cảnh báo `DECISION_FAIL_CLOSED`.
+
+### 2.2 «429 kéo dài»
+
+| Bước | Việc |
+| --- | --- |
+| Jev trả `429` | `SET ep:decision:429_since <giờ> NX EX 3600` |
+| Jev trả lời được | xoá khoá |
+| Khoá có tuổi ≥ 10 phút | coi là `QUOTA` cho tới khi Jev trả lời lại. Vẫn gọi Jev mỗi lần để biết lúc nào hồi phục |
+| Redis lỗi | coi như `429` lẻ |
+
+### 2.3 Đăng bài ở Threads: bảy tình huống
+
+Bảng này thay bảng ở SRS 3.2. Dòng 5 khác bản 13/12, PM đồng ý 14/12 (Q-TH-18).
+
+| # | Tình huống | Xử lý | Kết quả |
+| --- | --- | --- | --- |
+| 1 | Cổng tắt cho lớp | chỉ dùng luật | đăng nếu luật cho qua |
+| 2 | Jev chắc chắn | theo Jev | đăng, hoặc hộp thoại hai lối |
+| 3 | Jev phân vân | hỏi mô hình sinh chữ, tối đa 6 giây | đăng, hoặc hộp thoại hai lối |
+| 4 | `QUOTA`: hết trần riêng, hoặc `429` kéo dài | chỉ dùng luật, **không** hỏi mô hình sinh chữ | **vẫn đăng** |
+| 5 | `ERROR`, gồm `429` lẻ | hỏi mô hình sinh chữ | như dòng 3 |
+| 6 | Dòng 3 hoặc 5, mô hình sinh chữ cũng lỗi | chặn | `503 POST_CHECK_UNAVAILABLE`, «Chưa đăng được, thử lại sau.»; chữ giữ nguyên; không `pii_events` |
+| 7 | Dòng 3 hoặc 5, nhưng hết trần hệ thống (mục 3) | chỉ dùng luật | **vẫn đăng** (T-6) |
+
+Áp cho mọi đường lưu bài công khai: đăng và sửa câu hỏi, bình luận, trả lời. Luật tất định và khủng hoảng luôn chạy trước; khủng hoảng không bao giờ tới cổng.
+
+### 2.4 Cảnh báo ADMIN
+
+| Mức | Khi nào | Loại thông báo | Tiêu đề | Nội dung |
+| --- | --- | --- | --- | --- |
+| Sắp hết | dùng ≥ 80 % trần riêng | `DECISION_QUOTA_WARN` | «Quyết định nhanh: đã dùng 80 % lượt hôm nay» | «2.410 / 3.000 lượt.» |
+| Hết | dùng 100 %, hoặc «429 kéo dài» | `DECISION_QUOTA_OUT` | «Quyết định nhanh: hết lượt hôm nay» | «3.000 / 3.000 lượt.», hoặc «Nhà cung cấp từ chối từ 10:20.» |
+
+- Trong `Alerter.Tick` sẵn có, 5 phút một lần. Số đã dùng = min(bộ đếm, trần), vì bộ đếm vẫn tăng sau khi hết.
+- Khoá khử trùng `dec:<loại>:<yyyymmdd>`, ngày theo giờ Việt Nam: mỗi mức tối đa một lần mỗi ngày. Vượt thẳng lên hết thì chỉ gửi «Hết».
+- Liên kết `/observability`. Không thư, không màn mới. Mô hình giả (`decision-fake`) thì không báo.
+
+### 2.5 Câu AI đầu đi qua cổng phạm vi
+
+`thread.Service.Answer`, trong việc nền:
+
+```mermaid
+flowchart TD
+  A[Câu hỏi mới] --> B{Luật nhờ làm hộ, sáng tác?}
+  B -- có --> X[SKIPPED]
+  B -- không --> C[Nhúng và hỏi Jev pham_vi, song song]
+  C --> D{Bảng ngưỡng của chat}
+  D -- chặn --> X
+  D -- cho qua --> E[Tìm tài liệu] --> F{Sàn}
+  F -- dưới --> X
+  F -- trên --> G[Một lần sinh chữ]
+```
+
+| Điểm | Luật |
+| --- | --- |
+| Nhờ làm hộ, sáng tác (L33) | dùng **nguyên** luật của chat (`agent.DetectIntent` = `OFF_TOPIC`, hàm `asksChore`), chạy trước khi nhúng và trước khi hỏi Jev. Hiện `thread/answer.go` không gọi luật này nên AI làm thơ về bài học. Luật đã có thơ, truyện, văn, lời bài hát, kể cả khi chủ đề là của môn; **chưa có «đóng vai»**: thêm vào hàm dùng chung, kèm câu kiểm hai chiều, nên chat cũng được sửa theo |
+| Câu ghép (hỏi bài, rồi nhờ sáng tác) | luật không bắt. Lời nhắc của Threads ghi như chat sau A3: chỉ trả lời phần bài học |
+| Câu hỏi gửi Jev | **một** câu `pham_vi`, dùng nguyên chữ và ngữ cảnh môn học của D2a. Không gửi câu `duong` (12 nhãn): kênh công khai không có công cụ dữ liệu cá nhân nào |
+| Đầu vào | tiêu đề + nội dung, đã che tên, MSSV, email; không có tên người đăng |
+| Ngưỡng | hằng của D2a, **dùng chung một chỗ** với chat: cosine < 0,36 chặn; 0,36–0,50 chặn khi `pham_vi` < 0,30; > 0,50 cho qua. Số cuối theo lần chỉnh của D2a |
+| Cổng và công tắc | dùng công tắc `CHAT_ROUTING` của hệ thống và của lớp. Không thêm cổng thứ tư: tên cổng bị ràng buộc trong DB, thêm là phải migration. `TestDecideCallersAllowlist` thêm một dòng `thread.…`, kèm proposal sửa D60 |
+| Làn | `NEAR_REALTIME`, chờ giấy phép trong hạn 800 ms; không tranh làn với chat |
+| Cổng tắt, phân vân, lỗi, hết lượt | chạy đúng như hiện nay: luật và sàn. Không báo gì cho người dùng |
+| Câu hỏi tương tự | cần vectơ, nên vẫn nhúng khi bị Jev chặn phạm vi. Bị luật nhờ làm hộ chặn thì không nhúng và không có câu tương tự |
+| Lý do ghi khi bị chặn | đợt 0: `LOW_SCORE`. Từ đợt 1a (migration cho phép): `OUT_OF_SCOPE`, và câu hỏi đó không thành việc của Staff (T-8) |
+| Trừ lượt | có, như dưới sàn |
+| Câu hỏi thứ hai «xin lời giải?» | để đợt 3 (US-TH-05 AC15). Hàm của D2a nhận thêm câu mà không phải sửa |
+
+Không có lời gọi sinh chữ nào thêm. Số lời gọi mỗi câu hỏi mới: 1 nhúng, 1 decision, tối đa 1 sinh chữ; nhờ làm hộ, sáng tác: 0.
+
+### 2.6 Tệp
+
+`llm/cascade.go`, `llm/decide.go`, `decision/alert.go`, `notify/notify.go`, `thread/decision.go`, `thread/answer.go`; phần đọc `pham_vi` và bảng ngưỡng ở `agent/` (D2a) tách thành hàm dùng chung.
+
+## 3. C: trần lời gọi toàn hệ thống
+
+### 3.1 Đếm gì
+
+Một lượt = **một yêu cầu thật sự gửi đi** tới nhà cung cấp sinh chữ hoặc nhúng: tính cả lần thử lại, lần chuyển dự phòng, từng lô nhúng, nút `Test kết nối`.
+
+| Không tính | Vì sao |
+| --- | --- |
+| Lời gọi decision | có trần riêng (PM 13/12) |
+| Kết quả lấy từ bộ nhớ đệm, câu mẫu do Go trả | không gửi gì đi |
+
+Ngày tính theo giờ Việt Nam. Một chỗ đếm: ngay trước `CountCall` trong `withRetry` (`llm/gateway.go:291`), cộng `llmhttp/verify.go`.
+
+### 3.2 Ba nhóm, ba mức
+
+| Nhóm | Gồm | Được gọi khi |
+| --- | --- | --- |
+| **Sinh viên** | chat, đăng bài và câu AI ở Threads, luyện đề của sinh viên | phần sinh viên < **1.200** *và* tổng < **1.350** |
+| **Việc nền** | nạp tài liệu, nạp tri thức, chấm bài, rút lưu ý chấm, gom chủ đề, trích và sinh câu hỏi, trích công thức | tổng < **1.350** |
+| **Giảng viên, trợ giảng, quản trị** | chat, gợi ý rubric, tóm tắt sinh viên, sửa đoạn tài liệu, `Test kết nối`, Threads của chính họ | tổng < **1.500** |
+
+**Vì sao cần số 1.350.** Chỉ có 1.200 và 1.500 thì chưa giữ được phần cho giảng viên: sinh viên dùng 1.200 và việc nền dùng 300 là hết sạch. Giữ riêng **150 lượt cuối** cho giảng viên thì lúc nào họ cũng còn lượt. Đây cũng là mốc «gần hết» để hoãn việc nền. PM chốt 14/12 (Q-TH-20); là biến cấu hình.
+
+**Nhóm lấy từ đâu:** yêu cầu HTTP thì theo vai trong JWT và lớp; worker thì mặc định là «việc nền», riêng AI ở Threads ghi rõ theo vai người đăng hoặc người tag. Quên khai thì rơi vào «việc nền», không bao giờ rơi vào nhóm giảng viên.
+
+### 3.3 Biến
+
+| Biến | Mặc định | Máy chủ thật |
+| --- | --- | --- |
+| `LLM_DAILY_CALLS_MAX` | `0` (tắt) | `1500` |
+| `LLM_DAILY_CALLS_STUDENT_MAX` | `0` | `1200` |
+| `LLM_DAILY_CALLS_STAFF_RESERVE` | `0` | `150` |
+
+`0` ở biến đầu là tắt cả ba và không gọi Redis. Khởi động báo lỗi nếu `STUDENT_MAX` hoặc `STAFF_RESERVE` lớn hơn `MAX`.
+
+### 3.4 Redis
+
+| Khoá | Nghĩa | TTL |
+| --- | --- | --- |
+| `ep:llm:calls:{yyyymmdd}` | tổng | 48 giờ |
+| `ep:llm:calls:{yyyymmdd}:student` | phần sinh viên | 48 giờ |
+| `ep:defer:{hàng}` | tập có thứ tự: việc hoãn, điểm = giờ chạy lại | không |
+
+Kiểm và tăng trong **một** script, nên 50 lời gọi song song không vượt trần. **Redis lỗi thì không gọi** (coi như nhà cung cấp lỗi, không coi là hết lượt).
+
+### 3.5 Khi hết
+
+Cổng LLM trả lỗi `ErrDailyCap` kèm giờ mở lại. Lỗi này dừng cả chuỗi: không thử lại, không chuyển dự phòng, không tính vào cầu dao.
+
+| Chỗ | Hành vi |
+| --- | --- |
+| Chat | kiểm **trước khi lưu tin**: `429 AI_DAILY_LIMIT`, «Trợ lý AI đã dừng trả lời hôm nay. Thử lại vào ngày mai.» Chữ giữ trong ô. Câu mà luật trả lời được không cần mô hình (chào hỏi, thông tin lớp) vẫn trả lời. Khủng hoảng **không bao giờ** bị chặn |
+| Chat, hết giữa lượt | như nhà cung cấp lỗi; hoàn lượt người theo luật sẵn có (lượt không gọi lần nào) |
+| Đăng bài ở Threads | vẫn đăng; tường lửa chỉ dùng luật (dòng 7 của 2.3) |
+| Câu AI ở Threads | kết thúc ngay, hoàn lượt người, **không** hoãn sang hôm sau (Q-TH-21). Đợt 0 ghi `LLM_UNAVAILABLE` |
+| Nút AI của giảng viên, luyện đề | `429 AI_DAILY_LIMIT`, câu như chat, hiện tại chỗ |
+| Việc nền | hoãn, mục 3.6 |
+
+Khác với hết lượt của riêng mình: `429 DAILY_LIMIT_REACHED`, «Bạn đã dùng hết 30 câu hỏi hôm nay.» (PR #34, không đổi).
+
+### 3.6 Hoãn việc nền
+
+Chạy lại từ **00:00 ngày kế tiếp**, rải đều trong 30 phút đầu. Không tính là lỗi, không trừ lần thử, không vào dead-letter.
+
+| Hàng | Cách hoãn |
+| --- | --- |
+| Chấm bài (`grading_results`) | `not_before` = giờ chạy lại, giữ nguyên `attempts`; có sẵn cột |
+| Outbox và `jobs` (tri thức, gom chủ đề, trích và sinh câu hỏi, trích công thức) | truy vấn mới: đặt `next_attempt_at`, **không** tăng `attempts`; việc về `QUEUED` |
+| `ep:ingest` (nạp tài liệu) | `ZADD ep:defer:ingest`, rồi mới `XACK` |
+| `ep:grading.reflect` | như trên, `ep:defer:reflect` |
+
+- Worker dời việc đến giờ từ `ep:defer:*` về hàng gốc, mỗi phút một lần, một worker làm nhờ khoá leader. `ZADD` trước `XACK`, `XADD` trước `ZREM`: chết giữa chừng thì việc chạy hai lần (handler vốn idempotent), không mất.
+- Tệp đã trích xong mà hết lượt lúc nhúng thì giữ phần đã trích, hôm sau chỉ nhúng phần còn thiếu.
+- Việc bị hoãn lần hai (hôm sau vẫn hết) thì hoãn tiếp; quá 3 ngày thì thành lỗi như bình thường.
+
+### 3.7 Giao diện
+
+Không màn mới. Ba chỗ đổi:
+
+| Chỗ | Chữ |
+| --- | --- |
+| Chat, nút AI của giảng viên, luyện đề | câu `429` ở 3.5, dùng `InlineNotice` sẵn có |
+| Tài liệu đang chờ, bài đang chờ chấm | nhãn trung tính «Dời sang mai» thay «Đang xử lý», «Đang chấm», chỉ Staff thấy. API thêm cờ `deferred`. Sinh viên thấy trạng thái như cũ |
+| Chuông ADMIN | «Trợ lý AI: đã dùng 80 % lượt hôm nay», «Trợ lý AI: hết lượt hôm nay», cùng cơ chế 2.4 (Q-TH-22) |
+
+### 3.8 Tệp
+
+`llm/dailycap.go` (mới), `llm/{gateway,identity,outage}.go`, `llmrt/runtime.go`, `llmhttp/verify.go`, `config`; `chat/{send,gen}.go`; `thread/{service,edit,answer,decision}.go`; `platform/outbox/consumer.go` và `queries/outbox.sql`, `jobs/runner.go`; `ingest/{queue,process}.go`; `grading/{queue,reflect_queue,suggest}.go`; `exam`, `practice`, `crm/aisummary.go`, `document/manage.go`; `apierr`, `openapi.yaml`; frontend `shared/i18n/vi.ts`, `shared/data/ApiError.ts`, `features/chat/RealChat.tsx`, nhãn ở Tài liệu và Chấm bài.
+
+## 4. Test
+
+| Tên | Phủ |
+| --- | --- |
+| `TestPostGateFallbackMatrix` | bảy dòng của 2.3, đếm số lời gọi mỗi dòng |
+| `TestCascadeCause` | bốn nguyên nhân; hai cổng kia không đổi kết quả |
+| `TestDecisionSustained429` | `429` lẻ; đủ 10 phút; hồi phục; Redis lỗi |
+| `TestDecisionQuotaAlert` | 79 %, 80 %, 100 %, nhảy thẳng, chạy lại, sang ngày, đổi trần giữa ngày |
+| `TestDecideLaneNearRealtime` | làn ghi ở `llm_audit`; chat không phải chờ |
+| `TestThreadScopeGate` | bảng ngưỡng; cổng tắt thì **giống hệt** hiện nay; bị chặn thì 0 lần sinh chữ; không tên người trong yêu cầu gửi đi |
+| `TestThreadNoCreative` | L33: thơ, truyện, đóng vai về DDoS và về chuyện ngoài lớp, có dấu và không dấu; câu học tập gần giống vẫn qua; câu ghép; cùng kết quả với chat |
+| `TestSystemCapAlert` | 80 %, 100 %, không trùng trong ngày |
+| `TestDailyCapConcurrent` | 50 lời gọi song song; ba nhóm; phần giữ cho giảng viên |
+| `TestDailyCapCounts` | thử lại, dự phòng, từng lô nhúng, `Test kết nối` đều đếm; decision không đếm |
+| `TestDailyCapRedisDown` | không gọi ra ngoài; không báo là hết lượt |
+| `TestDailyCapDefer` | từng hàng ở 3.6: không trừ lần thử, chạy lại đúng giờ, worker chết giữa chừng không mất việc |
+| `TestDailyCapCrisis` | hết lượt, tin khủng hoảng vẫn được trả lời |
+| `TestDailyCapOff` | biến bằng 0: không gọi Redis, hành vi như cũ |
+| E2E `daily-cap.spec.ts` | sinh viên thấy câu hết lượt, chữ còn; giảng viên vẫn hỏi được; bài Threads vẫn đăng |
+
+## 5. Lên máy chủ thật
+
+| Bước | Việc |
+| --- | --- |
+| 1 | Áp bản có ba biến bằng 0. Hành vi không đổi |
+| 2 | Đặt trần thử: `MAX` = đã dùng + 20, `STAFF_RESERVE` = 10. Thử: sinh viên bị dừng, giảng viên vẫn hỏi được, một tài liệu bị hoãn |
+| 3 | Đặt 1.500 / 1.200 / 150. Sáng hôm sau kiểm tài liệu đã nạp xong |
+| 4 | Đối chiếu bộ đếm với `llm_audit` trong ngày, báo chênh lệch |
+| 5 | D2b: bật `CHAT_ROUTING` cho lớp demo trước, đo lại tỷ lệ chặn oan trên câu hỏi Threads, rồi mới bật cho mọi lớp |
+| Lùi | C: đặt `MAX=0`, khởi động lại; việc đang hoãn vẫn chạy đúng giờ. D2b: tắt công tắc |
+
+## 6. Tài liệu nền phải sửa
+
+| Tệp | Cũ | Mới |
+| --- | --- | --- |
+| `DECISIONS.md` | – | quyết định mới: trần hệ thống, ba nhóm, phần giữ cho giảng viên, hoãn việc nền |
+| `DECISIONS.md` D60 | «đúng ba cổng», nơi gọi cố định | ba cổng, `CHAT_ROUTING` được gọi từ chat **và** câu AI ở Threads; thêm luật hết lượt ở 2.3 |
+| `ARCHITECTURE.md` env, `.env.example` | – | ba biến ở 3.3 |
+| `SYSTEM_DESIGN.md` hạn mức | – | bảng 3.2, cách hoãn 3.6 |
+| `FEAT-llm-gateway` SRS 4.3, 5.5, 6.1, 8.1 | ngân sách theo tiền | thêm trần theo lượt gọi |
+| `FEAT-private-chat-pii` SRS 4.1, 4.7, 4.9 | – | `AI_DAILY_LIMIT`; câu AI đầu qua cổng phạm vi |
+| `FEAT-decision-model` SRS 3.2, 3.6 | dự phòng không phân biệt nguyên nhân | bảng 2.3, cảnh báo 2.4 |
+| `openapi.yaml` | – | `429 AI_DAILY_LIMIT`; cờ `deferred` |
+| `FLOWS.md` F3, F4 | – | nhánh «hết lượt của hệ thống» |
