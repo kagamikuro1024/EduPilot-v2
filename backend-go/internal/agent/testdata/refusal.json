@@ -6,7 +6,11 @@
   {"text":"Mình chỉ giúp được chuyện của lớp thôi.","refusal":true},
   {"text":"Mình có thể gợi ý cách bắt đầu, nhưng không giải hộ bài đang mở. Bạn đã thử bước nào?","refusal":true},
   {"text":"Chưa tìm thấy checksum trong tài liệu của lớp nên dùng giá trị trong tệp SHA256SUMS [1].","refusal":false},
-  {"text":"Tài liệu chép câu ví dụ «Mình chưa tìm thấy câu trả lời trong tài liệu của lớp.» để minh hoạ [1].","refusal":false},
-  {"text":"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp thứ hai; lớp đang học có phần TLS [1].","refusal":false},
+  {"text":"Tài liệu chép câu ví dụ «Mình chưa tìm thấy câu trả lời trong tài liệu của lớp.» để minh hoạ [1].","refusal":false,"signal":true},
+  {"text":"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp thứ hai; lớp đang học có phần TLS [1].","refusal":false,"signal":true},
+  {"text":"- Mình chưa tìm thấy câu trả lời trong tài liệu của lớp [1].","refusal":true},
+  {"text":"1. **Mình chưa tìm thấy** câu trả lời trong tài liệu của lớp [1].","refusal":true},
+  {"text":"• Mình chưa tìm thấy câu trả lời trong tài liệu của lớp [1].","refusal":true},
+  {"text":"Tài liệu [1] mô tả TLS [NO_EVIDENCE] dùng khoá phiên [1].","refusal":false,"signal":true},
   {"text":"Mình có thể gợi ý cách bắt đầu; hãy kiểm tra dữ liệu đầu vào [1].","refusal":false}
 ]

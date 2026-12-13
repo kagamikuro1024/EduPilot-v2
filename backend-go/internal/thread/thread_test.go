@@ -411,6 +411,10 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 		{answer: "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé [1].", hasHit: true},
 		{answer: "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé.", hasHit: true},
 		{answer: "\u00a0**[OUTSIDE]**", hasHit: true},
+		{answer: "- Mình chưa tìm thấy câu trả lời trong tài liệu của lớp [1].", hasHit: true},
+		{answer: "Xin chào em! [NO_EVIDENCE]", hasHit: true},
+		{answer: "Tài liệu mô tả TCP [NO_EVIDENCE] dùng ba bước [1].", hasHit: true},
+		{answer: "Tài liệu chép «Mình chưa tìm thấy câu trả lời trong tài liệu của lớp.» làm ví dụ [1].", hasHit: true},
 		{},
 	} {
 		r.rag.hits = nil
@@ -438,14 +442,14 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 	require.Zero(t, r.count(`select count(*) from notifications where type='THREAD_ANSWERED'`))
 
 	r.rag.hits = []rag.Hit{hit(0.8)}
-	r.llm.text = "Tài liệu mô tả TCP [NO_EVIDENCE] dùng ba bước [1]."
+	r.llm.text = "Tài liệu mô tả TCP dùng ba bước [1]."
 	id := r.mustCreate(r.sv, "TCP", clean)
 	require.NoError(t, r.answer(id))
 	got, err := r.svc.Get(t.Context(), r.sv, r.course, id, pg(30))
 	require.NoError(t, err)
 	require.Len(t, got.Posts, 1)
 	require.Contains(t, got.Posts[0].Body, "dùng ba bước")
-	require.NotContains(t, got.Posts[0].Body, "[NO_EVIDENCE]")
+	require.Contains(t, got.Posts[0].Body, "[1]")
 	require.False(t, got.Thread.AIUnanswered)
 }
 

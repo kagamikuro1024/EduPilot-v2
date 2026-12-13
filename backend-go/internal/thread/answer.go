@@ -117,7 +117,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	if err := filter.Finish(emit); err != nil {
 		return s.unavailable(ctx, jobID, threadID, err)
 	}
-	if agent.IsRefusal(filtered.String()) {
+	if filter.SawMarker() || agent.HasRefusalSignal(filtered.String()) {
 		return s.skip(ctx, jobID, threadID, SkipNoContext)
 	}
 	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)

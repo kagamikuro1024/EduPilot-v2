@@ -106,6 +106,7 @@ type result struct {
 	degraded      bool
 	streamErr     error
 	markedRefusal bool
+	sawMarker     bool
 }
 
 func (s *Service) generate(ctx context.Context, a Actor, r *run) {
@@ -136,6 +137,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	switch {
 	case out.Canned != "": // câu mẫu / cache: cùng khuôn SSE — một token đủ câu
 		res.text = agent.StripReplyMarkers(out.Canned)
+		res.sawMarker = res.text != out.Canned
 		res.runes = utf8.RuneCountInString(res.text)
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": res.text})
 	case out.Stream != nil:
@@ -161,13 +163,17 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		}
 	}
 	text, hits := res.text, out.Hits
+	modelText := strings.TrimPrefix(text, out.Lead)
+	if out.CacheKey != "" && (res.sawMarker || agent.HasRefusalSignal(modelText)) {
+		out.CacheKey = ""
+	}
 	var cites []Citation
 	if res.degraded {
 		text, cites = s.extractive(hits)
 		text = out.Lead + agent.StripReplyMarkers(text)
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
-	} else if reply := agent.RefusalReply(strings.TrimPrefix(text, out.Lead)); reply != "" {
+	} else if reply := agent.RefusalReply(modelText); reply != "" {
 		out.CacheKey = ""
 		if reply == agent.ReplyOffTopic || reply == agent.ReplyNoContext {
 			text = out.Lead + reply
@@ -243,7 +249,7 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 		if !res.degraded && (res.resp == nil || !res.resp.Degraded) {
 			res.streamErr = filter.Finish(send)
 		}
-		res.markedRefusal = filter.MarkedRefusal()
+		res.markedRefusal, res.sawMarker = filter.MarkedRefusal(), filter.SawMarker()
 		res.text = b.String()
 		return res
 	}

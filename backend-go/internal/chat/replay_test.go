@@ -69,6 +69,33 @@ func TestSecondStudentGetsSameSources(t *testing.T) {
 	require.Equal(t, cites1, cites2)
 }
 
+func TestBroadRefusalSignalKeepsPrivateAnswerWithoutSharing(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ca := &cacheAgent{fakeAgent: r.ag}
+	r.svc.Agent = ca
+	for _, reply := range []string{
+		"Tài liệu trích «Mình chưa tìm thấy câu trả lời trong tài liệu của lớp.» làm ví dụ [1].",
+		"Giao thức TCP [1] [NO_EVIDENCE] truyền lại gói tin bị mất [1].",
+	} {
+		want := agent.StripReplyMarkers(reply)
+		h := hit("Tài liệu TCP", want)
+		h.Cosine = .9
+		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+			return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []hitT{h}, CacheKey: "k",
+				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, reply)}, nil
+		}
+		c, mid, err := r.send(r.student, r.sess, "Tài liệu nêu ví dụ nào?")
+		require.NoError(t, err)
+		r.svc.Wait()
+		require.Equal(t, chat.EvDone, c.last().Ev)
+		require.Len(t, c.last().D["citations"], 1)
+		_, saved, _, _ := r.row(mid)
+		require.Equal(t, want, saved)
+		require.Nil(t, ca.got)
+	}
+}
+
 func TestRefusalsNeverReplayToAnotherStudent(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -81,6 +108,7 @@ func TestRefusalsNeverReplayToAnotherStudent(t *testing.T) {
 		"Chào bạn! Mình chưa tìm thấy nội dung này trong tài liệu của lớp.",
 		"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé [1].",
 		"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp, bạn hỏi giảng viên nhé.",
+		"- Mình chưa tìm thấy câu trả lời trong tài liệu của lớp [1].",
 	} {
 		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
 			ca.mu.Lock()

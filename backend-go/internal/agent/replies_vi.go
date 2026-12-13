@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -31,7 +32,7 @@ const (
 
 // RefusalReply nhận lõi từ chối ở đầu câu sau lời chào; không bắt nội dung trích dẫn hoặc chuỗi chỉ giống một phần.
 func RefusalReply(s string) string {
-	s = refusalText(s)
+	s = reReplyBullet.ReplaceAllString(refusalText(s), "")
 	for _, greeting := range replyGreetings {
 		if rest, ok := clauseAfter(s, greeting); ok {
 			s = strings.TrimLeftFunc(rest, replyPrefix)
@@ -71,13 +72,30 @@ func replyDecoration(r rune) bool { return unicode.IsSpace(r) || strings.Contain
 
 func replyPrefix(r rune) bool { return replyDecoration(r) || strings.ContainsRune(",.:;!?—–-", r) }
 
+var reReplyBullet = regexp.MustCompile(`^(?:[-•]|\d+\.) +`)
+var replyMarkup = strings.NewReplacer("*", "", "_", "", "`", "") //nolint:gochecknoglobals // xử lý định dạng, không đổi nghĩa chữ
+
 func refusalText(s string) string {
 	s = reMarker.ReplaceAllString(s, "")
 	s = strings.TrimFunc(s, replyDecoration)
 	if strings.HasPrefix(s, msgOutside) || strings.HasPrefix(s, msgNoEvidence) {
 		return s
 	}
-	return strings.Join(strings.Fields(auth.Fold(s)), " ")
+	return strings.Join(strings.Fields(auth.Fold(replyMarkup.Replace(s))), " ")
+}
+
+// HasRefusalSignal là chốt rộng cho cache và Hỏi đáp; không dùng để đổi nội dung Chat.
+func HasRefusalSignal(s string) bool {
+	if strings.Contains(s, msgOutside) || strings.Contains(s, msgNoEvidence) {
+		return true
+	}
+	s = refusalText(s)
+	for head := range refusalReplies {
+		if strings.Contains(s, head) {
+			return true
+		}
+	}
+	return false
 }
 
 // clauseAfter đòi dấu câu ngay sau lõi; «… của lớp thứ hai» không phải câu từ chối.

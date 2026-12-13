@@ -316,7 +316,7 @@ func TestOffTopicRefusalDoesNotOpenTicket(t *testing.T) {
 	r := newRig(t)
 	r.withTickets()
 	const weather = "Hôm nay thời tiết Hà Nội thế nào?"
-	for _, parts := range [][]string{{"[OUT", "SIDE]", " Dự báo [1]."}, {agent.ReplyOffTopic}} {
+	for _, parts := range [][]string{{"[OUT", "SIDE]", " [1]"}, {agent.ReplyOffTopic}} {
 		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
 			return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []rag.Hit{{Cosine: 0.9, Text: "Dữ liệu thử."}},
 				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, parts...)}, nil
@@ -367,7 +367,7 @@ func TestRefusalWithHighRetrievalOpensTicket(t *testing.T) {
 	require.NotNil(t, c.last().D["ticket"])
 	require.Equal(t, 1, r.count(`select count(*) from escalation_tickets where message_id = $1 and origin = 'AUTO_LOW_CONFIDENCE'`, mid))
 
-	reply("\u00a0Chào bạn! **[NO_EVIDENCE]** nguồn không liên quan [1].")
+	reply("\u00a0Xin chào em! **[NO_EVIDENCE]** [1]")
 	c, mid, err = r.send(r.student, r.sess, "TCP có quy định số lần thử bắt tay lại không?")
 	require.NoError(t, err)
 	require.Equal(t, chat.EvDone, c.last().Ev)

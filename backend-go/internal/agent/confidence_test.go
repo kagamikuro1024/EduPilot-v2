@@ -175,10 +175,16 @@ func TestRefusalReplyRecognizesCurrentAndHistoricalSentences(t *testing.T) {
 	var corpus []struct {
 		Text    string
 		Refusal bool
+		Signal  *bool
 	}
 	require.NoError(t, json.Unmarshal(raw, &corpus))
 	for _, c := range corpus {
 		require.Equal(t, c.Refusal, IsRefusal(c.Text), c.Text)
+		want := c.Refusal
+		if c.Signal != nil {
+			want = *c.Signal
+		}
+		require.Equal(t, want, HasRefusalSignal(c.Text), c.Text)
 	}
 }
 

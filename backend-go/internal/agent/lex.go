@@ -137,6 +137,8 @@ var (
 	reHomeworkSolution = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*((giai|lam|viet) (ho|giup|dum|gium)( (em|minh|toi))? (bai|de|bao cao|cau)\b|(giai|lam|viet) (bai|de|bao cao)\b.*\b(ho|giup|cho|dum|gium) (em|minh|toi)\b|((cho|gui|dua|viet) (em|minh|toi)|xin( (em|minh|toi))?) (dap an|loi giai)\b)`)
 	reAssignmentNoun   = regexp.MustCompile(`\b(bai tap|bai [0-9]+|bai nay|de bai|de nay|bao cao)\b`)
 	reHomeworkInfo     = regexp.MustCompile(`\b(o dau|qua dau|vao dau|gui dau|cho nao|kenh nao|bao gio|luc nao|khi nao|quy dinh|da (duoc )?(cong bo|chua|cham|dang|phat hanh))\b`)
+	reHomeworkQuestion = regexp.MustCompile(`\b(co\b.*\bkhong|duoc khong|co bi|co phai)\b|\bchua$`)
+	rePoliteHomework   = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*(giai|lam) (ho|giup|dum|gium)\b.*\bduoc khong$`)
 )
 
 // reTechWord: gõ không dấu thì «truyền» trùng «truyện», «hạt» trùng «hát», «thô» trùng «thơ»; các cụm kỹ thuật này được che trước khi xét nhờ làm hộ.
@@ -147,6 +149,9 @@ func maskTech(k string) string { return reTechWord.ReplaceAllString(k, "_") }
 func asksHomeworkSolution(text string) bool {
 	for _, clause := range reClause.Split(text, -1) {
 		k := keyText(clause)
+		if reHomeworkQuestion.MatchString(k) && !rePoliteHomework.MatchString(k) {
+			continue
+		}
 		if reHomeworkSolution.MatchString(k) && reAssignmentNoun.MatchString(k) && !reHomeworkInfo.MatchString(k) {
 			return true
 		}

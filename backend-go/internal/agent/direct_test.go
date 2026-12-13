@@ -179,7 +179,7 @@ func TestStudyFollowupsAndHomeworkRefusal(t *testing.T) {
 	for _, text := range []string{
 		"Cho em lời giải bài tập 2", "Giải hộ em bài tập này", "Gửi em đáp án bài 3",
 		"Vui lòng giải bài tập 2 cho em.", "Giải giúp em câu 3 của bài tập này.", "Làm bài tập số 1 giúp em.",
-		"Cho em đáp án bài 2 và giải thích tại sao.",
+		"Cho em đáp án bài 2 và giải thích tại sao.", "Giải hộ em bài tập này được không?",
 	} {
 		r, _ := directRig(t)
 		out := r.direct(t, text)
@@ -197,6 +197,8 @@ func TestStudyFollowupsAndHomeworkRefusal(t *testing.T) {
 		"Em đã viết lời giải bài 2, nhờ kiểm tra giúp lỗi lập luận.", "Em muốn biết quy định viết lời giải trong báo cáo.",
 		"Đừng gửi đáp án bài 1, chỉ gợi ý bước đầu.", "Không cần giải hộ bài tập, chỉ nhắc lại định nghĩa RSA.",
 		"Cho em đáp án bài 1 đã chữa.", "Gửi em lời giải bài 2 đã chấm.",
+		"Xin đáp án bài tập có bị coi là gian lận không?", "Cho em lời giải bài 2 đã hết hạn chưa?",
+		"Cho em đáp án bài tập có được không?", "Xin lời giải bài tập có phải gửi cho trưởng nhóm?",
 	} {
 		r, _ := directRig(t)
 		out := r.respond(t, text)

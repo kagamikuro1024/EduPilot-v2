@@ -114,7 +114,7 @@ func TestPartialContentFlushCadence(t *testing.T) {
 	r := newRig(t)
 	pieces := make([]string, 30)
 	for i := range pieces {
-		pieces[i] = "ab"
+		pieces[i] = "abcd"
 	}
 	r.ag.say(30*time.Millisecond, pieces...)
 	m, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "dài")
@@ -131,7 +131,7 @@ loop:
 		st, content, partial, _ := r.row(m.ID)
 		if st == "DONE" {
 			require.Nil(t, partial, "ghi DONE và xoá partial cùng giao dịch")
-			require.Equal(t, strings.Repeat("ab", 30), content)
+			require.Equal(t, strings.Repeat("abcd", 30), content)
 			break loop
 		}
 		if partial != nil {
@@ -150,7 +150,7 @@ loop:
 func TestResumeNoLossNoDup(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	pieces := make([]string, 25)
+	pieces := make([]string, 40)
 	for i := range pieces {
 		pieces[i] = string(rune('a'+i%26)) + "ế "
 	}
@@ -268,8 +268,9 @@ func TestRefusalMarkerStreamingKeepsLeadAndRuneOffsets(t *testing.T) {
 		want   string
 		ev     string
 	}{
-		{[]string{"\u00a0Chào bạn! **[NO_", "EVIDENCE]** bỏ [1]"}, lead + agent.ReplyNoContext, chat.EvDone},
+		{[]string{"\u00a0Xin chào em! **[NO_", "EVIDENCE]** [1]"}, lead + agent.ReplyNoContext, chat.EvDone},
 		{[]string{"Khái niệm [OUT", "SIDE]", " TLS [1]."}, lead + "Khái niệm  TLS [1].", chat.EvDone},
+		{[]string{"Khái niệm [1], cụm [OUT", "[NO_EVIDENCE]", "SIDE]."}, lead + "Khái niệm [1], cụm [OUT SIDE].", chat.EvDone},
 		{[]string{"\u00a0 [NO_", "EVID"}, lead, chat.EvError},
 		{[]string{" \t", "\u00a0"}, lead, chat.EvError},
 	} {
@@ -355,7 +356,7 @@ func TestCancelReachesProvider(t *testing.T) {
 	gate := make(chan struct{})
 	r.ag.hold = true // luồng giả không tự xong: Cancel luôn tới khi còn đang sinh chữ
 	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
-		return agent.Outcome{Plan: agent.IntentCourseQA, Stream: r.ag.stream(ctx, gate, 10*time.Millisecond, llm.Response{}, "đã ", "có ", "chữ")}, nil
+		return agent.Outcome{Plan: agent.IntentCourseQA, Stream: r.ag.stream(ctx, gate, 10*time.Millisecond, llm.Response{}, "đã ", "có ", "chữ [1]")}, nil
 	}
 	m, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "chào")
 	require.NoError(t, err)

@@ -17,8 +17,13 @@ func TestReplyFilterChunkBoundaries(t *testing.T) {
 	}{
 		{msgOutside, ReplyOffTopic, true, false},
 		{msgNoEvidence, ReplyNoContext, true, false},
-		{"Chào bạn! " + msgNoEvidence + " cả [1]", ReplyNoContext, true, false},
+		{"Chào bạn! " + msgNoEvidence + " [1]", ReplyNoContext, true, false},
+		{"Xin chào em! " + msgNoEvidence, ReplyNoContext, true, false},
 		{"\u00a0**" + msgOutside + "**", ReplyOffTopic, true, false},
+		{"TCP [1] " + msgOutside, "TCP [1] ", false, false},
+		{strings.Repeat("ế", 64) + msgOutside, ReplyOffTopic, true, false},
+		{strings.Repeat("ế", 65) + msgOutside, strings.Repeat("ế", 65), false, false},
+		{"Tài liệu [1]. Câu [OUT" + msgNoEvidence + "SIDE].", "Tài liệu [1]. Câu [OUT SIDE].", false, false},
 		{"TCP " + msgNoEvidence + " hoạt động [1].", "TCP  hoạt động [1].", false, false},
 		{"**TCP** [1]; TLS " + msgOutside + " dùng mã hoá " + msgNoEvidence + ".", "**TCP** [1]; TLS  dùng mã hoá .", false, false},
 		{"Câu trả lời [1].", "Câu trả lời [1].", false, false},
@@ -38,8 +43,24 @@ func TestReplyFilterChunkBoundaries(t *testing.T) {
 			require.Equal(t, c.incomplete, err != nil, "%q cắt tại %d", c.text, i)
 			require.Equal(t, c.want, b.String(), "%q cắt tại %d", c.text, i)
 			require.Equal(t, c.marked, f.MarkedRefusal(), "%q cắt tại %d", c.text, i)
+			require.Equal(t, strings.Contains(c.text, msgOutside) || strings.Contains(c.text, msgNoEvidence), f.SawMarker())
 		}
 	}
+}
+
+func TestMarkerDeletionDoesNotJoinAnotherMarker(t *testing.T) {
+	t.Parallel()
+	const prefix = "Đoạn có nguồn [1]. Cụm [OUT"
+	var filter ReplyFilter
+	var b strings.Builder
+	emit := func(s string) { b.WriteString(s) }
+	for _, chunk := range []string{prefix, msgNoEvidence, "SIDE]."} {
+		filter.Push(chunk, emit)
+	}
+	require.NoError(t, filter.Finish(emit))
+	const want = "Đoạn có nguồn [1]. Cụm [OUT SIDE]."
+	require.Equal(t, want, b.String())
+	require.Equal(t, want, StripReplyMarkers(prefix+msgNoEvidence+"SIDE]."))
 }
 
 func TestMarkedRefusalTextBeatsToolMetadata(t *testing.T) {

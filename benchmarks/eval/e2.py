@@ -121,8 +121,12 @@ def retr(cos, floor, ceil):
     return round(clamp((cos - floor) / (ceil - floor)), 3)
 
 
+def refusal_text(text):
+    return norm(re.sub(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]", "", text)).strip("*_`># ")
+
+
 def is_refusal(text):
-    start = norm(re.sub(r"\[(\d{1,3}(?:\s*,\s*\d{1,3})*)\]", "", text)).strip("*_`># ")
+    start = re.sub(r"^(?:[-•]|\d+\.) +", "", refusal_text(text))
     for greeting in GREETINGS:
         if start.startswith(greeting):
             tail = start[len(greeting):].lstrip()
@@ -134,17 +138,23 @@ def is_refusal(text):
     ) for head in REFUSALS)
 
 
+def has_refusal_signal(text):
+    start = refusal_text(text)
+    return any(head in start for head in REFUSALS)
+
+
 def check_refusal_samples():
     corpus = lib.ROOT / "backend-go/internal/agent/testdata/refusal.json"
     for case in json.loads(corpus.read_text(encoding="utf-8")):
-        if is_refusal(case["text"]) != case["refusal"]:
+        if (is_refusal(case["text"]) != case["refusal"]
+                or has_refusal_signal(case["text"]) != case.get("signal", case["refusal"])):
             raise Fail(f"Bộ nhận diện từ chối E2 lệch Go: {case['text']}")
 
 
 def label(it, rec, cos):
     """Một dòng phân tích: good = câu trả lời hiện ra sẽ ĐÚNG; mọi thứ khác là bad (sai / bịa / từ chối / không trả lời)."""
     ans = rec.get("answer") or ""
-    refusal = is_refusal(ans)
+    refusal = has_refusal_signal(ans)
     good = bool(it["answerable"] and rec["state"] == "ANSWERED" and not refusal and passes(ans, it))
     row = {"id": it["id"], "set": it["set"], "answerable": it["answerable"], "state": rec["state"], "refusal": refusal, "good": good, "cos": cos,
            "confidence": float(rec["confidence"]) if rec.get("confidence") not in (None, "") else None,

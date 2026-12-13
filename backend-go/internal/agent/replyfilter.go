@@ -2,17 +2,19 @@ package agent
 
 import (
 	"errors"
+	"regexp"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
-// ReplyFilter giữ riêng đuôi có thể là mã và phần chào rất ngắn; không giữ toàn bộ câu đang sinh.
+// ReplyFilter giữ riêng đuôi có thể là mã và tối đa 64 rune đầu chưa dẫn nguồn.
 type ReplyFilter struct {
-	pending, greeting string
-	started, marked   bool
+	pending, opening, suffix, candidate, sentTail string
+	started, marked, sawMarker                    bool
 }
 
-// Push chỉ phát chữ hiển thị. Mã sau phần chào kết thúc câu; mã sau nội dung thật chỉ bị bỏ.
+// Push chỉ phát chữ hiển thị. Mã sau đoạn mở đầu ngắn chưa dẫn nguồn thay cả câu; mã sau nội dung thật chỉ bị bỏ.
 func (f *ReplyFilter) Push(chunk string, emit func(string)) {
 	if f.marked || chunk == "" {
 		return
@@ -21,22 +23,25 @@ func (f *ReplyFilter) Push(chunk string, emit func(string)) {
 	f.pending = ""
 	for {
 		before, marker, rest := splitMarker(text)
-		if f.started {
-			if before != "" {
-				emit(before)
+		f.sawMarker = f.sawMarker || marker != ""
+		switch {
+		case f.started:
+			f.emitBefore(before, marker, emit)
+		case f.candidate != "":
+			tail := markerBoundary(f.suffix+before, marker)
+			if hasReplyBody(tail) {
+				f.emitBefore(f.opening+tail, "", emit)
+				f.started, f.opening, f.suffix, f.candidate = true, "", "", ""
+			} else if len(tail) <= 64*utf8.UTFMax {
+				f.suffix = tail
 			}
-		} else {
-			start := strings.TrimLeftFunc(f.greeting+before, unicode.IsSpace)
-			if greetingOnly(start) {
-				if marker != "" {
-					f.marked = true
-					emit(refusalReplies[marker])
-					return
-				}
-				f.greeting = start
+		default:
+			start := strings.TrimLeftFunc(f.opening+before, unicode.IsSpace)
+			if len(start) <= 64*utf8.UTFMax && utf8.RuneCountInString(start) <= 64 && !reMarker.MatchString(start) {
+				f.opening, f.candidate = markerBoundary(start, marker), marker
 			} else {
-				f.started, f.greeting = true, ""
-				emit(start)
+				f.started, f.opening = true, ""
+				f.emitBefore(start, marker, emit)
 			}
 		}
 		if marker == "" {
@@ -47,41 +52,85 @@ func (f *ReplyFilter) Push(chunk string, emit func(string)) {
 	}
 }
 
+// Biên mã bị xoá có thể nằm sau tiền tố đã phát ở chunk trước.
+func (f *ReplyFilter) emitBefore(text, marker string, emit func(string)) {
+	if len(text) < len(msgNoEvidence) {
+		f.sentTail = markerTail(f.sentTail + text)
+	} else {
+		f.sentTail = markerTail(text)
+	}
+	if marker != "" && f.sentTail != "" {
+		text += " "
+		f.sentTail = ""
+	}
+	if text != "" {
+		emit(text)
+	}
+}
+
 // Finish kiểm cả EOF lẫn Done: đuôi mã bị cắt và câu rỗng không phải câu trả lời thành công.
 func (f *ReplyFilter) Finish(emit func(string)) error {
 	if f.pending != "" {
+		if !f.started && f.candidate == "" && strings.TrimSpace(f.opening) != "" {
+			emit(f.opening)
+		}
 		return errors.New("agent: luồng kết thúc giữa mã từ chối")
 	}
-	if !f.started && !f.marked {
-		if strings.TrimFunc(f.greeting, replyPrefix) == "" {
+	if f.candidate != "" {
+		f.marked = true
+		emit(refusalReplies[f.candidate])
+	} else if !f.started && !f.marked {
+		if strings.TrimFunc(f.opening, replyPrefix) == "" {
 			return errors.New("agent: câu trả lời rỗng")
 		}
-		emit(f.greeting)
+		emit(f.opening)
 	}
 	return nil
 }
 
-func (f *ReplyFilter) MarkedRefusal() bool { return f.marked }
+var rePartialCitation = regexp.MustCompile(`\[\d{0,3}(?:\s*,\s*\d{0,3})*$`)
 
-// StripReplyMarkers dùng cho chữ đã dựng xong từ nguồn không phải luồng model (câu mẫu, dữ kiện Go, trích đoạn).
-func StripReplyMarkers(s string) string {
-	return strings.ReplaceAll(strings.ReplaceAll(s, msgOutside, ""), msgNoEvidence, "")
+func hasReplyBody(s string) bool {
+	s = reMarker.ReplaceAllString(s, "")
+	s = rePartialCitation.ReplaceAllString(s, "")
+	return strings.TrimFunc(s, replyPrefix) != ""
 }
 
-func greetingOnly(s string) bool {
-	if len(s) > 64 {
-		return false
+func (f *ReplyFilter) MarkedRefusal() bool { return f.marked }
+func (f *ReplyFilter) SawMarker() bool     { return f.sawMarker }
+
+// StripReplyMarkers lọc chữ đã dựng xong mà không biến nó thành lời từ chối.
+func StripReplyMarkers(s string) string {
+	before, marker, rest := splitMarker(s)
+	if marker == "" {
+		return s
 	}
-	s = strings.TrimFunc(refusalText(s), replyPrefix)
-	if s == "" {
-		return true
+	var out strings.Builder
+	for marker != "" {
+		out.WriteString(markerBoundary(before, marker))
+		s = rest
+		before, marker, rest = splitMarker(s)
 	}
-	for _, greeting := range replyGreetings {
-		if strings.HasPrefix(greeting, s) {
-			return true
+	out.WriteString(s)
+	return out.String()
+}
+
+// Phân cách khi bỏ một mã có thể nối hai mảnh còn lại thành một mã mới.
+func markerBoundary(before, marker string) string {
+	if marker != "" && markerTail(before) != "" {
+		return before + " "
+	}
+	return before
+}
+
+func markerTail(text string) string {
+	if i := strings.LastIndexByte(text, '['); i >= 0 {
+		tail := text[i:]
+		if strings.HasPrefix(msgOutside, tail) || strings.HasPrefix(msgNoEvidence, tail) {
+			return tail
 		}
 	}
-	return false
+	return ""
 }
 
 // splitMarker trả đoạn trước mã đầu tiên. Nếu cuối chuỗi là tiền tố chưa đủ, rest chỉ chứa đúng đuôi đó.
