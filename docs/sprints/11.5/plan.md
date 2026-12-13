@@ -1,20 +1,20 @@
 # Sprint 11.5: Sửa giao diện
 
-BA soạn 2026-12-14. **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
+BA soạn 2026-12-14. **APPROVED (PM 14/12/2026). Chủ dự án cho code 14/12.**
 Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.0), `proposals.md`, bản đánh giá `docs/ui-review/README.md`.
 
 **Mục tiêu:** đỏ chỉ ở nút chính và việc khẩn; chữ to hơn; bớt khung; hàng nào bấm được thì nhìn là biết. Không đổi API, migration, nghiệp vụ.
 
-**Mã đối chiếu: `main` @ `49333eca`.**
+**Mã gốc của SRS:** `49333eca`. **Mã soát trước khi code:** `main` @ `7973e9a8` (14/12/2026).
 
 ## 1. Điều kiện bắt đầu
 
 | # | Điều kiện | Chặn |
 | --- | --- | --- |
-| K1 | Chủ dự án cho code | mọi PR |
+| K1 | **Chủ dự án cho code 14/12** | – |
 | K2 | PM duyệt SRS và 13 tiêu chí cũ phải đổi: **xong** (P-11-167…179) | – |
 | K3 | Soát mã đã đổi (mục 2) | mọi PR |
-| K4 | #47 (N-1, N-3, N-4) rồi #48 (N-2) đã lên `main` | PR-02, 03, 10c |
+| K4 | **Xong:** #47 (`ffd2b16b`, N-1, N-3, N-4) và #48 (`433b6bfb`, N-2) đã lên `main` | – |
 | K4b | L28, trang Bài tập trắng (SRS 2.5). Chưa sửa thì PR-11 làm luôn | – |
 | K5 | Việc AI đụng `RealChat.tsx` đã xong: #47 (gộp #42), A3, D2a, 7b | PR-13 |
 | K6 | #43 đã lên `main`: **xong** (`4ea50e8a`) | – |
@@ -31,7 +31,7 @@ git diff --stat 49333eca..origin/main -- frontend/src frontend/e2e scripts/ui-an
 grep -rohE 'var\(--ep-red\)' frontend/src --include='*.css' | wc -l          # 121
 grep -rohE 'surface-subtle' frontend/src --include='*.css' | wc -l           # 79
 grep -rlE 'fmtWhen|fmtClock|fmtLong' frontend/src | wc -l                    # 26 tệp
-bash scripts/ui-antipatterns.sh --selftest                                  # 34 / 34 ở mã đối chiếu; 35 / 35 sau #47
+bash scripts/ui-antipatterns.sh --selftest                                  # 35 ca sau #47; ghi kết quả theo môi trường chạy
 # 3. chữ do máy chủ sinh (PR-00): phải ra đúng 5 dòng
 grep -rnE '^[^/]*"[^"]*(\bThreads?\b|→)[^"]*"' backend-go/internal/{today,crm,decision,mail} --include='*.go' | grep -v _test
 # 4. mã nhật ký mới chưa có trong bảng dịch (PR-08)
@@ -45,13 +45,24 @@ git diff 49333eca..origin/main -- backend-go | grep -E '^\+.*(Action|audit\()'
 | Phát hiện đã được sửa | ghi «đã có» trong mô tả PR, bỏ dòng đó |
 | Màn hoặc thành phần mới | áp mục 3–5 của SRS và G1–G8 |
 
+### Đối chiếu PR-00–03 tại `7973e9a8`
+
+| PR | Đã có / còn làm |
+| --- | --- |
+| 00 | Còn nguyên **5 chuỗi trong 4 tệp Go**, đúng tên tệp và dòng của SRS 4.3. Bốn bước đã có qua `steps` và «Xem 4 bước» (`features/today/TodayActions.tsx`). Dữ liệu giả cùng chữ cũ còn tại `today.spec.ts:256,342`, `panels.spec.ts:413`, `support/screens.ts:28`. Chỉ đổi chuỗi, không đổi hợp đồng. |
+| 01 | Số đo không đổi: 121 chỗ `var(--ep-red)`, 79 `surface-subtle`, 3 `surface-strong`; 52 khai báo độ đậm 500 và 141 khai báo 600 theo đường quét CSS của SRS. Từ mốc gốc, `DataTable.module.css` thêm CSS cho hàng tải thêm; khung ứng dụng và cấu hình LLM có thay đổi TSX, chưa đổi token. Dùng ảnh trước từ mã mới. |
+| 02 | 26 tệp chứa `fmtWhen`, `fmtClock` hoặc `fmtLong`. **Đã có** `shared/session/CourseGate.tsx` (#47) và `shared/ui/PageState.tsx` chuyển tiếp nội dung lỗi của `Panel`; dùng lại, không dựng cổng thứ hai. Nhánh chờ danh sách đang `return null`, còn thiếu khung xương đã duyệt. Các màn còn lại trong SRS 6.1 vẫn phải rà. |
+| 03 | **Đã có** nút «Tải thêm» trên `DataTable` thường và sáu nơi gọi (#48): `MembersView`, `AdminUsers`, `AdminCourses`, `FinalizeGrades`, `RealProfile`, `QueueTab`. Dùng `cursorPagination` từ `shared/data/useCursorList.ts`; không thêm nút thứ hai. Lỗi trang kế đang ghi «Chưa tải được trang kế.» với «Thử lại»; vẫn cần đồng nhất theo SRS 5.3. Còn việc cuộn theo trang, đầu bảng dính, hàng tương tác và các nút phân trang riêng; `DataTable.tsx:293` vẫn có `div role="button"`. |
+
+**Kết quả kiểm tại Mac:** `--selftest` bắt **34/35**; không bắt ca «Emoji làm icon chức năng». Chưa chạy trên CI Linux; không coi cổng này đã xanh. `mock-courses.spec.ts` và `load-more.spec.ts` đã có ca cho phần #47/#48; chưa chạy E2E trong lượt soát.
+
 ## 3. Các PR
 
 Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. Mỗi PR tự lên web được.
 
 | PR | Story | Cỡ | Bắt đầu được khi | Tệp chính |
 | --- | --- | :---: | --- | --- |
-| 00 | US-UIR-00 | S | K1. **Không chờ PR nào, không chờ việc AI** | 5 tệp Go (SRS 4.3) |
+| 00 | US-UIR-00 | S | K1. **Không chờ PR nào, không chờ việc AI** | 5 chuỗi trong 4 tệp Go (SRS 4.3) |
 | 01 | US-UIR-01 | L | K1, K3. **Không chờ PR nào, không chờ việc AI** | `shared/styles/*`, `app/layout.tsx`, `shared/ui/*.css`, `shared/shell/*.css`, và CSS có đỏ ở mọi màn |
 | 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp) |
 | 03 | US-UIR-03 | L | 02 | `shared/ui/DataTable.*`, `ActionList.*`, mọi nơi gọi `DataTable` có `stickyHeight`, `virtual`, `onRowClick` |
