@@ -319,6 +319,29 @@ func TestD2a3GateOffLeavesUntypedScoresToOldRoute(t *testing.T) {
 	require.Zero(t, tr.asgn)
 }
 
+func TestD2a3GateOffDoesNotTreatOnTapAsExamKind(t *testing.T) {
+	tr := targetFixture(t)
+	tr.dir.dir.exams = []ExamScore{{Title: "Kiểm tra tuần 4 — Ôn tập", Score: dec("6"), Max: dec("10")}}
+	tr.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
+		tr.asgn++
+		return []AssignmentFact{{Title: "Bài tập tuần 9 — Ôn tập nâng cao", Submitted: true, Graded: true, Score: dec("8"), Max: dec("10")}}, nil
+	}
+	for _, q := range []string{"Điểm bài Ôn tập nâng cao của em?", "Điểm bài Ôn tập nâng cao tuần 9 của em?"} {
+		got, ok, err := tr.a.examScore(t.Context(), tr.tc, q)
+		require.NoError(t, err)
+		require.False(t, ok, q)
+		require.Empty(t, got, q)
+	}
+	require.Zero(t, tr.dir.exams)
+	require.Zero(t, tr.asgn)
+	got, ok, err := tr.a.examScore(t.Context(), tr.tc, "Điểm bài kiểm tra Ôn tập tuần 4 của em?")
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Contains(t, got, "«Kiểm tra tuần 4 — Ôn tập» của bạn là 6/10")
+	require.Equal(t, 1, tr.dir.exams)
+	require.Zero(t, tr.asgn)
+}
+
 func TestD2a3ItemFollowUpPreservesSource(t *testing.T) {
 	const current = "Còn điểm bài đó?"
 	tr := targetFixture(t)
@@ -444,6 +467,19 @@ func TestD2a3FortyPercentComesOnlyFromConfirmedScheme(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestD2a3GateOffKeepsScoreShorthandAndFormula(t *testing.T) {
+	r, _, _ := scoreRig(t)
+	got := r.respond(t, "dgk em duoc may d")
+	require.Equal(t, IntentGrade, got.Plan)
+	require.Equal(t, "Điểm giữa kỳ của bạn là 8,75.", got.Canned)
+
+	got = r.respond(t, "Lớp này chấm theo tỉ lệ nào vậy?")
+	require.Equal(t, IntentGradeFormula, got.Plan)
+	require.False(t, got.NoFormula)
+	require.Contains(t, got.Canned, "Giữa kỳ")
+	require.Contains(t, got.Canned, "20%")
 }
 
 func TestD2a3FormulaRatioIntent(t *testing.T) {

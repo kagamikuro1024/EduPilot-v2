@@ -257,7 +257,7 @@ func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (
 	if reHomework.MatchString(k) {
 		return "Điểm bài tập hiện ở mục Bài tập sau khi giảng viên công bố.", true, nil
 	}
-	if !reExamWord.MatchString(k) && !weekComparison(k) {
+	if !reKindExam.MatchString(k) && !weekComparison(k) {
 		return "", false, nil
 	}
 	return a.publishedExamScore(ctx, tc, k, "", false)
