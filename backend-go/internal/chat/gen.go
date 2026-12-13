@@ -100,11 +100,12 @@ func (s *Service) start(reqCtx context.Context, a Actor, r *run) error {
 }
 
 type result struct {
-	text      string
-	runes     int
-	resp      *llm.Response
-	degraded  bool
-	streamErr error
+	text          string
+	runes         int
+	resp          *llm.Response
+	degraded      bool
+	streamErr     error
+	markedRefusal bool
 }
 
 func (s *Service) generate(ctx context.Context, a Actor, r *run) {
@@ -164,6 +165,20 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		text = out.Lead + text
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
+	} else if reply := agent.RefusalReply(strings.TrimPrefix(text, out.Lead)); reply != "" {
+		out.CacheKey = ""
+		if reply == agent.ReplyOffTopic || reply == agent.ReplyNoContext {
+			text = out.Lead + reply
+		}
+		if reply == agent.ReplyOffTopic {
+			if out.Lead == "" {
+				out.Plan, intent = agent.IntentOffTopic, string(agent.IntentOffTopic)
+			}
+			out.Canned, out.NoContext = reply, false // không nhãn "chưa chắc", nút nhờ vẫn hiện
+		} else if reply == agent.ReplyNoContext && !res.markedRefusal {
+			// Câu cũ (p25) không phân biệt ngoài lớp với thiếu tài liệu. Không tự gửi sang giảng viên khi không có mã.
+			out.NoContext = true
+		}
 	} else if out.Cached { // dấu [n] trong chữ đã khớp với nguồn lưu kèm
 		cites = out.Replay.Citations
 	} else {
@@ -215,6 +230,21 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 	tick := time.NewTicker(s.c().FlushEvery)
 	defer tick.Stop()
 	dirty := false
+	var prefix string
+	var classified bool
+	send := func(text string) {
+		s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": text})
+		b.WriteString(text)
+		res.runes += utf8.RuneCountInString(text)
+		dirty = true
+	}
+	end := func() result {
+		if prefix != "" && res.streamErr == nil {
+			res.streamErr = errors.New("chat: luồng sinh chữ kết thúc giữa mã từ chối")
+		}
+		res.text = b.String()
+		return res
+	}
 	flush := func() bool {
 		if !dirty {
 			return true
@@ -227,8 +257,7 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 		select {
 		case c, ok := <-ch:
 			if !ok {
-				res.text = b.String()
-				return res
+				return end()
 			}
 			if c.Err != nil {
 				res.streamErr = c.Err
@@ -239,16 +268,28 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 				res.degraded = true
 				continue
 			}
-			if c.Text != "" {
-				s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": c.Text})
-				b.WriteString(c.Text)
-				res.runes += utf8.RuneCountInString(c.Text)
-				dirty = true
+			if c.Text != "" && !res.markedRefusal {
+				if classified {
+					send(c.Text)
+				} else {
+					start := prefix + c.Text
+					reply, incomplete := agent.RefusalMarker(start)
+					if incomplete {
+						prefix = strings.TrimLeft(start, " \t\r\n")
+					} else {
+						prefix, classified = "", true
+						if reply != "" {
+							res.markedRefusal = true
+							send(reply)
+						} else {
+							send(start)
+						}
+					}
+				}
 			}
 			if c.Done {
 				res.resp = c.Response
-				res.text = b.String()
-				return res
+				return end()
 			}
 		case <-tick.C:
 			if !flush() {

@@ -20164,6 +20164,9 @@ components:
           type: string
         ai_skip_reason:
           type: string
+        ai_unanswered:
+          type: boolean
+          description: Chỉ trả true cho chính người đăng không phải staff khi không đủ căn cứ hoặc trợ lý từ chối. Khác với lỗi nhà cung cấp.
         version:
           type: integer
         hidden:

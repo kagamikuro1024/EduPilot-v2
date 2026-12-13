@@ -276,6 +276,27 @@ for (const [w, h] of [[1440, 900], [375, 812]] as const) {
   });
 }
 
+test("trạng thái AI chưa trả lời chỉ xuất hiện ở chi tiết của người đăng", async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await asDemo(context, "student", { person: "sv-2" });
+  let own = true;
+  await threadApi(page, {
+    [`GET ${T}/${TID}`]: (r) => r.fulfill(json(view([], own ? { ai_unanswered: true, author: { full_name: "Ngô Ngọc Cẩm", role: "STUDENT", is_me: true } } : {}))),
+    [`GET ${T}/${TID}/similar`]: json({ items: [] }),
+  });
+  await page.goto(`/threads/${TID}`);
+  const detail = page.locator("[data-part=thread-question]");
+  const status = detail.getByText("Trợ lý AI chưa trả lời câu hỏi này.", { exact: true });
+  await expect(status).toHaveCount(1);
+  await expect(page.locator("[data-part=thread-posts]")).toHaveCount(0);
+  await page.reload();
+  await expect(status).toBeVisible();
+  own = false;
+  await page.reload();
+  await expect(detail.getByText("Ngô Ngọc Cẩm")).toBeVisible();
+  await expect(status).toHaveCount(0);
+});
+
 test("list preview: chú thích HTML của docling không lộ ở đoạn trích", async ({ page, context }) => {
   await openList(page, context, { [`GET ${T}`]: list([row({ id: "c1", title: "T1", preview: "- Mã hoá đối xứng\n<!-- formula-not-decoded -->\nKhoá chung" })]) });
   await expect(page.locator("[data-part=thread-list] p")).toHaveText("Mã hoá đối xứng Khoá chung");

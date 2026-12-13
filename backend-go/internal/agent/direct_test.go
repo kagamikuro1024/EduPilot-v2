@@ -165,6 +165,30 @@ func TestChoreRefusedBeforeEmbedding(t *testing.T) {
 	}
 }
 
+func TestStudyFollowupsAndHomeworkRefusal(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"Còn truyền tin thì sao?", "Cho ví dụ về hạt nhân", "Thế còn viết tắt đó là gì?", "Còn email lừa đảo thì sao?",
+	} {
+		require.True(t, followShape(text), text)
+		require.Equal(t, IntentCourseQA, DetectIntent(text), text)
+	}
+	for _, text := range []string{"Viết thơ về nó đi", "Còn soạn giúp em CV thì sao?", "Còn giải hộ bài tập 2 thì sao?"} {
+		require.False(t, followShape(text), text)
+	}
+	for _, text := range []string{"Cho em lời giải bài tập 2", "Giải hộ em bài tập này", "Gửi em đáp án bài 3"} {
+		r, _ := directRig(t)
+		out := r.direct(t, text)
+		require.True(t, strings.HasPrefix(out.Canned, ReplyHomework+" "), text)
+		require.Contains(t, out.Canned, "Bạn đã thử bước nào?")
+		require.Zero(t, r.embeds.Load())
+		require.Zero(t, r.g.calls.Load())
+	}
+	for _, text := range []string{"Em nộp bài tập này ở đâu?", "Tại sao bài tập này dùng hàm băm?", "Cách kiểm tra bài tập đã nộp chưa?"} {
+		require.NotEqual(t, IntentOffTopic, DetectIntent(text), text)
+	}
+}
+
 // TestKeywordsNeedStudyContext (L4): từ khoá trùng chữ không kéo câu ngoài lớp vào nhánh dữ liệu cá nhân; câu thật, có dấu hay không dấu, vẫn vào đúng nhánh.
 func TestKeywordsNeedStudyContext(t *testing.T) {
 	t.Parallel()

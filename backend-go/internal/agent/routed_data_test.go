@@ -44,7 +44,7 @@ func TestD2aScopeRefusalBoundary(t *testing.T) {
 	for _, c := range []struct {
 		scope float64
 		want  string
-	}{{.249, offTopicReply(in)}, {.25, ReplyNoContext}} {
+	}{{.249, ReplyOffTopic}, {.25, ReplyNoContext}} {
 		res, err := r.a.courseQA(t.Context(), r.tc, in, Outcome{Class: Classification{
 			routing: routing{intent: IntentCourseQA, label: "KIEN_THUC", scope: c.scope},
 		}}, "")

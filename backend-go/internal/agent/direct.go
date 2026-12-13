@@ -149,13 +149,6 @@ func smalltalkReply(in Input) string {
 	return pick(in, "Bạn muốn hỏi gì về lớp?", "Mình chưa rõ ý bạn. Bạn viết cụ thể hơn một chút nhé.", "Bạn cần mình giúp gì?")
 }
 
-func offTopicReply(in Input) string {
-	return pick(in,
-		"Việc này ngoài phạm vi của lớp nên mình không làm được. Bạn hỏi mình về bài học, điểm hay lịch nhé.",
-		"Mình chỉ giúp được chuyện của lớp thôi. Bạn cần tra bài nào không?",
-		"Mình không làm hộ việc này được. Nếu bạn vướng chỗ nào trong bài, cứ hỏi mình nhé.")
-}
-
 func (a *Agent) course(ctx context.Context, tc TrustedContext, in Input) (string, error) {
 	c, err := a.Dir.Course(ctx, tc)
 	if err != nil {

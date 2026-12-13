@@ -69,13 +69,6 @@ func (m ResponseMetadata) ShouldEscalate(intent Intent) (bool, string) {
 	return false, ""
 }
 
-// refusalCore: lõi của câu mẫu ReplyNoContext, đã bỏ dấu + chữ thường. Câu trả lời của LLM chứa lõi này (ở bất kỳ đâu, không phân biệt dấu) là LỜI TỪ CHỐI: ngữ cảnh
-// không trả lời được câu hỏi (P-11-18, D-R-07). SystemPrompt bảo mô hình mở đầu đúng bằng câu này khi không đủ ngữ cảnh.
-var refusalCore = auth.Fold(strings.ToLower("chưa tìm thấy nội dung này trong tài liệu của lớp")) //nolint:gochecknoglobals // hằng dẫn xuất từ câu mẫu
-
-// IsRefusal cho biết văn bản là lời từ chối "chưa tìm thấy trong tài liệu" (thuần, không LLM).
-func IsRefusal(s string) bool { return strings.Contains(auth.Fold(strings.ToLower(s)), refusalCore) }
-
 // hasCitation: câu trả lời có ít nhất một dấu [n] trỏ tới một đoạn trong hits (n ∈ [1, nHits]); [n] lạ không tính (như ExtractCitations).
 func hasCitation(answer string, nHits int) bool {
 	for _, m := range reMarker.FindAllStringSubmatch(answer, -1) {

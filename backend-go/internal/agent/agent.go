@@ -161,7 +161,10 @@ func (a *Agent) direct(ctx context.Context, tc TrustedContext, in Input, cl Clas
 	case cl.Intent == IntentSmalltalk:
 		return smalltalkReply(in), true, nil
 	case cl.Intent == IntentOffTopic:
-		return offTopicReply(in), true, nil
+		if asksHomeworkSolution(keyText(in.Text)) {
+			return ReplyHomework + " Bạn đã thử bước nào? Chỉ ra chỗ đang vướng để mình gợi ý bước tiếp theo.", true, nil
+		}
+		return ReplyOffTopic, true, nil
 	case a.Dir == nil:
 		return "", false, nil
 	case cl.Intent == IntentCourseInfo:
@@ -394,7 +397,7 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 	if (r.intent == "" && a.Sim.Below(hits)) || (r.intent != "" && r.below(hits)) {
 		out.NoContext, out.Canned, out.CacheKey = true, ReplyNoContext, ""
 		if r.label == "KHAC" || r.intent != "" && r.scope < routingScopeMin {
-			out.Canned = offTopicReply(in)
+			out.Canned = ReplyOffTopic
 		}
 		return out, nil
 	}

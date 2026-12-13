@@ -63,6 +63,7 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
                   <Markdown source={q.data.thread.body} />
                 )}
                 {staff && q.data.thread.ai_state === "SKIPPED" && <p className={r.collapsed}>AI chưa trả lời: {SKIP_LABEL[q.data.thread.ai_skip_reason ?? ""] ?? "không đủ tin cậy"}</p>}
+                {!staff && q.data.thread.ai_unanswered && <p className={r.collapsed}>Trợ lý AI chưa trả lời câu hỏi này.</p>}
               </div>
             </Panel>
             <Panel>

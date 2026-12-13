@@ -250,6 +250,7 @@ type ThreadDetail struct {
 	LastActivityAt time.Time  `json:"last_activity_at"`
 	AIState        *string    `json:"ai_state,omitempty"`
 	AISkipReason   *string    `json:"ai_skip_reason,omitempty"`
+	AIUnanswered   bool       `json:"ai_unanswered,omitempty"`
 	SimilarOf      *uuid.UUID `json:"similar_of"`
 	Version        int32      `json:"version"`
 	Hidden         *Hidden    `json:"hidden"`
@@ -326,6 +327,9 @@ func (s *Service) Get(ctx context.Context, a Actor, courseID, id uuid.UUID, p ht
 	if a.Staff() {
 		st := string(t.AiState)
 		v.Thread.AIState, v.Thread.AISkipReason = &st, t.AiSkipReason
+	} else if t.AuthorID == a.UserID && t.AiState == store.ThreadAiStateSKIPPED {
+		reason := deref(t.AiSkipReason)
+		v.Thread.AIUnanswered = reason == SkipNoContext || reason == SkipLowScore
 	}
 	return v, nil
 }

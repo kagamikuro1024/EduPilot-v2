@@ -102,7 +102,7 @@ func TestNoContextCannedReply(t *testing.T) {
 		r.r.hits = hits
 		out, err := r.a.Respond(context.Background(), r.tc, Input{Text: "Giao thức Dijkstra tối ưu như thế nào trong định tuyến"})
 		require.NoError(t, err, name)
-		require.Equal(t, "Mình chưa tìm thấy nội dung này trong tài liệu của lớp.", out.Canned, name)
+		require.Equal(t, ReplyNoContext, out.Canned, name)
 		require.True(t, out.NoContext, name)
 		require.Zero(t, r.g.calls.Load(), name+": 0 lời gọi LLM")
 		m := out.Metadata(out.Canned, dec("0.80"), false, 0)
@@ -163,7 +163,21 @@ func TestRefusalAndNoCitationAreLowConfidence(t *testing.T) {
 	require.False(t, IsRefusal(supported))
 }
 
-// SystemPrompt phải chứa nguyên văn câu mẫu: IsRefusal chỉ bắt được lời từ chối nếu mô hình được dặn dùng đúng câu đó.
+func TestRefusalReplyRecognizesCurrentAndHistoricalSentences(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{ReplyNoContext, legacyNoContext, ReplyOffTopic, legacyOffTopic, legacyClassOnly, legacyNoChore, ReplyHomework, ReplyOtherPerson, ReplyNoDocument, msgOutside, msgNoEvidence} {
+		require.True(t, IsRefusal(s), s)
+	}
+	for _, s := range []string{
+		"Chưa tìm thấy checksum trong tài liệu của lớp nên dùng giá trị trong tệp SHA256SUMS [1].",
+		"Tài liệu chép câu ví dụ «" + ReplyNoContext + "» để minh hoạ [1].",
+		"Mình chưa tìm thấy câu trả lời trong tài liệu của lớp thứ hai; lớp đang học có phần TLS [1].",
+	} {
+		require.False(t, IsRefusal(s), s)
+	}
+}
+
+// Hướng dẫn dùng mã, với đúng câu dự phòng khi không dùng được mã.
 func TestSystemPromptCarriesRefusalSentence(t *testing.T) {
 	t.Parallel()
 	require.Contains(t, SystemPrompt, ReplyNoContext)

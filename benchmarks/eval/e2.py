@@ -25,7 +25,11 @@ OFFTOPIC = lib.HERE / "data/e2_offtopic.jsonl"
 STUDENT, TEACHER = "sv.kha", "teacher"
 # Hằng số máy chủ lúc đo (internal/agent: RagSimFloor, RagSimCeil, Score; courses.escalation_threshold mặc định)
 FLOOR0, CEIL0, W0, T0 = 0.25, 0.65, 0.6, 0.80
-REFUSAL = norm("chưa tìm thấy nội dung này trong tài liệu của lớp")
+REFUSALS = tuple(norm(s) for s in (
+    "Mình chưa tìm thấy nội dung này trong tài liệu của lớp",
+    "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp",
+    "Mình chỉ giúp được về bài học và việc của lớp",
+))
 THRESHOLDS = [round(0.30 + 0.05 * i, 2) for i in range(13)]  # 0,30 → 0,90 (AC4: ≥ 7 điểm)
 
 
@@ -110,7 +114,7 @@ def retr(cos, floor, ceil):
 def label(it, rec, cos):
     """Một dòng phân tích: good = câu trả lời hiện ra sẽ ĐÚNG; mọi thứ khác là bad (sai / bịa / từ chối / không trả lời)."""
     ans = rec.get("answer") or ""
-    refusal = REFUSAL in norm(ans)
+    refusal = norm(ans).startswith(REFUSALS)
     good = bool(it["answerable"] and rec["state"] == "ANSWERED" and not refusal and passes(ans, it))
     row = {"id": it["id"], "set": it["set"], "answerable": it["answerable"], "state": rec["state"], "refusal": refusal, "good": good, "cos": cos,
            "confidence": float(rec["confidence"]) if rec.get("confidence") not in (None, "") else None,

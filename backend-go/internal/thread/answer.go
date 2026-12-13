@@ -110,6 +110,9 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		}
 		return s.unavailable(ctx, jobID, threadID, err)
 	}
+	if agent.IsRefusal(resp.Text) {
+		return s.skip(ctx, jobID, threadID, SkipNoContext)
+	}
 	body, cites := agent.ExtractCitations(strings.TrimSpace(resp.Text), hits)
 	if body == "" {
 		return s.unavailable(ctx, jobID, threadID, errors.New("câu trả lời rỗng"))
