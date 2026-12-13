@@ -64,6 +64,11 @@ func PersonalIntent(text string) Intent {
 func personalIntent(text string) Intent {
 	k := scoreText(text)
 	self := refersSelf(text) || reSelfShort.MatchString(k)
+	if self {
+		if _, weighted := weightPercent(text, k); weighted {
+			return IntentGrade
+		}
+	}
 	switch {
 	case rePart.MatchString(k) && rePartRule.MatchString(k) && (!self || !reAskMoreSpeak.MatchString(k)):
 		return "" // hỏi luật cộng điểm, kể cả khi xưng «em»

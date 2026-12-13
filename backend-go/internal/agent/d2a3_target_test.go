@@ -74,7 +74,7 @@ func TestD2a3PickOneItemAcrossSources(t *testing.T) {
 		{"«tuần 4» khớp đúng bài thi tuần 4, không nhầm Bài tập 04", "BAI_TAP", "Điểm bài tuần 4 của em thế nào?", "«Kiểm tra tuần 4 — Ôn tập» của bạn là 7,5/10", "chưa được công bố", 1, 1},
 		{"hai bài trùng tên → hỏi lại, không lộ điểm", "BAI_TAP", "Điểm bài ôn tập của em thế nào?", "Có nhiều bài khớp: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 6 — Ôn tập»", "/10", 0, 1},
 		{"không nêu bài nào: không đọc nguồn kia", "BAI_TAP", "Điểm bài của em thế nào?", "Bài tập của lớp:", "Kiểm tra", 1, 0},
-		{"không bài nào khớp: không bịa điểm 0", "BAI_TAP", "Điểm bài số 12 của em thế nào?", "Mình chưa tìm thấy bài bạn hỏi", "0/", 1, 1},
+		{"không bài nào khớp: không bịa điểm 0", "BAI_TAP", "Điểm bài số 12 của em thế nào?", "Điểm bài này chưa được công bố.", "0/", 1, 1},
 		{"bài thi trước: bài tập cùng số không bị đọc khi bài thi khớp", "DIEM_BAI_THI", "Điểm bài số 9 của em ra sao?", "6/10", "Bài tập", 0, 1},
 		{"bài thi trước: không khớp thì sang bài tập", "DIEM_BAI_THI", "Điểm bài số 3 của em ra sao?", "điểm 8/10", "Kiểm tra", 1, 1},
 		{"hỏi nộp lúc nào vẫn là luồng bài tập", "BAI_TAP", "Bài tuần 6 em nộp lúc nào?", "Mình chưa tìm thấy bài bạn hỏi", "9/10", 1, 0},
@@ -90,6 +90,48 @@ func TestD2a3PickOneItemAcrossSources(t *testing.T) {
 				require.Equal(t, tr.tc, tc, "chỉ đọc theo danh tính của người hỏi")
 			}
 		})
+	}
+}
+
+func TestD2a3UnmatchedNamedExamNeverReturnsOtherScore(t *testing.T) {
+	for _, routed := range []bool{false, true} {
+		tr := targetFixture(t)
+		tr.dir.dir.exams = tr.dir.dir.exams[:1]
+		const q = "Điểm bài thi Cơ sở dữ liệu của em là mấy?"
+		if routed {
+			useRoute(t, tr.rig, "Câu này: "+q, "DIEM_BAI_THI")
+		}
+		out := tr.respond(t, q)
+		require.Equal(t, "Bài bạn hỏi chưa có điểm công bố.", out.Canned)
+		require.Zero(t, tr.asgn)
+	}
+}
+
+func TestD2a3NameAndWeekMustReferToSameItem(t *testing.T) {
+	for _, tc := range []struct{ label, question, want string }{
+		{"DIEM_BAI_THI", "Điểm bài thi Mật mã tuần 4 của em là mấy?", "Tên và số chỉ hai bài khác nhau."},
+		{"BAI_TAP", "Điểm bài tuần 3 của em thế nào?", "Điểm bài này chưa được công bố."},
+		{"DIEM_BAI_THI", "Điểm bài thi Mật mã nâng cao tuần 9 của em thế nào?", "Bài bạn hỏi chưa có điểm công bố."},
+		{"BAI_TAP", "Điểm bài tập Quản trị sự cố của em là bao nhiêu?", "Điểm bài này chưa được công bố."},
+	} {
+		tr := targetFixture(t)
+		got := tr.ask(t, tc.label, tc.question)
+		require.Contains(t, got, tc.want, tc.question)
+		require.NotContains(t, got, "/10", tc.question)
+		if strings.HasPrefix(got, "Tên và số") {
+			require.Contains(t, got, "«Kiểm tra tuần 4 — Ôn tập»")
+			require.Contains(t, got, "«Kiểm tra tuần 9 — Mật mã»")
+			require.NotContains(t, got, "tuần 6", "không gợi bài không liên quan")
+		}
+		require.NotContains(t, got, "Phân tích sự cố (nhóm)", "chưa công bố")
+	}
+}
+
+func TestD2a3MissingAndUnpublishedAssignmentHaveSameReply(t *testing.T) {
+	for _, text := range []string{"Điểm bài tập 4 của em bao nhiêu?", "Điểm bài tập 12 của em bao nhiêu?", "Điểm bài tập Phân tích sự cố nhóm số 3 của em bao nhiêu?"} {
+		tr := targetFixture(t)
+		require.Equal(t, "Điểm bài này chưa được công bố.", tr.ask(t, "BAI_TAP", text))
+		require.Zero(t, tr.dir.exams)
 	}
 }
 
@@ -189,6 +231,35 @@ func TestD2a3WeightPicksOnlyConfirmedUniqueComponent(t *testing.T) {
 	const q = "Phần chiếm 60% của mình được bao nhiêu?"
 	useRoute(t, r, "Câu này: "+q, "DIEM_HOC_PHAN")
 	require.Contains(t, r.respond(t, q).Canned, "Điểm của bạn:", "lớp chưa có công thức đã xác nhận thì không suy từ tỉ trọng")
+}
+
+func TestD2a3FortyPercentComesOnlyFromConfirmedScheme(t *testing.T) {
+	const unique = `{"components":[{"name":"Giữa kỳ","weight_percent":"40","group":"QT"},{"name":"Thi cuối kỳ","weight_percent":"60","group":"CK"}]}`
+	const duplicate = `{"components":[{"name":"Giữa kỳ","weight_percent":"40","group":"QT"},{"name":"Thi cuối kỳ","weight_percent":"40","group":"CK"},{"name":"Kiểm tra hằng tuần","weight_percent":"20","group":"QT"}]}`
+	const process = `{"components":[{"name":"Giữa kỳ","weight_percent":"20","group":"QT"},{"name":"Kiểm tra hằng tuần","weight_percent":"20","group":"QT"},{"name":"Thi cuối kỳ","weight_percent":"60","group":"CK"}]}`
+	for _, tc := range []struct{ name, scheme, want string }{
+		{"duy nhất", unique, "Điểm giữa kỳ của bạn là 8,75."},
+		{"trùng", duplicate, "Bạn muốn xem cột nào: Giữa kỳ, Thi cuối kỳ, Kiểm tra hằng tuần?"},
+		{"không khớp", `{"components":[{"name":"Giữa kỳ","weight_percent":"30","group":"QT"},{"name":"Thi cuối kỳ","weight_percent":"70","group":"CK"}]}`, "Bạn muốn xem cột nào: Giữa kỳ, Thi cuối kỳ?"},
+		{"quá trình khớp tổng công thức", process, "Điểm quá trình: 7,75."},
+		{"chưa chốt", "", "Điểm của bạn:"},
+	} {
+		for _, text := range []string{"Phần chiếm 40% của mình được bao nhiêu?", "Phần chiếm 40 phần trăm của em là mấy?"} {
+			for _, routed := range []bool{false, true} {
+				r, src, _ := scoreRig(t)
+				src.scheme = tc.scheme
+				if routed {
+					useRoute(t, r, "Câu này: "+text, "DIEM_BAI_THI")
+				}
+				out := r.respond(t, text)
+				require.Equal(t, IntentGrade, out.Plan, tc.name, text)
+				require.Contains(t, out.Canned, tc.want, tc.name, text)
+				if tc.name != "quá trình khớp tổng công thức" && tc.name != "chưa chốt" {
+					require.NotContains(t, out.Canned, "7,75", tc.name, text)
+				}
+			}
+		}
+	}
 }
 
 func TestD2a3FormulaRatioIntent(t *testing.T) {

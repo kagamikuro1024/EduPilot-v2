@@ -251,6 +251,9 @@ var (
 // examScore trả lời điểm một bài thi. ok = false: câu không hỏi bài thi cụ thể (đi đường điểm học phần).
 func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (string, bool, error) {
 	k := scoreText(text)
+	if _, weighted := weightPercent(text, k); weighted {
+		return "", false, nil
+	}
 	if reHomework.MatchString(k) {
 		return "Điểm bài tập hiện ở mục Bài tập sau khi giảng viên công bố.", true, nil
 	}
@@ -284,21 +287,22 @@ func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, pr
 	case bestExamAsked(k):
 		return bestExamReply(all), true, nil
 	}
-	mk := k
-	if one {
-		srcs := []*scoreSource{{items: examItems(all), done: true}}
+	if one && target.signal() {
+		srcs := []*scoreSource{{items: examItems(all)}}
 		if routed && a.Assignments != nil && target.kind == "" { // nguồn kia chỉ đọc khi bài thi không chọn được bài
 			srcs = append(srcs, &scoreSource{load: func() ([]scoreItem, error) {
 				rows, err := a.Assignments(ctx, tc)
 				return assignmentItems(a, k, rows), err
 			}})
 		}
-		if s, ok, err := pickOneScore(target, srcs...); ok || err != nil {
-			return s, true, err
+		missing := "Bài bạn hỏi chưa có điểm công bố."
+		if len(all) == 0 {
+			missing = "Bạn chưa có bài thi nào được công bố điểm."
 		}
-		mk = digitTokens(k) // hỏi điểm một bài: một từ chung trùng tên không đủ chọn bài
+		s, err := pickOneScore(target, missing, srcs...)
+		return s, true, err
 	}
-	got, specific := matchExams(mk, all, routed)
+	got, specific := matchExams(k, all, routed)
 	if (!specific || !routed && len(got) == 0) && reCourseEnd.MatchString(k) {
 		return "", false, nil
 	}

@@ -97,7 +97,7 @@ func (r routing) offTopic() bool { return r.label == "KHAC" && r.scope < offTopi
 
 var (
 	reArithmetic = regexp.MustCompile(`\d\s*[+×÷*/=−-]\s*\d`)
-	reMoney      = regexp.MustCompile(`\b(?:\d+(?:[.,]\d+)?\s*(?:dong|nghin|ngan|trieu|ty|vnd|usd)|(?:vnd|usd)\s*\d+)\b`)
+	reMoney      = regexp.MustCompile(`\b(?:\d+(?:[.,]\d+)?(?:\s*(?:dong|nghin|ngan|trieu|ty|vnd|usd)|[dk])|(?:vnd|usd)\s*\d+)\b`)
 	reCourseMark = regexp.MustCompile(`\b(?:diem|giua ky|cuoi ky|qua trinh|tong ket|hoc phan|chuyen can|bang diem|bai (?:thi|kiem tra|tap))\b`)
 )
 

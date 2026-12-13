@@ -47,7 +47,7 @@ var (
 	reAskFinal      = regexp.MustCompile(`\bcuoi ky\b`)
 	reAskMid        = regexp.MustCompile(`\bgiua ky\b`)
 	reAskWeekly     = regexp.MustCompile(`\b(hang tuan|kiem tra tuan|chuyen can|bai tap)\b`)
-	reAskQT         = regexp.MustCompile(`\b(qua trinh|40 phan tram|phan 40)\b|40%`)
+	reAskQT         = regexp.MustCompile(`\bqua trinh\b`)
 	reAskTotal      = regexp.MustCompile(`\b(tong ket|hoc phan|xep loai|diem chu|chu gi|qua mon|truot mon|gpa)\b`)
 	reAskAll        = regexp.MustCompile(`\b(tung|cac|het|tat ca|liet ke|bang diem|thanh phan)\b`)
 	reAskWhy        = regexp.MustCompile(`\b(sao|vi sao|tai sao|cach tinh|tinh the nao|thap)\b`)
@@ -99,44 +99,84 @@ func targetComponent(s string) string {
 	return ""
 }
 
-// weightComponent: câu gọi cột bằng tỉ trọng («… chiếm 60%») → tên thành phần của công thức ĐÃ xác nhận có đúng tỉ trọng đó. Không có công thức, không khớp hoặc khớp nhiều → "".
-func (a *Agent) weightComponent(ctx context.Context, tc TrustedContext, text string) string {
-	k := scoreText(text)
-	if a.Schemes == nil || !reWeightCue.MatchString(k) {
-		return ""
+func weightPercent(text, k string) (decimal.Decimal, bool) {
+	if !reWeightCue.MatchString(k) {
+		return decimal.Zero, false
 	}
-	var pct []decimal.Decimal
-	for _, m := range append(rePercentRaw.FindAllStringSubmatch(strings.ToLower(text), -1), rePercentVi.FindAllStringSubmatch(k, -1)...) {
-		if d, err := decimal.NewFromString(strings.Replace(m[1], ",", ".", 1)); err == nil {
-			pct = append(pct, d)
-		}
+	raw, words := rePercentRaw.FindAllStringSubmatch(text, 2), rePercentVi.FindAllStringSubmatch(k, 2)
+	if len(raw)+len(words) != 1 {
+		return decimal.Zero, false
 	}
-	if len(pct) != 1 {
-		return ""
+	if len(raw) == 0 {
+		raw = words
+	}
+	d, err := decimal.NewFromString(strings.Replace(raw[0][1], ",", ".", 1))
+	return d, err == nil
+}
+
+// weightReply chỉ định danh cột từ công thức đã xác nhận. Số điểm vẫn lấy từ bảng điểm đã công bố.
+func (a *Agent) weightReply(ctx context.Context, tc TrustedContext, grades Facts, pct decimal.Decimal) (string, bool, error) {
+	if a.Schemes == nil {
+		return "", false, nil
 	}
 	f, ok, err := a.Schemes.Scheme(ctx, tc)
 	if err != nil || !ok {
-		return ""
+		return "", false, err
 	}
 	var s struct {
 		Components []struct {
 			Name   string `json:"name"`
 			Weight string `json:"weight_percent"`
+			Group  string `json:"group"`
 		} `json:"components"`
 	}
-	if decodeFacts(f, &s) != nil {
-		return ""
+	if err := decodeFacts(f, &s); err != nil {
+		return "", false, err
 	}
-	name := ""
+	var names, matching []string
+	qtTotal, qtCount := decimal.Zero, 0
 	for _, c := range s.Components {
-		if w, err := decimal.NewFromString(c.Weight); err == nil && w.Equal(pct[0]) {
-			if name != "" {
-				return ""
+		names = append(names, c.Name)
+		if w, err := decimal.NewFromString(c.Weight); err == nil {
+			if w.Equal(pct) {
+				matching = append(matching, c.Name)
 			}
-			name = c.Name
+			if c.Group == string(grade.GroupQT) {
+				qtTotal, qtCount = qtTotal.Add(w), qtCount+1
+			}
 		}
 	}
-	return name
+	aggregate := qtCount > 1 && qtTotal.Equal(pct)
+	if aggregate && len(matching) == 0 {
+		text, err := gradeReply(grades, "quá trình")
+		return text, true, err
+	}
+	if !aggregate && len(matching) == 1 {
+		var m grade.MeGrades
+		if err := decodeFacts(grades, &m); err != nil {
+			return "", false, err
+		}
+		for _, c := range m.Components {
+			if c.Name == matching[0] {
+				return singleGradeReply(c), true, nil
+			}
+		}
+	}
+	if aggregate {
+		names = append(names, "Điểm quá trình")
+	}
+	return "Điểm của bạn:\n\nBạn muốn xem cột nào: " + strings.Join(names, ", ") + "?", true, nil
+}
+
+func singleGradeReply(c grade.MeComponent) string {
+	switch {
+	case c.Score != "":
+		return fmt.Sprintf("Điểm %s của bạn là %s.", lowerFirst(c.Name), vi(c.Score))
+	case c.Status == "PUBLISHED":
+		return fmt.Sprintf("Bạn không có điểm %s.", lowerFirst(c.Name))
+	default:
+		return fmt.Sprintf("Điểm %s chưa được công bố.", lowerFirst(c.Name))
+	}
 }
 
 // componentAsked: thành phần có được nêu tên trong câu không (so tên của lớp và các cách gọi chung).
@@ -176,9 +216,6 @@ func gradeReply(f Facts, text string) (string, error) {
 		return "", err
 	}
 	s := colText(scoreText(text))
-	if strings.Contains(text, "40%") {
-		s += " 40%"
-	}
 	qt, total, all := reAskQT.MatchString(s), reAskTotal.MatchString(s), reAskAll.MatchString(s)
 	if targetComponent(s) != "" { // «bỏ kiểm tra hết» nói về cột đã nêu, không phải «xem hết»
 		all = reAskAll.MatchString(reAskHet.ReplaceAllString(s, " "))
@@ -203,15 +240,7 @@ func gradeReply(f Facts, text string) (string, error) {
 		asked, qt, total = m.Components, true, true
 	}
 	if len(asked) == 1 && !qt && !total {
-		c := asked[0]
-		switch {
-		case c.Score != "":
-			out = append(out, fmt.Sprintf("Điểm %s của bạn là %s.", lowerFirst(c.Name), vi(c.Score)))
-		case c.Status == "PUBLISHED":
-			out = append(out, fmt.Sprintf("Bạn không có điểm %s.", lowerFirst(c.Name)))
-		default:
-			out = append(out, fmt.Sprintf("Điểm %s chưa được công bố.", lowerFirst(c.Name)))
-		}
+		out = append(out, singleGradeReply(asked[0]))
 	} else {
 		lines := make([]string, 0, len(asked)+2)
 		for _, c := range asked {

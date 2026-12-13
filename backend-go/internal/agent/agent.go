@@ -331,6 +331,12 @@ func (a *Agent) personalReply(ctx context.Context, tc TrustedContext, it Intent,
 		}
 		return participationReply(f, bonus, askMore, scheme.Bonus.PerSpeak)
 	}
+	if pct, weighted := weightPercent(text, scoreText(text)); weighted {
+		if reply, ok, err := a.weightReply(ctx, tc, f, pct); ok || err != nil {
+			return reply, err
+		}
+		return gradeReply(f, "") // chưa có công thức xác nhận: không suy cột theo tỉ trọng
+	}
 	return gradeReply(f, text)
 }
 

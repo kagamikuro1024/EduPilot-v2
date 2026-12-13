@@ -58,7 +58,12 @@ func TestD2a3ScopeBlocksOnlyAcceptedOutsideLabel(t *testing.T) {
 }
 
 func TestD2a3CalculationWithoutAcademicSignalDoesNotAskGrades(t *testing.T) {
-	for _, q := range []string{"Mua hai món 65 nghìn và 38 nghìn, tổng bao nhiêu?", "Tính dùm em 27 × 4 ra bao nhiêu?"} {
+	for _, q := range []string{
+		"Mua hai món 65 nghìn và 38 nghìn, tổng bao nhiêu?",
+		"Tính dùm em 27 × 4 ra bao nhiêu?",
+		"Lệ phí 55000đ cộng 30000đ là bao nhiêu?",
+		"Giá hai quyển 28k và 45k tổng cộng bao nhiêu?",
+	} {
 		r := newRig(t, true, 3)
 		ctl := useRoute(t, r, "Câu này: "+q, "DIEM_HOC_PHAN")
 		out := r.respond(t, q)
