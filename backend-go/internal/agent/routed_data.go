@@ -44,6 +44,10 @@ func (a *Agent) routedData(ctx context.Context, tc TrustedContext, in Input, out
 	switch out.Class.Intent {
 	case IntentGrade, IntentAttendance, IntentParticipation:
 		k := scoreText(in.Text)
+		if out.Class.Intent == IntentGrade && a.Dir != nil && examComparison(k) {
+			out.Canned, _, err = a.publishedExamScore(ctx, tc, k, "", true)
+			return out, err
+		}
 		if prior != "" && !reCourseEnd.MatchString(k) && !reAskWeekly.MatchString(k) && !reAskAll.MatchString(k) {
 			in.Text = prior + "\n" + in.Text
 		}

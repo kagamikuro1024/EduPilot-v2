@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -102,7 +103,7 @@ func TestScoreAnswersBuiltByGo(t *testing.T) {
 		"Bài tập 03 của em được chấm mấy điểm rồi?":     "Điểm bài tập hiện ở mục Bài tập sau khi giảng viên công bố.",
 		"Em đã vắng mấy buổi rồi":                       "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi.",
 		"Em có bị ghi đi muộn lần nào không?":           "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi.",
-		"Em vắng vậy có bị trừ điểm không?":             "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi. Vắng quá 2 buổi thì mỗi buổi trừ 0,5 điểm; hiện bạn bị trừ 0,5.",
+		"Em vắng vậy có bị trừ điểm không?":             "Hiện bạn bị trừ 0,5 điểm do vắng không phép. Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi. Vắng không phép quá 2 buổi thì mỗi buổi trừ 0,5 điểm.",
 		"Em được cộng mấy điểm phát biểu?":              "Bạn đã phát biểu 3 lần, điểm cộng là 0,75. Điểm cộng tối đa của lớp là 1.",
 		"Em vắng mấy buổi và điểm giữa kỳ bao nhiêu?":   "Bạn vắng 3 buổi (gần nhất: buổi 3 ngày 25/10/2026), đi muộn 1 buổi. Lớp đã điểm danh 6 buổi. Điểm giữa kỳ của bạn là 8,75.",
 		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?": "Tổng kết sẽ là 6,5 (C+).\n\nCách tính:\n\n- Làm tròn đến 0,5: 6,7 → 6,5",
@@ -124,6 +125,71 @@ func TestScoreAnswersBuiltByGo(t *testing.T) {
 	require.Equal(t, "Tổng kết: 6,5 (F). Điểm thi cuối kỳ dưới 3,0.", r.respond(t, "Với điểm hiện tại em có qua môn không?").Canned)
 	src.summary = snapshot + `,"final_exam_score":"2.75"}`
 	require.Equal(t, "Tổng kết: 6,5 (F). Điểm thi cuối kỳ 2,75, dưới 3,0.", r.respond(t, "Với điểm hiện tại em có qua môn không?").Canned)
+	require.Zero(t, g.calls.Load())
+}
+
+func TestL39DirectPersonalAnswers(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		text, lead, want, label string
+	}{
+		{"Giữa kỳ và cuối kỳ em được mấy điểm, cái nào cao hơn?", "Hai điểm bằng nhau.", "Thi cuối kỳ: 8,75", "DIEM_HOC_PHAN"},
+		{"Em vắng vậy có bị trừ điểm hay cấm thi không?", "Hiện bạn chưa bị trừ điểm do vắng không phép.", "không xác định bạn có bị cấm thi", "CHUYEN_CAN"},
+		{"Em còn được nghỉ mấy buổi nữa trước khi bị trừ điểm?", "Bạn còn được vắng không phép 1 buổi trước khi bị trừ điểm.", "mỗi buổi trừ 0,5 điểm", "CHUYEN_CAN"},
+		{"Em phát biểu thêm mấy lần nữa thì đụng trần điểm cộng?", "Bạn cần phát biểu thêm 1 lần", "mỗi lần được cộng 0,25 điểm", "DIEM_CONG"},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			r, src, g := scoreRig(t)
+			src.summary = strings.NewReplacer(`"status":"PENDING"`, `"status":"PUBLISHED","score":"8.75"`, `"absent":3`, `"absent":1`).Replace(src.summary)
+			src.att = strings.Replace(src.att, `"absent":3`, `"absent":1`, 1)
+			// Điểm trừ ghi thêm ở CRM không đổi số lần để đạt trần điểm cộng học phần.
+			src.part = `{"speak_count":3,"points_total":"1.25","recent":[]}`
+			check := func() {
+				out := r.respond(t, tc.text)
+				require.True(t, strings.HasPrefix(out.Canned, tc.lead), out.Canned)
+				require.Contains(t, out.Canned, tc.want)
+				if tc.label == "DIEM_CONG" {
+					require.Contains(t, out.Canned, "điểm cộng là 0,75")
+				}
+				require.Nil(t, out.Stream)
+				require.Zero(t, g.calls.Load())
+			}
+			check()
+			c := useRoute(t, r, "Câu này: "+tc.text, tc.label)
+			check()
+			require.EqualValues(t, 1, c.Decisions())
+		})
+	}
+}
+
+func TestL39PersonalLimits(t *testing.T) {
+	t.Parallel()
+	r, src, g := scoreRig(t)
+	text := "Điểm giữa kỳ và cuối kỳ, điểm nào của em cao hơn?"
+	out := r.respond(t, text)
+	require.True(t, strings.HasPrefix(out.Canned, "Chưa đủ điểm đã công bố để so sánh."), out.Canned)
+	src.summary = strings.Replace(src.summary, `"status":"PENDING"`, `"status":"PUBLISHED","score":"9.25"`, 1)
+	out = r.respond(t, text)
+	require.True(t, strings.HasPrefix(out.Canned, "Điểm thi cuối kỳ cao hơn giữa kỳ 0,5 điểm."), out.Canned)
+	text = "Em có thể vắng thêm mấy buổi?"
+	src.summary = strings.Replace(src.summary, `"absent":3`, `"absent":2`, 1)
+	out = r.respond(t, text)
+	require.True(t, strings.HasPrefix(out.Canned, "Bạn không còn buổi vắng không phép nào được miễn trừ điểm."), out.Canned)
+
+	text = "Em cần phát biểu thêm mấy lần để đạt trần?"
+	src.summary = strings.Replace(src.summary, `"raw":"0.75"`, `"raw":"1"`, 1)
+	out = r.respond(t, text)
+	require.True(t, strings.HasPrefix(out.Canned, "Bạn đã đạt mức điểm cộng tối đa."), out.Canned)
+	src.summary = strings.Replace(src.summary, `"raw":"1"`, `"raw":"0.74"`, 1)
+	out = r.respond(t, text)
+	require.True(t, strings.HasPrefix(out.Canned, "Bạn cần phát biểu thêm 2 lần"), out.Canned)
+	src.summary = strings.Replace(src.summary, `"raw":"0.74"`, `"raw":"0"`, 1)
+	src.part = ""
+	out = r.respond(t, text)
+	require.True(t, strings.HasPrefix(out.Canned, "Bạn cần phát biểu thêm 4 lần"), out.Canned)
+	src.scheme = ""
+	out = r.respond(t, text)
+	require.True(t, strings.HasPrefix(out.Canned, "Chưa đủ thông tin để tính số lần phát biểu còn lại."), out.Canned)
 	require.Zero(t, g.calls.Load())
 }
 

@@ -7,6 +7,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/shopspring/decimal"
+
 	"github.com/edupilot/backend-go/internal/grade"
 )
 
@@ -41,13 +43,14 @@ func viDate(s string) string {
 }
 
 var (
-	reAskFinal  = regexp.MustCompile(`\bcuoi ky\b`)
-	reAskMid    = regexp.MustCompile(`\bgiua ky\b`)
-	reAskWeekly = regexp.MustCompile(`\b(hang tuan|kiem tra tuan|chuyen can|bai tap)\b`)
-	reAskQT     = regexp.MustCompile(`\b(qua trinh|40 phan tram|phan 40)\b|40%`)
-	reAskTotal  = regexp.MustCompile(`\b(tong ket|hoc phan|xep loai|diem chu|chu gi|qua mon|truot mon|gpa)\b`)
-	reAskAll    = regexp.MustCompile(`\b(tung|cac|het|tat ca|liet ke|bang diem|thanh phan)\b`)
-	reAskWhy    = regexp.MustCompile(`\b(sao|vi sao|tai sao|cach tinh|tinh the nao|thap)\b`)
+	reAskFinal      = regexp.MustCompile(`\bcuoi ky\b`)
+	reAskMid        = regexp.MustCompile(`\bgiua ky\b`)
+	reAskWeekly     = regexp.MustCompile(`\b(hang tuan|kiem tra tuan|chuyen can|bai tap)\b`)
+	reAskQT         = regexp.MustCompile(`\b(qua trinh|40 phan tram|phan 40)\b|40%`)
+	reAskTotal      = regexp.MustCompile(`\b(tong ket|hoc phan|xep loai|diem chu|chu gi|qua mon|truot mon|gpa)\b`)
+	reAskAll        = regexp.MustCompile(`\b(tung|cac|het|tat ca|liet ke|bang diem|thanh phan)\b`)
+	reAskWhy        = regexp.MustCompile(`\b(sao|vi sao|tai sao|cach tinh|tinh the nao|thap)\b`)
+	reCompareScores = regexp.MustCompile(`\b(so (sanh|giup|diem|tuan)|cao hon|thap hon|bang nhau|tien bo|chenh)\b`)
 )
 
 // componentAsked: thành phần có được nêu tên trong câu không (so tên của lớp và các cách gọi chung).
@@ -97,10 +100,19 @@ func gradeReply(f Facts, text string) (string, error) {
 			asked = append(asked, c)
 		}
 	}
+	var out []string
+	if len(asked) == 2 && reCompareScores.MatchString(s) {
+		a, errA := decimal.NewFromString(asked[0].Score)
+		b, errB := decimal.NewFromString(asked[1].Score)
+		if asked[0].Status != "PUBLISHED" || asked[1].Status != "PUBLISHED" || errA != nil || errB != nil {
+			out = append(out, "Chưa đủ điểm đã công bố để so sánh.")
+		} else {
+			out = append(out, compareSameScale(lowerFirst(asked[0].Name), lowerFirst(asked[1].Name), a, b))
+		}
+	}
 	if all || !qt && !total && len(asked) == 0 {
 		asked, qt, total = m.Components, true, true
 	}
-	var out []string
 	if len(asked) == 1 && !qt && !total {
 		c := asked[0]
 		switch {
@@ -142,6 +154,17 @@ func gradeReply(f Facts, text string) (string, error) {
 		}
 	}
 	return joinParts(out), nil
+}
+
+func compareSameScale(left, right string, a, b decimal.Decimal) string {
+	delta := a.Sub(b)
+	if delta.IsZero() {
+		return "Hai điểm bằng nhau."
+	}
+	if delta.IsNegative() {
+		left, right = right, left
+	}
+	return fmt.Sprintf("Điểm %s cao hơn %s %s điểm.", left, right, viNum(delta.Abs()))
 }
 
 func failureWithScore(reason, score string) string {
@@ -233,9 +256,15 @@ func whatIfReply(f Facts, text string) (string, error) {
 }
 
 var (
-	reAskLate    = regexp.MustCompile(`\b(muon|tre)\b`)
-	reAskPenalty = regexp.MustCompile(`\b(tru|cam thi|con (duoc )?(nghi|vang)|nghi them|mien)\b`)
+	reAskLate        = regexp.MustCompile(`\b(muon|tre)\b`)
+	reAskPenalty     = regexp.MustCompile(`\b(tru|cam thi|mien)\b`)
+	reAskMoreAbsence = regexp.MustCompile(`\b(con (duoc )?(nghi|vang)|nghi them|vang them)\b`)
+	reAskMoreSpeak   = regexp.MustCompile(`\b(them|con)\b.*\b(tran|toi da)\b`)
 )
+
+func asksPenalty(s string) bool {
+	return reAskPenalty.MatchString(s) || reAskMoreAbsence.MatchString(s)
+}
 
 // attendanceReply: số buổi đã điểm danh của chính người hỏi; penalty ≠ nil khi câu hỏi nhắc tới việc trừ điểm.
 func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, error) {
@@ -284,20 +313,45 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 	if a.Recorded > 0 {
 		out += fmt.Sprintf(" Lớp đã điểm danh %d buổi.", a.Recorded)
 	}
-	if penalty != nil && penalty.Per != "" && reAskPenalty.MatchString(s) {
-		out += fmt.Sprintf(" Vắng quá %d buổi thì mỗi buổi trừ %s điểm; hiện bạn bị trừ %s.", penalty.Free, vi(penalty.Per), vi(penalty.Value))
+	if penalty == nil || penalty.Per == "" || !asksPenalty(s) {
+		return out, nil
 	}
-	return out, nil
+	per, err := decimal.NewFromString(penalty.Per)
+	if err != nil || !per.IsPositive() {
+		return out, nil
+	}
+	var lead string
+	remaining := penalty.Free - penalty.Absent
+	switch {
+	case reAskMoreAbsence.MatchString(s):
+		if remaining > 0 {
+			lead = fmt.Sprintf("Bạn còn được vắng không phép %d buổi trước khi bị trừ điểm.", remaining)
+		} else {
+			lead = "Bạn không còn buổi vắng không phép nào được miễn trừ điểm."
+		}
+	case remaining < 0:
+		lead = "Hiện bạn bị trừ " + viNum(per.Mul(decimal.NewFromInt(int64(-remaining)))) + " điểm do vắng không phép."
+	default:
+		lead = "Hiện bạn chưa bị trừ điểm do vắng không phép."
+	}
+	out += fmt.Sprintf(" Vắng không phép quá %d buổi thì mỗi buổi trừ %s điểm.", penalty.Free, vi(penalty.Per))
+	if strings.Contains(s, "cam thi") {
+		out += " Dữ liệu điểm danh không xác định bạn có bị cấm thi hay không."
+	}
+	return joinParts([]string{lead, out}), nil
 }
 
 // participationReply: số lần phát biểu và tổng điểm cộng đã ghi.
-func participationReply(f Facts, bonus *grade.MeBonus) (string, error) {
+func participationReply(f Facts, bonus *grade.MeBonus, askMore bool, perSpeak string) (string, error) {
 	var p struct {
 		Speak  int    `json:"speak_count"`
 		Points string `json:"points_total"`
 	}
 	if err := decodeFacts(f, &p); err != nil {
 		return "", err
+	}
+	if askMore && bonus != nil && bonus.Raw != "" {
+		p.Points = bonus.Raw // chỉ SPEAK + BONUS; tổng CRM còn có thể gồm điểm trừ
 	}
 	if p.Points == "" {
 		p.Points = "0"
@@ -306,7 +360,29 @@ func participationReply(f Facts, bonus *grade.MeBonus) (string, error) {
 	if bonus != nil && bonus.Cap != "" {
 		out += " Điểm cộng tối đa của lớp là " + vi(bonus.Cap) + "."
 	}
-	return out, nil
+	if !askMore {
+		return out, nil
+	}
+	lead := "Chưa đủ thông tin để tính số lần phát biểu còn lại."
+	if bonus != nil {
+		cap, errCap := decimal.NewFromString(bonus.Cap)
+		points, errPoints := decimal.NewFromString(bonus.Raw)
+		per, errPer := decimal.NewFromString(perSpeak)
+		if errCap == nil && cap.IsPositive() && errPoints == nil {
+			left := cap.Sub(points)
+			switch {
+			case !left.IsPositive():
+				lead = "Bạn đã đạt mức điểm cộng tối đa."
+			case errPer == nil && per.IsPositive():
+				count, rest := left.QuoRem(per, 0)
+				if !rest.IsZero() {
+					count = count.Add(decimal.NewFromInt(1))
+				}
+				lead = fmt.Sprintf("Bạn cần phát biểu thêm %s lần để đạt mức điểm cộng tối đa, nếu mỗi lần được cộng %s điểm.", count, viNum(per))
+			}
+		}
+	}
+	return lead + " " + out, nil
 }
 
 // schemeReply: công thức điểm giảng viên ĐÃ xác nhận.

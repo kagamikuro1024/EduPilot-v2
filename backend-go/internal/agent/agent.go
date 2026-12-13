@@ -268,7 +268,7 @@ func (a *Agent) personal(ctx context.Context, tc TrustedContext, in Input, out O
 		if err != nil {
 			return out, fmt.Errorf("agent: tool %s: %w", t.tool, err)
 		}
-		if res.NoData {
+		if res.NoData && (it != IntentParticipation || !reAskMoreSpeak.MatchString(scoreText(in.Text))) {
 			if res.Message != "" {
 				parts = append(parts, res.Message)
 			} else {
@@ -295,12 +295,26 @@ func (a *Agent) personalReply(ctx context.Context, tc TrustedContext, it Intent,
 	switch it {
 	case IntentAttendance:
 		var m grade.MeGrades
-		if reAskPenalty.MatchString(scoreText(text)) {
+		if asksPenalty(scoreText(text)) {
 			m = a.myGrades(ctx, tc)
 		}
 		return attendanceReply(f, text, m.Penalty)
 	case IntentParticipation:
-		return participationReply(f, a.myGrades(ctx, tc).Bonus)
+		bonus := a.myGrades(ctx, tc).Bonus
+		askMore := reAskMoreSpeak.MatchString(scoreText(text))
+		var scheme struct {
+			Bonus struct {
+				PerSpeak string `json:"per_speak"`
+			} `json:"bonus"`
+		}
+		if askMore && bonus != nil && bonus.Cap != "" && a.Schemes != nil {
+			if rules, ok, err := a.Schemes.Scheme(ctx, tc); err == nil && ok {
+				if err := decodeFacts(rules, &scheme); err != nil {
+					return "", err
+				}
+			}
+		}
+		return participationReply(f, bonus, askMore, scheme.Bonus.PerSpeak)
 	}
 	return gradeReply(f, text)
 }

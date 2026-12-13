@@ -63,13 +63,13 @@ func PersonalIntent(text string) Intent {
 	switch {
 	case reWhatIf.MatchString(f) && reComp.MatchString(k) || asksWhatIf(text):
 		return IntentWhatIf
-	case rePart.MatchString(k) && rePartRule.MatchString(k):
+	case rePart.MatchString(k) && rePartRule.MatchString(k) && (!self || !reAskMoreSpeak.MatchString(k)):
 		return "" // hỏi luật cộng điểm, kể cả khi xưng «em»
 	case asksParticipation(k, self):
 		return IntentParticipation
 	case asksAttendance(k) && self:
 		return IntentAttendance
-	case (asksScore(k) || reCompAsk.MatchString(k)) && self:
+	case (asksScore(k) || reCompAsk.MatchString(k) || examComparison(k)) && self:
 		return IntentGrade
 	}
 	return ""
@@ -77,7 +77,7 @@ func PersonalIntent(text string) Intent {
 
 // asksParticipation: điểm cộng / phát biểu CỦA MÌNH. Câu hỏi luật («phát biểu nhiều được cộng nhiều nhất mấy điểm») là hỏi quy chế, đi truy xuất.
 func asksParticipation(k string, self bool) bool {
-	return rePart.MatchString(k) && !rePartRule.MatchString(k) && (self || asksScore(k) && reSoFar.MatchString(k))
+	return rePart.MatchString(k) && (!rePartRule.MatchString(k) || self && reAskMoreSpeak.MatchString(k)) && (self || asksScore(k) && reSoFar.MatchString(k))
 }
 
 var (

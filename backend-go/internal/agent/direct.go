@@ -244,6 +244,8 @@ var (
 	// Từ chung của câu hỏi và của tên bài: không giúp chọn bài.
 	reExamCommon       = regexp.MustCompile(`^(bai|thi|kiem|tra|diem|tuan|so|lan|cua|em|minh|toi|duoc|may|bao|nhieu|la|thi_|da|cong|bo|chua|cho|xem|biet|hoi|ket|qua|a|the|nao|gi|nen|lam|voi|co|khong|roi|vay|nhe|ban|o|va|mon|lop|nay)$`)
 	reRoutedExamCommon = regexp.MustCompile(`^(do|nua|con|ky|giua|cuoi|tap|quiz|ve)$`)
+	reExamWeek         = regexp.MustCompile(`\btuan ([0-9]+)\b`)
+	reBestExam         = regexp.MustCompile(`\b(tot|cao) nhat\b`)
 )
 
 // examScore trả lời điểm một bài thi. ok = false: câu không hỏi bài thi cụ thể (đi đường điểm học phần).
@@ -252,7 +254,7 @@ func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (
 	if reHomework.MatchString(k) {
 		return "Điểm bài tập hiện ở mục Bài tập sau khi giảng viên công bố.", true, nil
 	}
-	if !reExamWord.MatchString(k) {
+	if !reExamWord.MatchString(k) && !weekComparison(k) {
 		return "", false, nil
 	}
 	return a.publishedExamScore(ctx, tc, k, "", false)
@@ -262,6 +264,12 @@ func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, pr
 	all, err := a.Dir.ExamScores(ctx, tc)
 	if err != nil {
 		return "", false, fmt.Errorf("agent: điểm bài thi: %w", err)
+	}
+	switch {
+	case weekComparison(k):
+		return compareExamWeeks(k, all), true, nil
+	case bestExamAsked(k):
+		return bestExamReply(all), true, nil
 	}
 	got, specific := matchExams(k, all, routed)
 	if (!specific || !routed && len(got) == 0) && reCourseEnd.MatchString(k) {
@@ -293,6 +301,80 @@ func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, pr
 		fmt.Fprintf(&b, "\n- %s: %s/%s", e.Title, viNum(e.Score), viNum(e.Max))
 	}
 	return b.String(), true, nil
+}
+
+func weekComparison(k string) bool {
+	return reCompareScores.MatchString(k) && len(reExamWeek.FindAllStringIndex(k, 3)) == 2 && (asksScore(k) || reExamWord.MatchString(k))
+}
+
+func bestExamAsked(k string) bool {
+	return reExamWord.MatchString(k) && reBestExam.MatchString(k) && !reCourseEnd.MatchString(k)
+}
+
+func examComparison(k string) bool { return weekComparison(k) || bestExamAsked(k) }
+
+func compareExamWeeks(k string, all []ExamScore) string {
+	weeks := reExamWeek.FindAllStringSubmatch(k, 2)
+	if weeks[0][1] == weeks[1][1] {
+		return "Bạn muốn so sánh điểm của hai tuần nào?"
+	}
+	var scores [2]ExamScore
+	for i, w := range weeks {
+		for _, e := range all {
+			title := reExamWeek.FindStringSubmatch(scoreText(e.Title))
+			if len(title) == 0 || title[1] != w[1] {
+				continue
+			}
+			if scores[i].Title != "" {
+				return fmt.Sprintf("Tuần %s có nhiều bài thi đã công bố điểm. Bạn muốn so sánh bài nào?", w[1])
+			}
+			scores[i] = e
+		}
+		if scores[i].Title == "" {
+			return fmt.Sprintf("Chưa có điểm bài thi tuần %s để so sánh.", w[1])
+		}
+	}
+	left, right := scores[0], scores[1]
+	a, b := "tuần "+weeks[0][1], "tuần "+weeks[1][1]
+	var lead string
+	if left.Max.Equal(right.Max) {
+		lead = compareSameScale(a, b, left.Score, right.Score)
+	} else {
+		switch left.Score.Mul(right.Max).Cmp(right.Score.Mul(left.Max)) {
+		case 0:
+			lead = "Hai bài có cùng tỷ lệ điểm."
+		case -1:
+			lead = fmt.Sprintf("Bài %s có tỷ lệ điểm cao hơn bài %s.", b, a)
+		case 1:
+			lead = fmt.Sprintf("Bài %s có tỷ lệ điểm cao hơn bài %s.", a, b)
+		}
+	}
+	return fmt.Sprintf("%s Tuần %s: %s/%s; tuần %s: %s/%s.", lead, weeks[0][1], viNum(left.Score), viNum(left.Max), weeks[1][1], viNum(right.Score), viNum(right.Max))
+}
+
+func bestExamReply(all []ExamScore) string {
+	if len(all) == 0 {
+		return "Bạn chưa có bài thi nào được công bố điểm."
+	}
+	best := all[0]
+	winners := []ExamScore{best}
+	for _, e := range all[1:] {
+		switch e.Score.Mul(best.Max).Cmp(best.Score.Mul(e.Max)) {
+		case 1:
+			best, winners = e, append(winners[:0], e)
+		case 0:
+			winners = append(winners, e)
+		}
+	}
+	slices.SortFunc(winners, func(a, b ExamScore) int { return strings.Compare(a.Title, b.Title) })
+	var names []string
+	for _, e := range winners {
+		names = append(names, fmt.Sprintf("«%s» (%s/%s)", e.Title, viNum(e.Score), viNum(e.Max)))
+	}
+	if len(names) == 1 {
+		return names[0] + " là bài có tỷ lệ điểm cao nhất."
+	}
+	return strings.Join(names, ", ") + " cùng có tỷ lệ điểm cao nhất."
 }
 
 // matchExams chọn bài theo tên: mọi con số trong câu phải có trong tên bài, và tên bài trùng nhiều từ riêng nhất. specific = câu có nêu tên / số của bài.

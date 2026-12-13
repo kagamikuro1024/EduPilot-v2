@@ -63,6 +63,54 @@ func (r *rig) direct(t *testing.T, text string) Outcome {
 	return out
 }
 
+func TestL39ComparePublishedExams(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		text, label, lead, also string
+	}{
+		{"So giúp em điểm bài tuần 2 với tuần 6, tiến bộ bao nhiêu?", "DIEM_HOC_PHAN", "Điểm tuần 6 cao hơn tuần 2 2,5 điểm.", "Tuần 2: 7,5/10; tuần 6: 10/10."},
+		{"So sánh điểm bài tuần 6 và tuần 2 của em?", "DIEM_BAI_THI", "Điểm tuần 6 cao hơn tuần 2 2,5 điểm.", "Tuần 6: 10/10; tuần 2: 7,5/10."},
+		{"Điểm bài tuần 2 và tuần 8 của em có bằng nhau không?", "DIEM_BAI_THI", "Hai điểm bằng nhau.", "Tuần 2: 7,5/10; tuần 8: 7,5/10."},
+		{"So sánh điểm bài tuần 2 và tuần 9 của em?", "DIEM_BAI_THI", "Bài tuần 9 có tỷ lệ điểm cao hơn bài tuần 2.", "Tuần 2: 7,5/10; tuần 9: 5/5."},
+		{"So giúp em điểm bài tuần 2 với tuần 3?", "DIEM_HOC_PHAN", "Chưa có điểm bài thi tuần 3 để so sánh.", ""},
+		{"Bài kiểm tra nào em làm tốt nhất?", "DIEM_BAI_THI", "«Kiểm tra tuần 6» (10/10), «Kiểm tra tuần 9» (5/5) cùng có tỷ lệ điểm cao nhất.", ""},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			r, d := directRig(t)
+			d.exams = []ExamScore{
+				{Title: "Kiểm tra tuần 2", Score: dec("7.50"), Max: dec("10")},
+				{Title: "Kiểm tra tuần 6", Score: dec("10"), Max: dec("10")},
+				{Title: "Kiểm tra tuần 8", Score: dec("7.50"), Max: dec("10")},
+				{Title: "Kiểm tra tuần 9", Score: dec("5"), Max: dec("5")},
+			}
+			check := func() {
+				out := r.direct(t, tc.text)
+				require.True(t, strings.HasPrefix(out.Canned, tc.lead), out.Canned)
+				require.Contains(t, out.Canned, tc.also)
+			}
+			check()
+			c := useRoute(t, r, "Câu này: "+tc.text, tc.label)
+			check()
+			require.EqualValues(t, 1, c.Decisions())
+		})
+	}
+	r, dir := directRig(t)
+	const ask = "Bài kiểm tra nào em làm tốt nhất?"
+	dir.exams = nil
+	require.Equal(t, "Bạn chưa có bài thi nào được công bố điểm.", r.direct(t, ask).Canned)
+	dir.exams = []ExamScore{{Title: "Kiểm tra tuần 10", Score: dec("5"), Max: dec("10")}}
+	require.Equal(t, "«Kiểm tra tuần 10» (5/10) là bài có tỷ lệ điểm cao nhất.", r.direct(t, ask).Canned)
+	dir.exams = append(dir.exams, ExamScore{Title: "Trắc nghiệm tuần 10", Score: dec("5"), Max: dec("10")})
+	require.Equal(t, "Tuần 10 có nhiều bài thi đã công bố điểm. Bạn muốn so sánh bài nào?", r.direct(t, "So giúp em điểm bài tuần 10 với tuần 12?").Canned)
+	dir.exams = []ExamScore{
+		{Title: "Kiểm tra tuần 2", Score: dec("5"), Max: dec("10")},
+		{Title: "Kiểm tra tuần 6", Score: dec("7.5"), Max: dec("10")},
+		{Title: "Kiểm tra tuần 8", Score: dec("7.5"), Max: dec("10")},
+		{Title: "Kiểm tra tuần 9", Score: dec("7"), Max: dec("10")},
+	}
+	require.Equal(t, "«Kiểm tra tuần 6» (7,5/10), «Kiểm tra tuần 8» (7,5/10) cùng có tỷ lệ điểm cao nhất.", r.direct(t, ask).Canned)
+}
+
 func TestDirectCourseInfo(t *testing.T) {
 	t.Parallel()
 	r, _ := directRig(t)
