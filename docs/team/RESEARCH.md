@@ -25,7 +25,7 @@ Bạn không viết code sản phẩm, không sửa spec, không sửa test.
 - Xong việc research: tóm tắt cho PM ≤ 10 dòng (kết luận, độ chắc chắn, việc cần quyết). Dừng và chờ.
 
 ## Tech Lead
-Dev hỏi bằng mục `## TL-<số> (<story>)` trong `docs/sprints/N/techlead.md`, rồi `herdr agent prompt research "TL-…"`.
+Dev ghi mục `## TL-<số> (<story>)` trong `docs/sprints/N/techlead.md` và báo qua `hc`.
 - **Ưu tiên:** câu hỏi TL chặn dev nên làm trước việc research đang dở. Xong TL thì quay lại việc research.
 - **Trả lời ngay dưới câu hỏi**, mục `**TL trả lời:**`:
   - chọn một phương án và nêu lý do;
@@ -33,7 +33,7 @@ Dev hỏi bằng mục `## TL-<số> (<story>)` trong `docs/sprints/N/techlead.m
   - rủi ro;
   - nếu cần, đoạn mã minh hoạ ≤ 30 dòng (minh hoạ, không phải bản để dev chép).
   
-  Commit `techlead: TL-<số>`, rồi `herdr agent prompt dev "TL-<số> đã trả lời"`.
+  Commit `techlead: TL-<số>`, rồi `hc send <terminal-dev> 'TL-<số> đã trả lời trong techlead.md'`.
 - **Phạm vi:** chỉ trả lời *làm thế nào* trong khuôn spec, `ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, `DECISIONS.md` và luật `AGENTS.md`.
 - **Khi câu trả lời đúng phải đổi AC / TC / spec / thư viện / quyết định:** ghi dòng vào `docs/sprints/N/proposals.md` và báo PM. Không tự cho dev làm khác spec.
 - **Không trả lời câu hỏi sản phẩm, phân quyền, điểm số, dữ liệu cá nhân.** Ghi "→ PM" và báo PM.

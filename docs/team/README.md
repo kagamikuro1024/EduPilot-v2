@@ -1,8 +1,8 @@
-# Đội agent trên herdr
+# Đội agent EduPilot
 
-Một người (bạn) và sáu phiên agent chạy trong các pane herdr, cùng một repo, cùng một nhánh sprint. Các agent giao tiếp với nhau qua **file trong repo**, không dựa vào trí nhớ hội thoại; riêng `writer` giao tiếp qua thư mục quyển đồ án. herdr chỉ dùng để đánh thức nhau và chờ nhau.
+Mỗi vai làm trong worktree PM giao. Việc, quyết định và kết quả nằm trong tệp; dùng `hc` để báo có việc hoặc có kết quả. `writer` giữ tài liệu trong thư mục quyển đồ án.
 
-| Pane (tên agent) | Vai | Được sửa gì | Prompt |
+| Vai trò terminal | Vai | Được sửa gì | Prompt |
 | --- | --- | --- | --- |
 | `pm` | PO/PM: cắt sprint, giao việc, thúc, tổng hợp, dừng lại báo cáo bạn | `docs/sprints/**`, `docs/PROGRESS.md`, `docs/thesis-notes/**` | `PM.md` (bạn dán vào đầu phiên) |
 | `ba` | BA: viết US + SRS cho từng feature, làm rõ với bạn qua PM | `docs/specs/**` | `BA.md` (PM gửi) |
@@ -26,27 +26,17 @@ hợp lại khi có handoff ─▶ qc chạy đúng bộ TC đã viết + kiểm
                       ─▶ docs/sprints/N/qc/report-<story>.md (PASS/FAIL)
         FAIL ─▶ pm ─▶ dev sửa (tối đa 2 vòng) ─▶ qc kiểm lại
 pm: docs/sprints/N/report.md + cập nhật PROGRESS + thesis-notes ─▶ DỪNG, báo cáo bạn
-bạn: đọc, bấm thử, "chốt" ──▶ pm merge --no-ff vào main, push ──▶ "tiếp" ──▶ sprint N+1
+bạn: đọc, bấm thử, "chốt" ──▶ PM kiểm cổng merge ──▶ merge vào main ──▶ "tiếp" ──▶ sprint N+1
 pm: sau merge ─▶ writer viết phần sprint N vào ~/Documents/EduPilot-thesis/ ─▶ pm + ba review (review/sprint-N.md) ─▶ writer sửa ≤ 2 vòng
 ```
 
 Toàn dự án = **10 sprint**, mỗi sprint 1–2 phase: xem `docs/sprints/ROADMAP.md`. Story trong sprint vẫn nhỏ (dev ≤ 1 ngày) và là **lát dọc**: migration → API → giao diện → test → seed, chạy được từ đầu đến cuối trước khi sang story kế. Không có sprint "chỉ backend" (ngoại lệ: PG — nền Go). Repo: `origin` = `github.com/kagamikuro1024/EduPilot-v2` (public từ 2026-10-09; trước đó `TA_Agent_v2`); nhánh `sprint/N-<slug>` từ `main`.
 
-## Dựng đội
+## Liên lạc trong đội
 
-```bash
-# một lần
-curl -fsSL https://herdr.dev/install.sh | sh          # hoặc brew install herdr
-npx skills add herdrdev/herdr --skill herdr -g         # skill để Claude Code điều khiển herdr
-cd TA_Agent && herdr                                   # mở herdr tại gốc repo
-
-# mỗi lần làm việc, trong một pane shell bất kỳ của herdr
-bash scripts/team-up.sh                                # tạo 4 pane, khởi động claude, đặt tên pm/ba/dev/qc
-```
-
-Sau khi script chạy xong: bấm vào pane `pm`, dán toàn bộ nội dung `docs/team/PM.md`, rồi gõ `bắt đầu sprint 1`. Bạn chỉ nói chuyện với `pm`. Ba pane kia bạn nhìn để theo dõi và can thiệp khi herdr báo `blocked` (Claude Code đang hỏi quyền).
-
-Để bớt bị `blocked`: `scripts/team-up.sh` khởi động `dev` và `qc` với `--permission-mode acceptEdits`; các lệnh shell được phép đã khai sẵn ở `.claude/settings.json`. Không dùng `--dangerously-skip-permissions`.
+1. Đọc [bối cảnh](CONTEXT.md), `BAN-GIAO.md` nội bộ và tệp của vai. PM giao worktree, nhánh và ID terminal hiện tại; dùng `hc ls` để đối chiếu ID. Nếu thiếu phiên, báo PM; không tự mở thêm agent.
+2. Gửi tin ngắn bằng `hc send <terminal> 'nội dung'`. Ghi việc dài vào tệp rồi gửi đường dẫn. Khi cần đọc trạng thái hoặc đối chiếu phản hồi, dùng `hc get <terminal>` hoặc `hc read <terminal>`.
+3. BA, dev và QC báo PM, không nhắn nhau. Dev và Tech Lead chỉ trao đổi câu hỏi kỹ thuật qua `techlead.md`. Khi xong, agent commit cục bộ rồi gửi SHA cho PM; không push.
 
 ## Quy ước file giao tiếp
 
