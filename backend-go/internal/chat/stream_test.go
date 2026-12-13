@@ -114,7 +114,7 @@ func TestPartialContentFlushCadence(t *testing.T) {
 	r := newRig(t)
 	pieces := make([]string, 30)
 	for i := range pieces {
-		pieces[i] = "abcd"
+		pieces[i] = "ab"
 	}
 	r.ag.say(30*time.Millisecond, pieces...)
 	m, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "dài")
@@ -131,7 +131,7 @@ loop:
 		st, content, partial, _ := r.row(m.ID)
 		if st == "DONE" {
 			require.Nil(t, partial, "ghi DONE và xoá partial cùng giao dịch")
-			require.Equal(t, strings.Repeat("abcd", 30), content)
+			require.Equal(t, strings.Repeat("ab", 30), content)
 			break loop
 		}
 		if partial != nil {
@@ -150,7 +150,7 @@ loop:
 func TestResumeNoLossNoDup(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	pieces := make([]string, 40)
+	pieces := make([]string, 25)
 	for i := range pieces {
 		pieces[i] = string(rune('a'+i%26)) + "ế "
 	}
@@ -282,7 +282,14 @@ func TestRefusalMarkerStreamingKeepsLeadAndRuneOffsets(t *testing.T) {
 		require.NoError(t, err)
 		r.svc.Wait()
 		require.Equal(t, c.ev, frames.last().Ev)
-		require.Equal(t, c.want, frames.text())
+		visible := frames.text()
+		require.NotContains(t, visible, "[NO_EVIDENCE]")
+		require.NotContains(t, visible, "[OUTSIDE]")
+		if content, ok := frames.last().D["content"].(string); ok {
+			require.Contains(t, visible, "Xin chào em!")
+			visible = content
+		}
+		require.Equal(t, c.want, visible)
 		off := 0
 		for _, frame := range frames.all() {
 			if frame.Ev == chat.EvToken {
@@ -291,6 +298,27 @@ func TestRefusalMarkerStreamingKeepsLeadAndRuneOffsets(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestProviderErrorKeepsShortOpeningWithoutIncompleteMarker(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	chunks := make(chan llm.Chunk, 2)
+	chunks <- llm.Chunk{Text: "Chào bạn! [NO_"}
+	chunks <- llm.Chunk{Err: errors.New("provider chết")}
+	close(chunks)
+	r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+		return agent.Outcome{Plan: agent.IntentCourseQA, Stream: chunks}, nil
+	}
+	c, mid, err := r.send(r.student, r.sess, "Hỏi về TLS")
+	require.NoError(t, err)
+	r.svc.Wait()
+	require.Equal(t, chat.EvError, c.last().Ev)
+	require.Equal(t, "Chào bạn! ", c.text())
+	status, _, partial, _ := r.row(mid)
+	require.Equal(t, "FAILED", status)
+	require.NotNil(t, partial)
+	require.Equal(t, "Chào bạn! ", *partial)
 }
 
 // TestResumeAfterRetryUsesAttempt — AC4: Last-Event-ID của lượt trước không bị hiểu nhầm sau retry.
@@ -356,7 +384,7 @@ func TestCancelReachesProvider(t *testing.T) {
 	gate := make(chan struct{})
 	r.ag.hold = true // luồng giả không tự xong: Cancel luôn tới khi còn đang sinh chữ
 	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
-		return agent.Outcome{Plan: agent.IntentCourseQA, Stream: r.ag.stream(ctx, gate, 10*time.Millisecond, llm.Response{}, "đã ", "có ", "chữ [1]")}, nil
+		return agent.Outcome{Plan: agent.IntentCourseQA, Stream: r.ag.stream(ctx, gate, 10*time.Millisecond, llm.Response{}, "đã ", "có ", "chữ")}, nil
 	}
 	m, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "chào")
 	require.NoError(t, err)

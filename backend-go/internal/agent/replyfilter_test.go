@@ -39,13 +39,36 @@ func TestReplyFilterChunkBoundaries(t *testing.T) {
 			send := func(s string) { b.WriteString(s) }
 			f.Push(c.text[:i], send)
 			f.Push(c.text[i:], send)
-			err := f.Finish(send)
+			display := b.String()
+			replacement, err := f.Finish(display)
 			require.Equal(t, c.incomplete, err != nil, "%q cắt tại %d", c.text, i)
-			require.Equal(t, c.want, b.String(), "%q cắt tại %d", c.text, i)
-			require.Equal(t, c.marked, f.MarkedRefusal(), "%q cắt tại %d", c.text, i)
+			require.NotContains(t, display, msgNoEvidence)
+			require.NotContains(t, display, msgOutside)
+			require.Equal(t, c.marked, replacement != "", "%q cắt tại %d", c.text, i)
+			if replacement != "" {
+				display = replacement
+			}
+			require.Equal(t, c.want, display, "%q cắt tại %d", c.text, i)
 			require.Equal(t, strings.Contains(c.text, msgOutside) || strings.Contains(c.text, msgNoEvidence), f.SawMarker())
 		}
 	}
+}
+
+func TestOpeningStreamsBeforeProviderFinishes(t *testing.T) {
+	t.Parallel()
+	var filter ReplyFilter
+	var b strings.Builder
+	emit := func(s string) { b.WriteString(s) }
+	filter.Push("Chào bạn! [NO_", emit)
+	require.Equal(t, "Chào bạn! ", b.String(), "chỉ giữ đuôi mã khi provider còn chạy")
+	_, err := filter.Finish(b.String())
+	require.Error(t, err)
+	require.Equal(t, "Chào bạn! ", b.String())
+	filter.Push("EVIDENCE]", emit)
+	reply, err := filter.Finish(b.String())
+	require.NoError(t, err)
+	require.Equal(t, ReplyNoContext, reply)
+	require.Equal(t, "Chào bạn! ", b.String(), "thay chữ ở DONE, không phát lại token")
 }
 
 func TestMarkerDeletionDoesNotJoinAnotherMarker(t *testing.T) {
@@ -57,7 +80,8 @@ func TestMarkerDeletionDoesNotJoinAnotherMarker(t *testing.T) {
 	for _, chunk := range []string{prefix, msgNoEvidence, "SIDE]."} {
 		filter.Push(chunk, emit)
 	}
-	require.NoError(t, filter.Finish(emit))
+	_, err := filter.Finish(b.String())
+	require.NoError(t, err)
 	const want = "Đoạn có nguồn [1]. Cụm [OUT SIDE]."
 	require.Equal(t, want, b.String())
 	require.Equal(t, want, StripReplyMarkers(prefix+msgNoEvidence+"SIDE]."))

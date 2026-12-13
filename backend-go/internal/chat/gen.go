@@ -100,13 +100,13 @@ func (s *Service) start(reqCtx context.Context, a Actor, r *run) error {
 }
 
 type result struct {
-	text          string
-	runes         int
-	resp          *llm.Response
-	degraded      bool
-	streamErr     error
-	markedRefusal bool
-	sawMarker     bool
+	text      string
+	runes     int
+	resp      *llm.Response
+	degraded  bool
+	streamErr error
+	refusal   string
+	sawMarker bool
 }
 
 func (s *Service) generate(ctx context.Context, a Actor, r *run) {
@@ -164,8 +164,9 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	text, hits := res.text, out.Hits
 	modelText := strings.TrimPrefix(text, out.Lead)
-	if out.CacheKey != "" && (res.sawMarker || agent.HasRefusalSignal(modelText)) {
-		out.CacheKey = ""
+	reply := res.refusal
+	if reply == "" {
+		reply = agent.RefusalReply(modelText)
 	}
 	var cites []Citation
 	if res.degraded {
@@ -173,7 +174,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		text = out.Lead + agent.StripReplyMarkers(text)
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
-	} else if reply := agent.RefusalReply(modelText); reply != "" {
+	} else if reply != "" {
 		out.CacheKey = ""
 		if reply == agent.ReplyOffTopic || reply == agent.ReplyNoContext {
 			text = out.Lead + reply
@@ -183,7 +184,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 				out.Plan, intent = agent.IntentOffTopic, string(agent.IntentOffTopic)
 			}
 			out.Canned, out.NoContext = reply, false // không nhãn "chưa chắc", nút nhờ vẫn hiện
-		} else if reply == agent.ReplyNoContext && !res.markedRefusal {
+		} else if reply == agent.ReplyNoContext && res.refusal == "" {
 			// Câu cũ (p25) không phân biệt ngoài lớp với thiếu tài liệu. Không tự gửi sang giảng viên khi không có mã.
 			out.NoContext = true
 		}
@@ -191,6 +192,12 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		cites = out.Replay.Citations
 	} else {
 		text, cites = citationsFrom(text, hits)
+	}
+	clean := agent.StripReplyMarkers(text)
+	res.sawMarker = res.sawMarker || clean != text
+	text = clean
+	if out.CacheKey != "" && (res.sawMarker || agent.HasRefusalSignal(modelText)) {
+		out.CacheKey = ""
 	}
 	if cites == nil {
 		cites = []Citation{}
@@ -246,11 +253,11 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 		dirty = true
 	}
 	end := func() result {
-		if !res.degraded && (res.resp == nil || !res.resp.Degraded) {
-			res.streamErr = filter.Finish(send)
-		}
-		res.markedRefusal, res.sawMarker = filter.MarkedRefusal(), filter.SawMarker()
 		res.text = b.String()
+		if !res.degraded && (res.resp == nil || !res.resp.Degraded) {
+			res.refusal, res.streamErr = filter.Finish(res.text[len(lead):])
+		}
+		res.sawMarker = filter.SawMarker()
 		return res
 	}
 	flush := func() bool {

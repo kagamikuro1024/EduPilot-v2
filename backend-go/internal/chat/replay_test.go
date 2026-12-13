@@ -96,6 +96,30 @@ func TestBroadRefusalSignalKeepsPrivateAnswerWithoutSharing(t *testing.T) {
 	}
 }
 
+func TestCitationRemovalCannotExposeMarkerOrCacheAnswer(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	ca := &cacheAgent{fakeAgent: r.ag}
+	r.svc.Agent = ca
+	const raw = "Giao thức TCP [1] [NO_E[999]VIDENCE] gửi lại gói tin."
+	const want = "Giao thức TCP [1]  gửi lại gói tin."
+	h := hit("TCP", want)
+	h.Cosine = .9
+	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+		return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []hitT{h}, CacheKey: "k",
+			Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, raw)}, nil
+	}
+	c, mid, err := r.send(r.student, r.sess, "TCP gửi lại gì?")
+	require.NoError(t, err)
+	r.svc.Wait()
+	require.Equal(t, chat.EvDone, c.last().Ev)
+	require.Equal(t, want, c.last().D["content"])
+	require.Len(t, c.last().D["citations"], 1)
+	_, saved, _, _ := r.row(mid)
+	require.Equal(t, want, saved)
+	require.Nil(t, ca.got)
+}
+
 func TestRefusalsNeverReplayToAnotherStudent(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)

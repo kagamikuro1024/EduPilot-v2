@@ -414,6 +414,7 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 		{answer: "- Mình chưa tìm thấy câu trả lời trong tài liệu của lớp [1].", hasHit: true},
 		{answer: "Xin chào em! [NO_EVIDENCE]", hasHit: true},
 		{answer: "Tài liệu mô tả TCP [NO_EVIDENCE] dùng ba bước [1].", hasHit: true},
+		{answer: "Tài liệu mô tả TCP [NO_E[999]VIDENCE] dùng ba bước [1].", hasHit: true},
 		{answer: "Tài liệu chép «Mình chưa tìm thấy câu trả lời trong tài liệu của lớp.» làm ví dụ [1].", hasHit: true},
 		{},
 	} {

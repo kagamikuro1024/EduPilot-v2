@@ -8,42 +8,26 @@ import (
 	"unicode/utf8"
 )
 
-// ReplyFilter giữ riêng đuôi có thể là mã và tối đa 64 rune đầu chưa dẫn nguồn.
+// ReplyFilter chỉ giữ đuôi có thể là mã. Chữ còn lại phát ngay.
 type ReplyFilter struct {
-	pending, opening, suffix, candidate, sentTail string
-	started, marked, sawMarker                    bool
+	pending, sentTail, firstMarker string
+	size, markerAt                 int
 }
 
-// Push chỉ phát chữ hiển thị. Mã sau đoạn mở đầu ngắn chưa dẫn nguồn thay cả câu; mã sau nội dung thật chỉ bị bỏ.
 func (f *ReplyFilter) Push(chunk string, emit func(string)) {
-	if f.marked || chunk == "" {
+	if chunk == "" {
 		return
 	}
 	text := f.pending + chunk
-	f.pending = ""
 	for {
 		before, marker, rest := splitMarker(text)
-		f.sawMarker = f.sawMarker || marker != ""
-		switch {
-		case f.started:
-			f.emitBefore(before, marker, emit)
-		case f.candidate != "":
-			tail := markerBoundary(f.suffix+before, marker)
-			if hasReplyBody(tail) {
-				f.emitBefore(f.opening+tail, "", emit)
-				f.started, f.opening, f.suffix, f.candidate = true, "", "", ""
-			} else if len(tail) <= 64*utf8.UTFMax {
-				f.suffix = tail
-			}
-		default:
-			start := strings.TrimLeftFunc(f.opening+before, unicode.IsSpace)
-			if len(start) <= 64*utf8.UTFMax && utf8.RuneCountInString(start) <= 64 && !reMarker.MatchString(start) {
-				f.opening, f.candidate = markerBoundary(start, marker), marker
-			} else {
-				f.started, f.opening = true, ""
-				f.emitBefore(start, marker, emit)
-			}
+		if f.size == 0 {
+			before = strings.TrimLeftFunc(before, unicode.IsSpace)
 		}
+		if marker != "" && f.firstMarker == "" {
+			f.firstMarker, f.markerAt = marker, f.size+len(before)
+		}
+		f.emitBefore(before, marker, emit)
 		if marker == "" {
 			f.pending = rest
 			return
@@ -64,28 +48,26 @@ func (f *ReplyFilter) emitBefore(text, marker string, emit func(string)) {
 		f.sentTail = ""
 	}
 	if text != "" {
+		f.size += len(text)
 		emit(text)
 	}
 }
 
-// Finish kiểm cả EOF lẫn Done: đuôi mã bị cắt và câu rỗng không phải câu trả lời thành công.
-func (f *ReplyFilter) Finish(emit func(string)) error {
+// Finish nhận chữ đã phát (không có phần trả lời riêng của Go) và trả câu thay thế chỉ ở DONE.
+func (f *ReplyFilter) Finish(text string) (string, error) {
 	if f.pending != "" {
-		if !f.started && f.candidate == "" && strings.TrimSpace(f.opening) != "" {
-			emit(f.opening)
-		}
-		return errors.New("agent: luồng kết thúc giữa mã từ chối")
+		return "", errors.New("agent: luồng kết thúc giữa mã từ chối")
 	}
-	if f.candidate != "" {
-		f.marked = true
-		emit(refusalReplies[f.candidate])
-	} else if !f.started && !f.marked {
-		if strings.TrimFunc(f.opening, replyPrefix) == "" {
-			return errors.New("agent: câu trả lời rỗng")
+	if f.firstMarker != "" && f.markerAt <= 64*utf8.UTFMax {
+		head, tail := text[:f.markerAt], text[f.markerAt:]
+		if utf8.RuneCountInString(head) <= 64 && !reMarker.MatchString(head) && !hasReplyBody(tail) {
+			return refusalReplies[f.firstMarker], nil
 		}
-		emit(f.opening)
 	}
-	return nil
+	if strings.TrimFunc(text, replyPrefix) == "" {
+		return "", errors.New("agent: câu trả lời rỗng")
+	}
+	return "", nil
 }
 
 var rePartialCitation = regexp.MustCompile(`\[\d{0,3}(?:\s*,\s*\d{0,3})*$`)
@@ -96,8 +78,7 @@ func hasReplyBody(s string) bool {
 	return strings.TrimFunc(s, replyPrefix) != ""
 }
 
-func (f *ReplyFilter) MarkedRefusal() bool { return f.marked }
-func (f *ReplyFilter) SawMarker() bool     { return f.sawMarker }
+func (f *ReplyFilter) SawMarker() bool { return f.firstMarker != "" }
 
 // StripReplyMarkers lọc chữ đã dựng xong mà không biến nó thành lời từ chối.
 func StripReplyMarkers(s string) string {
