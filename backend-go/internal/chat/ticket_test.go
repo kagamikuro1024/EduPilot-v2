@@ -316,15 +316,39 @@ func TestOffTopicRefusalDoesNotOpenTicket(t *testing.T) {
 	r := newRig(t)
 	r.withTickets()
 	const weather = "Hôm nay thời tiết Hà Nội thế nào?"
-	for _, parts := range [][]string{{"[OUT", "SIDE]", " [1]"}, {agent.ReplyOffTopic}} {
+	for _, tc := range []struct {
+		parts           []string
+		marked, noToken bool
+	}{
+		{parts: []string{"[OUT", "SIDE]", " [1]"}, marked: true},
+		{parts: []string{agent.ReplyOffTopic}},
+		{parts: []string{"[OUT", "SIDE]"}, marked: true, noToken: true},
+	} {
 		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
 			return agent.Outcome{Plan: agent.IntentCourseQA, Hits: []rag.Hit{{Cosine: 0.9, Text: "Dữ liệu thử."}},
-				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, parts...)}, nil
+				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, tc.parts...)}, nil
 		}
 		c, mid, err := r.send(r.student, r.sess, weather)
 		require.NoError(t, err)
 		require.Equal(t, chat.EvDone, c.last().Ev)
-		require.Equal(t, agent.ReplyOffTopic, c.text(), "không lộ mã bị chia qua các token")
+		if tc.marked {
+			require.Equal(t, agent.ReplyOffTopic, c.last().D["content"])
+			require.NotContains(t, c.text(), "[OUTSIDE]", "không lộ mã bị chia qua các token")
+		} else {
+			require.Equal(t, agent.ReplyOffTopic, c.text())
+		}
+		if tc.noToken {
+			require.NotContains(t, c.events(), chat.EvToken)
+			frames := c.all()
+			lastStatus := frames[len(frames)-2]
+			require.NotEmpty(t, lastStatus.ID)
+			m, err := r.svc.Message(t.Context(), r.student, mid)
+			require.NoError(t, err)
+			resumed := newCol()
+			require.NoError(t, r.svc.Tail(t.Context(), resumed, m, lastStatus.ID))
+			require.Equal(t, chat.EvDone, resumed.last().Ev)
+			require.Equal(t, agent.ReplyOffTopic, resumed.last().D["content"])
+		}
 		require.Empty(t, c.last().D["citations"])
 		require.Equal(t, false, c.last().D["low_confidence"])
 		require.Nil(t, c.last().D["ticket"])
