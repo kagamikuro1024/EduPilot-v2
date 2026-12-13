@@ -94,14 +94,14 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 06 | US-UIR-06 | M | 03 | `features/practice/PracticeHome.tsx`, `Practice.module.css`. S06-6 chỉ đổi «Lượt gần đây» ở màn đầu; kiểm lịch sử, lượt đang làm và kết quả theo §6.14 (P-11-252). |
 | 07 | US-UIR-07 | M | 02 | `features/members/*Settings*`, `*Section.tsx` |
 | 08 | US-UIR-08 | M | 03 | `features/admin/AdminAudit.tsx`, `auditLabels.ts` |
-| 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx`, `app/error.tsx`. Kiểm cả hai nhánh tự phục hồi ở S09-17. |
+| 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx`, `app/error.tsx`. Nav desktop đã có nền và vòng focus mới (#64); giữ ca kiểm. Đếm tự phục hồi theo đường dẫn, kiểm xoá dấu khi rời màn hoặc tải được (S09-17). |
 | 10a | US-UIR-10 | M | 03 | `students`, `grading`, `questions`, `exam` (phần Staff). Chỉ soát lại hai tab ở S10-5; kiểm URL bộ lọc theo S10-6. |
 | 10b | US-UIR-10 | M | 03 | `gradebook`, `documents`, `calendar`. Kiểm Sổ điểm theo vai, thả tệp trong vùng nội dung Tài liệu. |
 | 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox` |
-| 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm trùng hạn, gộp lớp và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
-| 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối Quan sát khi tổng quan rỗng; không đổi quyền hay các lối thử/đồng bộ Tích hợp. |
+| 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm gộp lớp, trùng hạn chọn hàng đứng trước, và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
+| 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối khi tổng quan rỗng. Vai không có quyền thử kết nối: 0 nút theo cả tên cũ và tên mới (§7.5); giữ quyền đồng bộ hiện có. |
 | 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Sau K5, kiểm câu trả thẳng dài, câu nối tiếp, nguồn và tải lại theo S13-7 (P-11-244). |
-| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau khi thu gọn tóm tắt, mức dùng qua ngưỡng và khi không có hạn mức. |
+| 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau thu gọn và bốn tổ hợp nhà cung cấp. Kiểm mức dùng qua ngưỡng; cả hai hạn mức dùng tỷ lệ ngày, không hạn mức không vẽ thanh. |
 | 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7 |
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
@@ -215,7 +215,7 @@ Luật duyệt:
 
 PR-03 chỉ đổi chữ lỗi ở `load-more.spec.ts:82`; giữ kiểm trang 1 và thử lại. Kiểm cả mở hàng bằng chuột và Enter ở `RealStudents` và `QueueTab`. Cổng K6 **≤ 60 dòng trong DOM** là bắt buộc, giữ thêm ca cũ < 80 (P-11-249). Ca không cuộn ngang ở kết quả thi `exam.spec.ts:1425` chỉ đổi tại PR-10a (P-11-248); không lẫn với ca giờ đóng thi của PR-02.
 
-PR-01 ghi kết quả T6: mỗi bản 5 lượt `/` và 5 lượt `/chat` trên cùng một máy Linux cách ly. Có thể dùng máy thử theo `MAY-THU.md` nội bộ. Giữ dữ liệu, trình duyệt/mạng, phiên của từng trang và cache lạnh mỗi lượt. So trung vị với commit cha theo ngưỡng 5%, ghi byte phông tải. CI vẫn là cổng merge và là nguồn ảnh mốc (P-11-223). PR-02 kiểm ô nhập trống chưa focus ở 375 px và ngày lịch trên máy khác múi giờ. PR-03 kiểm hàng không đích và độ lệch đầu bảng lúc bộ lọc đổi chiều cao.
+PR-01 ghi kết quả T6: mỗi bản 5 lượt `/` và 5 lượt `/chat` trên cùng một máy Linux cách ly. Có thể dùng máy thử theo `MAY-THU.md` nội bộ. Giữ dữ liệu, trình duyệt/mạng, phiên của từng trang và cache lạnh mỗi lượt. So trung vị với commit cha theo ngưỡng 5%, ghi byte phông tải. CI vẫn là cổng merge và là nguồn ảnh mốc (P-11-223). PR-02 kiểm ô nhập trống chưa focus ở 375 px và ngày lịch trên máy khác múi giờ. P-11-269 chỉ đổi hai phép kiểm lề 12 → 16 px và hai phần ngày Insights ở §7.5; P-11-270 giao QC 2 sửa điểm dò tooltip, dev không sửa. PR-03 kiểm hàng không đích và độ lệch đầu bảng lúc bộ lọc đổi chiều cao.
 
 Lùi: mỗi PR là một commit gộp, `revert` được riêng. PR-01 lùi thì phải lùi mọi PR sau nó, nên để PR-01 chạy trên web **ít nhất một ngày** trước khi merge PR-02.
 
