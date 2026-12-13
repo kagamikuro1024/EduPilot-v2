@@ -590,7 +590,7 @@ Chưa chọn một lớp cụ thể, áp cho mọi màn theo lớp:
 | K2 | Panel, route PR sửa trong `frame.spec.ts` | không `box-shadow`; `< 720`: viền 0, đệm 0, mép nội dung 16 |
 | K3 | Không phần tử tương tác lồng nhau | quét phần PR sửa ở 390 theo vai: không `a, button, [role=button], input` nằm trong `a, button, [role=button]`; PR-15 quét toàn bộ route thuộc sprint |
 | K4 | Hàng có đích | Mỗi đích của hàng có một điểm Tab để Enter mở; ô tích, menu và nút độc lập vẫn Tab tới được. Link thật mở tab mới bằng Ctrl / ⌘ + bấm. Hàng không đích không có mũi tên và không có điểm Tab để mở hàng. |
-| K5 | Bấm nút trong hàng, bôi đen chữ trong hàng | không mở hàng |
+| K5 (P-11-292) | Bấm nút riêng trong hàng; ở ≥ 720 px, bôi đen chữ; ở danh sách < 720 px, chạm giữ hoặc kéo trên hàng. | Bấm nút riêng không mở hàng ở mọi bề rộng. Ở ≥ 720 px, bôi đen được chữ mà không mở hàng. Ở danh sách < 720 px, chạm giữ hoặc kéo không mở nhầm hàng. Vùng bấm phủ cả hàng theo §5.3 nên không bôi đen chữ tại đây; chép chữ ở trang chi tiết. |
 | K6 | Bảng 1.000 dòng | ≤ 60 dòng trong DOM, cuộn cùng trang, đầu bảng dính dưới thanh trên trừ bảng rộng ở 5.3. Tính lại độ lệch đầu bảng khi kích thước đổi, kể cả khi bộ lọc phía trên đổi chiều cao. Kiểm mở dòng 60 rồi quay lại, đổi bộ lọc và bề rộng 375 px: không nhảy sang hàng khác. |
 | K7 | Không khung cuộn dọc trong trang | trừ Sổ điểm, ô `Split` (Hộp thư, Chat, duyệt bài), `Drawer`, ô code |
 | K8 | Phân trang ở bảng thường và bảng ảo | Bảng thường có «Tải thêm»; bảng ảo tự tải gần cuối, không có nút tải. Khi trang 2 lỗi, cả hai giữ trang 1 và hiện «Chưa tải được» + «Thử lại» ở chân bảng. Thử lại tải được trang 2. |

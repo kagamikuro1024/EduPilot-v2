@@ -232,3 +232,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-291 | Ca «Enter trên hàng» đặt focus vào `<tr>`, nhưng PR-03 bỏ cách dùng hàng như nút. | Đặt focus vào nút hoặc liên kết thật trong ô chính rồi nhấn Enter. Giữ mọi khẳng định: đúng ngăn mở, focus nằm trong ngăn và ngăn vẫn mở. | PR-03, SRS §5.3, `question-draft.spec.ts` (R5-04). | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-03 — Chọn chữ trong hàng
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-292 | Ở danh sách < 720 px, vùng bấm của liên kết phủ cả hàng theo SRS §5.3 nên không bôi đen được chữ trong hàng. | Chỉ kiểm bôi đen được chữ mà không mở hàng ở ≥ 720 px. Ở danh sách < 720 px, chạm giữ hoặc kéo không được mở nhầm hàng; chép chữ ở trang chi tiết. Bấm nút riêng không mở hàng ở mọi bề rộng. | PR-03, SRS K5, phần chọn chữ của U03-01. Các kiểm khác giữ nguyên. | **CHẤP NHẬN** 14/12/2026 |
