@@ -75,4 +75,4 @@ SRS đang ghi **giữ video cũ**. Bản MP4 có chữ in sẵn, không thể s�
 | «… p95 … 200 sinh viên … hơn 550 ca» | Dùng nhãn **Kết quả thử tải** và câu có điều kiện ở §1; bỏ 550+. Nếu không đủ chỗ ghi điều kiện, bỏ cả cảnh số thay vì bỏ điều kiện. |
 | «Lớp học vận hành bằng AI, giảng viên luôn là người quyết định» | **Trợ lý AI giúp hỏi đáp và chấm nháp. Giảng viên duyệt điểm bài tập.** |
 
-**PM cần quyết trước PR-15:** sửa S15-9 để chốt câu chữ và phạm vi số đo; với S15-7, đề xuất tạm bỏ nút mở video, hộp xem, liên kết mở video và lời thay khỏi trang công khai cho tới khi có bản dựng đúng. Nếu dựng lại trong PR-15, cập nhật đồng thời MP4, WebM, poster có chữ và lời thay. Không để lời mới mô tả một video vẫn chiếu chữ cũ.
+**Quyết định 14/12/2026 (P-11-210):** chủ dự án giữ nguyên nút mở, video và lời thay, không ẩn, sửa hoặc dựng lại. Bảng trên chỉ ghi nhận kết quả soát video, không phải việc của PR-15. Chữ và số ngoài video chốt ở [SRS §6.13](../../specs/FEAT-ui-refresh/SRS.md).

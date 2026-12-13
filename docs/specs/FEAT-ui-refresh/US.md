@@ -61,7 +61,7 @@ Phát hiện **sai** đáng chú ý: công tắc không hề đỏ; ô điểm d
 | Q-UI-8 | Thu nhóm «Hệ thống» của giảng viên vào một mục ở đáy? | **Không.** Thanh bên có 16 mục, vừa một màn 1440 × 900; thu lại thêm một lần bấm |
 | Q-UI-9 | Quan sát AI: «24 giờ qua» đổi thành 4 ô số lớn? DESIGN và INTEGRATION (dòng 10) cấm tường KPI | Đổi chuỗi chữ thành **lưới nhãn / giá trị** (`DefinitionList`), chữ 16, không ô số 28 px. Cần sửa US-UX91-17 AC3 |
 | Q-UI-10 | Nhật ký: «TS. A ghi điểm cộng cho B» và gộp hàng giống nhau | Sprint này **dịch mã sang tiếng Việt ở frontend** («Điểm cộng · Thêm»). Tên người bị tác động không có trong API; gộp khi phân trang dễ sai số đếm. Cả hai bỏ |
-| Q-UI-11 | Trang giới thiệu: chủ dự án đã duyệt bản v2 (P-91). Được bỏ dải đen và viết lại mục kỹ thuật không? | Bỏ dải đen (thành nền xám), giữ 9 mục; mục kỹ thuật đổi sang lợi ích cho lớp học, số đo giữ nguyên. **Cần chủ dự án xem ảnh** trước khi merge PR-15 |
+| Q-UI-11 | Trang giới thiệu: chủ dự án đã duyệt bản v2 (P-91). Được bỏ dải đen và viết lại mục kỹ thuật không? | Bỏ dải đen (thành nền xám), giữ 9 mục. Chữ chốt và ba số ở khối thử tải theo P-11-210; video giữ nguyên. **Cần chủ dự án xem ảnh** trước khi merge PR-15. |
 | Q-UI-12 | D3 ghi «bảng không cuộn riêng». Sổ điểm có nhiều cột, sửa trong ô, cần cả đầu bảng lẫn cột tên cùng dính | Cho **một ngoại lệ là Sổ điểm**. Trình duyệt không cho một bảng vừa cuộn ngang trong khung, vừa dính đầu bảng theo trang. Các bảng khác đều cuộn cùng trang |
 | Q-UI-13 | Sprint 12 vẽ vạch đỏ 1 px ở bài mở từ chuông, với nghĩa «đang ở đâu». D1 bỏ nghĩa này | Đổi sang vạch mực. Đặc tả Sprint 12 đã sửa (`071ac199`) |
 | Q-UI-14 | Nút tròn của Muộn, Vắng phép, Vắng ở Điểm danh giữ đỏ? | **Giữ**, theo US-UX91-12 |
@@ -199,7 +199,7 @@ Cỡ M · PR-14 · #43 đã vào `main` (`4ea50e8a`)
 
 ### US-UIR-15: Trang đăng nhập và trang giới thiệu cùng diện mạo với ứng dụng
 Cỡ M · PR-15 · sau PR-13 · merge khi chủ dự án đã xem ảnh
-- AC1. S15-1…S15-9 đạt.
+- AC1. S15-1…S15-9 đạt: đúng chữ chốt, khối thử tải có ba số, giữ nguyên video, nút mở và lời thay; thông báo sau yêu cầu gửi thư không phân biệt email có hay không có tài khoản (P-11-210).
 - AC2 (trình duyệt lưu mật khẩu). Given biểu mẫu mới When đăng nhập trên Chrome và Safari Then vẫn hỏi lưu mật khẩu như sau #31.
 - AC3 (tốc độ). LCP, JS, CLS trong hạn mức DESIGN §11.1.
 - AC4 (ảnh đúng bản). Ảnh chat chụp sau PR-13 lên web. Mọi cỡ có trong `src`/`srcset`, gồm 800 px và ảnh điện thoại 360 px, dùng ảnh mới; kiểm `currentSrc` ở các bề rộng và DPR.
