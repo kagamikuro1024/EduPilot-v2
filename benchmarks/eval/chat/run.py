@@ -121,7 +121,7 @@ def gui(sv, sid, cau):
     if r.status != 200:
         b = jbody(r); code = ((b or {}).get("error") or b or {}).get("code", "")
         if r.status in (429, 502, 503) or code == "CHAT_BUSY":
-            raise Cho(int(r.headers.get("Retry-After") or 20), f"{r.status} {code}")
+            raise Cho(5 if "DAILY" in code else int(r.headers.get("Retry-After") or 20), f"{r.status} {code}")   # hết lượt ngày: đổi tài khoản ngay
         return {"http": r.status, "loi": b, "tra_loi": ""}
     o = {"http": 200, "tra_loi": "", "khoi": [], "nhan": []}
     ev = None
@@ -225,8 +225,11 @@ def doc(p): return [json.loads(l) for l in Path(p).read_text().splitlines() if l
 
 
 def anh():
-    try: return ssh("docker inspect edupilot-gateway-1 --format '{{.Image}} {{.Created}}'; docker exec edupilot-gateway-1 printenv | grep -E '^(RAG_|CHAT_|LLM_DAILY|THREAD_AI)' | sort").split("\n")
-    except Exception as e: return [str(e)]
+    """Ảnh gateway + env liên quan (chỉ các biến không bí mật)."""
+    for _ in range(5):
+        try: return ssh("docker inspect edupilot-gateway-1 --format '{{.Image}}{{range .Config.Env}}\n{{.}}{{end}}' | grep -E '^(sha256|RAG_|CHAT_|LLM_DAILY|THREAD_(AI|POST|COMMENT))' | sort").split()
+        except Exception: time.sleep(10)
+    raise RuntimeError("không đọc được ảnh gateway")
 
 
 def chay(a):
@@ -250,7 +253,7 @@ def chay(a):
                     print("  chờ", e.giay, e, flush=True); time.sleep(min(120, max(5, e.giay)))
             else:
                 print("BỎ", c["id"], "hạ tầng bận 8 lần", flush=True); continue
-            rec = {"id": c["id"], "lan": lan, "nhom": c["nhom"], "luong": c["luong"], "lop": c["lop"], "sv": sv, "luc": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ban": a.ban or ban[0][:60], "cau": c["cau"], **r}
+            rec = {"id": c["id"], "lan": lan, "nhom": c["nhom"], "luong": c["luong"], "lop": c["lop"], "sv": sv, "luc": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ban": a.ban or " ".join(ban)[:200], "cau": c["cau"], **r}
             with f.open("a") as h: h.write(json.dumps(rec, ensure_ascii=False) + "\n")
             print(f"[{c['id']}.{lan}] {sv} {c['cau'][:70]!r}\n    → {r.get('http')} {r.get('chan') or ''} {r.get('ai_state') or ''} {r.get('ly_do_bo') or ''} nguồn={len(r.get('nguon') or [])} ticket={r.get('ticket')} {r.get('giay')}s: {r['tra_loi'][:200]!r}", flush=True)
 
