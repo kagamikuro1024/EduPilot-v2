@@ -19,3 +19,12 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | P-11-177 | FEAT-docs-calendar, story lịch, AC14 | nút chính «Thêm sự kiện»; «Thêm vào lịch» là tiện ích phụ | chính «Tạo lịch buổi học», phụ «Thêm sự kiện», «Thêm vào lịch» trong «⋯» | F-63; mã đang chạy đã có nút chính mới | 10b | **CHẤP NHẬN** 14/12/2026 |
 | P-11-178 | FEAT-llm-gateway (nhà cung cấp) AC2, AC10; US-DM-06 AC2; FEAT-assignments (tích hợp) AC2, AC9 | «Test kết nối» | «Kiểm tra kết nối» | bảng từ, SRS 4.1 | 12, 14 | **CHẤP NHẬN** 14/12/2026 |
 | P-11-179 | FEAT-account-security US-P2-04 AC9 | hiện mọi phiên | 4 phiên gần nhất + «Xem tất cả (N)» | S11 | 11 | **CHẤP NHẬN** 14/12/2026 |
+
+## Soát 14/12: PM đã quyết
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-180 | C-1 và S09-14 dùng `Ví dụ: ABC1234`. Ô nhập bỏ `1`, nên làm theo ví dụ chỉ còn sáu ký tự, không xem trước lớp được. | Dùng `Ví dụ: ABC2345` ở Hôm nay và `/join`; giữ câu hướng dẫn, luật nhập và mã dùng trong test. | PR-09; SRS 2.4, 6.7 và test ghim placeholder. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-181 | A3 cần báo cho người đăng khi Trợ lý AI không trả lời, nhưng F4/P3 hiện chỉ báo phía giảng viên. Chữ từ chối Chat cũng có chỗ đã ghim trong đặc tả cũ. | Chốt bốn câu trong [AC A3](../../specs/FEAT-private-chat-pii/AC-D2a-A3.md), sửa A3-M1. M4 chỉ hiện cho người đăng, không phải bình luận; nếu cần trường API thì chỉ bổ sung và cập nhật OpenAPI. Giữ luật L30 đến khi có bộ đối chứng chứng minh không bỏ sót ca khủng hoảng. | F3/F4 và P3/P4; không đụng Sprint 12. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-182 | Thiết kế D2a cho phép lưu ngưỡng `CHAT_ROUTING` 0,30–0,99 nhưng chưa ghi ngưỡng chỉnh trên web chi phối mốc nhận nhãn 0,50, mốc 0,60, hay kiểm phạm vi. | Mốc nhận nhãn là số lớn hơn giữa ngưỡng lưu và sàn riêng 0,60 hoặc 0,70 nếu áp dụng. `pham_vi` và cosine độc lập. Giữ 0,95 đang lưu, không migration; khi bật, đặt qua trang hoặc API với nhật ký sau khi PM duyệt số từ bộ chỉnh. 0,50 / 0,30 / 0,36 là trị số khởi đầu. | [AC D2a](../../specs/FEAT-private-chat-pii/AC-D2a-A3.md); không đổi cổng khác. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-183 | S11-1 đặt nút «Nộp bài» ở bài quá hạn gần nhất khi mọi bài đều quá hạn, kể cả bài đã đóng. | Bài quá hạn chỉ là hàng liên kết tới chi tiết, không có nút «Nộp bài» ở danh sách. Chi tiết vẫn cho nộp muộn theo quy chế đã có. | PR-11; SRS 6.9, không mở thêm API. | **CHẤP NHẬN** 14/12/2026 |

@@ -1,7 +1,7 @@
 # FEAT-ui-refresh: Sửa giao diện theo bản đánh giá (Sprint 11.5)
 
-Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
-Nguồn: `docs/ui-review/README.md` + 61 ảnh (PR #39, đã merge), kiểm lại với `main` @ `49333eca`. Mọi số dòng và tên tệp trong hai tài liệu đúng ở commit này; khi bắt đầu code thì soát lại theo `docs/sprints/11.5/plan.md` mục 2.
+Phiên bản 1.1 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chủ dự án cho code 14/12.** P-11-180 và P-11-183 áp theo SRS v1.1.
+Nguồn: `docs/ui-review/README.md` + 61 ảnh (PR #39, đã merge). Mốc gốc `49333eca`; xem [plan mục 2](../../sprints/11.5/plan.md#2-soát-mã-trước-khi-code) để đối chiếu số dòng, tên tệp và phần đã có ở `main` @ `7973e9a8`.
 PM duyệt M1 ngày 14/12: Q-UI-1…10 theo đề xuất, Q-UI-11 theo đề xuất kèm điều kiện. Đi kèm: `SRS.md` (bảng truy vết, token, thành phần, từng màn), `docs/sprints/11.5/plan.md` (M4).
 
 ## 1. Mục tiêu

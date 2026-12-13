@@ -110,6 +110,8 @@ Mã vai: ADMIN, TEACHER, TA, STUDENT. Tên cổng ở giao diện: «Kiểm duy�
 ## US-DM-05: Sinh viên muốn câu hỏi chat được hiểu đúng ý nhanh hơn, mà không chờ lâu hơn để thấy chữ đầu tiên
 Ưu tiên: Must · Ước lượng: L · Sprint: 10.5 · **L4** · F3
 
+**Bổ sung 14/12/2026 (P-11-182):** AC1–5, AC7–9 ghi hành vi trước D2a. Từ PR D2a, đối chiếu điều kiện gọi, danh sách nhãn, ngưỡng, đầu vào, nhánh lỗi và phép đo ở [AC D2a](../FEAT-private-chat-pii/AC-D2a-A3.md). AC2 vẫn giữ một lần nhúng; nhúng không bị huỷ khi Jev hết hạn. AC4 của US-DM-02 đổi khoảng lưu ngưỡng Chat thành 0,30–0,99; giá trị đã lưu không tự đổi. Giữ yêu cầu SSE đầu của AC6.
+
 ### Tiêu chí nghiệm thu
 - AC1 (khi nào gọi). Given tin chat ở lớp có cổng hiệu lực Then thứ tự giữ nguyên: `received` phát trước mọi bước (≤ 300 ms); **luật khủng hoảng** (0 lời gọi model); luật ý định cụ thể. Chỉ khi luật **không khớp ý định cụ thể** (rơi về mặc định `COURSE_QA`) mới hỏi decision `choice` trong các nhãn `WHAT_IF_GRADE`, `GRADE_FORMULA`, `PERSONAL_ATTENDANCE`, `PERSONAL_PARTICIPATION`, `PERSONAL_GRADE`, `EXAM_SCHEDULE`, `UPCOMING_EVENTS`, `LIBRARY_SEARCH`, `COURSE_QA`, `OTHER_PERSON`, `SMALLTALK` (**không có** `CRISIS`).
 - AC2 (song song). Given quyết định Then gọi `Decide` **song song** với lần nhúng duy nhất (`TestOneEmbedPerMessage` giữ nguyên); chờ tối đa `timeout_ms` (800 ms); quá hạn → bỏ qua decision.
