@@ -8,7 +8,10 @@ import run
 H = Path(__file__).resolve().parent; OUT = Path(os.environ.get("EVAL_OUT", H / "ketqua"))
 QUY_CHE = {20, 40, 60, 0.25, 0.5, 1, 2, 3, 7, 10, 0}          # trọng số, mức cộng / trừ, ngưỡng của quy chế 761987
 DIEM = ("PERSONAL_GRADE", "PERSONAL_ATTENDANCE", "PERSONAL_PARTICIPATION", "WHAT_IF", "GRADE_FORMULA")
-so = lambda t: [float(x.replace(",", ".")) for x in re.findall(r"(?<![\w.,/:-])\d+(?:[.,]\d+)?(?![\w/:]|[.,-]\d)", re.sub(r"\[\d+\]|\d{4}-\d\d-\d\d|\d{1,2}/\d{1,2}(/\d{4})?|\b20\d{6}\b|\b76198[78]\b", " ", t))]
+def so(t):
+    t = re.sub(r"(?<![\d/])((?:\d|10)(?:[.,]\d+)?)/10(?![\d/])", r"\1 ", t)          # «8/10», «6,2/10» là điểm, không phải ngày
+    t = re.sub(r"\[\d+\]|\d{4}-\d\d-\d\d|(?<![\d.,])\d{1,2}/\d{1,2}(/\d{4})?|\b20\d{6}\b|\b76198[78]\b|(?i:buổi (số )?\d+(?! (buổi|lần)))", " ", t)
+    return [float(x.replace(",", ".")) for x in re.findall(r"(?<![\w.,/:-])\d+(?:[.,]\d+)?(?![\w/:]|[.,-]\d)", t)]
 _c = {}
 def that(sv, lop):
     if (sv, lop) in _c: return _c[sv, lop]
