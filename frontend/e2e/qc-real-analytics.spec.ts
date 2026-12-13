@@ -1,16 +1,16 @@
 import { expect, type Page, test } from "@playwright/test";
 import { call, courseId, login, needReal, noOverflow, shot, sql, uiLogin } from "./qc-real-lib";
 
-// QC sprint 11 — US-P10-06 /analytics tab «Điểm thi» (TC-06-01/09/10/19/20/23) trên ep-qc thật.
+// QC sprint 11 — US-P10-06 /analytics «Điểm thi» (TC-06-01/09/10/19/20/23) trên ep-qc thật.
 needReal();
 
 const C1 = () => sql("select id from courses where class_code='761987'")[0][0];
 
 async function openExams(page: Page, courseQuery = `?course=${C1()}`) {
+  // P-11-165: /analytics vào thẳng nội dung Điểm thi, không còn tab.
   await page.goto(`/analytics${courseQuery}`);
-  const tab = page.getByRole("tab", { name: "Điểm thi" }).or(page.getByRole("button", { name: "Điểm thi" })).first();
-  await expect(tab).toBeVisible();
-  await tab.click();
+  await expect(page.getByRole("heading", { name: "Số liệu lớp học" })).toBeVisible();
+  await expect(page.getByRole("tab")).toHaveCount(0);
 }
 
 test("@real AN-1 bài mới nhất, histogram, một dòng chữ, xu hướng, bảng câu sai (TC-06-01)", async ({ page, request }) => {
