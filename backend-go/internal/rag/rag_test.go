@@ -247,7 +247,9 @@ func TestSamePageNeighbors(t *testing.T) {
 	require.NoError(t, err)
 	_, err = f.pool.Exec(t.Context(), `update content_chunks set audience='GRADING' where id=$1`, c)
 	require.NoError(t, err)
-	hs, err = f.svc.SearchStaff(t.Context(), q)
+	staffQ := q
+	staffQ.DocumentIDs = []uuid.UUID{doc}
+	hs, err = f.svc.SearchStaff(t.Context(), staffQ)
 	require.NoError(t, err)
 	require.ElementsMatch(t, []uuid.UUID{mid, a, b, d}, ids(hs), "giảng viên thấy đoạn STAFF kề nhưng không thấy GRADING")
 	hs, err = f.svc.SearchStudent(t.Context(), q)
