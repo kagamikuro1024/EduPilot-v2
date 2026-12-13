@@ -1,6 +1,6 @@
 "use client";
 
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
+import { usePathname, useSearchParams } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { COURSES, COURSE_1, STAFF, STUDENTS, type Course, type Person, type Role } from "@/mock/core";
 import { isSeedAccount, mockStudentFor } from "@/mock/identity";
@@ -152,24 +152,31 @@ export function SessionProvider({
  * (giữ các tham số khác, ví dụ `?tab=pending`). Id lạ hoặc ngoài quyền của vai: chỉ bỏ tham số. Ngoại lệ: `/practice/<id>` giữ tham số.
  */
 function useCourseDeepLink(courseIds: string[] | null, setCourse: (id: string) => void) {
-  const router = useRouter();
   const pathname = usePathname();
-  const params = useSearchParams();
-  const wanted = params.get("course");
+  const wanted = useSearchParams().get("course");
   const ready = courseIds !== null;
   const allowed = !!courseIds?.some((id) => id === wanted);
 
   useEffect(() => {
     if (!wanted || !ready) return;
     if (pathname.startsWith("/attendance/display")) return; // màn chiếu đọc `?course=` từ URL, không đổi lớp đang chọn của tab và không bị bỏ tham số
+    const url = new URL(window.location.href);
+    if (url.pathname !== pathname || url.searchParams.get("course") !== wanted) return;
     if (allowed) setCourse(wanted);
     if (pathname.startsWith("/practice/")) return; // lượt luyện: `?course=` ở lại URL — tải lại / quay lại vẫn biết lớp, khỏi hỏi máy chủ (DEF-R10S-20); lớp đang chọn vẫn đổi theo
-    const rest = new URLSearchParams(params.toString());
-    rest.delete("course");
-    const query = rest.toString();
-    // Giữ fragment: liên kết QR `/checkin?c=…#token` mở trong tab đang ở `/checkin?course=…` (DEF-MOB-05) — `replace` không kèm hash sẽ nuốt token.
-    router.replace((query ? `${pathname}?${query}` : pathname) + window.location.hash, { scroll: false });
-  }, [wanted, allowed, ready, params, pathname, router, setCourse]);
+    url.searchParams.delete("course");
+    // Next đồng bộ useSearchParams sau replaceState. Nếu trình duyệt vừa nhảy tới neo trong lúc chờ,
+    // đồng bộ lại URL mới nhất để lượt ghi của Next không xoá fragment (L44).
+    const syncFragment = () => {
+      const live = window.location;
+      if (live.pathname === url.pathname && live.search === url.search && live.hash !== url.hash) {
+        window.history.replaceState(null, "", live.href);
+      }
+    };
+    window.addEventListener("popstate", syncFragment);
+    window.history.replaceState(null, "", url);
+    return () => window.removeEventListener("popstate", syncFragment);
+  }, [wanted, allowed, ready, pathname, setCourse]);
 }
 
 export function useSession() {
