@@ -1,5 +1,7 @@
 # SRS FEAT-decision-model Decision model (`gemini-decision-1`) và cascade ba cổng
-Phiên bản 1.2 · 2026-11-14 · Trạng thái: **APPROVED** (PM uỷ quyền; câu không đụng điểm / auth / PII do BA tự chốt, ghi «PM chốt theo đề xuất BA» ở `QUESTIONS.md`)
+Phiên bản 1.3 · 2026-12-14 · Trạng thái: **APPROVED (PM)**
+
+**v1.3 (P-11-182):** từ PR D2a, hàng `CHAT_ROUTING` ở 4.3 áp [D2a-01…04 và D2a-08](../FEAT-private-chat-pii/AC-D2a-A3.md#d2a--chat-tra-đúng-nguồn-của-câu-hỏi): hai câu hỏi trong một lượt Jev; tin trước chỉ khi đủ điều kiện; khoảng ngưỡng lưu 0,30–0,99, không tự đổi giá trị 0,95 đang lưu. Cấu hình chỉ đổi mốc nhận nhãn, không đổi mốc `pham_vi` hay cosine. Hai cổng khác không đổi theo D2a.
 
 **v1.1 (P-105-1):** bản giả trả `noul = 0,25` cho đầu vào lạ + `FAKE_DECISION_PROB` (Q-S105-3); bộ đối chứng chèn lệnh = 6 bài (Q-S105-6).
 

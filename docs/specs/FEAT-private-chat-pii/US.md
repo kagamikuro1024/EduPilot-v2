@@ -5,6 +5,8 @@ Phiên bản 1.7 · 2026-10-11 · Trạng thái: **APPROVED** (PM 2026-10-10, sa
 
 **v1.1 (2026-10-10)** — chủ dự án trả lời các câu [CHỦ DỰ ÁN] (`docs/sprints/6/proposals.md`, "Quyết định PM"). **Q3 đổi:** tên người đăng thread **công khai với cả lớp** (US-P3-06 AC16). **Q2:** khoá giờ thi = chat riêng **và đăng thread mới**, thread cũ vẫn đọc được (US-P3-06 AC20 thay AC20 bản 1.0 "AI hoãn"; bình luận và `precheck` không bị khoá vì chủ dự án chỉ nêu thread mới). Số AC: 110 → 110. Các câu còn lại theo mặc định BA.
 
+**Bổ sung 14/12/2026 (PM, P-11-181–182):** [AC D2a/A3](AC-D2a-A3.md) áp từ PR tương ứng. D2a bổ sung đường định tuyến của US-P3-04. A3 bổ sung trạng thái cho người đăng ở US-P3-06 AC10; A3-M2 thay lời thiếu tài liệu ở US-P3-07 AC6 và AC13, không đổi điều kiện nhận diện câu mở đầu hay xử lý sau đó.
+
 Quy ước dòng `Kiểm:` — biến shell (`$GW`, `$Q`, `$SVA`, `$SVB`, `$TA_`, `$TCH`, `$ADM`, `j`, `$PSQL`, `$RDS`, `$PW`, `$C1`) định nghĩa ở `SRS.md` 9.1. Tên test Go nằm trong gói nêu trước dấu `-run`; `-tags integration` cần Postgres + Redis thật (testcontainers).
 
 **Ngoài phạm vi của cả feature:** nút `Nhờ giảng viên hỗ trợ` và ticket (P4, sprint 7; chủ dự án chốt 2026-10-10); báo cáo / ẩn bài / sửa / xoá bài của chủ bài / ghim / mail của Threads (P4); điểm danh, điểm cộng, điểm cuối kỳ thật (P5, P6 — tool trả "chưa có dữ liệu"); gợi ý Socratic cho bài tập đang mở và khoá QUIZ tính điểm của luyện đề (P7, P9); nạp lại câu trả lời đã xác nhận vào nguồn truy xuất (P4, Q6); NER tên người ngoài danh sách lớp (cắt theo D46); nhập danh sách, chia sẻ tài liệu (P2); tài liệu, thư viện, lịch (feature `FEAT-docs-calendar`).

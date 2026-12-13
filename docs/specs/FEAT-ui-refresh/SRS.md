@@ -1,6 +1,8 @@
 # FEAT-ui-refresh: Đặc tả sửa giao diện (Sprint 11.5)
 
-Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Mã đối chiếu: **`main` @ `49333eca`**. Đọc `US.md` trước (quyết định D1–D6, câu hỏi Q-UI-*).
+Phiên bản 1.1 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chủ dự án cho code 14/12.** Mã gốc `49333eca`; bản [soát trước khi code](../../sprints/11.5/plan.md#2-soát-mã-trước-khi-code) dùng `main` @ `7973e9a8`. Đọc `US.md` trước (quyết định D1–D6, câu hỏi Q-UI-*).
+
+v1.1: P-11-180 sửa ví dụ mã lớp; P-11-183 bỏ nút nộp bài quá hạn trong danh sách. Phạm vi L28 cập nhật theo AC được PM duyệt.
 
 | Mục | Nội dung | Mốc |
 | --- | --- | --- |
@@ -223,21 +225,21 @@ Luật D4: mỗi màn tối đa một câu. Bảng này là danh sách **đầy 
 
 | # | Màn | Nguyên văn | Vì sao thiếu thì không được |
 | --- | --- | --- | --- |
-| C-1 | Hôm nay của sinh viên chưa có lớp, và `/join` | «Hỏi giảng viên để lấy mã lớp.» | Màn đầu tiên của sinh viên mới. Không có mã thì không đi tiếp được, và không chỗ nào nói mã lấy ở đâu. Thay cho câu «Mã gồm 7 chữ và số.» (xoá). Placeholder đổi từ `AN7K2MQ` sang `Ví dụ: ABC1234` |
+| C-1 | Hôm nay của sinh viên chưa có lớp, và `/join` | «Hỏi giảng viên để lấy mã lớp.» | Màn đầu tiên của sinh viên mới. Không có mã thì không đi tiếp được, và không chỗ nào nói mã lấy ở đâu. Thay câu «Mã gồm 7 chữ và số.». Placeholder: `Ví dụ: ABC2345` (P-11-180; ô nhập không nhận `1`). |
 | C-2 | Điểm danh của sinh viên, lớp không dùng mã | «Giảng viên điểm danh trực tiếp trên lớp.» | Tiêu đề «Lớp này không điểm danh bằng mã» khiến sinh viên không biết mình có được điểm danh hay không |
 
 Đã cân nhắc rồi bỏ: Hộp thư trống (không có việc gì phải làm), Sổ điểm chưa có công thức (nút «Thiết lập công thức» đã nói việc), Lỗ hổng kiến thức trống (đã có nút).
 
 ### 2.5 Làm trước sprint, không tính vào PR nào ở đây
 
-PM đã giao dev ngày 14/12, PR riêng. Trạng thái lúc ghi: #47 và #48 đã xong mã, chờ vào `main`.
+PM đã giao dev ngày 14/12, PR riêng. **Đã có trên `main`:** #47 (`ffd2b16b`) và #48 (`433b6bfb`). L28 vẫn mở ở mốc soát.
 
 | Mã | Việc | PR |
 | --- | --- | --- |
 | N-1 | Ẩn tab «Hoạt động» ở `/analytics` | #47 (P-11-165) |
 | N-2 | Nút tải thêm ở Thành viên lớp, Người dùng, Lớp học, điểm đã chốt (`FinalizeGrades.tsx:128`), chuyên cần trong hồ sơ (`RealProfile.tsx:124`), hàng chờ chấm trên điện thoại (`QueueTab.tsx`) | #48, đặt trên #47 |
 | N-3 | Phiên đăng nhập thật không bao giờ dựng màn `Demo*`: chọn «Tất cả lớp của tôi», chưa có lớp, hoặc `/me/courses` lỗi. Áp cho `/threads`, `/threads/[id]`, `/documents`, `/calendar`, `/chat`, `/library`, `/analytics` | #47 (P-11-165): cổng chung `shared/session/CourseGate.tsx` |
-| N-3b | `/assignments` của sinh viên trắng dưới tiêu đề khi chọn «Tất cả lớp của tôi» hoặc chưa có lớp (`StudentAssignmentList.tsx:37`) | sổ lỗi **L28**, dev sửa khi làm tiếp; chưa có PR |
+| N-3b | `/assignments` trống dưới tiêu đề khi đang tải hoặc lỗi danh sách lớp (`StudentAssignmentList.tsx:37`). Khung ứng dụng đã xử lý sinh viên chưa vào lớp; sinh viên không có lựa chọn «Tất cả lớp của tôi». | [L28](../FEAT-assignments/AC-L28.md), nhánh lỗi chưa có trong mã đối chiếu |
 | N-4 | Thanh trên của quản trị bỏ mã môn «INT1006» lấy từ mock, chỉ còn «Toàn hệ thống» | #47 (P-11-165) |
 
 **Nợ ghi vào `PROGRESS.md`:** số liệu thật cho tab «Hoạt động» (cần backend); xoá hẳn `Demo*` và phần `@/mock` chỉ nó dùng.
@@ -615,9 +617,9 @@ Luật chung:
 | Khung | tiêu đề trang vẫn hiện, **không** có nút nào ở đầu trang; một trạng thái rỗng, không nút. Bộ chọn lớp ở thanh trên là nơi bấm |
 | Đang tải danh sách lớp | khung xương, không nháy chữ «Chưa có lớp nào» |
 | Mở thẳng `/threads/{id}` khi đang chọn «Tất cả lớp» | nếu URL có `?course=` hợp lệ thì dùng lớp đó như hiện nay; không có thì «Chọn một lớp để xem» |
-| `/assignments` của sinh viên | ở mã đối chiếu **trắng dưới tiêu đề** khi chưa có lớp hoặc chọn «Tất cả lớp» (`StudentAssignmentList.tsx:37`, L28). Phải hiện trạng thái trên; L28 sửa trước thì PR-11 chỉ kiểm lại |
+| `/assignments` của sinh viên | Theo [AC L28](../FEAT-assignments/AC-L28.md): hiện khung xương khi tải, lỗi + «Thử lại» khi không tải được danh sách lớp. Không đổi màn «Bạn chưa vào lớp nào» của khung ứng dụng; sinh viên không có «Tất cả lớp của tôi». L28 sửa trước thì PR-11 chỉ kiểm lại. |
 
-Kiểm: một test chạy mọi màn trong bảng × 3 tình huống, dữ liệu giả theo vai; không yêu cầu nào tới API của lớp; không chữ nào lấy từ `@/mock`.
+Kiểm: chạy ba tình huống theo vai có hỗ trợ. Với Bài tập của sinh viên, dùng các ca riêng trong AC L28. Không gọi API bài tập lớp khi chưa có lớp hợp lệ; không chữ nào lấy từ `@/mock`.
 
 ### 6.2 PR-04: Hỏi đáp công khai
 
@@ -807,7 +809,7 @@ Nhãn của nút chính (`CTA`), thêm cho đủ; loại lạ thì «Xem»:
 | # | Lỗi | Sửa thành |
 | --- | --- | --- |
 | S09-13 (F-70) | Chấm ở mọi hàng | chỉ khi `tone` đỏ hoặc hổ phách. «Đang diễn ra» là chữ xanh |
-| S09-14 (F-71) | Placeholder `AN7K2MQ`, câu «Mã gồm 7 chữ và số.» | placeholder `Ví dụ: ABC1234`, câu C-1 |
+| S09-14 (F-71) | Placeholder `AN7K2MQ`, câu «Mã gồm 7 chữ và số.» | placeholder `Ví dụ: ABC2345` (P-11-180), câu C-1 |
 | S09-15 | `/join`: dòng trợ giúp «7 ký tự, không có 0, O, 1, I, L.» | thay bằng câu C-1; gõ ký tự không hợp lệ thì hệ thống bỏ như hiện nay; mã sai báo lỗi tại ô |
 | S09-16 (F-69) | Lời chào nhỏ | theo token mới; không đổi bố cục |
 
@@ -858,7 +860,7 @@ Một PR lớn, được tách thành **ba PR con** theo nhóm, vì không chạ
 
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
 | --- | --- | --- | --- | --- |
-| S11-1 (F-76) | `assignments/StudentAssignmentList.tsx` | nút đỏ ở mọi hàng cần nộp | cả hàng là liên kết có `›`. Chỉ bài **chưa nộp có hạn gần nhất chưa qua** có nút chính «Nộp bài»; mọi bài đều quá hạn thì bài quá hạn gần nhất. Nhóm khác không nút | `student__assignments` |
+| S11-1 (F-76) | `assignments/StudentAssignmentList.tsx` | nút đỏ ở mọi hàng cần nộp | cả hàng là liên kết có `›`. Chỉ bài **chưa nộp có hạn gần nhất chưa qua** có nút chính «Nộp bài». Bài quá hạn chỉ mở chi tiết qua liên kết của hàng, không có nút «Nộp bài» ở danh sách (P-11-183). Nhóm khác không nút. | `student__assignments` |
 | S11-2 | như trên | hạn nộp | «Hạn Thứ Hai, 21/09 · 14:00 · còn 2 ngày»; quá hạn: chữ đỏ «Quá hạn 1 ngày» | |
 | S11-3 (F-77) | `assignments/StudentAssignment.tsx`, `.module.css` | đề 14 px, dòng dài | thân đề 16, rộng tối đa 72ch. Hạn, điểm tối đa, số lần nộp thành `DefinitionList columns={2}` ngay dưới tiêu đề | `student__assignments_<id>` |
 | S11-4 (F-77) | như trên | vùng thả nền hồng, trạng thái trôi dưới nút | vùng thả: viền đứt `control-border`, nền trong suốt; đang kéo: viền `ink`, nền `surface-subtle`. Trạng thái nộp đứng cạnh tiêu đề «Bài nộp của bạn» (`PanelSection action`), vẫn `role="status"` | |
@@ -902,7 +904,7 @@ Tệp: `chat/RealChat.tsx`, `ChatSessionSheet.tsx`, `ChatScreen.module.css`, `Re
 
 ### 6.12 PR-14: Cấu hình AI (#43 đã vào `main`, đọc mã từ `4ea50e8a`)
 
-Tệp: `settings/llm/ProviderSection.tsx`, `DecisionSection.tsx`, `RoutesSection.tsx`, `UsageSection.tsx`, `labels.ts`, `llm.module.css`. Ảnh trước: `admin__settings_llm`, `teacher__settings_llm`. Việc 8c thêm chỗ nhập khoá trên trang này: **đọc lại màn sau khi #43 lên `main`** rồi mới làm.
+Tệp: `settings/llm/ProviderSection.tsx`, `ProviderForm.tsx`, `DecisionSection.tsx`, `DecisionExtras.tsx`, `RoutesSection.tsx`, `UsageSection.tsx`, `labels.ts`, `llm.module.css`. Ảnh trước: `admin__settings_llm`, `teacher__settings_llm`. Việc 8c **đã có** ở #43: mô hình quyết định dùng chung biểu mẫu và danh sách nhà cung cấp, không còn biểu mẫu riêng trong `DecisionSection.tsx`.
 
 | # | Lỗi | Sửa thành |
 | --- | --- | --- |
@@ -955,9 +957,9 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Thi code, chấm code | trống, đang chạy, sai, đúng, lỗi biên dịch | `exam/take/Code*.tsx` | 11 |
 | Kết quả bài thi, phúc khảo (SV) | có điểm, chưa công bố, đã gửi phúc khảo | `exam/results/StudentResult.tsx` | 11 |
 | Soạn đề, xem trước | nháp, đã lên lịch, đang mở | `exam/Exam{Editor,Items,Info,Preview}.tsx` | 10a |
-| Làm bài luyện, kết quả luyện | đúng, sai, câu cuối | `practice/[attemptId]` | 06 |
+| Làm bài luyện, kết quả luyện | đúng, sai, câu cuối | `practice/PracticeRun.tsx`, `practice/PracticeResult.tsx` | 06 |
 | Hồ sơ sinh viên | bốn tab, có ghi chú, có cảnh báo | `students/RealProfile.tsx`, `ProfileNotes.tsx`, `ProfileOutreach.tsx` | 10a |
-| Tạo và sửa bài tập | mới, có lỗi ô, có bộ test | `assignments/AssignmentDrawer.tsx`, `CodePanel.tsx` | 10a |
+| Tạo và sửa bài tập | mới, có lỗi ô, có bộ test (nếu màn có phần đó) | `assignments/AssignmentDrawer.tsx`; phần quản lý bộ test câu lập trình ở `questions/CodePanel.tsx` | 10a |
 | Duyệt bài | có cờ chèn lệnh, hai lượt lệch điểm, đã duyệt | `grading/SubmissionReview.tsx` | 10a |
 | Sổ điểm có dữ liệu | thiếu điểm, xung đột ô, đã chốt | `gradebook/*` | 10b |
 | Lỗ hổng có báo cáo | có chủ đề, có so sánh | `insights/KnowledgeGap.tsx` | 10c |
@@ -1085,7 +1087,7 @@ Luật: chỉ đổi **giá trị** theo bảng này, ghi mã mục SRS trong co
 | `panels.spec.ts` 33–66 | token (a), bóng, bo 14, đệm 24 | xám mới, `box-shadow: none`, bo 12, đệm 24 | 01, 02 |
 | `panels.spec.ts` 122–158 | nền đầu bảng, ô soạn, ghi đè năm token | bỏ token bóng khỏi ca ghi đè; còn lại giữ | 01 |
 | `panels.spec.ts` ~708 | đỏ < 8 % | **giữ** | – |
-| `panels.spec.ts` 413, 662; `today.spec.ts` 70, 256 | chữ cũ ở dữ liệu giả, `AN7K2MQ` | chữ mới (4.3, C-1) | 00, 09 |
+| `panels.spec.ts:413`; `today.spec.ts:256,342`; `support/screens.ts:28` | chữ cũ ở dữ liệu giả | chữ ở 4.3. Giữ test `today.spec.ts:70` đọc mã URL và `panels.spec.ts:662` kiểm không lộ mã. | 00 |
 | `shell.spec.ts` 85–98, 554–568 | vạch đỏ 2 px, nền `surface-subtle`, tương phản vòng đỏ | không vạch; nền `surface-strong`; vòng mực ≥ 3 : 1 | 01, 09 |
 | `support/frame.ts` W5 | cột = `innerWidth − 24` | `− 32` | 02 |
 | `support/frame.ts` P1 | đệm 16 khi hẹp | 0 khi hẹp; thêm: viền 0 | 02 |
