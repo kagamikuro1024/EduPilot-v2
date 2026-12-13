@@ -111,6 +111,11 @@ func ParseBonus(raw json.RawMessage) (BonusRule, *ParamError) {
 	return BonusRule{Applicable: true, PerSpeak: per, Cap: cp}, nil
 }
 
+// AbsencePenalty tính phần điểm trừ do vắng không phép, không gồm các khoản trừ khác.
+func AbsencePenalty(absent, free int, per decimal.Decimal) decimal.Decimal {
+	return decimal.NewFromInt(int64(max(0, absent-free))).Mul(per)
+}
+
 // ParsePenalty: {source:"ABSENCE", free:2, per:"0.5"}.
 func ParsePenalty(raw json.RawMessage) (PenaltyRule, *ParamError) {
 	var p struct {

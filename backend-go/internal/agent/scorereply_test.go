@@ -168,9 +168,15 @@ func TestL39PersonalLimits(t *testing.T) {
 	text := "Điểm giữa kỳ và cuối kỳ, điểm nào của em cao hơn?"
 	out := r.respond(t, text)
 	require.True(t, strings.HasPrefix(out.Canned, "Chưa đủ điểm đã công bố để so sánh."), out.Canned)
+	for _, query := range []string{"Cho em số điểm giữa kỳ và cuối kỳ", "Cho em số điểm và số tuần của lớp"} {
+		out = r.respond(t, query)
+		require.True(t, strings.HasPrefix(out.Canned, "Điểm của bạn:"), out.Canned)
+		require.NotContains(t, out.Canned, "để so sánh")
+		require.Contains(t, out.Canned, "Thi cuối kỳ: chưa công bố")
+	}
 	src.summary = strings.Replace(src.summary, `"status":"PENDING"`, `"status":"PUBLISHED","score":"9.25"`, 1)
 	out = r.respond(t, text)
-	require.True(t, strings.HasPrefix(out.Canned, "Điểm thi cuối kỳ cao hơn giữa kỳ 0,5 điểm."), out.Canned)
+	require.True(t, strings.HasPrefix(out.Canned, "Điểm thi cuối kỳ cao hơn giữa kỳ là 0,5 điểm."), out.Canned)
 	text = "Em có thể vắng thêm mấy buổi?"
 	src.summary = strings.Replace(src.summary, `"absent":3`, `"absent":2`, 1)
 	out = r.respond(t, text)
@@ -191,6 +197,22 @@ func TestL39PersonalLimits(t *testing.T) {
 	out = r.respond(t, text)
 	require.True(t, strings.HasPrefix(out.Canned, "Chưa đủ thông tin để tính số lần phát biểu còn lại."), out.Canned)
 	require.Zero(t, g.calls.Load())
+}
+
+func TestL39ReportsOtherPenaltyBeyondAbsences(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ summary, want string }{
+		{`{"status":"IN_PROGRESS","penalty":{"value":"0.75","absent":2,"free":2,"per":"0.5"}}`,
+			"Hiện bạn chưa bị trừ điểm do vắng không phép. Tổng điểm trừ đang ghi là 0,75."},
+		{`{"status":"FINAL","penalty":{"value":"1.25","absent":3,"free":2,"per":"0.5"}}`,
+			"Hiện bạn bị trừ 0,5 điểm do vắng không phép. Tổng điểm trừ đang ghi là 1,25."},
+	} {
+		r, src, g := scoreRig(t)
+		src.summary = tc.summary
+		out := r.respond(t, "Em vắng vậy có bị trừ điểm không?")
+		require.True(t, strings.HasPrefix(out.Canned, tc.want), out.Canned)
+		require.Zero(t, g.calls.Load())
+	}
 }
 
 // TestWhatIfReadsScoresFromText: Go đọc giả định từ câu chữ; số thứ tự bài / tuần không bị nhầm thành điểm; thiếu thành phần thì hỏi lại.

@@ -50,7 +50,7 @@ var (
 	reAskTotal      = regexp.MustCompile(`\b(tong ket|hoc phan|xep loai|diem chu|chu gi|qua mon|truot mon|gpa)\b`)
 	reAskAll        = regexp.MustCompile(`\b(tung|cac|het|tat ca|liet ke|bang diem|thanh phan)\b`)
 	reAskWhy        = regexp.MustCompile(`\b(sao|vi sao|tai sao|cach tinh|tinh the nao|thap)\b`)
-	reCompareScores = regexp.MustCompile(`\b(so (sanh|giup|diem|tuan)|cao hon|thap hon|bang nhau|tien bo|chenh)\b`)
+	reCompareScores = regexp.MustCompile(`\b(so (sanh|giup)|cao hon|thap hon|bang nhau|tien bo|chenh)\b`)
 )
 
 // componentAsked: thành phần có được nêu tên trong câu không (so tên của lớp và các cách gọi chung).
@@ -164,7 +164,7 @@ func compareSameScale(left, right string, a, b decimal.Decimal) string {
 	if delta.IsNegative() {
 		left, right = right, left
 	}
-	return fmt.Sprintf("Điểm %s cao hơn %s %s điểm.", left, right, viNum(delta.Abs()))
+	return fmt.Sprintf("Điểm %s cao hơn %s là %s điểm.", left, right, viNum(delta.Abs()))
 }
 
 func failureWithScore(reason, score string) string {
@@ -322,6 +322,7 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 	}
 	var lead string
 	remaining := penalty.Free - penalty.Absent
+	absences := grade.AbsencePenalty(penalty.Absent, penalty.Free, per)
 	switch {
 	case reAskMoreAbsence.MatchString(s):
 		if remaining > 0 {
@@ -329,10 +330,13 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 		} else {
 			lead = "Bạn không còn buổi vắng không phép nào được miễn trừ điểm."
 		}
-	case remaining < 0:
-		lead = "Hiện bạn bị trừ " + viNum(per.Mul(decimal.NewFromInt(int64(-remaining)))) + " điểm do vắng không phép."
+	case absences.IsPositive():
+		lead = "Hiện bạn bị trừ " + viNum(absences) + " điểm do vắng không phép."
 	default:
 		lead = "Hiện bạn chưa bị trừ điểm do vắng không phép."
+	}
+	if total, err := decimal.NewFromString(penalty.Value); err == nil && !total.Equal(absences) {
+		lead += " Tổng điểm trừ đang ghi là " + viNum(total) + "."
 	}
 	out += fmt.Sprintf(" Vắng không phép quá %d buổi thì mỗi buổi trừ %s điểm.", penalty.Free, vi(penalty.Per))
 	if strings.Contains(s, "cam thi") {

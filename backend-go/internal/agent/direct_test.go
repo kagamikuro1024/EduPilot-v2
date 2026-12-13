@@ -68,8 +68,8 @@ func TestL39ComparePublishedExams(t *testing.T) {
 	for _, tc := range []struct {
 		text, label, lead, also string
 	}{
-		{"So giúp em điểm bài tuần 2 với tuần 6, tiến bộ bao nhiêu?", "DIEM_HOC_PHAN", "Điểm tuần 6 cao hơn tuần 2 2,5 điểm.", "Tuần 2: 7,5/10; tuần 6: 10/10."},
-		{"So sánh điểm bài tuần 6 và tuần 2 của em?", "DIEM_BAI_THI", "Điểm tuần 6 cao hơn tuần 2 2,5 điểm.", "Tuần 6: 10/10; tuần 2: 7,5/10."},
+		{"So giúp em điểm bài tuần 2 với tuần 6, tiến bộ bao nhiêu?", "DIEM_HOC_PHAN", "Điểm tuần 6 cao hơn tuần 2 là 2,5 điểm.", "Tuần 2: 7,5/10; tuần 6: 10/10."},
+		{"So sánh điểm bài tuần 6 và tuần 2 của em?", "DIEM_BAI_THI", "Điểm tuần 6 cao hơn tuần 2 là 2,5 điểm.", "Tuần 6: 10/10; tuần 2: 7,5/10."},
 		{"Điểm bài tuần 2 và tuần 8 của em có bằng nhau không?", "DIEM_BAI_THI", "Hai điểm bằng nhau.", "Tuần 2: 7,5/10; tuần 8: 7,5/10."},
 		{"So sánh điểm bài tuần 2 và tuần 9 của em?", "DIEM_BAI_THI", "Bài tuần 9 có tỷ lệ điểm cao hơn bài tuần 2.", "Tuần 2: 7,5/10; tuần 9: 5/5."},
 		{"So giúp em điểm bài tuần 2 với tuần 3?", "DIEM_HOC_PHAN", "Chưa có điểm bài thi tuần 3 để so sánh.", ""},
