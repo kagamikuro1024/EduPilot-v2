@@ -232,6 +232,7 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 | Hết lượt của người tag, hoặc hết 10 câu AI của câu hỏi trong ngày | «Hết lượt AI hôm nay» | không | không |
 | Lạc đề, dưới sàn liên quan, tài liệu không có | «Không có trong tài liệu» | không | có |
 | Nhà cung cấp lỗi sau các lần thử | «AI chưa trả lời được» | có | không, hoàn lượt (Q-TH-11) |
+| AI trả lời rỗng (TLR-21) | «AI chưa trả lời được» | có, trừ lượt mới | có, không hoàn |
 | Hết trần chung của hệ thống | «AI chưa trả lời được» | có | không |
 
 - AC11 (thử lại). Given «AI chưa trả lời được» When người đã tag bấm `Thử lại` Then chạy lại đúng bài đó, trừ một lượt, vẫn theo AC3; người khác bấm qua API → `403`.

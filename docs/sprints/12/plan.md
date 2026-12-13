@@ -88,12 +88,14 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Tag | tìm không dấu, trùng tên, dưới 2 ký tự; 5 và 6 người; mã bịa, lớp khác; tên gõ tay; tag kèm hỏi điểm, và câu học tập dễ bị chặn nhầm như «quan điểm của @bạn» (TLR-3); tự gõ `@{1}` trong đoạn mã (TLR-9); sửa thêm, bớt, đổi chỗ hai tag (TLR-8); đổi tên; rời lớp; hơn 30 lần mỗi phút | 2 |
 | Tag, hiển thị | dấu `@{1}` không lộ ở danh sách, câu hỏi tương tự, hàng chờ, ô sửa, tri thức, báo cáo lớp (TLR-10) | 2 |
 | `@AI` | trả lời đúng nhánh; nối tiếp; hai người cùng tag; tag hai lần; câu hỏi mới có `@AI`; sửa thêm `@AI`; xoá trước, trong, sau khi AI chạy; sửa lúc AI đang sinh (TLR-18); tag khi giảng viên đang tải PDF lớn (TLR-14) | 3 |
-| `@AI` không trả lời | hết 5 lượt; hết 10 câu; lạc đề; nhà cung cấp lỗi; hết trần; Redis lỗi; kẹt quá 10 phút (TLR-13); `Thử lại`, bấm đúp; tag rồi xoá liên tục không lách được trần (TLR-2) | 3 |
+| `@AI` không trả lời | hết 5 lượt; hết 10 câu; lạc đề; nhà cung cấp lỗi; AI trả lời rỗng (không hoàn lượt, TLR-21); hết trần; Redis lỗi; kẹt quá 10 phút (TLR-13); `Thử lại`, bấm đúp; tag rồi xoá liên tục không lách được trần (TLR-2) | 3 |
 | Liêm chính | câu khái niệm trả lời đủ; xin lời giải chỉ gợi ý; cổng không chắc thì gợi ý | 3 |
 | Chèn lệnh | lệnh nằm ở bài của **người khác**, ở câu hỏi gốc, ở tài liệu | 3 |
 | Nhiều câu AI | xác nhận câu cũ khi có câu mới đang chờ; loại một câu; sửa câu hỏi; sửa bài đã tag sau khi câu AI được xác nhận (TLR-18); câu hỏi tương tự (TLR-11); số chờ ở chuông và «Hôm nay» | 3 |
 | Quyền | mọi đường mới × STUDENT, TA, TEACHER, ADMIN, ngoài lớp, `PENDING`, `REMOVED` | mỗi đợt |
 | Giao diện | 1440 px, 375 px; bàn phím; bàn phím ảo không che gợi ý; không câu giải thích, không từ kỹ thuật | mỗi đợt |
+
+**Bộ câu riêng cho luật tag (TLR-3).** PM giao QC soạn khi vào đợt 2b: câu phải chặn và câu học tập phải qua, QC không xem 23 câu của BA. Lý do: BA chỉnh luật theo chính 23 câu đó nên kết quả 23/23 không phải tỷ lệ đúng thật.
 
 ## 6. Rủi ro
 

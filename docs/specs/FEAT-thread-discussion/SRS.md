@@ -197,6 +197,7 @@ flowchart TD
 | E23 | Việc AI thất lạc, bài `PENDING` quá 10 phút (TLR-13) | đọc ra như `LLM_UNAVAILABLE`; `Thử lại` hoàn lượt cũ rồi giữ lượt mới | «AI chưa trả lời được», `Thử lại` |
 | E24 | Sửa bài lúc AI đang sinh chữ (TLR-18) | sinh lại tối đa một lần, không trừ thêm lượt | câu trả lời khớp chữ mới |
 | E25 | Ghi thông báo lỗi (TLR-16) | chỉ bỏ phần thông báo, bài vẫn lưu | bài đăng bình thường |
+| E26 | AI trả lời rỗng (TLR-21) | `SKIPPED`, `LLM_UNAVAILABLE`, không tự sinh lại, không hoàn lượt | «AI chưa trả lời được», `Thử lại` |
 
 ## 4. Yêu cầu chức năng
 
@@ -303,8 +304,9 @@ Hệ quả cần nhớ: **câu AI đầu = câu AI có `parent_id IS NULL`**; kh
 | `QUOTA` | hết 5 lượt của người tag | «Hết lượt AI hôm nay» | không | không giữ |
 | `THREAD_CAP` | câu hỏi đủ 10 câu AI trong ngày | «Hết lượt AI hôm nay» | không | không giữ |
 | `OUT_OF_SCOPE` | cổng D2 chắc chắn ngoài phạm vi, luật nhờ làm hộ, hoặc model trả mã ngoài phạm vi | «Không có trong tài liệu» | không | không |
-| `NO_CONTEXT`, `LOW_SCORE` | tài liệu không có, hoặc dưới sàn. AI trả lời rỗng cũng ghi `LOW_SCORE` và kết thúc ngay, không sinh lại (TLR-21) | «Không có trong tài liệu» | không | không |
+| `NO_CONTEXT`, `LOW_SCORE` | tài liệu không có, hoặc dưới sàn. | «Không có trong tài liệu» | không | không |
 | `LLM_UNAVAILABLE` | nhà cung cấp lỗi sau lần thử cuối; không đọc được hạn mức; `PENDING` quá 10 phút (TLR-13, chỉ khi đọc ra) | «AI chưa trả lời được» | có | có, nếu đã giữ |
+| `LLM_UNAVAILABLE` | AI trả lời **rỗng**: lỗi phía AI, kết thúc ngay, không tự sinh lại (TLR-21) | «AI chưa trả lời được» | có, trừ lượt mới | **không** |
 | `SYSTEM_CAP` | hết trần hệ thống | «AI chưa trả lời được» | có | có |
 
 Không đọc được hạn mức (Redis lỗi) ghi `LLM_UNAVAILABLE`, không ghi `QUOTA`, để người dùng thử lại được.
@@ -423,7 +425,8 @@ Thao tác trên **một** câu AI (xác nhận, sửa, loại, ẩn, bỏ ẩn) 
 | Xoá bài khi `ai_started_at` rỗng | có |
 | Xoá bài khi `ai_started_at` đã có (T-7) | không |
 | `PENDING` quá 10 phút | có, kể cả khi `ai_started_at` đã có (TLR-13). Hoàn lúc bấm `Thử lại`, trước khi giữ lượt mới |
-| Ngoài phạm vi, dưới sàn, không có tài liệu, câu trả lời rỗng | không |
+| Câu trả lời rỗng (TLR-21) | không; `ai_started_at` giữ nguyên, `Thử lại` trừ một lượt mới |
+| Ngoài phạm vi, dưới sàn, không có tài liệu | không |
 
 Cách hoàn: đặt `ai_quota_day = NULL` trong cùng giao dịch đổi trạng thái, lấy giá trị **cũ** rồi mới trừ ở Redis. Cách này hoàn **nhiều nhất một lần**; worker chết đúng giữa hai bước thì người dùng mất một lượt, chấp nhận được. sqlc 1.31.1 không hiểu `RETURNING old.…`, nên dùng `WITH cur AS (SELECT … FOR UPDATE) UPDATE … RETURNING cur.ai_quota_day`, kèm điều kiện `ask_state = 'PENDING'` (TLR-20).
 
@@ -787,7 +790,7 @@ Số đo phải ghi cỡ mẫu và cấu hình. Chưa có số thì ghi «chưa 
 | Tích hợp | `TestBestAnswer*`, gồm lỗi tiêm giữa hai phần của giao dịch | 03 |
 | Tích hợp | `TestMention*`, gồm mã có đuôi 12 chữ số; đổi chỗ hai tag khi sửa; dấu gõ tay (TLR-8, TLR-9) | 04 |
 | Đơn vị | `TestMentionPersonalRule`: bộ câu hai chiều (TLR-3) | 04: 10, 12 |
-| Tích hợp | `TestAskAI*`, gồm giao lại, song song, hoàn lượt, Redis lỗi, xoá trước và sau `ai_started_at`, trần câu hỏi tính cả bài đã xoá, kẹt 10 phút, sửa giữa chừng (TLR-2, 13, 18, 21) | 05 |
+| Tích hợp | `TestAskAI*`, gồm giao lại, song song, hoàn lượt, Redis lỗi, xoá trước và sau `ai_started_at`, trần câu hỏi tính cả bài đã xoá, kẹt 10 phút, sửa giữa chừng, câu trả lời rỗng (TLR-2, 13, 18, 21) | 05 |
 | Tích hợp | `TestManyAI*`: tri thức, đếm, sửa câu hỏi, câu hỏi tương tự (TLR-11) | 06 |
 | Tích hợp | `TestPostCheckUnavailable`: `FAIL_CLOSED` trả `503`, không `pii_events`, không báo riêng tư (TLR-4) | 01: 16 |
 | Bảng, **việc D2** | `TestPostGateFallbackMatrix`: sáu dòng của bảng 3.2 | 3.2 |
