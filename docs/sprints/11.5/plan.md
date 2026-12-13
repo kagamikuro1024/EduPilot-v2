@@ -87,9 +87,9 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | --- | --- | :---: | --- | --- |
 | 00 | US-UIR-00 | S | K1. **Không chờ PR nào, không chờ việc AI** | 5 chuỗi trong 4 tệp Go (SRS 4.3) |
 | 01 | US-UIR-01 | L | K1, K3. **Không chờ PR nào, không chờ việc AI** | `shared/styles/*`, `app/layout.tsx`, `shared/ui/*.css`, `shared/shell/*.css`, và CSS có đỏ ở mọi màn |
-| 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp), `RealChat.tsx` và `RealCalendar.tsx` (gỡ prop cũ) |
-| 03 | US-UIR-03 | L | 02 | `DataTable.*`, `DataTableVirtual.tsx`, `ActionList.*`, `RealStudents.tsx`, `QueueTab.tsx`, `TodayActions.tsx` (S09-8); giữ lưới Điểm danh tới 05 và kết quả thi tới 10a theo SRS 7.4 |
-| 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts` |
+| 02 | US-UIR-02 | L | 01, K4 | `shared/ui/*`, `shared/lib/datetime.ts`, nơi gọi hàm ngày giờ (26 tệp), `RealChat.tsx` và `RealCalendar.tsx` (gỡ prop cũ). Dựng và kiểm `Range` và `EmptyState.hint`; áp vào màn ở 07, 09, 11 theo SRS 5.6/5.8. |
+| 03 | US-UIR-03 | L | 02 | `DataTable.*`, `DataTableVirtual.tsx`, `ActionList.*`, `RealStudents.tsx`, `QueueTab.tsx`, `TodayActions.tsx` (S09-8). Kiểm liên kết tab «Cần xem» qua `rowHref` chung, không sửa Threads. Giữ lưới Điểm danh tới 05 và kết quả thi tới 10a theo SRS 7.4. |
+| 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts`, `usePostGate.tsx` (chỉ lời khoá). Đổi nút của tab «Câu hỏi» và đưa phân trang tab «Cần xem» vào bảng theo S04-9. |
 | 05 | US-UIR-05 | M | 03 | `features/attendance/*`, `shared/domain/AttendanceGrid.*` |
 | 06 | US-UIR-06 | M | 03 | `features/practice/*` |
 | 07 | US-UIR-07 | M | 02 | `features/members/*Settings*`, `*Section.tsx` |

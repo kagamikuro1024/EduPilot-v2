@@ -109,7 +109,7 @@ Cỡ L · PR-01
 ### US-UIR-02: Thành phần dùng chung một kiểu
 Cỡ L · PR-02
 - AC1. K1, K2, K7, K9, K10 đạt trên phần sửa; `/dev/ui` đủ trạng thái của thành phần đã đổi. Viền ô trống chưa focus đạt tương phản 3:1 ở 375 px theo 5.6.
-- AC2 (rỗng). `EmptyState` căn trái, một tiêu đề, tối đa một nút. Chỉ kiểm `EmptyState.hint` trên màn người dùng: đúng hai chỗ C-1, C-2; prop cùng tên của thành phần khác không tính.
+- AC2 (rỗng). `EmptyState` căn trái, một tiêu đề, tối đa một nút. PR-02 dựng và kiểm `hint` ở `/dev/ui`; chỉ hai mã nội dung C-1 và C-2 được dùng cho `EmptyState.hint` trên màn người dùng. PR-09 và PR-11 áp vào các màn ở 5.8. Prop cùng tên ở thành phần khác không tính (P-11-215).
 - AC3 (chưa có lớp). PR-02 sửa thành phần dùng chung theo 6.1. Từng PR của màn kiểm các trạng thái 6.1 trên màn đó.
 - AC4 (ngày giờ). Cùng mục đích, cùng cách định dạng, kể cả khi máy ở múi giờ khác. `ExamTake` chỉ hiện giờ Việt Nam ở cảnh báo sắp đóng; lịch và hạn dùng `formatFull`, việc đã xảy ra dùng `formatWhen`, ngày lịch không dịch ngày. Kiểm theo 4.2.
 - AC5 (không vỡ chỗ cũ). Xoá `bareMobile`, `barePanel`, `noDot` và `Switch.description`, gồm đường chuyển tiếp và nơi gọi trong PR-02. Khung chat bỏ hẳn ở PR-13. Không để lại prop vô tác dụng.
@@ -118,16 +118,16 @@ Cỡ L · PR-02
 Cỡ L · PR-03
 - AC1. K3, K4, K5, K6, K8 đạt.
 - AC2 (Chấm bài trên điện thoại). Given `/grading?tab=assignments` ở 390 When quét axe Then 0 lỗi `nested-interactive` (trước: có).
-- AC3 (trang 2). Given danh sách 45 dòng When bấm «Tải thêm» Then thấy dòng 31–45, vị trí cuộn giữ. Lỗi trang 2 hiện «Chưa tải được», 30 dòng đầu còn, bấm «Thử lại» tiếp tục tải (P-11-188).
+- AC3 (trang 2). Bảng thường có 45 dòng, bấm «Tải thêm» để thấy dòng 31–45 mà không mất vị trí cuộn. Bảng ảo cuộn gần cuối để tự tải, không có nút «Tải thêm». Khi trang 2 lỗi, cả hai giữ 30 dòng đầu, hiện «Chưa tải được» ở chân bảng và tải tiếp được bằng «Thử lại» (P-11-188, P-11-216).
 - AC4 (cuộn, quay lại). Mở hàng ở dòng 60 rồi bấm lùi về đúng vị trí. Khi bộ lọc phía trên đổi chiều cao, bảng vẫn cuộn đúng ở 375 px; kiểm giới hạn 1.000 dòng và ngoại lệ bảng rộng theo K6.
 - AC5 (bảng ảo). Cả `RealStudents` và `QueueTab` mở đúng trang một lần khi bấm hàng hoặc Enter trên liên kết của hàng. `QueueTab` không còn liên kết «Duyệt» trùng ở cuối hàng. Điều khiển riêng trong ô Sổ điểm giữ hành vi (P-11-190).
 - AC6 (hàng thiết lập lớp). Tab tới tiêu đề, «Xem 4 bước», các bước đã mở và «Bỏ qua» riêng. Enter trên nút chỉ mở phần bước; chọn từng bước bằng chuột hoặc phím mở đúng đích của bước, không đi theo liên kết của hàng (S09-8).
 
 ### US-UIR-04: Sinh viên đọc Hỏi đáp trên điện thoại không bị tràn và hiểu câu nào đã được xác nhận
 Cỡ M · PR-04 · làm trước Sprint 12
-- AC1. S04-1…S04-11 đạt.
-- AC2 (hai vai). Sinh viên thấy «Chờ giảng viên xác nhận», staff thấy «Chờ xác nhận» ở hàng thường, hàng ghim, bộ lọc và chi tiết. Khi có 4/5 hàng chờ (tính cả bài ghim), nhãn danh sách nằm ở dòng tổng hợp, không lặp ở hàng; dưới 80% nhãn hiện trên từng hàng chờ. Người viết ghi «Trợ lý AI».
-- AC3 (không mất chữ). Given đang gõ bình luận When tải lại Then chữ còn.
+- AC1. S04-1…S04-12 đạt.
+- AC2 (hai vai). Sinh viên thấy «Chờ giảng viên xác nhận», staff thấy «Chờ xác nhận» ở hàng thường, hàng ghim, bộ lọc và chi tiết. Khi có 4/5 hàng chờ (tính cả bài ghim), nhãn danh sách nằm ở dòng tổng hợp, không lặp ở hàng. Tải thêm thành 4/6: bỏ dòng tổng hợp, hiện lại bốn nhãn chờ. Người viết ghi «Trợ lý AI» (P-11-219).
+- AC3 (không mất chữ). Gõ bình luận rồi tải lại, chữ vẫn còn. Sinh viên có bản nháp bị khoá nút «Ẩn thông tin rồi đăng» theo S04-12: thấy đúng câu báo, đóng hộp thoại để sửa và thấy nguyên bản nháp (P-11-218).
 
 ### US-UIR-05: Giảng viên điểm danh một lượt, nút việc tiếp theo luôn ở cùng chỗ
 Cỡ M · PR-05
