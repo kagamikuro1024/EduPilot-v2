@@ -1,0 +1,25 @@
+name: tmp landing shots
+on:
+  push:
+    branches: ["tmp/landing-shots*"]
+jobs:
+  shots:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/fe-setup
+        with:
+          browsers: "true"
+      - run: pnpm -C frontend build
+      - name: shots
+        working-directory: frontend
+        run: |
+          (pnpm exec next start -p 3310 > /tmp/next.log 2>&1 &)
+          for i in $(seq 1 30); do curl -sf http://localhost:3310/login >/dev/null && break; sleep 2; done
+          node shots.tmp.mjs ../shots
+      - uses: actions/upload-artifact@v5
+        if: always()
+        with:
+          name: shots
+          path: shots
