@@ -1,6 +1,8 @@
 # Bộ tệp triển khai EduPilot
 
-Máy thử hiện tại dùng alias `oracle-temp` và phục vụ [edupilotvn.app](https://edupilotvn.app). Chỉ dev áp bản mới sau khi PM cho phép từng lần, theo `BAN-GIAO-DEV.md` nội bộ. Không sửa mã trực tiếp trên máy thử. Mac của đội không chạy Docker; test Go cần cơ sở dữ liệu và ảnh mốc dùng CI Linux. Xem [bối cảnh của đội](../docs/team/CONTEXT.md).
+Máy thử hiện tại dùng alias `oracle-temp` và phục vụ [edupilotvn.app](https://edupilotvn.app). Chỉ dev áp bản mới sau khi PM cho phép từng lần, theo `BAN-GIAO-DEV.md` nội bộ. Không sửa mã trực tiếp trên máy thử. Mac của đội không chạy Docker.
+
+Các test Go chỉ cần Postgres và Redis có thể chạy trong project cách ly `edupilot-thu` theo `MAY-THU.md` nội bộ, không đụng stack web. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux. Xem [bối cảnh của đội](../docs/team/CONTEXT.md).
 
 | Tệp | Việc |
 | --- | --- |

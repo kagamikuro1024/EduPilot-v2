@@ -387,7 +387,7 @@ Tóm tắt; bản đầy đủ và có hiệu lực là [`CLAUDE.md`](../CLAUDE.
 
 ## 9. Quy trình làm việc: đội agent và sprint
 
-Đội ghi việc và kết quả trong tệp, dùng `hc` để liên lạc ([quy trình đội](team/README.md)). Trước khi làm, đọc [bối cảnh](team/CONTEXT.md) về CI, quyền áp lên máy thử và quy tắc commit. Các lệnh Docker trong hướng dẫn phát triển dành cho môi trường độc lập có Docker, không chạy trên Mac của đội hoặc máy thử.
+Đội ghi việc và kết quả trong tệp, dùng `hc` để liên lạc ([quy trình đội](team/README.md)). Trước khi làm, đọc [bối cảnh](team/CONTEXT.md) về CI, quyền áp lên máy thử và quy tắc commit. Không dùng lệnh Docker trong hướng dẫn này trên Mac của đội hay stack web đang chạy. Trên máy thử, chỉ chạy test Go cần Postgres và Redis trong project cách ly `edupilot-thu`, theo `MAY-THU.md` nội bộ. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux.
 
 | Vai | Việc | Sửa được |
 | --- | --- | --- |
