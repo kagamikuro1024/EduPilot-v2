@@ -68,9 +68,14 @@ func (q *Queries) ChatDocumentUsable(ctx context.Context, arg ChatDocumentUsable
 
 const chatHistory = `-- name: ChatHistory :many
 select m.role, m.content, m.created_at,
-  (coalesce(m.intent, (select a.intent from chat_messages a where a.session_id = m.session_id and a.reply_to = m.id order by a.created_at desc, a.id desc limit 1), '')
-    in ('PERSONAL_GRADE', 'PERSONAL_ATTENDANCE', 'PERSONAL_PARTICIPATION', 'WHAT_IF_GRADE', 'PERSONAL_EXAM_SCORE', 'PERSONAL_ASSIGNMENT'))::bool as personal
+  (coalesce(m.intent, reply.intent, '') in ('PERSONAL_GRADE', 'PERSONAL_ATTENDANCE', 'PERSONAL_PARTICIPATION', 'WHAT_IF_GRADE', 'PERSONAL_EXAM_SCORE', 'PERSONAL_ASSIGNMENT'))::bool as personal,
+  (coalesce(m.intent, reply.intent, '') = 'OTHER_PERSON')::bool as other_person
 from chat_messages m
+left join lateral (
+  select a.intent from chat_messages a
+  where a.session_id = m.session_id and a.reply_to = m.id and a.role = 'ASSISTANT'
+  order by a.created_at desc, a.id desc limit 1
+) reply on m.role = 'USER'
 where m.session_id = $1 and m.stream_status = 'DONE' and (m.created_at, m.id) < ($2::timestamptz, $3::uuid)
   and (m.intent is null or m.intent not in ('STAFF_ANSWER', 'ESCALATION_FOLLOWUP', 'COURSE_INFO', 'MY_PROFILE')) -- hai loại cuối chứa tên giảng viên / thông tin cá nhân: không đưa vào lời nhắc của lượt sau
 order by m.created_at desc, m.id desc
@@ -85,10 +90,11 @@ type ChatHistoryParams struct {
 }
 
 type ChatHistoryRow struct {
-	Role      ChatRole
-	Content   string
-	CreatedAt time.Time
-	Personal  bool
+	Role        ChatRole
+	Content     string
+	CreatedAt   time.Time
+	Personal    bool
+	OtherPerson bool
 }
 
 // Các lượt gần nhất ĐÃ XONG trước tin hiện tại (mới nhất trước; người gọi đảo lại).
@@ -112,6 +118,7 @@ func (q *Queries) ChatHistory(ctx context.Context, arg ChatHistoryParams) ([]Cha
 			&i.Content,
 			&i.CreatedAt,
 			&i.Personal,
+			&i.OtherPerson,
 		); err != nil {
 			return nil, err
 		}

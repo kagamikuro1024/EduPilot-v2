@@ -1,10 +1,12 @@
 package agent
 
 import (
+	"context"
 	"regexp"
 	"strings"
 
 	"github.com/edupilot/backend-go/internal/auth"
+	"github.com/edupilot/backend-go/internal/llm"
 )
 
 // Câu nối tiếp («Cho ví dụ đi», «Còn loại thứ hai thì sao?») không mang đủ chủ đề nên nhúng một mình thường dưới sàn. Luật ở đây CỐ Ý hẹp: ghép câu trước cho mọi câu ngắn
@@ -23,6 +25,22 @@ var (
 	// Từ đệm của câu nối tiếp (đã bỏ dấu).
 	reFollowFill = regexp.MustCompile(`^(a|u|da|roi|con|the|vay|thi|sao|la|gi|nao|co|khong|cho|em|minh|toi|ban|xin|hay|di|nhe|nha|voi|ve|cua|no|cai|dieu|y|phan|cach|loai|buoc|truong|hop|do|nay|kia|tren|lai|thu|nhat|hai|ba|tu|o|vua|noi|tiep|theo|giai|thich|them|ro|hon|chi|tiet|ngan|gon|de|hieu|cu|tai|vi|du|mot|vai|duoc|khac|nhau|dung|va|chut|nua|\d+)$`)
 )
+
+func (a *Analyzer) withoutUnmaskedNames(ctx context.Context, tc TrustedContext, messages []llm.Message) []llm.Message {
+	for i, m := range messages {
+		if a.unmaskedName(ctx, tc, m.Content) {
+			clean := make([]llm.Message, 0, len(messages)-1)
+			clean = append(clean, messages[:i]...)
+			for _, later := range messages[i+1:] {
+				if !a.unmaskedName(ctx, tc, later.Content) {
+					clean = append(clean, later)
+				}
+			}
+			return clean
+		}
+	}
+	return messages
+}
 
 // followUpOf trả câu hỏi gốc gần nhất nếu in.Text là câu nối tiếp của nó; "" nếu câu tự đứng được hoặc phiên chưa có câu hỏi nào.
 func followUpOf(in Input) string {

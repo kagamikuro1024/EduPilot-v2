@@ -415,7 +415,9 @@ func (s *Service) history(ctx context.Context, r *run) (hist, prior []llm.Messag
 	}
 	for _, row := range rows {
 		if row.Role == store.ChatRoleUSER {
-			if r.user.CreatedAt.Sub(row.CreatedAt) <= 30*time.Minute {
+			if row.OtherPerson {
+				previous.Discard = true
+			} else if r.user.CreatedAt.Sub(row.CreatedAt) <= 30*time.Minute {
 				previous = agent.PreviousTurn{Text: row.Content, Personal: row.Personal}
 			}
 			break
@@ -423,6 +425,9 @@ func (s *Service) history(ctx context.Context, r *run) (hist, prior []llm.Messag
 	}
 	hist, prior = make([]llm.Message, 0, len(rows)), make([]llm.Message, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
+		if rows[i].OtherPerson {
+			continue
+		}
 		m := llm.Message{Role: "user", Content: rows[i].Content}
 		if rows[i].Role == store.ChatRoleASSISTANT {
 			m.Role = "assistant"

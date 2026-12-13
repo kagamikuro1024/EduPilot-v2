@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/edupilot/backend-go/internal/agent"
@@ -77,7 +78,14 @@ func TestRouteDecisionTable(t *testing.T) {
 			if tc2.wantPath != "" {
 				wantPaths = []string{tc2.wantPath}
 			}
-			require.Equal(t, wantPaths, audit.DecidePaths(gw), "cascade_path ở llm_audit")
+			if tc2.mode == "timeout" {
+				// Người gọi không đợi worker ghi audit sau hạn Jev; vẫn phải có đúng một dòng fallback.
+				require.EventuallyWithT(t, func(ct *assert.CollectT) {
+					assert.Equal(ct, wantPaths, audit.DecidePaths(gw), "cascade_path ở llm_audit")
+				}, time.Second, 5*time.Millisecond)
+			} else {
+				require.Equal(t, wantPaths, audit.DecidePaths(gw), "cascade_path ở llm_audit")
+			}
 			require.Equal(t, tc2.want, got.Intent)
 			require.Equal(t, tc2.wantOther, got.OtherPerson)
 			require.Equal(t, tc2.wantCalls, ctl.Decisions())

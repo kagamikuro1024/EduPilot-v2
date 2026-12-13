@@ -69,6 +69,7 @@ type Input struct {
 type PreviousTurn struct {
 	Text     string
 	Personal bool
+	Discard  bool // gần nhất bị từ chối hỏi hộ: không dùng và không lùi tin cũ hơn
 }
 
 // Outcome là kết quả định tuyến. Đúng một trong: Canned (câu mẫu, 0 lời gọi LLM) hoặc Stream (một lần sinh chữ).
@@ -96,7 +97,15 @@ type Outcome struct {
 
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
 func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outcome, error) {
-	prev := followUpOf(in) // "" = câu tự đứng được
+	if in.Previous.Text != "" && (DetectIntent(in.Previous.Text) == IntentCrisis || a.An.unmaskedName(ctx, tc, in.Previous.Text)) {
+		in.Previous = PreviousTurn{Discard: true}
+	}
+	in.History = a.An.withoutUnmaskedNames(ctx, tc, in.History)
+	in.Prior = a.An.withoutUnmaskedNames(ctx, tc, in.Prior)
+	prev := ""
+	if !in.Previous.Discard {
+		prev = followUpOf(in) // "" = câu tự đứng được
+	}
 	cl, err := a.An.analyze(ctx, tc, in, prev != "")
 	if err != nil {
 		return Outcome{}, err
@@ -331,7 +340,7 @@ func (a *Agent) whatIf(ctx context.Context, tc TrustedContext, in Input, out Out
 // withKnowledge: text là phần đã trả lời xong. Câu ghép có thêm phần hỏi kiến thức thì truy xuất và sinh chữ cho riêng phần đó; model không nhận text.
 func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, out Outcome, text string) (Outcome, error) {
 	rest := knowledgePart(in.Text)
-	if rest == "" || a.Rag == nil {
+	if out.Class.localOnly || rest == "" || a.Rag == nil {
 		out.Canned = text
 		return out, nil
 	}
@@ -387,7 +396,7 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 	out.Hits = hits
 	if (r.intent == "" && a.Sim.Below(hits)) || (r.intent != "" && r.below(hits)) {
 		out.NoContext, out.Canned, out.CacheKey = true, ReplyNoContext, ""
-		if r.label == "KHAC" || r.intent != "" && r.scope < 0.30 {
+		if r.label == "KHAC" || r.intent != "" && r.scope < routingScopeMin {
 			out.Canned = offTopicReply(in)
 		}
 		return out, nil

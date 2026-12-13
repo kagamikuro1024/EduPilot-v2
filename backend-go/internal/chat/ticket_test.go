@@ -221,6 +221,31 @@ func TestDecisionPriorUsesOnlyRecentStudentTurn(t *testing.T) {
 	require.Equal(t, agent.PreviousTurn{}, got)
 }
 
+func TestDecisionPriorDropsDeniedTurnWithoutBacktracking(t *testing.T) {
+	r := newRig(t)
+	_, _, err := r.send(r.student, r.sess, "TCP là gì?")
+	require.NoError(t, err)
+	r.svc.Wait()
+	r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+		return agent.Outcome{Plan: agent.IntentOtherPerson, Canned: agent.ReplyOtherPerson}, nil
+	}
+	_, _, err = r.send(r.student, r.sess, "Điểm của bạn Nham là bao nhiêu?")
+	require.NoError(t, err)
+	r.svc.Wait()
+
+	var got agent.Input
+	r.ag.fn = func(_ context.Context, _ agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
+		got = in
+		return agent.Outcome{Plan: agent.IntentSmalltalk, Canned: "ok"}, nil
+	}
+	_, _, err = r.send(r.student, r.sess, "Còn câu đó?")
+	require.NoError(t, err)
+	r.svc.Wait()
+	require.Equal(t, agent.PreviousTurn{Discard: true}, got.Previous)
+	require.Equal(t, []llm.Message{{Role: "user", Content: "TCP là gì?"}, {Role: "assistant", Content: "Xin chào bạn."}}, got.History)
+	require.Equal(t, got.History, got.Prior)
+}
+
 // TestLeadThenStream: câu ghép phát phần Go dựng trước rồi tới phần model viết, lưu thành một câu trả lời.
 func TestLeadThenStream(t *testing.T) {
 	r := newRig(t)

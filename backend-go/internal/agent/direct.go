@@ -249,7 +249,7 @@ var (
 	reHomework  = regexp.MustCompile(`\b(bai tap|bt) ?\d+\b`)
 	reCourseEnd = regexp.MustCompile(`\b(giua ky|cuoi ky|tong ket|qua trinh|hoc phan|gpa)\b`)
 	// Từ chung của câu hỏi và của tên bài: không giúp chọn bài.
-	reExamCommon = regexp.MustCompile(`^(bai|thi|kiem|tra|diem|tuan|so|lan|cua|em|minh|toi|duoc|may|bao|nhieu|la|thi_|da|cong|bo|chua|cho|xem|biet|hoi|ket|qua|a|the|nao|gi|nen|lam|voi|co|khong|roi|vay|nhe|ban|o|va|mon|lop|nay)$`)
+	reExamCommon = regexp.MustCompile(`^(bai|thi|kiem|tra|diem|tuan|so|lan|cua|em|minh|toi|duoc|may|bao|nhieu|la|thi_|da|cong|bo|chua|cho|xem|biet|hoi|ket|qua|a|the|nao|gi|nen|lam|voi|co|khong|roi|vay|nhe|ban|o|va|mon|lop|nay|do|nua|con|ky|giua|cuoi|tap|quiz|ve)$`)
 )
 
 // examScore trả lời điểm một bài thi. ok = false: câu không hỏi bài thi cụ thể (đi đường điểm học phần).
@@ -261,26 +261,29 @@ func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (
 	if !reExamWord.MatchString(k) {
 		return "", false, nil
 	}
-	return a.publishedExamScore(ctx, tc, k, false)
+	return a.publishedExamScore(ctx, tc, k, "")
 }
 
-func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k string, routed bool) (string, bool, error) {
+func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, prior string) (string, bool, error) {
 	all, err := a.Dir.ExamScores(ctx, tc)
 	if err != nil {
 		return "", false, fmt.Errorf("agent: điểm bài thi: %w", err)
 	}
 	got, specific := matchExams(k, all)
-	if len(got) == 0 {
-		if !routed && reCourseEnd.MatchString(k) {
+	if !specific && reCourseEnd.MatchString(k) {
+		return "", false, nil
+	}
+	if !specific && prior != "" {
+		got, specific = matchExams(prior, all)
+		if !specific && reCourseEnd.MatchString(prior) {
 			return "", false, nil
 		}
+	}
+	if len(got) == 0 {
 		if specific && len(all) > 0 {
 			return "Bài bạn hỏi chưa có điểm công bố.", true, nil
 		}
 		return "Bạn chưa có bài thi nào được công bố điểm.", true, nil
-	}
-	if !routed && !specific && reCourseEnd.MatchString(k) { // đường cũ: điểm thi cuối kỳ là thành phần học phần
-		return "", false, nil
 	}
 	if len(got) == 1 {
 		e := got[0]
@@ -368,27 +371,33 @@ func libraryTopic(text string) string {
 }
 
 var (
-	reHonorific = regexp.MustCompile(`(?:^|[^\p{L}])(?i:bạn|ban|anh|chị|chi|cậu|thằng|đứa|sinh viên|sv|của em|cua em)\s+(\p{Lu}\p{L}*)`)
+	reHonorific = regexp.MustCompile(`(?:^|[^\p{L}])(?i:bạn|ban|anh|chị|chi|cậu|thằng|đứa|sinh viên|sv|của em|cua em)\s+(\p{Lu}\p{Ll}+)`)
 	reOfLower   = regexp.MustCompile(`(?:^|[^\p{L}])(?:của|cua|cho)\s+(?:bạn|ban|cậu|thằng|đứa)\s+(\p{L}+)`)
 	reOfName    = regexp.MustCompile(`(?:^|[^\p{L}])(?:của|cua)\s+(\p{Lu}\p{Ll}+)\s*(?:$|[?.!,]|là |la |bao |được |duoc |thế |the |có |co )`)
 	reCallWord  = regexp.MustCompile(`^(oi|a|la|nhe|nha)_?$`)
-	reNotName   = regexp.MustCompile(`^(la|oi|a|nhe|nha|bao|nhu|the|co|duoc|khong|may|gi|nao|vay|thi|toi|em|minh|o|hien|dang|da|se|va|voi|roi|lop|mon|toan|ly|hoa|van|anh|bai|quy|tuan|ve|xem|tra|giup|biet)_?$`)
+	reNotName   = regexp.MustCompile(`^(la|oi|a|nhe|nha|bao|nhu|the|co|duoc|khong|may|gi|nao|vay|thi|toi|em|minh|tao|tui|to|mk|o|hien|dang|da|se|va|voi|roi|lop|mon|toan|ly|hoa|van|anh|bai|quy|tuan|ve|xem|tra|giup|biet|con|diem|de|hom|gio|buoi|nguoi|ca|ban)_?$`)
+	// Một từ làm chủ ngữ trước hành động cá nhân. Không coi từ viết tắt như TCP hay RSA là tên.
+	reNameSubject = regexp.MustCompile(`^((?:(?:ban|anh|chi|cau|thang|dua|sinh vien|sv) )?)([a-z]+) (?:(?:da|co|chua|dang) )?(?:nop|vang|nghi|phat bieu|duoc (?:may|bao nhieu) diem|bi tru diem)\b`)
 )
 
-// namesOther: câu nhắc một người khác bằng tên một âm tiết («điểm của bạn Nam») — roster chỉ nhận tên từ hai âm tiết trở lên.
-func namesOther(text string, self Self) bool {
+// hasNameHint: từ chỉ người hoặc tên đứng trước hành động cá nhân; không suy từ chữ viết hoa đứng một mình.
+func hasNameHint(text, except string) bool {
 	t := strings.TrimSpace(text)
-	own := ""
-	if f := strings.Fields(self.NameKey); len(f) > 0 {
-		own = f[len(f)-1]
-	}
 	found := func(re *regexp.Regexp, skip *regexp.Regexp) bool {
 		for _, m := range re.FindAllStringSubmatch(t, -1) {
-			if w := keyText(m[1]); w != "" && !skip.MatchString(w) && strings.TrimSuffix(w, "_") != own {
+			if w := keyText(m[1]); w != "" && strings.TrimSuffix(w, "_") != except && !skip.MatchString(w) {
 				return true
 			}
 		}
 		return false
 	}
-	return found(reHonorific, reCallWord) || found(reOfLower, reNotName) || found(reOfName, reNotName)
+	if found(reHonorific, reCallWord) || found(reOfLower, reNotName) || found(reOfName, reNotName) {
+		return true
+	}
+	if m := reNameSubject.FindStringSubmatch(keyText(t)); len(m) != 0 && m[2] != except && !reNotName.MatchString(m[2]) {
+		words := strings.FieldsFunc(t, func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
+		at := strings.Count(m[1], " ")
+		return at < len(words) && words[at] != strings.ToUpper(words[at])
+	}
+	return false
 }

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/llm"
@@ -36,7 +37,8 @@ type Classification struct {
 	Vec         []float32 // vectơ đã nhúng (nil nếu luật quyết rõ) — rag.SearchStudent dùng lại
 	OtherPerson bool
 	// HasPII: tin nhắn có PII (khác mẫu câu cá nhân) — bị che quanh LLM nên KHÔNG bao giờ vào cache câu trả lời.
-	HasPII bool
+	HasPII    bool
+	localOnly bool // nhận ra người hỏi nhưng không có cách che tên lẻ; chỉ trả bằng Go
 	// Extra: ý định cá nhân còn lại của câu ghép (xem extraPersonal); rỗng với câu một ý.
 	Extra   []Intent
 	routing routing // khác rỗng khi đã nhận đường của Jev
@@ -67,6 +69,18 @@ func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) 
 func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, followUp bool) (Classification, error) {
 	text := in.Text
 	intent := DetectIntent(text)
+	// Tên lẻ có thể nằm ngoài roster. Khi không biết chắc cách che, không đưa câu này tới nhà cung cấp.
+	if intent != IntentCrisis && a.unmaskedName(ctx, tc, text) {
+		if hasPersonalKeyword(text) {
+			self, err := a.Self.Self(ctx, tc)
+			if names := strings.Fields(self.NameKey); err == nil && len(names) > 0 && !hasNameHint(text, names[len(names)-1]) {
+				if own := PersonalIntent(text + " của em"); own != "" {
+					return Classification{Intent: own, HasPII: true, localOnly: true}, nil
+				}
+			}
+		}
+		return Classification{Intent: IntentOtherPerson, OtherPerson: true, HasPII: true}, nil
+	}
 	var routed chan routing
 	var dctx context.Context
 	var cancel context.CancelFunc
@@ -80,32 +94,11 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		dctx = llm.WithIdentity(ctx, llm.Identity{UserID: &tc.UserID, CourseID: &tc.CourseID})
 		gateOn = a.Decider.GateEffective(dctx, llm.GateRouting)
 	}
-	needsSelf := intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text))
-	var checked, namedOther bool
-	var nameErr error
-	checkName := func() (bool, error) {
-		if !checked {
-			checked = true
-			self, err := a.Self.Self(ctx, tc)
-			if err != nil {
-				nameErr = fmt.Errorf("agent: danh tính người hỏi: %w", err)
-			} else {
-				namedOther = namesOther(text, self)
-			}
-		}
-		return namedOther, nameErr
-	}
 	launch := func() {
 		if !gateOn || routed != nil {
 			return
 		}
-		if needsSelf {
-			other, err := checkName()
-			if other || err != nil {
-				return
-			}
-		}
-		dctx, cancel = context.WithCancel(dctx)
+		dctx, cancel = context.WithTimeout(dctx, 800*time.Millisecond)
 		routed = make(chan routing, 1)
 		go func(ch chan routing) { ch <- a.routeDecision(dctx, tc, in) }(routed)
 	}
@@ -141,16 +134,6 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			return out, nil
 		}
 	}
-	if needsSelf { // tên một âm tiết («bạn Nam») không có trong từ điển roster
-		other, err := checkName()
-		if err != nil {
-			return Classification{}, err
-		}
-		if other {
-			out.OtherPerson, out.Intent = true, IntentOtherPerson
-			return out, nil
-		}
-	}
 	// Câu hỏi cá nhân mà luật intent không nhận ra: dùng mẫu / độ tương đồng → hỏi điểm của mình.
 	if out.Intent == IntentCourseQA && res.Personal && res.Similarity > 0 {
 		if pi := PersonalIntent(text); pi != "" {
@@ -163,21 +146,41 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		select {
 		case got := <-routed:
 			switch {
+			case got.intent == "" || dctx.Err() != nil:
+				// Lỗi, quá hạn hoặc nhãn dưới ngưỡng: không thay luật hay sàn truy xuất.
 			case got.intent == IntentOtherPerson:
 				out.Intent, out.OtherPerson = got.intent, true
 				out.Extra = nil
-			case got.intent == "":
-				// Lỗi hoặc nhãn dưới ngưỡng: không thay luật hay sàn truy xuất.
 			case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
 				// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
 			default:
 				out.Intent, out.routing = got.intent, got
 				out.Extra = extraPersonal(text, out.Intent)
 			}
-		case <-ctx.Done():
+		case <-dctx.Done():
 		}
 	}
 	return out, nil
+}
+
+// unmaskedName chỉ bỏ dấu hiệu tên mà chính detector của gateway che được cả khoảng.
+func (a *Analyzer) unmaskedName(ctx context.Context, tc TrustedContext, text string) bool {
+	if !hasNameHint(text, "") {
+		return false
+	}
+	entities, err := a.Detector.Entities(ctx, tc.CourseID, text)
+	if err != nil || len(entities) == 0 {
+		return true
+	}
+	runes := []rune(text)
+	for _, e := range entities {
+		if e.Kind == privacy.KindName || e.Kind == privacy.KindEmail {
+			for i := e.Start; i < e.End; i++ {
+				runes[i] = '~'
+			}
+		}
+	}
+	return hasNameHint(string(runes), "")
 }
 
 func (a *Analyzer) otherPerson(ctx context.Context, tc TrustedContext, text string) (bool, error) {

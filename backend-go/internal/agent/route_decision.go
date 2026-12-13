@@ -79,6 +79,8 @@ func routeThreshold(intent Intent, configured float64) float64 {
 	return max(0.50, configured)
 }
 
+const routingScopeMin = 0.25
+
 type routing struct {
 	intent Intent
 	label  string
@@ -87,7 +89,7 @@ type routing struct {
 
 func (r routing) below(hits []rag.Hit) bool {
 	cos := BestCosine(hits)
-	return len(hits) == 0 || cos < 0.36 || (cos <= 0.52 && r.scope < 0.25)
+	return len(hits) == 0 || cos < 0.36 || (cos <= 0.52 && r.scope < routingScopeMin)
 }
 
 func personalPrevious(p PreviousTurn) bool {
@@ -113,11 +115,12 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 		llm.ChoiceQ{ID: routeQID, Text: fmt.Sprintf(routeQuestion, Cut(course, 160)), Options: routeOptions},
 		llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500))},
 	}}
-	if in.Previous.Text != "" && DetectIntent(in.Previous.Text) != IntentCrisis {
+	if in.Previous.Text != "" && !in.Previous.Discard {
 		req.Previous, req.PreviousPersonal = in.Previous.Text, personalPrevious(in.Previous)
 	}
-	ctx, cancel := context.WithTimeout(ctx, 800*time.Millisecond)
-	defer cancel()
+	if ctx.Err() != nil {
+		return routing{}
+	}
 	var out routing
 	policy := llm.DecidePolicy(func(r llm.DecideResponse, threshold float64) (llm.Verdict, bool) {
 		ch, ok := r.Choice(routeQID)

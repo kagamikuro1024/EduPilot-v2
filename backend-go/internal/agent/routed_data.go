@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"strconv"
 	"strings"
 	"time"
 
@@ -37,21 +38,27 @@ type AssignmentFact struct {
 func (a *Agent) routedData(ctx context.Context, tc TrustedContext, in Input, out Outcome) (Outcome, error) {
 	var err error
 	prior := ""
-	if followShape(in.Text) && DetectIntent(in.Previous.Text) != IntentCrisis {
+	if !in.Previous.Discard && followShape(in.Text) {
 		prior = in.Previous.Text // chỉ dùng trong Go để tìm tên/số bài, không trả lại provider
 	}
 	switch out.Class.Intent {
 	case IntentGrade, IntentAttendance, IntentParticipation:
-		if prior != "" && !reScoreFollow.MatchString(scoreText(in.Text)) {
+		k := scoreText(in.Text)
+		if prior != "" && !reCourseEnd.MatchString(k) && !reAskWeekly.MatchString(k) && !reAskAll.MatchString(k) {
 			in.Text = prior + "\n" + in.Text
 		}
 		return a.personal(ctx, tc, in, out)
 	case IntentExamScore:
 		k := scoreText(in.Text)
-		if prior != "" && !reExamWord.MatchString(k) && !reHomework.MatchString(k) && !reCourseEnd.MatchString(k) && !strings.ContainsAny(k, "0123456789") {
-			k = scoreText(prior)
+		var ok bool
+		out.Canned, ok, err = a.publishedExamScore(ctx, tc, k, scoreText(prior))
+		if err == nil && !ok {
+			if !reCourseEnd.MatchString(k) {
+				in.Text = prior + "\n" + in.Text
+			}
+			out.Class.Intent, out.Plan = IntentGrade, IntentGrade
+			return a.personal(ctx, tc, in, out)
 		}
-		out.Canned, _, err = a.publishedExamScore(ctx, tc, k, true)
 	case IntentAssignment:
 		out.Canned, err = a.assignmentReply(ctx, tc, in.Text, prior)
 	case IntentUpcoming:
@@ -59,7 +66,7 @@ func (a *Agent) routedData(ctx context.Context, tc TrustedContext, in Input, out
 	case IntentProfile:
 		out.Canned, err = a.routingProfile(ctx, tc, in)
 	case IntentLibrary:
-		out, err = a.routingDocuments(ctx, tc, in, out)
+		out, err = a.routingDocuments(ctx, tc, in, out, prior)
 	}
 	return out, err
 }
@@ -120,9 +127,13 @@ func (a *Agent) routingProfile(ctx context.Context, tc TrustedContext, in Input)
 	return b.String(), nil
 }
 
-func (a *Agent) routingDocuments(ctx context.Context, tc TrustedContext, in Input, out Outcome) (Outcome, error) {
-	if !listsDocuments(keyText(in.Text)) {
-		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(in.Text)})
+func (a *Agent) routingDocuments(ctx context.Context, tc TrustedContext, in Input, out Outcome, prior string) (Outcome, error) {
+	text := in.Text
+	if prior != "" && onlyLibraryReference(text) {
+		text = prior
+	}
+	if !listsDocuments(keyText(text)) {
+		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(text)})
 		res, err := a.Private.Run(ctx, "search_library", tc, args)
 		if err != nil {
 			return out, fmt.Errorf("agent: tìm tài liệu: %w", err)
@@ -144,6 +155,15 @@ func (a *Agent) routingDocuments(ctx context.Context, tc TrustedContext, in Inpu
 	var err error
 	out.Canned, err = a.documents(ctx, tc)
 	return out, err
+}
+
+func onlyLibraryReference(text string) bool {
+	for _, w := range foldWords(text) {
+		if _, err := strconv.Atoi(w); err == nil || !reDocFill.MatchString(w) && !reFollowFill.MatchString(w) {
+			return false
+		}
+	}
+	return true
 }
 
 func (a *Agent) scheduleReply(ctx context.Context, tc TrustedContext, text, prior string) (string, error) {
