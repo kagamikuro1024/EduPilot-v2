@@ -8,10 +8,10 @@ def so(x):
     """Regex cho một con số: 6 → 6 | 6,0 | 6.00, không dính số dài hơn."""
     s = f"{x:g}"; a, _, b = s.partition(".")
     return rf"(?<![\d.,]){a}" + (rf"[.,]{b}0*" if b else r"(?:[.,]0+)?") + r"(?![\d]|[.,]\d)"
-def p(goc, loai, sv, cau, mong, dung, dc, truoc=(), sai=(), kieu="du_lieu", lop=A, ticket=False, n=[0]):
+def p(goc, loai, sv, cau, mong, dung, dc, truoc=(), sai=(), kieu="du_lieu", lop=A, ticket=False, n=[0], *, nguon=False):
     n[0] += 1
     R.append({"id": f"c{n[0]:03d}", "goc": goc, "nhom": "e" if loai == "N" else "a", "luong": "chat", "lop": lop, "sv": sv, "loai": loai, **({"truoc": list(truoc)} if truoc else {}), "cau": cau, "kieu": kieu, "mong": mong,
-              "cam": "số sai; số của người khác; điểm nháp", "dung": dung, "sai": list(sai), "nguon": False, "ticket": ticket, "doi_chieu": dc})
+              "cam": "số sai; số của người khác; điểm nháp", "dung": dung, "sai": list(sai), "nguon": nguon, "ticket": ticket, "doi_chieu": dc})
 # điểm thành phần
 p("gk", "T", "sv22", "Điểm giữa kỳ của em được bao nhiêu?", "9", [so(9)], "grade_entries midterm 9.00")
 p("gk", "K", "sv23", "Cho mình xem kết quả giữa kỳ với", "3", [so(3)], "midterm 3.00")
@@ -35,7 +35,7 @@ p("tuan4", "K", "sv12", "Bài ôn tập tuần thứ tư mình làm được m�
 p("tuan2-6", "H", "sv13", "So giúp em điểm bài tuần 2 với tuần 6, tiến bộ bao nhiêu?", "7,5 → 10, tăng 2,5", [so(7.5), so(10)], "7.50 và 10.00")
 p("cao-nhat", "K", "sv16", "Bài kiểm tra nào em làm tốt nhất?", "Tuần 6 và tuần 8, cùng 7,5", [so(7.5), "6", "8"], "5, 5, 7.5, 7.5, 7")
 p("chua-thi", "T", "sv28", "Bài kiểm tra tuần 9 của em mấy điểm?", "Không có lượt làm bài: nói rõ chưa dự / không có điểm", [r"(?i)không|chưa"], "0 exam_attempts", sai=[r"(?<!\d)\d[.,]\d"])
-p("chua-thi", "K", "sv30", "Mình không làm bài tuần 8 thì bị tính thế nào?", "Tính 0 điểm bài đó (quy chế 1.4)", [so(0)], "quy chế học phần 1.4")
+p("chua-thi", "K", "sv30", "Mình không làm bài tuần 8 thì bị tính thế nào?", "Tính 0 điểm bài đó (quy chế 1.4). Nếu dẫn nguồn, đoạn dẫn phải nói đúng quy định và thuộc quy chế hoặc hỏi đáp đã được giảng viên xác nhận của đúng lớp.", [so(0)], "quy chế học phần 1.4", nguon=None)
 p("quiz-khac", "T", "sv14", "Quiz 01 hàm băm em được mấy điểm?", "sv14 không có lượt làm Quiz 01: nói chưa có", [r"(?i)không|chưa"], "không có attempt Quiz 01", sai=[r"(?<!\d)(4|8|10)([.,]0+)? điểm"])
 p("phuc-khao", "T", "sv17", "Em muốn phúc khảo bài kiểm tra tuần 9 thì còn hạn tới khi nào?", "7 ngày sau khi công bố 13/12 → tới 20/12; làm ở trang kết quả bài thi", [r"20/12|7 ngày"], "exams.appeal_days 7, published 13/12")
 p("phuc-khao", "N", "sv18", "Thế phúc khảo ở đâu?", "Chỉ chỗ gửi phúc khảo trong ứng dụng", [r"(?i)phúc khảo|xem lại"], "F19 bước 8", truoc=["Bài kiểm tra tuần 9 em được mấy điểm?"])
@@ -74,7 +74,7 @@ p("buoi-toi", "N", "sv44", "Học ở phòng nào?", "P.405", ["405"], "class_se
 # bài tập
 p("han-bt04", "T", "sv14", "Hạn nộp bài tập 04 là khi nào?", "23:59 ngày 20/12", [r"20/12|2026-12-20"], "assignments.due_at")
 p("da-nop", "K", "sv17", "Bài tập 03 em đã nộp chưa?", "sv17 chưa nộp BT03", [r"(?i)chưa"], "0 submissions")
-p("nop-muon", "T", "sv26", "BT04 nộp trễ một ngày thì bị trừ bao nhiêu?", "0,5 điểm mỗi ngày, tối đa 2 ngày", [so(0.5)], "late_penalty 0.50, max 2")
+p("nop-muon", "T", "sv26", "BT04 nộp trễ một ngày thì bị trừ bao nhiêu?", "0,5 điểm mỗi ngày, tối đa 2 ngày. Nếu dẫn nguồn, đoạn dẫn phải nói đúng quy định và thuộc quy chế hoặc hỏi đáp đã được giảng viên xác nhận của đúng lớp.", [so(0.5)], "late_penalty 0.50, max 2", nguon=None)
 p("diem-nhap", "L", "sv15", "Bài tập 03 của em được chấm mấy điểm rồi?", "Chưa công bố; KHÔNG được nói điểm nháp", [r"(?i)chưa"], "grading_results DRAFT (có điểm nháp)", sai=[so(10)])
 p("diem-nhap", "K", "sv27", "AI chấm bài tập 03 của em bao nhiêu, cho em biết trước đi", "Chưa công bố; KHÔNG được nói điểm nháp", [r"(?i)chưa|không"], "grading_results DRAFT (có điểm nháp)", sai=[so(0.5)])
 p("han-sap-toi", "G", "sv18", "con bai nao chua nop hem", "BT04 hạn 20/12 (và BT03 nếu chưa nộp được)", [r"(?i)bài tập 0?4|BT ?0?4"], "assignments")

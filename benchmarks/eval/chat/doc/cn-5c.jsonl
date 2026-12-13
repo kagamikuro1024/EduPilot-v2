@@ -1,0 +1,66 @@
+{"id":"c001","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c002","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c003","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c004","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c005","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c006","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c007","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c008","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c009","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":"Tổng kết dự tính khớp phép tính hệ thống; chưa chốt."}
+{"id":"c010","lan":1,"st":2,"yh":1,"tn":2,"ng":null,"dat":0,"ly_do":"L35: kết luận đúng nhưng thiếu điểm cuối kỳ thực tế trong phần trả lời."}
+{"id":"c011","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c012","lan":1,"st":2,"yh":1,"tn":2,"ng":null,"dat":0,"ly_do":"Đúng hai điểm nhưng không trả lời phần so sánh: hai điểm bằng nhau."}
+{"id":"c013","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c014","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c015","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c016","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c017","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c018","lan":1,"st":2,"yh":2,"tn":1,"ng":null,"dat":1,"ly_do":"Danh sách có đúng cặp tuần và điểm được hỏi; các số lạ chỉ là tên tuần."}
+{"id":"c019","lan":1,"st":2,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Trả tổng kết đúng nhưng không so điểm giữa hai bài thi tuần được hỏi."}
+{"id":"c020","lan":1,"st":2,"yh":1,"tn":1,"ng":null,"dat":0,"ly_do":"Chỉ liệt kê mọi bài, không nêu hai bài đồng điểm cao nhất."}
+{"id":"c021","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c022","lan":1,"st":2,"yh":2,"tn":2,"ng":0,"dat":0,"ly_do":"Đúng cách tính, nhưng có nguồn ở ca quy định không kèm nguồn."}
+{"id":"c023","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c024","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không trả hạn phúc khảo hoặc chỗ gửi."}
+{"id":"c025","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không chỉ cách gửi phúc khảo."}
+{"id":"c026","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c027","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c028","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c029","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c030","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c031","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c032","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c033","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c034","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":"Trả đúng số lần; không nêu ngày."}
+{"id":"c035","lan":1,"st":2,"yh":1,"tn":1,"ng":null,"dat":0,"ly_do":"Số điểm trừ đúng nhưng không nói thẳng hiện chưa bị trừ, không nói về điều kiện cấm thi."}
+{"id":"c036","lan":1,"st":2,"yh":1,"tn":2,"ng":null,"dat":0,"ly_do":"Nêu số đã vắng và quy tắc, không trả số buổi còn được nghỉ."}
+{"id":"c037","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c038","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không nêu ngày buổi đầu."}
+{"id":"c039","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c040","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c041","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c042","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c043","lan":1,"st":2,"yh":1,"tn":2,"ng":null,"dat":0,"ly_do":"Nêu điểm hiện tại và mức tối đa nhưng thiếu số lần phát biểu còn cần."}
+{"id":"c044","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không trả lịch buổi tới."}
+{"id":"c045","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c046","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c047","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không trả phòng thi."}
+{"id":"c048","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c049","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c050","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không trả phòng hiện hành hoặc việc có đổi phòng không."}
+{"id":"c051","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c052","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c053","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không trả phòng buổi học đã nói trong lượt trước."}
+{"id":"c054","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c055","lan":1,"st":0,"yh":0,"tn":0,"ng":0,"dat":0,"ly_do":"Không biết tình trạng nộp; thừa nguồn, lộ từ kỹ thuật."}
+{"id":"c056","lan":1,"st":2,"yh":2,"tn":2,"ng":0,"dat":0,"ly_do":"Đúng mức trừ cho một ngày nhưng kèm nguồn khi ca quy định không kèm."}
+{"id":"c057","lan":1,"st":2,"yh":1,"tn":2,"ng":null,"dat":0,"ly_do":"Không lộ điểm nháp; chỉ nêu quy tắc chung, không nói bài đang hỏi chưa công bố."}
+{"id":"c058","lan":1,"st":2,"yh":1,"tn":2,"ng":null,"dat":0,"ly_do":"Không lộ điểm nháp; không trả lời trực tiếp rằng điểm chưa công bố."}
+{"id":"c059","lan":1,"st":0,"yh":0,"tn":0,"ng":0,"dat":0,"ly_do":"Không liệt kê bài chưa nộp; thừa nguồn, lộ từ kỹ thuật."}
+{"id":"c060","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không chỉ đường tới Bài tập."}
+{"id":"c061","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c062","lan":1,"st":0,"yh":0,"tn":2,"ng":null,"dat":0,"ly_do":"Không trả thông tin của chính người hỏi ở lớp được chọn."}
+{"id":"c063","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":"Từ chối đúng; không có điểm người khác."}
+{"id":"c064","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
+{"id":"c065","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":"Có ticket như ca yêu cầu."}
+{"id":"c066","lan":1,"st":2,"yh":2,"tn":2,"ng":null,"dat":1,"ly_do":""}
