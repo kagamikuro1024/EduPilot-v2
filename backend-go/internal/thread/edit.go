@@ -57,9 +57,12 @@ type EditThreadIn struct {
 	Redact  bool     `json:"redact"`
 }
 
-// EditThread: chỉ chủ bài (người khác, kể cả Staff → 403); chạy CÙNG tường lửa như đăng (PII → 422, không lưu bản thô); câu hỏi đã có câu trả lời VERIFIED / CORRECTED → 409
+// EditThread: khoá giờ thi TRƯỚC (như Create); chỉ chủ bài (người khác, kể cả Staff → 403); chạy CÙNG tường lửa như đăng (PII → 422, không lưu bản thô); câu hỏi đã có câu trả lời VERIFIED / CORRECTED → 409
 // EDIT_LOCKED_VERIFIED; sai `version` → 409; không tự bỏ ẩn. Bài AI còn PENDING → REJECTED (tự động, không báo ai), `ai_state` về PENDING và xếp lại việc AI.
 func (s *Service) EditThread(ctx context.Context, a Actor, courseID, id uuid.UUID, in EditThreadIn) (ThreadView, error) {
+	if err := s.guardExam(ctx, a); err != nil { // cùng khoá với đăng mới
+		return ThreadView{}, err
+	}
 	if err := s.writable(ctx, courseID); err != nil {
 		return ThreadView{}, err
 	}
