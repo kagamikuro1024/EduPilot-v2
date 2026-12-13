@@ -3,6 +3,7 @@ import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { adminPassword } from "./admin-password.mjs";
 
 export const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 function envFileValue(key) {
@@ -47,7 +48,7 @@ const tokens = {};
 export async function tok(key) {
   if (!PASSWORD) throw new Error("Thiếu SEED_DEFAULT_PASSWORD (xem .env.example).");
   if (tokens[key]) return tokens[key];
-  const r = await call("POST", "/auth/login", { json: { email: key + DOMAIN, password: PASSWORD } });
+  const r = await call("POST", "/auth/login", { json: { email: key + DOMAIN, password: key === "admin" ? adminPassword(PASSWORD) : PASSWORD } });
   if (r.status !== 200) throw new Error(`Không đăng nhập được ${key}: ${r.status}`);
   return (tokens[key] = r.body.access_token);
 }

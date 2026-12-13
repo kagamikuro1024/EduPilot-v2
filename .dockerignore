@@ -5,6 +5,11 @@ docs
 seed
 .env
 .env.*
+secrets
+backup
+.real
+.apk
+.node
 !.env.example
 **/node_modules
 frontend/.next

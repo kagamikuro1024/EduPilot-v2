@@ -1,6 +1,10 @@
 # Environment
 .env
 .env.local
+/secrets/
+/backup/
+/.real/
+/.apk/
 
 # Python
 __pycache__/

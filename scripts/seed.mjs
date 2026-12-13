@@ -23,6 +23,7 @@ import { CODE, CODE_ATTEMPTS, EXAM_MCQ, MCQ_STUDENTS, QUESTIONS, SOLUTIONS, mcqA
 import { APPROVED as P9_APPROVED, C2_APPROVED as P9_C2, ESSAYS as P9_ESSAYS, PENDING as P9_PENDING } from "./practice-seed-data.mjs";
 import { anchorNowIso } from "./seed-clock.mjs";
 import { stackMismatch } from "./seed-stack.mjs";
+import { adminPassword } from "./admin-password.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
@@ -59,6 +60,7 @@ const API = setting("API_URL", "https://localhost/api/v1").replace(/\/$/, "");
 const MAILPIT = setting("MAILPIT_URL", "http://localhost:8025").replace(/\/$/, "");
 // DEF-R9.5-19: đặt RỖNG rõ ràng (biến môi trường có mặt nhưng trống) = từ chối, không rơi về .env.local; KHÔNG đặt = đọc .env.local / .env.example (tiện local); giá trị cuối cùng trống / trắng = từ chối.
 const PASSWORD = ("SEED_DEFAULT_PASSWORD" in process.env ? process.env.SEED_DEFAULT_PASSWORD : setting("SEED_DEFAULT_PASSWORD", "")).trim();
+const ADMIN_PASSWORD = adminPassword(PASSWORD);
 const RNG_SEED = Number(setting("SEED_RNG", "20261029"));
 if (!PASSWORD) {
   console.error("Thiếu SEED_DEFAULT_PASSWORD (xem .env.example).");
@@ -75,7 +77,7 @@ const STEPS = 20;
 // ---- tiện ích --------------------------------------------------------------------------------------------------------
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 /** Che mật khẩu và mọi chuỗi giống token trong dòng log (AC11). */
-const mask = (s) => String(s).split(PASSWORD).join("***").replace(/[A-Za-z0-9_-]{40,}/g, "***");
+const mask = (s) => String(s).split(PASSWORD).join("***").split(ADMIN_PASSWORD).join("***").replace(/[A-Za-z0-9_-]{40,}/g, "***");
 const t0 = Date.now(), marks = [];
 const step = (n, text) => { marks.push([n, Date.now()]); console.log(`[${n}/${STEPS}] ${text}`); };
 // US-NFR-02 AC1 (P-95-7 Q2): thời gian chạy ghi ở benchmarks/reports/seed-t0.json (`seconds_total`, `seconds_by_step`); bỏ qua khi seed vào stack demo (cổng 80/443/3000).
@@ -125,7 +127,7 @@ async function call(method, route, { token, json, form, key, ok = [200, 201, 202
 }
 
 async function login(email) {
-  const r = await call("POST", "/auth/login", { json: { email, password: PASSWORD }, ok: [200, 401, 403, 423, 429] });
+  const r = await call("POST", "/auth/login", { json: { email, password: email === "admin" + DOMAIN ? ADMIN_PASSWORD : PASSWORD }, ok: [200, 401, 403, 423, 429] });
   if (r.status !== 200) return null;
   owners.set(r.body.access_token, email);
   return r.body;
@@ -267,8 +269,8 @@ async function step1Admin() {
     const cmd = process.env.SEED_ADMIN_CMD;
     const args = ["--email", "admin" + DOMAIN, "--name", "Quản trị viên EduPilot"];
     const run = cmd
-      ? spawnSync("sh", ["-c", `${cmd} ${args.map((a) => JSON.stringify(a)).join(" ")}`], { cwd: root, input: PASSWORD + "\n", encoding: "utf8" })
-      : spawnSync("docker", ["compose", "--env-file", ".env.local", "-f", "docker-compose.local.yml", "-p", process.env.COMPOSE_PROJECT_NAME || "edupilot", "exec", "-T", "gateway", "/gateway", "admin", "create", ...args], { cwd: root, input: PASSWORD + "\n", encoding: "utf8" });
+      ? spawnSync("sh", ["-c", `${cmd} ${args.map((a) => JSON.stringify(a)).join(" ")}`], { cwd: root, input: ADMIN_PASSWORD + "\n", encoding: "utf8" })
+      : spawnSync("docker", ["compose", "--env-file", ".env.local", "-f", "docker-compose.local.yml", "-p", process.env.COMPOSE_PROJECT_NAME || "edupilot", "exec", "-T", "gateway", "/gateway", "admin", "create", ...args], { cwd: root, input: ADMIN_PASSWORD + "\n", encoding: "utf8" });
     if (run.status !== 0) throw new Error(`Không tạo được Admin (mã ${run.status}): ${mask(run.stderr || run.error?.message || "")}`);
     s = await adminLogin();
     if (!s) throw new Error("Đã tạo Admin nhưng không đăng nhập được.");

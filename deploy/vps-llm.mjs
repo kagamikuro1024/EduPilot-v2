@@ -17,6 +17,7 @@
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { refuseDemo } from "../benchmarks/lib/meta.mjs";
+import { adminPassword } from "../scripts/admin-password.mjs";
 
 const ENV_FILE = process.env.ENV_FILE || ".env.local";
 const fileEnv = existsSync(ENV_FILE)
@@ -92,8 +93,8 @@ const must = (r, what, ok = [200, 201]) => {
   return r.body;
 };
 
-const password = setting("SEED_DEFAULT_PASSWORD");
-if (!password) throw new Error(`thiếu SEED_DEFAULT_PASSWORD (biến môi trường hoặc ${ENV_FILE})`);
+const password = adminPassword(setting("SEED_DEFAULT_PASSWORD"));
+if (!password) throw new Error(`thiếu mật khẩu admin (ADMIN_PASSWORD, ADMIN_LOGIN_FILE hoặc SEED_DEFAULT_PASSWORD: biến môi trường hoặc ${ENV_FILE})`);
 const login = await call("POST", "/auth/login", { json: { email: setting("ADMIN_EMAIL", "admin@edupilot.local"), password } });
 const token = must(login, "đăng nhập admin").access_token;
 const have = must(await call("GET", "/admin/llm/providers", { token }), "danh sách nhà cung cấp").items;
