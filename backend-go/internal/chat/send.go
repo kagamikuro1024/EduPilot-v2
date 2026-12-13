@@ -16,6 +16,7 @@ import (
 
 	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
+	"github.com/edupilot/backend-go/internal/quota"
 	"github.com/edupilot/backend-go/internal/store"
 )
 
@@ -92,6 +93,35 @@ func (s *Service) takeBusy(ctx context.Context, uid uuid.UUID, val string) (bool
 	return false, cur
 }
 
+func (s *Service) daily() quota.Daily {
+	return quota.Daily{Redis: s.Redis, Name: "chat", Limit: s.c().DailyPerUser}
+}
+
+// takeDay giữ một lượt của hạn mức ngày, sau khi đã giành CHAT_BUSY (tin phát lại không tốn lượt). Tin khủng hoảng không bao giờ bị chặn. Redis lỗi → chặn.
+func (s *Service) takeDay(ctx context.Context, uid uuid.UUID, text string) (quota.Ticket, error) {
+	if agent.DetectIntent(text) == agent.IntentCrisis {
+		return "", nil
+	}
+	d, now := s.daily(), s.now()
+	t, err := d.Take(ctx, uid, now)
+	if errors.Is(err, quota.ErrExhausted) {
+		return "", d.Exhausted(now, fmt.Sprintf("Bạn đã dùng hết %d câu hỏi hôm nay.", d.Limit))
+	}
+	if err != nil {
+		if s.Log != nil {
+			s.Log.ErrorContext(ctx, "chat: không đọc được hạn mức ngày, từ chối", "error", err)
+		}
+		return "", apierr.New(http.StatusServiceUnavailable, apierr.Overloaded).WithRetryAfter(5)
+	}
+	return t, nil
+}
+
+func (s *Service) refundDay(ctx context.Context, t quota.Ticket) {
+	if err := s.daily().Refund(context.WithoutCancel(ctx), t); err != nil && s.Log != nil {
+		s.Log.WarnContext(ctx, "chat: hoàn lượt hạn mức ngày lỗi", "error", err)
+	}
+}
+
 // releaseBusy nhả khoá CHAT_BUSY nếu còn đúng của lượt này (so sánh giá trị, không nhả nhầm lượt khác).
 func (s *Service) releaseBusy(ctx context.Context, uid uuid.UUID, val string) {
 	if s.Redis == nil || val == "" {
@@ -143,8 +173,14 @@ func (s *Service) Send(ctx context.Context, a Actor, sid, clientMsgID uuid.UUID,
 		}
 		return store.ChatMessage{}, apierr.New(http.StatusConflict, apierr.ChatBusy)
 	}
+	day, err := s.takeDay(ctx, a.UserID, text)
+	if err != nil {
+		s.releaseBusy(ctx, a.UserID, val)
+		return store.ChatMessage{}, err
+	}
 	user, asst, err := s.insertPair(ctx, sess, a, clientMsgID, text)
 	if err != nil {
+		s.refundDay(ctx, day)
 		var pe *pgconn.PgError
 		if errors.As(err, &pe) && pe.Code == "23505" { // cuộc đua cùng khoá: bản đã commit thắng — phát lại, KHÔNG nhả khoá của nó
 			if m, ok, rerr := s.replay(ctx, q, sid, clientMsgID); rerr != nil || ok {
@@ -154,7 +190,8 @@ func (s *Service) Send(ctx context.Context, a Actor, sid, clientMsgID uuid.UUID,
 		s.releaseBusy(ctx, a.UserID, val)
 		return store.ChatMessage{}, fmt.Errorf("chat: ghi tin: %w", err)
 	}
-	if err := s.start(ctx, a, &run{sess: sess, user: user, asst: asst, text: text, busy: val}); err != nil {
+	if err := s.start(ctx, a, &run{sess: sess, user: user, asst: asst, text: text, busy: val, day: day}); err != nil {
+		s.refundDay(ctx, day)
 		return store.ChatMessage{}, err
 	}
 	return asst, nil
@@ -259,16 +296,24 @@ func (s *Service) Retry(ctx context.Context, a Actor, mid uuid.UUID) (store.Chat
 	if got, _ := s.takeBusy(ctx, a.UserID, val); !got {
 		return store.ChatMessage{}, apierr.New(http.StatusConflict, apierr.ChatBusy)
 	}
+	day, err := s.takeDay(ctx, a.UserID, user.Content)
+	if err != nil {
+		s.releaseBusy(ctx, a.UserID, val)
+		return store.ChatMessage{}, err
+	}
 	asst, err := q.RetryChatMessage(ctx, store.RetryChatMessageParams{ID: mid, UserID: a.UserID})
 	if errors.Is(err, pgx.ErrNoRows) {
+		s.refundDay(ctx, day)
 		s.releaseBusy(ctx, a.UserID, val)
 		return store.ChatMessage{}, apierr.New(http.StatusConflict, apierr.MessageNotRetryable)
 	}
 	if err != nil {
+		s.refundDay(ctx, day)
 		s.releaseBusy(ctx, a.UserID, val)
 		return store.ChatMessage{}, fmt.Errorf("chat: đặt lại tin: %w", err)
 	}
-	if err := s.start(ctx, a, &run{sess: sess, user: user, asst: asst, text: user.Content, busy: val}); err != nil {
+	if err := s.start(ctx, a, &run{sess: sess, user: user, asst: asst, text: user.Content, busy: val, day: day}); err != nil {
+		s.refundDay(ctx, day)
 		return store.ChatMessage{}, err
 	}
 	return asst, nil

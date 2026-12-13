@@ -64,7 +64,8 @@ export const ERROR_MESSAGES: Record<string, string> = {
   ATTESTATION_UNAVAILABLE: "Chưa kiểm tra được thiết bị. Thử lại sau.",
   EXAM_IN_PROGRESS: "Chat tạm khóa trong lúc bạn làm bài thi.",
   CHAT_BUSY: "AI đang trả lời câu trước.",
-  MESSAGE_TOO_LONG: "Tin nhắn dài quá 4.000 ký tự.",
+  MESSAGE_TOO_LONG: "Tin nhắn dài quá {limit} ký tự.",
+  DAILY_LIMIT_REACHED: "Bạn đã dùng hết {limit} câu hỏi hôm nay.",
   CHAT_UNAVAILABLE: "Chat chưa dùng được lúc này. Thử lại sau ít phút.",
   ANSWER_KEY_NOT_VISIBLE: "Đáp án không hiện cho sinh viên.",
   FILE_GONE: "Tệp này không còn nữa.",
@@ -182,8 +183,12 @@ export const ERROR_MESSAGES: Record<string, string> = {
   BAD_TARGET: "",
 };
 
-/** Lời cho một mã; mã lạ → câu chung. `retryAfter` (giây) điền vào "{n}". */
-export function userMessageFor(code: string, retryAfter?: number): string {
+// Máy chủ không kèm details.limit
+const NO_LIMIT: Record<string, string> = { MESSAGE_TOO_LONG: "Tin nhắn quá dài.", DAILY_LIMIT_REACHED: "Bạn đã dùng hết lượt hôm nay." };
+
+/** Lời cho một mã; mã lạ → câu chung. `retryAfter` (giây) điền vào "{n}", `limit` (details.limit của máy chủ) vào "{limit}". */
+export function userMessageFor(code: string, retryAfter?: number, limit?: unknown): string {
+  if (typeof limit !== "number" && code in NO_LIMIT) return NO_LIMIT[code];
   const raw = code in ERROR_MESSAGES ? ERROR_MESSAGES[code] : GENERIC_ERROR;
-  return raw.replace("{n}", retryAfter && retryAfter > 0 ? `${retryAfter} giây` : "ít giây");
+  return raw.replace("{n}", retryAfter && retryAfter > 0 ? `${retryAfter} giây` : "ít giây").replace("{limit}", typeof limit === "number" ? limit.toLocaleString("vi-VN") : "");
 }

@@ -14,6 +14,7 @@ import (
 	"github.com/edupilot/backend-go/internal/httpapi/httpx"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
+	"github.com/edupilot/backend-go/internal/quota"
 	"github.com/edupilot/backend-go/internal/store"
 )
 
@@ -120,6 +121,13 @@ func (s *Service) EditThread(ctx context.Context, a Actor, courseID, id uuid.UUI
 	if err := tq.ThreadEdit(ctx, store.ThreadEditParams{ID: id, CourseID: courseID, Title: title, Body: body, Tags: tags, WeekNo: weekPtr16(week), Embedding: emb}); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: sửa thread: %w", err)
 	}
+	var day quota.Ticket
+	saved := false
+	defer func() {
+		if !saved {
+			s.refundDay(ctx, day)
+		}
+	}()
 	if pending {
 		if _, err := tq.ThreadRejectPendingAI(ctx, store.ThreadRejectPendingAIParams{ThreadID: id, CourseID: courseID}); err != nil {
 			return ThreadView{}, fmt.Errorf("thread: loại bài AI cũ: %w", err)
@@ -127,7 +135,7 @@ func (s *Service) EditThread(ctx context.Context, a Actor, courseID, id uuid.UUI
 		if err := tq.ThreadResetAIState(ctx, store.ThreadResetAIStateParams{ID: id, CourseID: courseID}); err != nil {
 			return ThreadView{}, fmt.Errorf("thread: đặt lại AI: %w", err)
 		}
-		if _, err := s.Jobs.EnqueueTx(ctx, tx, a.UserID, KindAnswer, map[string]any{"thread_id": id, "course_id": courseID}); err != nil {
+		if day, err = s.queueAnswer(ctx, tx, a, courseID, id); err != nil {
 			return ThreadView{}, err
 		}
 	}
@@ -140,6 +148,7 @@ func (s *Service) EditThread(ctx context.Context, a Actor, courseID, id uuid.UUI
 	if err := tx.Commit(ctx); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: commit: %w", err)
 	}
+	saved = true
 	return s.Get(ctx, a, courseID, id, httpx.PageParams{Limit: httpx.DefaultLimit})
 }
 

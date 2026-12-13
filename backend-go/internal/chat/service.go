@@ -30,6 +30,7 @@ import (
 type Config struct {
 	MaxInput     int           // CHAT_MAX_INPUT_CHARS
 	RatePerMin   int           // CHAT_RATE_PER_MIN
+	DailyPerUser int           // CHAT_DAILY_PER_USER; 0 = tắt
 	StreamMax    time.Duration // CHAT_STREAM_MAX_SECONDS
 	FlushEvery   time.Duration // nhịp ghi partial_content
 	ReapAfter    time.Duration // quá hạn này không cập nhật → INTERRUPTED
