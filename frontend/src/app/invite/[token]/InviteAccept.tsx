@@ -86,12 +86,12 @@ export function InviteAccept() {
   return (
     <AuthPanel title={`Chào ${who.full_name}, bạn được mời làm ${ROLE_VN[who.role ?? ""] ?? "thành viên"} trên EduPilot.`}>
       {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
-      <form onSubmit={submit} className={s.form} noValidate>
+      <form method="post" onSubmit={submit} className={s.form} noValidate>
         <Field label="Mật khẩu" helper="Ít nhất 10 ký tự, không phải mật khẩu phổ biến." error={errors.password}>
-          {(id, d) => <PasswordInput id={id} aria-describedby={d} invalid={!!errors.password} autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} />}
+          {(id, d) => <PasswordInput id={id} name="password" aria-describedby={d} invalid={!!errors.password} autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} />}
         </Field>
         <Field label="Nhập lại mật khẩu" error={errors.again}>
-          {(id, d) => <PasswordInput id={id} aria-describedby={d} invalid={!!errors.again} autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />}
+          {(id, d) => <PasswordInput id={id} name="password_confirm" aria-describedby={d} invalid={!!errors.again} autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />}
         </Field>
         <Button type="submit" variant="primary" loading={busy} disabled={!pw || !again}>
           Đặt mật khẩu và vào

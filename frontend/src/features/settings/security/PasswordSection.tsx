@@ -45,16 +45,16 @@ export function PasswordSection() {
 
   return (
     <Section title="Mật khẩu">
-      <form onSubmit={submit} className={s.form} noValidate>
+      <form method="post" onSubmit={submit} className={s.form} noValidate>
         {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
         <Field label="Mật khẩu hiện tại" error={errors.cur}>
-          {(id, d) => <PasswordInput id={id} aria-describedby={d} invalid={!!errors.cur} autoComplete="current-password" required value={cur} onChange={(e) => setCur(e.target.value)} />}
+          {(id, d) => <PasswordInput id={id} name="current_password" aria-describedby={d} invalid={!!errors.cur} autoComplete="current-password" required value={cur} onChange={(e) => setCur(e.target.value)} />}
         </Field>
         <Field label="Mật khẩu mới" helper="Ít nhất 10 ký tự, không phải mật khẩu phổ biến." error={errors.next}>
-          {(id, d) => <PasswordInput id={id} aria-describedby={d} invalid={!!errors.next} autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} />}
+          {(id, d) => <PasswordInput id={id} name="new_password" aria-describedby={d} invalid={!!errors.next} autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} />}
         </Field>
         <Field label="Nhập lại mật khẩu mới" error={errors.again}>
-          {(id, d) => <PasswordInput id={id} aria-describedby={d} invalid={!!errors.again} autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />}
+          {(id, d) => <PasswordInput id={id} name="new_password_confirm" aria-describedby={d} invalid={!!errors.again} autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />}
         </Field>
         <div className={s.actions}>
           <Button type="submit" variant="primary" loading={change.isPending} disabled={!cur || !next || !again}>
