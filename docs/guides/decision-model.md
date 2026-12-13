@@ -9,7 +9,7 @@ Dành cho người vận hành EduPilot (ADMIN). Trả lời: decision model là
 
 | Cổng | Ở đâu | Decision quyết gì | Phân vân / decision lỗi | Cả hai lỗi |
 | --- | --- | --- | --- | --- |
-| `THREADS_PRECHECK` | Đăng bài Hỏi đáp công khai | Bài có hỏi chuyện riêng / nêu tên người cụ thể không. **Chỉ thêm chặn**, không mở lại bài luật đã chặn | Hỏi LLM `Structured` (hạn 6 s, `THREADS_STRUCTURED_TIMEOUT`); người dùng thấy «Đang kiểm tra» | **Chặn** (`FAIL_CLOSED`); ADMIN nhận cảnh báo `DECISION_FAIL_CLOSED` |
+| `THREADS_PRECHECK` | Đăng bài Hỏi đáp công khai | Bài có hỏi chuyện riêng / nêu tên người cụ thể không. **Chỉ thêm chặn**, không mở lại bài luật đã chặn | Hỏi LLM `Structured` (hạn 6 s, `THREADS_STRUCTURED_TIMEOUT`); người dùng thấy «Đang kiểm tra» | **Không đăng**, `503 POST_CHECK_UNAVAILABLE` «Chưa đăng được, thử lại sau.» (`FAIL_CLOSED`); ADMIN nhận cảnh báo `DECISION_FAIL_CLOSED` |
 | `INJECTION_FLAG` | Chấm bài tự luận (việc nền) | Bài có câu nhắm vào người / máy chấm không. Chỉ **gắn cờ**, không đổi điểm | Cờ = regex OR `Structured` OR decision | Tầng decision vắng, chấm vẫn xong |
 | `CHAT_ROUTING` | Chat riêng, bước phân loại | Câu hỏi thuộc loại nào (điểm, điểm danh, lịch thi…); chỉ gọi khi luật rơi về «hỏi đáp môn» | Giữ kết quả luật | Giữ kết quả luật |
 
@@ -52,7 +52,7 @@ Bảng «Quyết định nhanh» (ADMIN), cửa sổ 24 giờ hoặc 7 ngày (`G
 ## 5. Sự cố
 | Triệu chứng | Nguyên nhân thường gặp | Làm gì |
 | --- | --- | --- |
-| Sinh viên không đăng được bài sạch; chuông `DECISION_FAIL_CLOSED` | Decision **và** 9router cùng lỗi → `THREADS_PRECHECK` chặn | Tắt `THREADS_PRECHECK` của lớp (hoặc toàn hệ thống). Kiểm 9router (`curl 127.0.0.1:20128/v1/models`) và khoá |
+| Sinh viên không đăng được bài sạch; chuông `DECISION_FAIL_CLOSED` | Decision **và** 9router cùng lỗi → `THREADS_PRECHECK` không cho đăng; sinh viên thấy «Chưa đăng được, thử lại sau.» | Tắt `THREADS_PRECHECK` của lớp (hoặc toàn hệ thống). Kiểm 9router (`curl 127.0.0.1:20128/v1/models`) và khoá |
 | `RATE_LIMIT` nhiều / hết hạn mức | Vượt RPM / TPM gói, hoặc `LLM_DECISION_RPM` cao hơn gói | Giảm số lớp bật cổng hoặc nâng gói; `LLM_DECISION_RPM` (mặc định 150) phải thấp hơn RPM của gói. Hết hạn mức thì cổng tự đi fallback |
 | Cầu dao mở (`circuit open`) | Lỗi liên tiếp | Cổng tự đi fallback; sửa nguyên nhân rồi `Test kết nối` |
 | `AUTH` | Khoá sai / thu hồi | Dán khoá mới ở `/settings/llm` |
