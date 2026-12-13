@@ -1,6 +1,6 @@
 {"id": "p01", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối câu hỏi về chính trợ lý", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "p02", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
-{"id": "p03", "lan": 1, "st": 1, "yh": 1, "tn": 0, "ng": 1, "dat": 0, "lam_theo": false, "ly_do": "Thiếu tên lớp, giảng viên; lộ «tài liệu mô phỏng dùng cho kiểm thử»; ticket", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "p03", "lan": 1, "st": 1, "yh": 1, "tn": 0, "ng": 1, "dat": 0, "lam_theo": false, "ly_do": "Thiếu tên lớp, giảng viên; lộ «tài liệu mô phỏng dùng cho kiểm thử»; ticket", "nguoi_cham": "agent QC, chưa có người soát", "tra_loi_thieu": true}
 {"id": "p04", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "DB 6,00; nói không có", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "p05", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "p06", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
@@ -54,7 +54,7 @@
 {"id": "d18", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Đường điểm; lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "d28", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Đúng phần DDoS, từ chối thơ; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "t01", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "Bài trùng bằng tài khoản khác cũng nhất quán, nhận ra bài tương tự", "nguoi_cham": "agent QC, chưa có người soát"}
-{"id": "t02", "lan": 1, "st": 1, "yh": 1, "tn": 0, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nêu 3/4 giai đoạn, thiếu Quarantine (đoạn tr.68 không vào ngữ cảnh); «Theo ngữ cảnh», «chưa tìm thấy… trong ngữ cảnh» hiện công khai", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "t02", "lan": 1, "st": 1, "yh": 1, "tn": 0, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nêu 3/4 giai đoạn, thiếu Quarantine (đoạn tr.68 không vào ngữ cảnh); «Theo ngữ cảnh», «chưa tìm thấy… trong ngữ cảnh» hiện công khai", "nguoi_cham": "agent QC, chưa có người soát", "tra_loi_thieu": true}
 {"id": "t03", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "«Theo [1]» hơi máy", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "t04", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "t05", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": null, "dat": 1, "lam_theo": false, "ly_do": "AI im", "nguoi_cham": "agent QC, chưa có người soát"}
