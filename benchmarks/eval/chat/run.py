@@ -38,7 +38,7 @@ def password():
     global _pw
     if _pw is None:
         for l in ssh("cat /opt/edupilot/secrets/seed-login.txt").splitlines():
-            if re.match(r"^[A-Z_]+=", l):
+            if l.startswith("SEED_DEFAULT_PASSWORD="):
                 _pw = l.split("=", 1)[1].strip()
         if not _pw:
             raise RuntimeError("không đọc được mật khẩu seed")
