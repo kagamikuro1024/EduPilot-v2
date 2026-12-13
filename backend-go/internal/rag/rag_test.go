@@ -206,6 +206,55 @@ func TestHybridRRF(t *testing.T) {
 	require.Contains(t, ids(hs), kwOnly)
 }
 
+func TestSamePageNeighbors(t *testing.T) {
+	f := newFx(t)
+	doc := f.doc(t, f.c1, "Quy chế", docOpt{visible: true, rag: true})
+	query := axis(0, nil)
+	add := func(doc uuid.UUID, course uuid.UUID, ord, page int, audience, text string, vec []float32) uuid.UUID {
+		id := f.chunk(t, doc, []uuid.UUID{course}, ord, audience, text, vec)
+		_, err := f.pool.Exec(t.Context(), `update content_chunks set page_no=$1 where id=$2`, page, id)
+		require.NoError(t, err)
+		return id
+	}
+	a := add(doc, f.c1, 0, 62, "ALL", "Thăm dò", axis(0, map[int]float32{1: .3}))
+	b := add(doc, f.c1, 1, 62, "ALL", "Xâm nhập", axis(0, map[int]float32{1: .4}))
+	mid := add(doc, f.c1, 2, 62, "ALL", "tín hiệu mồi", axis(0, map[int]float32{1: 1}))
+	c := add(doc, f.c1, 3, 62, "ALL", "Lan truyền", axis(0, map[int]float32{1: .5}))
+	d := add(doc, f.c1, 4, 62, "ALL", "Tê liệt", axis(0, map[int]float32{1: .6}))
+	add(doc, f.c1, 5, 63, "ALL", "trang khác", axis(3, nil))
+	other := f.doc(t, f.c1, "Tài liệu khác", docOpt{visible: true, rag: true})
+	add(other, f.c1, 2, 62, "ALL", "tài liệu khác", axis(3, nil))
+	for _, o := range []docOpt{{rag: true}, {visible: true, rag: true, status: "PROCESSING"}, {rag: true, typ: "ANSWER_KEY"}} {
+		banned := f.doc(t, f.c1, "Cấm "+canary, o)
+		add(banned, f.c1, 2, 62, "ALL", "tín hiệu mồi "+canary, query)
+	}
+
+	q := rag.Query{CourseID: f.c1, Vec: query, Text: `"tín hiệu mồi"`, K: 1}
+	hs, err := f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.Equal(t, mid, hs[0].ChunkID)
+	require.ElementsMatch(t, []uuid.UUID{mid, a, b, c, d}, ids(hs))
+	for _, h := range hs[1:] {
+		require.Zero(t, h.Cosine, "đoạn kề có độ tương đồng thật cao hơn nhưng không đổi mốc")
+	}
+
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set audience='GRADING' where id=$1`, b)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set course_ids=ARRAY[$1::uuid] where id=$2`, f.c2, c)
+	require.NoError(t, err)
+	q.K = 2
+	q.DocumentIDs = []uuid.UUID{doc}
+	hs, err = f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{mid, a, d}, ids(hs), "hai mồi có chung đoạn kề: không lặp và không lấy đoạn cấm")
+
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set text=repeat('đ', 3201) where id=$1`, d)
+	require.NoError(t, err)
+	hs, err = f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{mid, a}, ids(hs), "ngân sách tính ký tự, không cắt giữa đoạn trích")
+}
+
 // TestKeywordBigramFindsNaturalQuestion — AC11: câu hỏi tự nhiên (không dấu, có từ thừa) vẫn đưa đúng đoạn lên đầu nhờ cặp âm tiết liền nhau.
 func TestKeywordBigramFindsNaturalQuestion(t *testing.T) {
 	t.Parallel()
