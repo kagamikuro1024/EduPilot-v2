@@ -26,8 +26,9 @@ const RosterTTL = time.Hour
 
 // Member là một sinh viên ACTIVE của lớp. Giảng viên / TA không vào từ điển (Q8).
 type Member struct {
-	Name string `json:"n"`
-	Code string `json:"c,omitempty"` // student_code_snapshot
+	Name  string `json:"n"`
+	Code  string `json:"c,omitempty"` // student_code_snapshot
+	Email string `json:"e,omitempty"`
 }
 
 // RosterSource nạp roster một lớp từ DB.
@@ -35,7 +36,7 @@ type RosterSource interface {
 	Members(ctx context.Context, courseID uuid.UUID) ([]Member, error)
 }
 
-// Roster giữ từ điển theo lớp: Redis `ep:roster:{course_id}` (JSON, TTL 1 giờ), trượt thì dựng lại bằng một truy vấn.
+// Roster giữ từ điển theo lớp: Redis `ep:roster:v2:{course_id}` (JSON, TTL 1 giờ), trượt thì dựng lại bằng một truy vấn.
 // Chỉ mục biến thể tên (hoán vị 3–4 âm tiết: hàng chục nghìn khoá với 1.000 sinh viên) được nhớ theo DẤU VÂN của danh sách (DEF-R106S-18): đổi roster → dấu vân đổi → dựng lại,
 // nên không có chuyện «cũ» sau vô hiệu theo sự kiện. ponytail: một chỉ mục mỗi lớp, tối đa rosterMemoMax lớp (đầy thì xoá hết); đổi sang LRU nếu một gateway phục vụ nhiều lớp đồng thời hơn thế.
 type Roster struct {
@@ -56,13 +57,15 @@ type memoEntry struct {
 	idx *rosterIndex
 }
 
-// fingerprint: băm tên + mã theo thứ tự danh sách.
+// fingerprint: băm các định danh theo thứ tự danh sách.
 func fingerprint(ms []Member) [sha256.Size]byte {
 	h := sha256.New()
 	for _, m := range ms {
 		h.Write([]byte(m.Name))
 		h.Write([]byte{0})
 		h.Write([]byte(m.Code))
+		h.Write([]byte{0})
+		h.Write([]byte(m.Email))
 		h.Write([]byte{1})
 	}
 	var out [sha256.Size]byte
@@ -78,7 +81,7 @@ func (r *Roster) opTimeout() time.Duration {
 }
 
 // RosterKey là khoá Redis của một lớp.
-func RosterKey(courseID uuid.UUID) string { return appredis.Key("roster", courseID.String()) }
+func RosterKey(courseID uuid.UUID) string { return appredis.Key("roster", "v2", courseID.String()) }
 
 func (r *Roster) members(ctx context.Context, courseID uuid.UUID) ([]Member, error) {
 	key := RosterKey(courseID)
@@ -164,18 +167,28 @@ type rosterIndex struct {
 	names  map[string]string
 	forms  map[string][][]string // biến thể (đã bỏ dấu) → các dạng CÓ DẤU của nó (từng âm tiết, chữ thường NFC), để kiểm «dấu là tập con» (P-106-11)
 	codes  map[string]string
+	emails map[string]struct{}
+	last   map[string]struct{} // âm cuối, cả nguyên dấu lẫn không dấu
 	maxTok int
 }
 
 // buildIndex sinh biến thể cho mỗi tên ≥ 2 âm tiết: nguyên; đảo (tên trước họ: "An Nguyễn Văn", "An Nguyễn"); rút ("Nguyễn An").
 // Mỗi biến thể lưu cả dạng có dấu (forms) — find chỉ nhận đoạn trong bài khi «dấu là tập con» của dạng đó.
 func buildIndex(ms []Member) *rosterIndex {
-	idx := &rosterIndex{names: map[string]string{}, forms: map[string][][]string{}, codes: map[string]string{}}
+	idx := &rosterIndex{names: map[string]string{}, forms: map[string][][]string{}, codes: map[string]string{}, emails: map[string]struct{}{}, last: map[string]struct{}{}}
 	for _, m := range ms {
 		if c := strings.ToLower(strings.TrimSpace(m.Code)); c != "" {
 			idx.codes[c] = c
 		}
+		if email := strings.ToLower(strings.TrimSpace(m.Email)); email != "" {
+			idx.emails[email] = struct{}{}
+		}
 		acc := strings.Fields(strings.ToLower(norm.NFC.String(m.Name)))
+		if len(acc) > 0 {
+			last := acc[len(acc)-1]
+			idx.last[last] = struct{}{}
+			idx.last[auth.Fold(last)] = struct{}{}
+		}
 		toks := make([]string, len(acc))
 		for i, a := range acc {
 			toks[i] = auth.Fold(a)

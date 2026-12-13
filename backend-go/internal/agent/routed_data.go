@@ -51,7 +51,7 @@ func (a *Agent) routedData(ctx context.Context, tc TrustedContext, in Input, out
 	case IntentExamScore:
 		k := scoreText(in.Text)
 		var ok bool
-		out.Canned, ok, err = a.publishedExamScore(ctx, tc, k, scoreText(prior))
+		out.Canned, ok, err = a.publishedExamScore(ctx, tc, k, scoreText(prior), true)
 		if err == nil && !ok {
 			if !reCourseEnd.MatchString(k) {
 				in.Text = prior + "\n" + in.Text
@@ -221,9 +221,9 @@ func (a *Agent) assignmentReply(ctx context.Context, tc TrustedContext, text, pr
 	for i, r := range all {
 		candidates[i].Title = r.Title
 	}
-	got, specific := matchExams(k, candidates)
+	got, specific := matchExams(k, candidates, true)
 	if !specific && prior != "" {
-		got, specific = matchExams(scoreText(prior), candidates)
+		got, specific = matchExams(scoreText(prior), candidates, true)
 	}
 	if specific && len(got) == 0 {
 		return "Mình chưa tìm thấy bài bạn hỏi. Bạn cho mình tên bài tập nhé.", nil

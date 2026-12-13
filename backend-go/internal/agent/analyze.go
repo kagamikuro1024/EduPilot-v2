@@ -37,8 +37,7 @@ type Classification struct {
 	Vec         []float32 // vectơ đã nhúng (nil nếu luật quyết rõ) — rag.SearchStudent dùng lại
 	OtherPerson bool
 	// HasPII: tin nhắn có PII (khác mẫu câu cá nhân) — bị che quanh LLM nên KHÔNG bao giờ vào cache câu trả lời.
-	HasPII    bool
-	localOnly bool // nhận ra người hỏi nhưng không có cách che tên lẻ; chỉ trả bằng Go
+	HasPII bool
 	// Extra: ý định cá nhân còn lại của câu ghép (xem extraPersonal); rỗng với câu một ý.
 	Extra   []Intent
 	routing routing // khác rỗng khi đã nhận đường của Jev
@@ -69,18 +68,6 @@ func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) 
 func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, followUp bool) (Classification, error) {
 	text := in.Text
 	intent := DetectIntent(text)
-	// Tên lẻ có thể nằm ngoài roster. Khi không biết chắc cách che, không đưa câu này tới nhà cung cấp.
-	if intent != IntentCrisis && a.unmaskedName(ctx, tc, text) {
-		if hasPersonalKeyword(text) {
-			self, err := a.Self.Self(ctx, tc)
-			if names := strings.Fields(self.NameKey); err == nil && len(names) > 0 && !hasNameHint(text, names[len(names)-1]) {
-				if own := PersonalIntent(text + " của em"); own != "" {
-					return Classification{Intent: own, HasPII: true, localOnly: true}, nil
-				}
-			}
-		}
-		return Classification{Intent: IntentOtherPerson, OtherPerson: true, HasPII: true}, nil
-	}
 	var routed chan routing
 	var dctx context.Context
 	var cancel context.CancelFunc
@@ -89,10 +76,9 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			cancel()
 		}
 	}()
-	gateOn := a.Decider != nil && (intent == IntentCourseQA || weakRoute(intent))
+	gateOn := (intent == IntentCourseQA || weakRoute(intent)) && a.RoutingEnabled(ctx, tc)
 	if gateOn {
-		dctx = llm.WithIdentity(ctx, llm.Identity{UserID: &tc.UserID, CourseID: &tc.CourseID})
-		gateOn = a.Decider.GateEffective(dctx, llm.GateRouting)
+		dctx = routingIdentity(ctx, tc)
 	}
 	launch := func() {
 		if !gateOn || routed != nil {
@@ -134,6 +120,16 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			return out, nil
 		}
 	}
+	if out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text)) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
+		self, err := a.Self.Self(ctx, tc)
+		if err != nil {
+			return Classification{}, fmt.Errorf("agent: danh tính người hỏi: %w", err)
+		}
+		if namesOther(text, self) {
+			out.OtherPerson, out.Intent = true, IntentOtherPerson
+			return out, nil
+		}
+	}
 	// Câu hỏi cá nhân mà luật intent không nhận ra: dùng mẫu / độ tương đồng → hỏi điểm của mình.
 	if out.Intent == IntentCourseQA && res.Personal && res.Similarity > 0 {
 		if pi := PersonalIntent(text); pi != "" {
@@ -163,24 +159,13 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	return out, nil
 }
 
-// unmaskedName chỉ bỏ dấu hiệu tên mà chính detector của gateway che được cả khoảng.
-func (a *Analyzer) unmaskedName(ctx context.Context, tc TrustedContext, text string) bool {
-	if !hasNameHint(text, "") {
-		return false
-	}
-	entities, err := a.Detector.Entities(ctx, tc.CourseID, text)
-	if err != nil || len(entities) == 0 {
-		return true
-	}
-	runes := []rune(text)
-	for _, e := range entities {
-		if e.Kind == privacy.KindName || e.Kind == privacy.KindEmail {
-			for i := e.Start; i < e.End; i++ {
-				runes[i] = '~'
-			}
-		}
-	}
-	return hasNameHint(string(runes), "")
+// RoutingEnabled kiểm cùng công tắc có hiệu lực cho việc đọc lịch sử và quyết định.
+func (a *Analyzer) RoutingEnabled(ctx context.Context, tc TrustedContext) bool {
+	return a != nil && a.Decider != nil && a.Decider.GateEffective(routingIdentity(ctx, tc), llm.GateRouting)
+}
+
+func routingIdentity(ctx context.Context, tc TrustedContext) context.Context {
+	return llm.WithIdentity(ctx, llm.Identity{UserID: &tc.UserID, CourseID: &tc.CourseID})
 }
 
 func (a *Analyzer) otherPerson(ctx context.Context, tc TrustedContext, text string) (bool, error) {

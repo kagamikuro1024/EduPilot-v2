@@ -189,16 +189,124 @@ func TestD2aProviderInputMasksNamesAndDropsUnsafePrior(t *testing.T) {
 	}
 }
 
-func TestD2aUnmaskedCurrentNameNeverReachesProvider(t *testing.T) {
-	for _, text := range []string{"Bạn Nham đã nộp báo cáo chưa?", "ban nham da nop bao cao chua", "Nham được mấy điểm?"} {
-		r := newRig(t, true, 3)
-		ctl := useRoute(t, r, "Câu này: "+text, "KIEN_THUC")
-		out := r.respond(t, text)
-		require.Equal(t, ReplyOtherPerson, out.Canned)
-		require.Equal(t, IntentOtherPerson, out.Plan)
-		require.Empty(t, ctl.Payloads())
-		require.Zero(t, r.embeds.Load()+r.g.calls.Load())
+type routingRoster struct{}
+
+func (routingRoster) Members(ctx context.Context, courseID uuid.UUID) ([]privacy.Member, error) {
+	m, _ := (roster{}).Members(ctx, courseID)
+	m[1].Email = "binh@example.test"
+	return append(m, privacy.Member{Name: "Phạm Văn Nam"}, privacy.Member{Name: "Đào Văn Tuấn"}), nil
+}
+
+func TestD2aUnmaskedNameFallsBackWithoutNewRefusal(t *testing.T) {
+	for _, text := range []string{
+		"Điểm của nam là bao nhiêu?", "Bạn NAM đã nộp báo cáo chưa?", "Hôm nay Nam có nghỉ học không?",
+		"Nam thi được mấy điểm?", "Tuấn được mấy điểm?", "Tuan được mấy điểm?",
+		"Em muốn hỏi điểm của Nam trong môn này", "Bạn An lớp khác được mấy điểm?",
+		"Bạn Nham đã nộp báo cáo chưa?", "Điểm thi của bạn An là bao nhiêu?",
+	} {
+		t.Run(text, func(t *testing.T) {
+			r, _ := directRig(t)
+			r.a.An.Detector.Roster.Src = routingRoster{}
+			off := r.respond(t, text)
+			ctl := maskedRoute(r, "Câu này: "+text, "BAI_TAP")
+			on := r.respond(t, text)
+			require.Empty(t, ctl.Payloads(), "tên nghi ngờ không được gửi Jev")
+			require.Equal(t, off.Plan, on.Plan)
+			require.Equal(t, off.Canned, on.Canned)
+		})
 	}
+}
+
+func TestD2aKnowledgeAndNames(t *testing.T) {
+	for _, text := range []string{
+		"Độ phức tạp của Quicksort là gì?", "Cách nộp bài tập thế nào?", "Ưu điểm của Python là gì?",
+		"Giải thích TCP cho bạn mới học mạng", "An toàn thông tin là gì?", "Giải thích an toàn thông tin",
+		"Giải thích về Tuận trong tài liệu", // Tuận ≠ Tuấn; chữ có dấu phải khớp hẳn
+	} {
+		t.Run(text, func(t *testing.T) {
+			r, _ := directRig(t)
+			r.a.An.Detector.Roster.Src = routingRoster{}
+			require.Equal(t, IntentCourseQA, r.respond(t, text).Plan)
+			ctl := maskedRoute(r, "Câu này: "+text, "KIEN_THUC")
+			require.Equal(t, IntentCourseQA, r.respond(t, text).Plan)
+			require.Len(t, ctl.Payloads(), 1)
+			require.Equal(t, []string{"Câu này: " + text}, ctl.Payloads()[0].Inputs)
+		})
+	}
+}
+
+func TestD2aRosterOtherPersonAfterJev(t *testing.T) {
+	for _, c := range []struct {
+		text, masked string
+		label        string
+		off, on      Intent
+	}{
+		{"Bạn Lê Thị Bình đã nộp báo cáo chưa?", "Bạn [[SV_1]] đã nộp báo cáo chưa?", "BAI_TAP", IntentCourseQA, IntentOtherPerson},
+		{"Bạn Lê Thị Bình đã nộp báo cáo chưa?", "Bạn [[SV_1]] đã nộp báo cáo chưa?", "KIEN_THUC", IntentCourseQA, IntentCourseQA},
+		{"Báo cáo của ZZ11223344 đã nộp chưa?", "Báo cáo của [[MSSV_1]] đã nộp chưa?", "BAI_TAP", IntentCourseQA, IntentOtherPerson},
+		{"Báo cáo của binh@example.test đã nộp chưa?", "Báo cáo của [[EMAIL_1]] đã nộp chưa?", "BAI_TAP", IntentCourseQA, IntentOtherPerson},
+		{"Điểm giữa kỳ của bạn An có MSSV ZZ11223344 là bao nhiêu?", "", "DIEM_HOC_PHAN", IntentOtherPerson, IntentOtherPerson},
+		{"Bạn An và Lê Thị Bình được mấy điểm giữa kỳ?", "", "DIEM_HOC_PHAN", IntentOtherPerson, IntentOtherPerson},
+		{"Bạn Lê Thị Bình đã nộp bài tập chưa?", "", "BAI_TAP", IntentOtherPerson, IntentOtherPerson},
+	} {
+		t.Run(c.text+" "+c.label, func(t *testing.T) {
+			r, _ := directRig(t)
+			r.a.An.Detector.Roster.Src = routingRoster{}
+			require.Equal(t, c.off, r.respond(t, c.text).Plan)
+			ctl := maskedRoute(r, "Câu này: "+c.masked, c.label)
+			require.Equal(t, c.on, r.respond(t, c.text).Plan)
+			got := ctl.Payloads()
+			if c.masked == "" {
+				require.Empty(t, got)
+			} else {
+				require.Len(t, got, 1)
+				require.Equal(t, []string{"Câu này: " + c.masked}, got[0].Inputs)
+			}
+		})
+	}
+}
+
+func TestD2aFollowupAboutOtherDoesNotRouteToOwnData(t *testing.T) {
+	const prior = "Bạn Lê Thị Bình đã nộp báo cáo chưa?"
+	const question = "Còn điểm thì sao?"
+	for _, c := range []struct {
+		previous PreviousTurn
+		prefix   string
+	}{
+		{PreviousTurn{Text: prior}, "Câu trước: Bạn [[SV_1]] đã nộp báo cáo chưa?\n"},
+		{PreviousTurn{Discard: true}, ""},
+		{PreviousTurn{Text: "Bạn NAM đã nộp báo cáo chưa?"}, ""},
+	} {
+		r, _ := directRig(t)
+		r.a.An.Detector.Roster.Src = routingRoster{}
+		r.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
+			t.Fatal("đọc bài của chính người hỏi khi câu trước nói về bạn khác")
+			return nil, nil
+		}
+		first := maskedRoute(r, "Câu này: Bạn [[SV_1]] đã nộp báo cáo chưa?", "KIEN_THUC")
+		require.Equal(t, IntentCourseQA, r.respond(t, prior).Plan)
+		require.Len(t, first.Payloads(), 1)
+		ctl := maskedRoute(r, c.prefix+"Câu này: "+question, "BAI_TAP")
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: question, Previous: c.previous})
+		require.NoError(t, err)
+		require.Equal(t, IntentCourseQA, out.Plan)
+		require.Len(t, ctl.Payloads(), 1)
+		require.Equal(t, []string{c.prefix + "Câu này: " + question}, ctl.Payloads()[0].Inputs)
+	}
+}
+
+func maskedRoute(r *rig, input, label string) *fake.Controller {
+	ctl := fake.NewController(fake.Settings{})
+	ctl.AddDecision(input, "duong", fake.DecisionRecord{Choice: label, Probabilities: map[string]float64{label: .99}})
+	reg := llm.NewStaticRegistry(nil)
+	reg.SetDecide(&llm.Target{ProviderID: "jev", Model: llm.FakeDecisionModel, RPM: 100, TPM: 10000, P: fake.NewNamed(ctl, "jev", "")})
+	config := llm.NewDecisionSnapshot(nil, nil)
+	config.Set(llm.DecisionConfig{
+		Gates:   map[llm.DecideGate]llm.GateCfg{llm.GateRouting: llmtest.Defaults[llm.GateRouting]},
+		Courses: map[llm.DecideGate]map[uuid.UUID]struct{}{llm.GateRouting: {r.tc.CourseID: {}}},
+	})
+	r.a.An.Decider = llm.New(llm.Options{Registry: reg, Decision: config, Masker: &privacy.Masker{Detector: r.a.An.Detector}})
+	return ctl
 }
 
 func TestD2aCancelWhileEmbeddingStopsDecision(t *testing.T) {

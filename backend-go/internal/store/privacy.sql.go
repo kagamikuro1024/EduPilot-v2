@@ -107,13 +107,14 @@ func (q *Queries) InsertPIIEvent(ctx context.Context, arg InsertPIIEventParams) 
 }
 
 const privacyRoster = `-- name: PrivacyRoster :many
-select u.full_name, e.student_code_snapshot
+select u.full_name, u.email, e.student_code_snapshot
 from enrollments e join users u on u.id = e.user_id
 where e.course_id = $1 and e.role_in_course = 'STUDENT' and e.status = 'ACTIVE'
 `
 
 type PrivacyRosterRow struct {
 	FullName            string
+	Email               string
 	StudentCodeSnapshot *string
 }
 
@@ -127,7 +128,7 @@ func (q *Queries) PrivacyRoster(ctx context.Context, courseID uuid.UUID) ([]Priv
 	items := []PrivacyRosterRow{}
 	for rows.Next() {
 		var i PrivacyRosterRow
-		if err := rows.Scan(&i.FullName, &i.StudentCodeSnapshot); err != nil {
+		if err := rows.Scan(&i.FullName, &i.Email, &i.StudentCodeSnapshot); err != nil {
 			return nil, err
 		}
 		items = append(items, i)

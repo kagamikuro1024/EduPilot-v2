@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/edupilot/backend-go/internal/llm"
@@ -98,6 +99,30 @@ func personalPrevious(p PreviousTurn) bool {
 
 // routeDecision gửi hai câu hỏi một lần; Cascade giữ giấy phép, kiểm cấu hình, che PII và ghi audit.
 func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Input) routing {
+	names, err := a.Detector.RoutingNames(ctx, tc.CourseID)
+	if err != nil {
+		return routing{}
+	}
+	check := func(text string) ([]privacy.Entity, bool) {
+		return names.Check(text, hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text)))
+	}
+	current, unsafe := check(in.Text)
+	if unsafe {
+		if a.Log != nil {
+			a.Log.InfoContext(ctx, "bỏ Jev vì nghi tên", "trace_id", tc.TraceID)
+		}
+		return routing{}
+	}
+	var prior []privacy.Entity
+	priorOther := in.Previous.Discard
+	if !priorOther && in.Previous.Text != "" && DetectIntent(in.Previous.Text) != IntentCrisis {
+		prior, priorOther = check(in.Previous.Text)
+	} else {
+		in.Previous.Text = ""
+	}
+	if priorOther {
+		in.Previous.Text = ""
+	}
 	course, docs := "này", ""
 	if a.RoutingScope != nil {
 		meta, cancel := context.WithTimeout(ctx, 80*time.Millisecond)
@@ -142,5 +167,28 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 	if path != llm.PathFast {
 		return routing{}
 	}
+	switch out.intent {
+	case IntentGrade, IntentExamScore, IntentAssignment, IntentAttendance, IntentParticipation, IntentProfile:
+		follow := followShape(in.Text)
+		if !follow {
+			prior = nil
+		}
+		if slices.ContainsFunc(current, inRoster) || slices.ContainsFunc(prior, inRoster) {
+			self, err := a.Self.Self(ctx, tc)
+			if err != nil {
+				return routing{}
+			}
+			other := func(e privacy.Entity) bool { return e.InRoster && !isSelf(self, e) }
+			if slices.ContainsFunc(current, other) {
+				return routing{intent: IntentOtherPerson}
+			}
+			priorOther = priorOther || slices.ContainsFunc(prior, other)
+		}
+		if follow && priorOther {
+			return routing{}
+		}
+	}
 	return out
 }
+
+func inRoster(e privacy.Entity) bool { return e.InRoster }
