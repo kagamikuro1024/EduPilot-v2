@@ -184,8 +184,8 @@
 .mask__label { font-size: var(--t-p8125); font-weight: 600; color: var(--ep-ink-2); margin-bottom: 8px; }
 .mask__msg { padding: 16px 18px; border-radius: var(--ep-radius-md); background: var(--ep-surface-subtle); font-size: var(--t-1p0625); line-height: 1.7; }
 .mask__msg--out { background: var(--ep-surface); outline: 1px dashed var(--ep-rule); outline-offset: -1px; }
-.pii { position: relative; padding: 1px 4px; border-radius: var(--ep-radius-xs); background: var(--ep-yellow-soft); color: var(--ep-ink); }
-.pii::after { content: ""; position: absolute; left: 4px; right: 4px; bottom: 0; height: 2px; background: var(--ep-red); transform-origin: left; } /* đỏ = đã phát hiện và sửa */
+.pii { position: relative; padding: 1px 3px; margin: 0 -3px; border-radius: var(--ep-radius-xs); background: var(--ep-yellow-soft); color: var(--ep-ink); }
+.pii::after { content: ""; position: absolute; left: 3px; right: 3px; bottom: 0; height: 2px; background: var(--ep-red); transform-origin: left; } /* đỏ = đã phát hiện và sửa */
 .tok { display: inline-block; padding: 0 6px; border-radius: var(--ep-radius-xs); background: var(--ep-ink); color: var(--ep-surface); font-weight: 600; line-height: 1.6; }
 .mask__arrow { display: grid; place-items: center; height: 44px; } .mask__arrow span { width: 2px; height: 28px; background: var(--ep-red); transform-origin: top; position: relative; }
 .mask__arrow span::after { content: ""; position: absolute; left: 50%; bottom: -1px; width: 8px; height: 8px; border-right: 2px solid var(--ep-red); border-bottom: 2px solid var(--ep-red); transform: translateX(-50%) rotate(45deg); }
