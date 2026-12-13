@@ -300,8 +300,12 @@ func (t whatIfTool) Run(ctx context.Context, tc TrustedContext, raw json.RawMess
 		return Result{NoData: true}, nil
 	}
 	f, ok, err := t.Src.WhatIf(ctx, tc, a.Assumed)
-	if errors.Is(err, ErrNoScheme) {
+	var need *NeedScoresError
+	switch {
+	case errors.Is(err, ErrNoScheme):
 		return Result{NoData: true, Message: ReplyNoFormula}, nil
+	case errors.As(err, &need):
+		return Result{NoData: true, Message: need.Reply()}, nil
 	}
 	return result("what_if", f, ok, err)
 }

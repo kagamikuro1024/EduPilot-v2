@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -167,7 +169,53 @@ func (s *Service) AISummary(ctx context.Context, actor, courseID, studentID uuid
 	if err := json.Unmarshal(raw, &d); err != nil {
 		return AISummaryDraft{}, apierr.New(http.StatusServiceUnavailable, apierr.LLMUnavailable).WithRetryAfter(30)
 	}
+	if d = keepKnownNumbers(d, string(payload)); d.Summary == "" && len(d.Strengths)+len(d.Concerns)+len(d.Suggestions) == 0 {
+		return AISummaryDraft{}, apierr.New(http.StatusServiceUnavailable, apierr.LLMUnavailable).WithRetryAfter(30)
+	}
 	return s.cleanDraft(ctx, courseID, d)
+}
+
+var (
+	reNumber      = regexp.MustCompile(`\d+(?:[.,]\d+)?`)
+	reSentenceEnd = regexp.MustCompile(`[^.!?\n]+(?:[.,]\d[^.!?\n]*)*[.!?\n]*\s*`)
+)
+
+// keepKnownNumbers bỏ mọi câu có con số không nằm trong số liệu đã gửi (model tự tính hoặc bịa). «4» là số tuần của chuỗi theo tuần nên luôn hợp lệ.
+func keepKnownNumbers(d AISummaryDraft, payload string) AISummaryDraft {
+	canon := func(s string) string {
+		s = strings.ReplaceAll(s, ",", ".")
+		if strings.Contains(s, ".") {
+			s = strings.TrimRight(strings.TrimRight(s, "0"), ".")
+		}
+		return s
+	}
+	known := map[string]bool{"4": true}
+	for _, n := range reNumber.FindAllString(strings.ReplaceAll(payload, ",", " "), -1) { // dấu phẩy trong JSON là dấu ngăn, không phải dấu thập phân
+		known[canon(n)] = true
+	}
+	keep := func(t string) string {
+		var b strings.Builder
+		for _, sen := range reSentenceEnd.FindAllString(t, -1) {
+			ok := true
+			for _, n := range reNumber.FindAllString(sen, -1) {
+				ok = ok && known[canon(n)]
+			}
+			if ok {
+				b.WriteString(sen)
+			}
+		}
+		return strings.TrimSpace(b.String())
+	}
+	list := func(in []string) []string {
+		out := []string{}
+		for _, t := range in {
+			if t = keep(t); t != "" {
+				out = append(out, t)
+			}
+		}
+		return out
+	}
+	return AISummaryDraft{Summary: keep(d.Summary), Strengths: list(d.Strengths), Concerns: list(d.Concerns), Suggestions: list(d.Suggestions)}
 }
 
 // cleanDraft cắt về giới hạn của schema và che mọi tên / MSSV / email mà mô hình lỡ bịa ra (quét theo roster của lớp).

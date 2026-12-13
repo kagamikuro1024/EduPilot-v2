@@ -6,13 +6,14 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// US-P5-02 AC14 (QC vòng 1, TC-38): câu ghép nhiều ý cá nhân → chạy mọi tool SQL tương ứng, đúng MỘT lần sinh chữ, phân loại vẫn một lần.
+// US-P5-02 AC14 (QC vòng 1, TC-38): câu ghép nhiều ý cá nhân → chạy mọi tool SQL tương ứng, 0 lần sinh chữ (Go dựng câu trả lời), phân loại vẫn một lần.
 func TestCompoundPersonalQuestion(t *testing.T) {
 	t.Parallel()
 	r := newRig(t, true, 3)
 	out := r.respond(t, "Em đã nghỉ mấy buổi, được cộng bao nhiêu điểm phát biểu rồi ạ?")
-	require.NotNil(t, out.Stream)
-	require.EqualValues(t, 1, r.g.calls.Load(), "một lời gọi sinh chữ")
+	require.NotEmpty(t, out.Canned)
+	require.Nil(t, out.Stream)
+	require.Zero(t, r.g.calls.Load())
 	require.EqualValues(t, 1, r.spy.attendance.Load())
 	require.EqualValues(t, 1, r.spy.participation.Load())
 	kinds := []string{}

@@ -58,9 +58,10 @@ func CrisisText(support string) string {
 // PersonalIntent là ý định cá nhân (đọc dữ liệu của chính người hỏi) suy từ luật; "" nếu không có. Dùng cả để chọn tool lẫn để quyết "hỏi hộ".
 func PersonalIntent(text string) Intent {
 	f := auth.Fold(text)
-	k, self := keyText(text), refersSelf(text)
+	k := scoreText(text)
+	self := refersSelf(text) || reSelfShort.MatchString(k)
 	switch {
-	case reWhatIf.MatchString(f) && reComp.MatchString(k):
+	case reWhatIf.MatchString(f) && reComp.MatchString(k) || asksWhatIf(text):
 		return IntentWhatIf
 	case rePart.MatchString(k) && rePartRule.MatchString(k):
 		return "" // hỏi luật cộng điểm, kể cả khi xưng «em»
@@ -68,7 +69,7 @@ func PersonalIntent(text string) Intent {
 		return IntentParticipation
 	case asksAttendance(k) && self:
 		return IntentAttendance
-	case asksScore(k) && self:
+	case (asksScore(k) || reCompAsk.MatchString(k)) && self:
 		return IntentGrade
 	}
 	return ""
@@ -84,7 +85,13 @@ var (
 	reSoFar    = regexp.MustCompile(`\b(roi|hien tai|hien gio|den nay|toi nay|tu dau (ky|nam))\b`)
 )
 
-var rePersonalPhrase = regexp.MustCompile(`\b(diem danh|diem cong|diem phat bieu|diem chuyen can|chuyen can|phat bieu)\b`)
+var (
+	reSelfShort = regexp.MustCompile(`\bem\b`)
+	// «Giữa kỳ và cuối kỳ em được mấy», «kết quả giữa kỳ»: hỏi điểm mà không có chữ «điểm».
+	reCompAsk = regexp.MustCompile(`\b(giua ky|cuoi ky|qua trinh|hang tuan)\b.*\b(duoc may|bao nhieu|duoc bao nhieu)\b|\bbai (kiem tra|thi) nao\b.*\b(tot|cao|thap|kem)\b|\bcham bai tap\b.*\bbao nhieu\b`)
+)
+
+var rePersonalPhrase = regexp.MustCompile(`\b(tru diem|diem tru|diem danh|diem cong|diem phat bieu|diem chuyen can|chuyen can|phat bieu)\b`)
 
 // extraPersonal trả các ý định cá nhân CÒN LẠI trong cùng một câu ghép ("nghỉ mấy buổi, được cộng bao nhiêu điểm phát biểu"): chỉ trong ba loại
 // điểm danh / điểm cộng / điểm, theo thứ tự cố định, không gồm `primary`. Phân loại vẫn MỘT lần (D47); mỗi ý chạy đúng một tool SQL.
@@ -116,7 +123,7 @@ func DetectIntent(text string) Intent {
 	switch {
 	case isCrisis(text, f):
 		return IntentCrisis
-	case reWhatIf.MatchString(f) && reComp.MatchString(k):
+	case reWhatIf.MatchString(f) && reComp.MatchString(k) || asksWhatIf(text):
 		return IntentWhatIf
 	case asksProfile(k):
 		return IntentProfile

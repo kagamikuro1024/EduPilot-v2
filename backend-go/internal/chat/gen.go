@@ -118,7 +118,8 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		}
 	}()
 
-	in := agent.Input{Text: r.text, History: s.history(ctx, r), DocumentID: r.sess.DocumentID,
+	hist, prior := s.history(ctx, r)
+	in := agent.Input{Text: r.text, History: hist, Prior: prior, DocumentID: r.sess.DocumentID,
 		OnStage: func(st string) { s.emit(ctx, mid, att, EvStatus, map[string]any{"message_id": mid, "stage": st}) }}
 	out, err := s.Agent.Respond(ctx, tc, in)
 	if err != nil {
@@ -135,8 +136,11 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		res.text, res.runes = out.Canned, utf8.RuneCountInString(out.Canned)
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": out.Canned})
 	case out.Stream != nil:
+		if out.Lead != "" {
+			s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": out.Lead})
+		}
 		s.emit(ctx, mid, att, EvStatus, map[string]any{"message_id": mid, "stage": "generating"})
-		res = s.pump(ctx, r, out.Stream)
+		res = s.pump(ctx, r, out.Stream, out.Lead)
 		if res.streamErr != nil || ctx.Err() != nil {
 			cause := res.streamErr
 			if c := context.Cause(ctx); c != nil && (cause == nil || errors.Is(c, errCancelled) || errors.Is(c, errDrain)) {
@@ -157,6 +161,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	var cites []Citation
 	if res.degraded {
 		text, cites = s.extractive(hits)
+		text = out.Lead + text
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
 	} else {
@@ -171,7 +176,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 
 	fctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
 	defer cancel()
-	meta := out.Metadata(text, s.threshold(fctx, r.sess.CourseID), res.degraded, masked)
+	meta := out.Metadata(strings.TrimPrefix(text, out.Lead), s.threshold(fctx, r.sess.CourseID), res.degraded, masked)
 	ok, tk, err := s.finish(fctx, a, r, intent, text, cites, out.Blocks, meta)
 	if err != nil {
 		s.fail(fctx, a, r, intent, res, err)
@@ -201,9 +206,10 @@ func (s *Service) release(ctx context.Context, a Actor, r *run) {
 }
 
 // pump đọc luồng sinh chữ: phát `token` (có `off` theo rune), ghi partial_content mỗi FlushEvery khi có thay đổi.
-func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk) result {
+func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead string) result {
 	var b strings.Builder
-	res := result{}
+	b.WriteString(lead)
+	res := result{runes: utf8.RuneCountInString(lead)}
 	tick := time.NewTicker(s.c().FlushEvery)
 	defer tick.Stop()
 	dirty := false
@@ -399,20 +405,24 @@ func classify(err error) (string, int) {
 	}
 }
 
-func (s *Service) history(ctx context.Context, r *run) []llm.Message {
+// history: hist đưa vào lời nhắc (không có lượt về dữ liệu cá nhân); prior là mọi lượt, chỉ để nhận ra câu nối tiếp.
+func (s *Service) history(ctx context.Context, r *run) (hist, prior []llm.Message) {
 	rows, err := store.New(s.Pool).ChatHistory(ctx, store.ChatHistoryParams{SessionID: r.sess.ID, BeforeAt: r.user.CreatedAt, BeforeID: r.user.ID, PageLimit: int32(s.c().History)}) //nolint:gosec // nhỏ
 	if err != nil {
-		return nil
+		return nil, nil
 	}
-	out := make([]llm.Message, 0, len(rows))
+	hist, prior = make([]llm.Message, 0, len(rows)), make([]llm.Message, 0, len(rows))
 	for i := len(rows) - 1; i >= 0; i-- {
-		role := "user"
+		m := llm.Message{Role: "user", Content: rows[i].Content}
 		if rows[i].Role == store.ChatRoleASSISTANT {
-			role = "assistant"
+			m.Role = "assistant"
 		}
-		out = append(out, llm.Message{Role: role, Content: rows[i].Content})
+		prior = append(prior, m)
+		if !rows[i].Personal {
+			hist = append(hist, m)
+		}
 	}
-	return out
+	return hist, prior
 }
 
 // Citation là một nguồn được trích [n] trong câu trả lời (định nghĩa chung ở agent: Threads dùng lại).

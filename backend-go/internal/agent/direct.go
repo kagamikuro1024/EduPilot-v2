@@ -245,7 +245,8 @@ func (a *Agent) documents(ctx context.Context, tc TrustedContext) (string, error
 }
 
 var (
-	reExamWord  = regexp.MustCompile(`\b(bai thi|bai kiem tra|kiem tra|diem thi)\b`)
+	reExamWord  = regexp.MustCompile(`\b(bai thi|bai kiem tra|kiem tra|diem thi|quiz|bai on tap)\b`)
+	reHomework  = regexp.MustCompile(`\b(bai tap|bt) ?\d+\b`)
 	reCourseEnd = regexp.MustCompile(`\b(giua ky|cuoi ky|tong ket|qua trinh|hoc phan|gpa)\b`)
 	// Từ chung của câu hỏi và của tên bài: không giúp chọn bài.
 	reExamCommon = regexp.MustCompile(`^(bai|thi|kiem|tra|diem|tuan|so|lan|cua|em|minh|toi|duoc|may|bao|nhieu|la|thi_|da|cong|bo|chua|cho|xem|biet|hoi|ket|qua|a|the|nao|gi|nen|lam|voi|co|khong|roi|vay|nhe|ban|o|va|mon|lop|nay)$`)
@@ -253,7 +254,10 @@ var (
 
 // examScore trả lời điểm một bài thi. ok = false: câu không hỏi bài thi cụ thể (đi đường điểm học phần).
 func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (string, bool, error) {
-	k := keyText(text)
+	k := scoreText(text)
+	if reHomework.MatchString(k) {
+		return "Điểm bài tập hiện ở mục Bài tập sau khi giảng viên công bố.", true, nil
+	}
 	if !reExamWord.MatchString(k) {
 		return "", false, nil
 	}

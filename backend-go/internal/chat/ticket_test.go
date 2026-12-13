@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -168,6 +169,42 @@ func TestChatHistoryExcludesStaffMessages(t *testing.T) {
 	_, _, err = r.send(r.student, r.sess, "câu hai")
 	require.NoError(t, err)
 	require.Equal(t, []llm.Message{{Role: "user", Content: "câu một"}, {Role: "assistant", Content: "Xin chào bạn."}}, got, "lời giảng viên không vào ngữ cảnh LLM")
+}
+
+// TestChatHistoryExcludesScores: lượt về điểm / chuyên cần (cả câu hỏi lẫn câu trả lời) không vào lời nhắc của lượt sau; chỉ nằm ở Prior để nhận ra câu nối tiếp.
+func TestChatHistoryExcludesScores(t *testing.T) {
+	r := newRig(t)
+	for i, in := range []agent.Intent{agent.IntentGrade, agent.IntentAttendance, agent.IntentParticipation, agent.IntentWhatIf, agent.IntentCourseQA} {
+		r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+			return agent.Outcome{Plan: in, Canned: fmt.Sprintf("trả lời %d", i)}, nil
+		}
+		_, _, err := r.send(r.student, r.sess, fmt.Sprintf("hỏi %d", i))
+		require.NoError(t, err)
+		r.svc.Wait()
+	}
+	var got agent.Input
+	r.ag.fn = func(_ context.Context, _ agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
+		got = in
+		return agent.Outcome{Plan: agent.IntentSmalltalk, Canned: "ok"}, nil
+	}
+	_, _, err := r.send(r.student, r.sess, "câu cuối")
+	require.NoError(t, err)
+	require.Equal(t, []llm.Message{{Role: "user", Content: "hỏi 4"}, {Role: "assistant", Content: "trả lời 4"}}, got.History)
+	require.Len(t, got.Prior, 10)
+}
+
+// TestLeadThenStream: câu ghép phát phần Go dựng trước rồi tới phần model viết, lưu thành một câu trả lời.
+func TestLeadThenStream(t *testing.T) {
+	r := newRig(t)
+	r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+		return agent.Outcome{Plan: agent.IntentGrade, Lead: "Phần một.\n\n", Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, "Phần hai.")}, nil
+	}
+	c, mid, err := r.send(r.student, r.sess, "câu ghép")
+	require.NoError(t, err)
+	r.svc.Wait()
+	require.Equal(t, "Phần một.\n\nPhần hai.", c.text())
+	_, content, _, _ := r.row(mid)
+	require.Equal(t, "Phần một.\n\nPhần hai.", content)
 }
 
 func TestFeedbackOnStaffAnswerRejected(t *testing.T) {

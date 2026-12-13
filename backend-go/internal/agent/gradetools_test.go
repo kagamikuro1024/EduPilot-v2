@@ -162,6 +162,26 @@ func TestToolGradeNumbersMatchMeGrades(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, w.HP, wf["hp"])
 	require.Equal(t, w.Letter, wf["letter"])
+	// điểm tự nêu của thành phần quá trình: cùng engine, khớp phép tính thử có cùng giả định
+	af, ok, err := r.ad.WhatIf(r.ctx, r.tc(r.a), map[string]decimal.Decimal{"final": decimal.NewFromInt(8), "weekly": decimal.NewFromInt(4)})
+	require.NoError(t, err)
+	require.True(t, ok)
+	aw, err := r.svc.MeWhatIf(r.ctx, r.course, r.a, grade.WhatIfInput{FinalExamScore: new("8"), Assumed: map[string]decimal.Decimal{"weekly": decimal.NewFromInt(4)}})
+	require.NoError(t, err)
+	require.Equal(t, aw.HP, af["hp"])
+	require.Equal(t, "6.5", aw.HP, "0,4 × 4 + 0,6 × 8 = 6,4 → làm tròn 0,5 → 6,5")
+	qf, ok, err := r.ad.WhatIf(r.ctx, r.tc(r.a), map[string]decimal.Decimal{"final": decimal.NewFromInt(8), "process": decimal.NewFromInt(7)})
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, "7.5", qf["hp"], "0,4 × 7 + 0,6 × 8 = 7,6 → 7,5")
+	// thiếu thành phần → hỏi lại đúng tên; thành phần không có trong công thức → nói rõ
+	var need *NeedScoresError
+	_, _, err = r.ad.WhatIf(r.ctx, r.tc(r.a), map[string]decimal.Decimal{"weekly": decimal.NewFromInt(7)})
+	require.ErrorAs(t, err, &need)
+	require.Equal(t, []string{"cuối kỳ"}, need.Missing)
+	_, _, err = r.ad.WhatIf(r.ctx, r.tc(r.a), map[string]decimal.Decimal{"midterm": decimal.NewFromInt(7), "final": decimal.NewFromInt(7)})
+	require.ErrorAs(t, err, &need)
+	require.Equal(t, []string{"giữa kỳ"}, need.Unknown)
 	// điểm chữ mục tiêu
 	mf, ok, err := r.ad.MinFinal(r.ctx, r.tc(r.a), "A")
 	require.NoError(t, err)
@@ -175,7 +195,8 @@ func TestToolGradeNumbersMatchMeGrades(t *testing.T) {
 	_, err = r.pool.Exec(r.ctx, `update grade_items set published_at = null`)
 	require.NoError(t, err)
 	_, ok, err = r.ad.WhatIf(r.ctx, r.tc(r.a), map[string]decimal.Decimal{"final": decimal.NewFromInt(8)})
-	require.NoError(t, err)
+	require.ErrorAs(t, err, &need)
+	require.Equal(t, []string{"hằng tuần"}, need.Missing)
 	require.False(t, ok)
 }
 
