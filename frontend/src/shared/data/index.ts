@@ -4,7 +4,7 @@ export { tokenStore } from "./tokenStore";
 export { authStore, acceptSession, dropSession, refreshSession, type AuthUser, type SessionPayload, type AuthSnapshot } from "./authSession";
 export { netStatus } from "./netStatus";
 export { QueryProvider, makeQueryClient } from "./queryClient";
-export { useCursorList, type CursorPage } from "./useCursorList";
+export { cursorPagination, useCursorList, type CursorPage } from "./useCursorList";
 export { useIdempotentMutation } from "./useIdempotentMutation";
 export { useJob, type JobState } from "./useJob";
 export { useSSE, useSSEStatus, type SSEEvent, type SSEStatus } from "./useSSE";

@@ -5,7 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Search } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { ApiError, apiClient, useCursorList } from "@/shared/data";
+import { ApiError, apiClient, cursorPagination, useCursorList } from "@/shared/data";
 import { Button, type Column, DataTable, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, SegmentedControl, Select, Skeleton, Tabs, Toolbar, UndoLine } from "@/shared/ui";
 import s from "./MembersView.module.css";
 import { classKey, useClassCourse, type Member, type MemberCounts } from "./classApi";
@@ -246,7 +246,7 @@ function Members({ courseId, canManage }: { courseId: string; canManage: boolean
               />
             )}
           </Toolbar>
-          <PageState query={{ isPending: list.isPending, isError: list.isError, error: list.error, data: list.items, refetch: list.refetch }} showTechnical>
+          <PageState query={{ isPending: list.isPending, isError: list.isError, isFetchNextPageError: list.isFetchNextPageError, error: list.error, data: list.items, refetch: list.refetch }} showTechnical>
             <DataTable
               caption={tab === "pending" ? "Yêu cầu chờ duyệt" : "Thành viên lớp"}
               columns={cols}
@@ -261,7 +261,7 @@ function Members({ courseId, canManage }: { courseId: string; canManage: boolean
                   <EmptyState title="Chưa có thành viên khớp" />
                 )
               }
-              pagination={{ nextCursor: list.hasNextPage ? "next" : null, onLoadMore: () => void list.fetchNextPage(), loading: list.isFetchingNextPage }}
+              pagination={cursorPagination(list)}
             />
           </PageState>
         </Panel>

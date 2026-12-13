@@ -4,7 +4,7 @@ import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { useQueryClient } from "@tanstack/react-query";
 import { Mail, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, apiClient, useCursorList } from "@/shared/data";
+import { ApiError, apiClient, cursorPagination, useCursorList } from "@/shared/data";
 import { useAuth } from "@/shared/session/AuthProvider";
 import { Button, type Column, DataTable, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, SegmentedControl, StatusText, Toolbar, UndoLine } from "@/shared/ui";
 import s from "./admin.module.css";
@@ -198,7 +198,7 @@ export function AdminUsers() {
             ]}
           />
         </Toolbar>
-      <PageState query={{ isPending: list.isPending, isError: list.isError, error: list.error, data: list.items, refetch: list.refetch }} showTechnical>
+      <PageState query={{ isPending: list.isPending, isError: list.isError, isFetchNextPageError: list.isFetchNextPageError, error: list.error, data: list.items, refetch: list.refetch }} showTechnical>
         <DataTable
           caption="Danh sách người dùng"
           columns={columns}
@@ -206,7 +206,7 @@ export function AdminUsers() {
           rowKey={(u) => u.id}
           dense
           empty={<EmptyState title="Chưa có người dùng khớp bộ lọc" />}
-          pagination={{ nextCursor: list.hasNextPage ? "next" : null, onLoadMore: () => void list.fetchNextPage(), loading: list.isFetchingNextPage }}
+          pagination={cursorPagination(list)}
         />
       </PageState>
       </Panel>

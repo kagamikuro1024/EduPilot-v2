@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { lazy, Suspense, useRef, type CSSProperties, type ReactNode } from "react";
 import { useScrollRow } from "@/shared/lib/useScrollRow";
+import { Button } from "./Button";
 import s from "./DataTable.module.css";
 
 type VirtualProps<T> = {
@@ -21,10 +22,10 @@ type VirtualProps<T> = {
 // Nạp lười (react-virtual không vào gói của route không dùng bảng dài). lazy làm mất tham số kiểu generic → ép lại chữ ký.
 const VirtualTable = lazy(() => import("./DataTableVirtual")) as unknown as <T>(props: VirtualProps<T>) => ReactNode;
 
-/** Phân trang con trỏ cho bảng ảo hoá: `onLoadMore(nextCursor)` gọi đúng MỘT lần cho mỗi con trỏ; `nextCursor: null` = hết. */
 /** Ô số kèm đơn vị («436 ms», «Bật ở 1/2 lớp»): chuỗi / số ngắn có chữ số thì không xuống dòng (một chỗ cho mọi bảng). */
 const isShortNumeric = (v: unknown) => (typeof v === "number" || (typeof v === "string" && v.length <= 24 && /\d/.test(v)));
 
+/** Phân trang con trỏ: bảng ảo hoá tự nạp khi cuộn tới đáy (đúng MỘT lần mỗi con trỏ), bảng thường có nút «Tải thêm»; `nextCursor: null` = hết. */
 export type Pagination = {
   nextCursor: string | null;
   onLoadMore: (cursor: string) => void;
@@ -301,6 +302,12 @@ export function DataTable<T>({
         </ul>
       )}
       {rows.length === 0 && empty && <div className={s.empty}>{empty}</div>}
+      {!loading && pagination && pagination.nextCursor !== null && (
+        <div className={s.more} data-part="load-more">
+          {pagination.error && <span role="alert">{pagination.error}</span>}
+          <Button onClick={() => pagination.nextCursor !== null && pagination.onLoadMore(pagination.nextCursor)} loading={pagination.loading}>{pagination.error ? "Thử lại" : "Tải thêm"}</Button>
+        </div>
+      )}
     </div>
   );
 }

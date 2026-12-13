@@ -203,6 +203,24 @@ test("profile tabs and header: tên, MSSV, lớp, câu nhận định, hai hành
   await expect(page.getByText("1 bài đăng").or(page.getByText("Bài đăng tuần trước"))).toBeVisible();
 });
 
+test("profile chuyên cần 61 buổi: «Tải thêm» nạp hết, không trùng (L25)", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo một lần");
+  await profileApi(page);
+  const all = Array.from({ length: 61 }, (_, i) => ({ session: { id: `00000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`, session_no: i + 1, starts_at: "2026-10-07T02:00:00Z" }, status: "PRESENT", note: null }));
+  await page.route(`**/api/v1/courses/${COURSE}/students/${UID}/attendance**`, (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const at = Number(q.get("cursor") ?? 0), end = at + Number(q.get("limit"));
+    return r.fulfill(json({ items: all.slice(at, end), next_cursor: end < all.length ? String(end) : null }));
+  });
+  await page.goto(`/students/${UID}`);
+  await page.getByRole("tab", { name: "Chuyên cần" }).click();
+  const rows = page.getByRole("table", { name: /^Chuyên cần của/ }).locator("tbody tr");
+  await expect(rows).toHaveCount(50);
+  await page.getByRole("button", { name: "Tải thêm" }).click();
+  await expect(rows).toHaveCount(61);
+  await expect(page.getByRole("button", { name: "Tải thêm" })).toHaveCount(0);
+});
+
 test("profile no kpi cards: tab Tổng quan là một đoạn chữ + danh sách term/value, không thẻ số liệu", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "đo một lần");
   await profileApi(page);

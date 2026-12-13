@@ -47,6 +47,7 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
 .checkCol input { width: 16px; height: 16px; accent-color: var(--ep-red); }
 
 .empty { padding: var(--ep-space-12) var(--ep-space-4); }
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ep-space-3); padding: var(--ep-space-3) var(--ep-space-4); }
 
 /* Chế độ danh sách (< 720px): mỗi hàng 2–3 dòng, không cắt chữ, không cuộn ngang. */
 .item { border-bottom: 1px solid var(--ep-rule); }
