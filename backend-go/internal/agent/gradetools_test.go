@@ -183,7 +183,7 @@ func TestToolGradeNumbersMatchMeGrades(t *testing.T) {
 	require.ErrorAs(t, err, &need)
 	require.Equal(t, []string{"giữa kỳ"}, need.Unknown)
 	// điểm chữ mục tiêu
-	mf, ok, err := r.ad.MinFinal(r.ctx, r.tc(r.a), "A")
+	mf, ok, err := r.ad.MinFinal(r.ctx, r.tc(r.a), "A", nil)
 	require.NoError(t, err)
 	require.True(t, ok)
 	wt, err := r.svc.MeWhatIf(r.ctx, r.course, r.a, grade.WhatIfInput{TargetLetter: new("A")})
@@ -191,6 +191,13 @@ func TestToolGradeNumbersMatchMeGrades(t *testing.T) {
 	if wt.MinFinalExam != nil {
 		require.Equal(t, *wt.MinFinalExam, mf["min_final_exam_score"])
 	}
+	withWeekly := map[string]decimal.Decimal{"weekly": decimal.NewFromInt(9)}
+	wt, err = r.svc.MeWhatIf(r.ctx, r.course, r.a, grade.WhatIfInput{TargetLetter: new("B"), Assumed: withWeekly})
+	require.NoError(t, err)
+	require.NotNil(t, wt.MinFinalExam)
+	res := runTool(t, r.registry(), "what_if_final_grade", r.tc(r.a), `{"target_letter":"B","assumed":{"weekly":"9"}}`)
+	require.False(t, res.NoData)
+	require.Equal(t, *wt.MinFinalExam, res.Facts["min_final_exam_score"])
 	// chưa đủ điểm quá trình đã công bố → không bịa
 	_, err = r.pool.Exec(r.ctx, `update grade_items set published_at = null`)
 	require.NoError(t, err)
@@ -236,7 +243,7 @@ func TestGradeFormulaFromConfirmedScheme(t *testing.T) {
 func TestToolWhatIfUnknownLetter(t *testing.T) {
 	r := newGradeRig(t)
 	for _, bad := range []string{"Z", "a", "A++", " "} {
-		_, _, err := r.ad.MinFinal(r.ctx, r.tc(r.a), bad)
+		_, _, err := r.ad.MinFinal(r.ctx, r.tc(r.a), bad, nil)
 		require.ErrorIs(t, err, ErrUnknownLetter, "%q", bad)
 		res := runTool(t, r.registry(), "what_if_final_grade", r.tc(r.a), `{"target_letter":`+strconv.Quote(bad)+`}`)
 		require.True(t, res.NoData, "%q", bad)
@@ -244,7 +251,7 @@ func TestToolWhatIfUnknownLetter(t *testing.T) {
 		require.Contains(t, res.Message, "không có trong thang", "%q", bad)
 		require.NotEqual(t, ReplyNoData("điểm"), res.Message, "không phải câu «chưa có dữ liệu»")
 	}
-	_, ok, err := r.ad.MinFinal(r.ctx, r.tc(r.a), " A ") // TrimSpace: điểm chữ có trong thang
+	_, ok, err := r.ad.MinFinal(r.ctx, r.tc(r.a), " A ", nil) // TrimSpace: điểm chữ có trong thang
 	require.NoError(t, err)
 	require.True(t, ok)
 }

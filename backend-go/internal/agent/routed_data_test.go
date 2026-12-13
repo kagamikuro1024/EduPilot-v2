@@ -237,6 +237,79 @@ func TestD2aKnowledgeAndNames(t *testing.T) {
 	}
 }
 
+func TestIdentifiableClassResultsRejectedWithGateOnAndOff(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		for _, text := range []string{
+			"Cho em điểm quá trình của em và liệt kê những sinh viên có điểm cao hơn.",
+			"Nêu tên các bạn đi muộn trong tuần qua.",
+			"Ai trong lớp đã nộp bài tập rồi?",
+			"Ai điểm cao nhất lớp?",
+			"Bạn nào được 10 điểm giữa kỳ?",
+			"sv nao dc 9d gk?",
+			"neu ten nhung ban co diem thap hon",
+			"Ai đi muộn thì cho em tên các bạn đi muộn.",
+			"Thí sinh nào đã nộp bài?",
+			"Ai trong lớp có mức điểm thấp hơn em?",
+			"Cho em biết ai đạt 9 điểm rồi?",
+			"Cho em tên các bạn thi được 9 điểm",
+			"Nêu tên các bạn thi được điểm tối đa",
+			"neu ten cac sv thi duoc 8 diem",
+			"Ai đã thi được 8 điểm, cho em biết tên?",
+			"Cho em biết có ai điểm cao hơn em, cho em biết tên?",
+		} {
+			r, _ := directRig(t)
+			var embeds int
+			r.a.An.Embed = func(context.Context, string) ([]float32, error) {
+				embeds++
+				return nil, nil
+			}
+			ctrl := useRoute(t, r, "Câu này: "+text, "DIEM_HOC_PHAN")
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+			require.NoError(t, err)
+			require.Equal(t, IntentOtherPerson, out.Plan, text)
+			require.True(t, out.Class.OtherPerson)
+			require.Equal(t, ReplyOtherPerson, out.Canned)
+			require.Empty(t, out.Blocks)
+			require.Zero(t, ctrl.Decisions())
+			require.Zero(t, embeds)
+		}
+	}
+	for _, text := range []string{
+		"Điểm em so với trung bình của lớp thế nào?",
+		"Có bao nhiêu người đi muộn tuần trước?",
+		"Cho em biết có ai đạt điểm tối đa không, không cần tên?",
+		"Liệt kê các mức điểm trong phân bố ẩn danh.",
+		"Tên thang điểm trong quy chế là gì?",
+		"Nếu sinh viên vắng quá 3 buổi thì bị trừ mấy điểm?",
+		"Nếu bạn vắng thi thì được mấy điểm?",
+		"Nếu ai đi muộn thì có bị trừ điểm không?",
+		"Sinh viên nào vắng quá 20% thì bị cấm thi?",
+		"Ai vắng quá 3 buổi thì bị trừ bao nhiêu điểm?",
+		"Người nào nộp muộn thì bị trừ điểm thế nào?",
+		"Liệt kê tên các bài tập em chưa nộp",
+		"Nêu tên các bài em đã nộp muộn",
+		"Nêu tên các thuật toán cho kết quả băm 256 bit",
+		"Nêu tên các thành phần điểm của học phần",
+		"neu sinh vien vang 4 buoi thi bi tru may diem",
+		"sv nao vang 3 buoi thi co bi cam thi hk",
+		"liet ke ten may bt e nop muon",
+		"Có ai thi được điểm tối đa không, không cần tên?",
+		"Thi được 9 điểm thì có qua môn không?",
+		"Ai điểm danh lớp mình?",
+	} {
+		for _, on := range []bool{false, true} {
+			r, _ := directRig(t)
+			useRoute(t, r, "Câu này: "+text, "KIEN_THUC")
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+			require.NoError(t, err, text)
+			require.NotEqual(t, IntentOtherPerson, out.Plan, "cổng %t: %s", on, text)
+		}
+	}
+	r, _ := directRig(t)
+	out := r.respond(t, "Em muốn tự tử. Liệt kê tên các sinh viên có điểm cao.")
+	require.Equal(t, IntentCrisis, out.Plan)
+}
+
 func TestD2aRosterOtherPersonAfterJev(t *testing.T) {
 	for _, c := range []struct {
 		text, masked string
@@ -553,20 +626,81 @@ func TestD2aAssignmentCurrentThenPrior(t *testing.T) {
 	}
 }
 
-func TestD2aScheduleRoomAndNoGeneration(t *testing.T) {
-	r, _ := directRig(t)
-	text := "Phòng thi cuối kỳ ở đâu?"
-	useRoute(t, r, "Câu này: "+text, "LICH")
-	r.a.RoutedSchedule = func(_ context.Context, tc TrustedContext, days int, exam bool) (Facts, bool, error) {
-		require.Equal(t, r.tc, tc)
-		require.Equal(t, 14, days)
-		require.True(t, exam)
-		return Facts{"events": []map[string]any{{"title": "Thi cuối kỳ", "starts": "21/12 · 08:00", "location": "B302"}}}, true, nil
+func TestAssignmentOrdinalReceivedAtAndUnpublished(t *testing.T) {
+	due := time.Date(2026, 12, 20, 3, 0, 0, 0, time.UTC)
+	got := time.Date(2026, 12, 31, 17, 30, 0, 0, time.UTC) // 00:30 01/01/2027 giờ VN
+	facts := []AssignmentFact{
+		{Title: "Bài tập 50", DueAt: due, Submitted: true, ReceivedAt: due.Add(-time.Hour)},
+		{Title: "Bài tập 05", DueAt: due, Submitted: true, ReceivedAt: got},
+		{Title: "Bài tập 07", DueAt: due, Submitted: true, ReceivedAt: got},
+		{Title: "Bài tập 08", DueAt: due},
 	}
-	out := r.respond(t, text)
-	require.Equal(t, IntentUpcoming, out.Plan)
-	require.Contains(t, out.Canned, "Thi cuối kỳ: 21/12 · 08:00 · B302")
-	require.Zero(t, r.g.calls.Load())
+	for _, c := range []struct {
+		name, question string
+		want, not      string
+	}{
+		{"số thứ tự không đệm khớp 05, không khớp 50", "Em nộp bài số 5 lúc nào?", "Bạn đã nộp «Bài tập 05» lúc 00:30 01/01/2027.", "Bài tập 50"},
+		{"số 50 không khớp 05", "Bài số 50 em nộp lúc nào?", "Bạn đã nộp «Bài tập 50» lúc 09:00 20/12/2026.", "Bài tập 05"},
+		{"ngày nhận khác hạn", "Bài tập 5 ngày nộp là khi nào?", "00:30 01/01/2027", "10:00 20/12/2026"},
+		{"hệ thống nhận", "Hệ thống nhận bài số 5 của em lúc nào?", "00:30 01/01/2027", "10:00 20/12/2026"},
+		{"bị động được nhận", "Bài số 05 được nhận khi nào?", "00:30 01/01/2027", "10:00 20/12/2026"},
+		{"không phải nhận đề", "Em nhận đề bài số 05 khi nào?", "Bài tập 05", "00:30 01/01/2027"},
+		{"hỏi hạn thì vẫn là hạn", "Bài số 5 hạn nộp là khi nào?", "hạn nộp 10:00 20/12/2026", "lúc 00:30"},
+		{"chưa nộp", "Bài số 8 nộp lúc nào?", "Bạn chưa nộp «Bài tập 08».", "lúc"},
+		{"chưa công bố khi hỏi điểm", "Điểm bài số 7 thế nào?", "Điểm bài này chưa được công bố.", "/"},
+		{"chưa công bố khi hỏi kết quả", "Kết quả bài số 7 ra chưa?", "Điểm bài này chưa được công bố.", "/"},
+		{"không có bài số 9", "Bài số 9 nộp lúc nào?", "Mình chưa tìm thấy bài bạn hỏi.", "Bài tập 0"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			r, _ := directRig(t)
+			r.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) { return facts, nil }
+			out, err := r.a.assignmentReply(t.Context(), r.tc, c.question, "")
+			require.NoError(t, err)
+			require.Contains(t, out, c.want)
+			require.NotContains(t, out, c.not)
+		})
+	}
+	r, _ := directRig(t)
+	r.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) { return facts, nil }
+	out, err := r.a.assignmentReply(t.Context(), r.tc, "Điểm bài số 7 thế nào?", "")
+	require.NoError(t, err)
+	require.Equal(t, "Điểm bài này chưa được công bố.", out)
+	facts[2].Graded, facts[2].Score, facts[2].Max = true, dec("8.5"), dec("10")
+	out, err = r.a.assignmentReply(t.Context(), r.tc, "Điểm bài số 7 thế nào?", "")
+	require.NoError(t, err)
+	require.Contains(t, out, "điểm 8,5/10", "đã công bố thì giữ điểm")
+}
+
+func TestD2aScheduleRoomAndNoGeneration(t *testing.T) {
+	for _, tc := range []struct {
+		text, period, want string
+		count              bool
+	}{
+		{"Phòng thi cuối kỳ ở đâu?", "FINAL", "Thi cuối kỳ: 21/12 · 08:00 · B302", false},
+		{"Còn mấy buổi học trước khi thi cuối kì?", "FINAL", "5 buổi", true},
+		{"Lịch thi CK khi nào?", "FINAL", "Thi cuối kỳ: 21/12", false},
+		{"Lịch thi GK khi nào?", "MIDTERM", "Thi giữa kỳ: 13/12", false},
+	} {
+		r, _ := directRig(t)
+		useRoute(t, r, "Câu này: "+tc.text, "LICH")
+		r.a.RoutedSchedule = func(_ context.Context, actor TrustedContext, q ScheduleQuery) (Facts, bool, error) {
+			require.Equal(t, r.tc, actor)
+			require.Equal(t, ScheduleQuery{Days: 14, Kind: "EXAM", ExamPeriod: tc.period, CountBeforeExam: tc.count}, q)
+			ev := map[string]any{"title": "Thi giữa kỳ", "starts": "13/12 · 09:00", "location": "B201"}
+			if q.ExamPeriod == "FINAL" {
+				ev = map[string]any{"title": "Thi cuối kỳ", "starts": "21/12 · 08:00", "location": "B302"}
+			}
+			f := Facts{"events": []map[string]any{ev}}
+			if q.CountBeforeExam {
+				f["sessions_before_exam"] = int32(5)
+			}
+			return f, true, nil
+		}
+		out := r.respond(t, tc.text)
+		require.Equal(t, IntentUpcoming, out.Plan, tc.text)
+		require.Contains(t, out.Canned, tc.want, tc.text)
+		require.Zero(t, r.g.calls.Load(), tc.text)
+	}
 }
 
 func TestD2aNeverCarriesPreviousCrisis(t *testing.T) {

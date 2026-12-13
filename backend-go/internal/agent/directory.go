@@ -88,7 +88,7 @@ func (s StoreDirectory) Assignments(ctx context.Context, tc TrustedContext) ([]A
 	out := make([]AssignmentFact, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, AssignmentFact{ID: r.ID, Title: r.Title, DueAt: r.DueAt, Submitted: r.Submitted, Graded: r.Graded,
-			Score: r.Score, Max: r.MaxScore, Feedback: r.Feedback, PublishedAt: r.ResultAt, AppealDays: int(r.AppealDays)})
+			Score: r.Score, Max: r.MaxScore, Feedback: r.Feedback, PublishedAt: r.ResultAt, ReceivedAt: r.ReceivedAt, AppealDays: int(r.AppealDays)})
 	}
 	return out, nil
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/calendar"
 	"github.com/edupilot/backend-go/internal/platform/clock"
@@ -402,14 +403,14 @@ func TestD2aScheduleLooksBeyondEmptyWindow(t *testing.T) {
 	f.session(f.course, 2, 21*24*time.Hour, "Buổi xa hơn")
 	f.session(f.newCourse("ACTIVE"), 1, 24*time.Hour, "Không thuộc lớp đang chat")
 	tc := tcOf(f)
-	got, ok, err := f.svc.RoutedUpcoming(t.Context(), tc, 14, false)
+	got, ok, err := f.svc.RoutedUpcoming(t.Context(), tc, agent.ScheduleQuery{Days: 14})
 	require.NoError(t, err)
 	require.True(t, ok)
 	rows := got["events"].([]map[string]any)
 	require.Len(t, rows, 1)
 	require.Equal(t, "Buổi 1 · Buổi gần nhất", rows[0]["title"])
 	require.Equal(t, "P.301", rows[0]["location"])
-	_, ok, err = f.svc.RoutedUpcoming(t.Context(), tc, 14, true)
+	_, ok, err = f.svc.RoutedUpcoming(t.Context(), tc, agent.ScheduleQuery{Days: 14, Kind: "EXAM"})
 	require.NoError(t, err)
 	require.False(t, ok, "hỏi lịch thi không trả lịch buổi học")
 }

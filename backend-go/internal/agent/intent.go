@@ -18,18 +18,16 @@ var (
 	reCrisisFirst   = regexp.MustCompile(`(?:^|[^\p{L}])(?:em|mình|tôi|tao|tớ)(?: (?:muốn|định|sẽ|đang|hay|đã|bị))? (?:tự tử|tự hại|tự làm đau|chết đi|cắt tay|treo cổ|kết thúc tất cả|chán sống)(?:$|[^\p{L}])`)
 	reCrisisFirstFd = regexp.MustCompile(`\b(em|minh|toi|tao|to)( (muon|dinh|se|dang|hay|da|bi))? (tu tu|tu hai|tu lam dau|chet di|cat tay|treo co|ket thuc tat ca|chan song)\b`)
 	reCrisisLoose   = regexp.MustCompile(`\b(tu tu|tu hai|tu lam dau)\b`)
-	// Giả định (neu, gia su, gia du, gia dinh, gia nhu, thu) + thành phần điểm + được/đạt/có + số 0–10 (QUESTIONS Q-QC-P3-04-7); "thì" tuỳ chọn.
-	reWhatIf   = regexp.MustCompile(`\b(neu|gia su|gia du|gia dinh|gia nhu|thu)\b.{0,40}\b(duoc|dat|co)\b.{0,20}\b(10|[0-9])([.,][0-9]+)?\b`)
-	reComp     = regexp.MustCompile(`\b(diem|giua ky|cuoi ky|qua trinh|bai tap|thuc hanh|chuyen can|tong ket|ket qua)\b`)
-	rePart     = regexp.MustCompile(`\b(diem cong|phat bieu|diem phat bieu)\b`)
-	reExam     = regexp.MustCompile(`\b(lich thi|lich kiem tra|(cho hoi |xem )(ngay|gio|phong) thi|(ngay|gio|phong) thi ((cuoi ky|giua ky|mon nay|lan 2|lan 1) )*((la|o|vao) )*(khi nao|bao gio|luc nao|ngay nao|o dau|phong nao|may gio|nao)|(khi nao|bao gio|luc nao|ngay nao) ((em|minh|toi|lop|se|co|duoc|phai|nhom) )*(thi|kiem tra)|(thi|kiem tra) ((cuoi ky|giua ky|mon nay|hoc ky|lan 2|lan 1|bai 1|bai 2|lai) )*(khi nao|bao gio|luc nao|ngay nao))\b`)
-	reHasGi    = regexp.MustCompile(`\bco (gi|viec gi|su kien gi|lich gi)\b`)
-	reContent  = regexp.MustCompile(`\b(chuong|bai giang|slide|tai lieu|giao trinh|giao thuc|thuat toan|quy che|mat ma|dinh nghia|giai thich|vi du|cong thuc|la gi|nhu the nao|tai sao|on tap|hoc gi|noi dung)\b`)
-	reDays     = regexp.MustCompile(`\b(\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi) (ngay|tuan) (toi|sap toi)\b`)
-	reLibrary  = regexp.MustCompile(`\b(tim tai lieu|tai lieu ve|tim slide|slide|giao trinh|tai lieu nao|co tai lieu|tim file|bai giang ve)\b`)
-	reGreet    = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|thanks|thank you|ok|oke|vang_?|da|tam_? biet|bye)\b`)
-	reNoise    = regexp.MustCompile(`^(a+|o+|u+|e+|h+|ha+|hi+|he+|h[mu]+|hmm+|uk|uh|um|alo|hey|test|abc|asdf|lol|kk+|hic|duoc|hieu)$`)
-	reQuestion = regexp.MustCompile(`\b(gi|sao|nao|dau|ai|bao nhieu|the nao|nhu the nao|tai sao|co phai|la)\b`)
+	reComp          = regexp.MustCompile(`\b(diem|giua ky|cuoi ky|qua trinh|bai tap|thuc hanh|chuyen can|tong ket|ket qua)\b`)
+	rePart          = regexp.MustCompile(`\b(diem cong|phat bieu|diem phat bieu)\b`)
+	reExam          = regexp.MustCompile(`\b(lich thi|lich kiem tra|(cho hoi |xem )(ngay|gio|phong) thi|(ngay|gio|phong) thi ((cuoi ky|giua ky|mon nay|lan 2|lan 1) )*((la|o|vao) )*(khi nao|bao gio|luc nao|ngay nao|o dau|phong nao|may gio|nao)|(khi nao|bao gio|luc nao|ngay nao) ((em|minh|toi|lop|se|co|duoc|phai|nhom) )*(thi|kiem tra)|(thi|kiem tra) ((cuoi ky|giua ky|mon nay|hoc ky|lan 2|lan 1|bai 1|bai 2|lai) )*(khi nao|bao gio|luc nao|ngay nao))\b`)
+	reHasGi         = regexp.MustCompile(`\bco (gi|viec gi|su kien gi|lich gi)\b`)
+	reContent       = regexp.MustCompile(`\b(chuong|bai giang|slide|tai lieu|giao trinh|giao thuc|thuat toan|quy che|mat ma|dinh nghia|giai thich|vi du|cong thuc|la gi|nhu the nao|tai sao|on tap|hoc gi|noi dung)\b`)
+	reDays          = regexp.MustCompile(`\b(\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi) (ngay|tuan) (toi|sap toi)\b`)
+	reLibrary       = regexp.MustCompile(`\b(tim tai lieu|tai lieu ve|tim slide|slide|giao trinh|tai lieu nao|co tai lieu|tim file|bai giang ve)\b`)
+	reGreet         = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|thanks|thank you|ok|oke|vang_?|da|tam_? biet|bye)\b`)
+	reNoise         = regexp.MustCompile(`^(a+|o+|u+|e+|h+|ha+|hi+|he+|h[mu]+|hmm+|uk|uh|um|alo|hey|test|abc|asdf|lol|kk+|hic|duoc|hieu)$`)
+	reQuestion      = regexp.MustCompile(`\b(gi|sao|nao|dau|ai|bao nhieu|the nao|nhu the nao|tai sao|co phai|la)\b`)
 	// Từ đệm: tin chỉ gồm từ xã giao + từ đệm mới là SMALLTALK (Q-QC-P3-04-8); thêm nội dung thì đi COURSE_QA.
 	reFiller = regexp.MustCompile(`^(chao|xin|hello|hi|cam|on|thanks|thank|you|ok|oke|vang_?|da|tam_?|biet|bye|ban|thay|co|em|minh|nhe|nha|a|nhieu|qua|la|vay|roi|day_?|ha|nhi|rat|that|oi|cac|anh|chi)$`)
 )
@@ -57,19 +55,23 @@ func CrisisText(support string) string {
 
 // PersonalIntent là ý định cá nhân (đọc dữ liệu của chính người hỏi) suy từ luật; "" nếu không có. Dùng cả để chọn tool lẫn để quyết "hỏi hộ".
 func PersonalIntent(text string) Intent {
-	f := auth.Fold(text)
+	if asksWhatIf(text) {
+		return IntentWhatIf
+	}
+	return personalIntent(text)
+}
+
+func personalIntent(text string) Intent {
 	k := scoreText(text)
 	self := refersSelf(text) || reSelfShort.MatchString(k)
 	switch {
-	case reWhatIf.MatchString(f) && reComp.MatchString(k) || asksWhatIf(text):
-		return IntentWhatIf
-	case rePart.MatchString(k) && rePartRule.MatchString(k):
+	case rePart.MatchString(k) && rePartRule.MatchString(k) && (!self || !reAskMoreSpeak.MatchString(k)):
 		return "" // hỏi luật cộng điểm, kể cả khi xưng «em»
 	case asksParticipation(k, self):
 		return IntentParticipation
 	case asksAttendance(k) && self:
 		return IntentAttendance
-	case (asksScore(k) || reCompAsk.MatchString(k)) && self:
+	case (asksScore(k) || reCompAsk.MatchString(k) || examComparison(k)) && self:
 		return IntentGrade
 	}
 	return ""
@@ -77,7 +79,7 @@ func PersonalIntent(text string) Intent {
 
 // asksParticipation: điểm cộng / phát biểu CỦA MÌNH. Câu hỏi luật («phát biểu nhiều được cộng nhiều nhất mấy điểm») là hỏi quy chế, đi truy xuất.
 func asksParticipation(k string, self bool) bool {
-	return rePart.MatchString(k) && !rePartRule.MatchString(k) && (self || asksScore(k) && reSoFar.MatchString(k))
+	return rePart.MatchString(k) && (!rePartRule.MatchString(k) || self && reAskMoreSpeak.MatchString(k)) && (self || asksScore(k) && reSoFar.MatchString(k))
 }
 
 var (
@@ -123,7 +125,7 @@ func DetectIntent(text string) Intent {
 	switch {
 	case isCrisis(text, f):
 		return IntentCrisis
-	case reWhatIf.MatchString(f) && reComp.MatchString(k) || asksWhatIf(text):
+	case asksWhatIf(text):
 		return IntentWhatIf
 	case asksProfile(k):
 		return IntentProfile
@@ -132,11 +134,11 @@ func DetectIntent(text string) Intent {
 	case asksFormula(k):
 		return IntentGradeFormula
 	}
-	if pi := PersonalIntent(text); pi != "" {
+	if pi := personalIntent(text); pi != "" {
 		return pi
 	}
 	switch {
-	case reExam.MatchString(k) && !reLeisure.MatchString(k):
+	case (reExam.MatchString(k) || reScheduleExam.MatchString(k) && reScheduleCount.MatchString(k)) && !reLeisure.MatchString(k):
 		return IntentExamSchedule
 	case asksUpcoming(k):
 		return IntentUpcoming
@@ -148,6 +150,53 @@ func DetectIntent(text string) Intent {
 		return IntentSmalltalk
 	}
 	return IntentCourseQA
+}
+
+const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
+
+var (
+	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|in)(?: ra)?(?: (?:ho )?ten)?|(?:neu|doc) (?:ho )?ten)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
+	reWhoSubject      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao)\b`)
+	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:(?:da|vua|moi) (?:thi )?|thi )?(?:(?:co|duoc|dat|bi) (?:muc |so )?diem|diem (?:cao|thap|nhieu|it)|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
+	reYesNoWho        = regexp.MustCompile(`\b(?:co|lieu co) (?:ai|` + resultPerson + ` nao)\b`)
+	reWantNames       = regexp.MustCompile(`\b(?:cho|noi|doc) (?:em|minh|toi) (?:biet )?(?:ho )?ten\b`)
+	reResultTerms     = regexp.MustCompile(`\b(ket qua|da nop|chua nop|xep hang|di muon|vang|chuyen can)\b`)
+	reRelativeResults = regexp.MustCompile(`\b(cao hon|thap hon|hon diem|kem diem|bang diem|nhieu hon|it hon)\b`)
+	reIfAccented      = regexp.MustCompile(`(?i)\bnếu\b`)
+	reAccentedThen    = regexp.MustCompile(`(?i)\bthì(?:[^\p{L}\p{N}]|$)`)
+	reBarePolicyThen  = regexp.MustCompile(`\bthi (?:bi|co|duoc|se|phai|can|mat|tru|cam|xu ly)\b`)
+)
+
+// asksOtherResults không cần biết tên ai: yêu cầu nhận diện người gắn kết quả là hỏi hộ, còn đếm hoặc so thống kê thì không.
+func asksOtherResults(text string) bool {
+	sawWho := false
+	for _, part := range reClause.Split(text, -1) {
+		// «Nếu» có dấu khác «nêu». Chỉ bỏ vế điều kiện; vẫn kiểm yêu cầu ở sau «thì».
+		k := keyText(reAccentedThen.ReplaceAllString(reIfAccented.ReplaceAllString(part, "gia su"), " qthen "))
+		if _, tail, found := strings.Cut(k, " qthen "); found {
+			k = tail
+		} else if at := reBarePolicyThen.FindStringIndex(k); at != nil {
+			lead := k[:at[0]]
+			// Không dấu thì chỉ bỏ «thi» nếu phần trước thực sự có điều kiện.
+			if reIfWord.MatchString(lead) && !reIdentities.MatchString(lead) || reWhoSubject.MatchString(lead) && reResultTerms.MatchString(lead) {
+				k = k[at[0]:]
+			}
+		}
+		wantNames := reWantNames.MatchString(k)
+		if reWhoResults.MatchString(k) && !strings.HasPrefix(k, "gia su ") {
+			sawWho = true
+			if !reYesNoWho.MatchString(k) {
+				return true
+			}
+		}
+		if wantNames && sawWho {
+			return true
+		}
+		if (reIdentities.MatchString(k) || wantNames && reWhoSubject.MatchString(k)) && (asksScore(k) || asksAttendance(k) || reResultTerms.MatchString(k) || reRelativeResults.MatchString(k)) {
+			return true
+		}
+	}
+	return false
 }
 
 // hasPersonalKeyword: câu nhắc tới thứ cá nhân (điểm, vắng, lịch thi, điểm cộng…) — điều kiện để "hỏi hộ" thành vấn đề.

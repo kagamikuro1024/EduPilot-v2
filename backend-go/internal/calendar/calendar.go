@@ -94,7 +94,7 @@ func (s *Service) List(ctx context.Context, a Actor, course uuid.UUID, from, to 
 	if to.Sub(from) > MaxRange || !to.After(from) {
 		return Page{}, apierr.New(http.StatusUnprocessableEntity, apierr.RangeTooLarge)
 	}
-	rows, err := s.rows(ctx, a, course, from, to, false, p.Fetch(), p.Cursor)
+	rows, err := s.rows(ctx, a, course, from, to, agent.ScheduleQuery{}, p.Fetch(), p.Cursor)
 	if err != nil {
 		return Page{}, err
 	}
@@ -115,8 +115,16 @@ type row struct {
 	raw string
 }
 
-func (s *Service) rows(ctx context.Context, a Actor, course uuid.UUID, from, to time.Time, onlyExam bool, limit int, cur *httpx.Cursor) ([]row, error) {
-	arg := store.CalListParams{CourseID: course, ViewerID: a.UserID, IsStudent: a.Student, FromAt: from, ToAt: to, OnlyExam: onlyExam, PageLimit: int32(limit)} //nolint:gosec // ≤ 101
+func (s *Service) rows(ctx context.Context, a Actor, course uuid.UUID, from, to time.Time, filter agent.ScheduleQuery, limit int, cur *httpx.Cursor) ([]row, error) {
+	pattern := ""
+	switch filter.ExamPeriod {
+	case "FINAL":
+		pattern = `\m(cu[ốo]i k[ỳyìi]|final exam)\M`
+	case "MIDTERM":
+		pattern = `\m(gi[ữu]a k[ỳyìi]|mid[- ]?term)\M`
+	}
+	arg := store.CalListParams{CourseID: course, ViewerID: a.UserID, IsStudent: a.Student, FromAt: from, ToAt: to, EventKind: filter.Kind,
+		ExamTitlePattern: pattern, StartsOnly: filter.CountBeforeExam, PageLimit: int32(limit)} //nolint:gosec // ≤ 101
 	if cur != nil {
 		arg.CursorAt, arg.CursorID = &cur.CreatedAt, &cur.ID
 	}
@@ -343,7 +351,7 @@ func (s *Service) viewer(tc agent.TrustedContext) Actor {
 // ExamSchedule: bài thi PE đã lên lịch + sự kiện EXAM từ bây giờ, tối đa 10.
 func (s *Service) ExamSchedule(ctx context.Context, tc agent.TrustedContext) (agent.Facts, bool, error) {
 	now := s.now()
-	rs, err := s.rows(ctx, s.viewer(tc), tc.CourseID, now, now.AddDate(1, 0, 0), true, 10, nil)
+	rs, err := s.rows(ctx, s.viewer(tc), tc.CourseID, now, now.AddDate(1, 0, 0), agent.ScheduleQuery{Kind: "EXAM"}, 10, nil)
 	if err != nil || len(rs) == 0 {
 		return nil, false, err
 	}
@@ -351,20 +359,32 @@ func (s *Service) ExamSchedule(ctx context.Context, tc agent.TrustedContext) (ag
 }
 
 // RoutedUpcoming: lịch lớp trong khoảng hỏi, nếu trống thì lấy một mục gần nhất sau đó.
-func (s *Service) RoutedUpcoming(ctx context.Context, tc agent.TrustedContext, days int, onlyExam bool) (agent.Facts, bool, error) {
+func (s *Service) RoutedUpcoming(ctx context.Context, tc agent.TrustedContext, filter agent.ScheduleQuery) (agent.Facts, bool, error) {
 	now := s.now()
-	until := now.AddDate(0, 0, days)
-	rs, err := s.rows(ctx, s.viewer(tc), tc.CourseID, now, until, onlyExam, 20, nil)
+	until := now.AddDate(0, 0, filter.Days)
+	limit := 20
+	if filter.Next || filter.CountBeforeExam {
+		limit = 1
+	}
+	rs, err := s.rows(ctx, s.viewer(tc), tc.CourseID, now, until, filter, limit, nil)
 	if err != nil {
 		return nil, false, fmt.Errorf("calendar: lịch cho chat: %w", err)
 	}
 	if len(rs) == 0 {
-		rs, err = s.rows(ctx, s.viewer(tc), tc.CourseID, until, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), onlyExam, 1, nil)
+		rs, err = s.rows(ctx, s.viewer(tc), tc.CourseID, until, time.Date(9999, 1, 1, 0, 0, 0, 0, time.UTC), filter, 1, nil)
 		if err != nil {
 			return nil, false, fmt.Errorf("calendar: mục kế tiếp cho chat: %w", err)
 		}
 	}
-	return s.facts(rs), len(rs) > 0, nil
+	f := s.facts(rs)
+	if filter.CountBeforeExam && len(rs) > 0 {
+		n, err := store.New(s.Pool).CalCountSessionsBefore(ctx, store.CalCountSessionsBeforeParams{CourseID: tc.CourseID, FromAt: now, ToAt: rs[0].StartsAt})
+		if err != nil {
+			return nil, false, fmt.Errorf("calendar: đếm buổi học trước kỳ thi: %w", err)
+		}
+		f["sessions_before_exam"] = n
+	}
+	return f, len(rs) > 0, nil
 }
 
 // Upcoming: mọi nguồn trong `days` ngày tới (kẹp 1–30; ≤ 0 → 7), tối đa 20.
@@ -374,7 +394,7 @@ func (s *Service) Upcoming(ctx context.Context, tc agent.TrustedContext, days in
 	}
 	days = min(days, 30)
 	now := s.now()
-	rs, err := s.rows(ctx, s.viewer(tc), tc.CourseID, now, now.AddDate(0, 0, days), false, 20, nil)
+	rs, err := s.rows(ctx, s.viewer(tc), tc.CourseID, now, now.AddDate(0, 0, days), agent.ScheduleQuery{}, 20, nil)
 	if err != nil || len(rs) == 0 {
 		return nil, false, err
 	}

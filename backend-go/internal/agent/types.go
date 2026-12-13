@@ -34,7 +34,7 @@ const (
 // direct: intent không cần truy xuất ngữ nghĩa nên không nhúng câu hỏi.
 func (i Intent) direct() bool {
 	switch i {
-	case IntentSmalltalk, IntentOffTopic, IntentCourseInfo, IntentProfile, IntentLibrary:
+	case IntentSmalltalk, IntentOffTopic, IntentCourseInfo, IntentProfile, IntentLibrary, IntentWhatIf:
 		return true
 	}
 	return false

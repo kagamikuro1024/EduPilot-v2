@@ -16,8 +16,8 @@ import (
 )
 
 // US-AS-06 (P-11-43): điểm danh tự phục vụ (cờ, mức tin cậy, thiết bị, vị trí) là dữ liệu của giảng viên — tool `get_my_attendance` của sinh viên không nhận
-// tham số mới và không có đường tới chúng: (1) không tham số; (2) agent không nhắc bảng / cờ / không import internal/attendance; (3) hai câu SQL của nguồn dữ liệu
-// (CrmMyAttendanceSummary, CrmMyRecentAbsent) chỉ đọc dòng điểm danh chính thức, không đọc attendance_checkins / checkin_windows.
+// tham số mới và không có đường tới chúng: (1) không tham số; (2) agent không nhắc bảng / cờ / không import internal/attendance; (3) các câu SQL của nguồn dữ liệu
+// (CrmMyAttendanceSummary, CrmMyRecentAbsent, CrmMyRecentLate) chỉ đọc dòng điểm danh chính thức, không đọc attendance_checkins / checkin_windows.
 func TestAgentToolNoCheckinFlags(t *testing.T) {
 	tool := agent.NewAttendanceTool(nil)
 	require.Equal(t, "get_my_attendance", tool.Name())
@@ -45,7 +45,7 @@ func TestAgentToolNoCheckinFlags(t *testing.T) {
 
 	sql, err := os.ReadFile(filepath.Join("..", "store", "queries", "crm.sql"))
 	require.NoError(t, err)
-	for _, name := range []string{"CrmMyAttendanceSummary", "CrmMyRecentAbsent"} {
+	for _, name := range []string{"CrmMyAttendanceSummary", "CrmMyRecentAbsent", "CrmMyRecentLate"} {
 		m := regexp.MustCompile(`(?s)-- name: ` + name + ` .*?(?:\n-- name: |\z)`).Find(sql)
 		require.NotEmpty(t, m, name)
 		for _, bad := range []string{"attendance_checkins", "checkin_windows", "user_devices", "flags"} {

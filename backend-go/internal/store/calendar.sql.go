@@ -13,6 +13,24 @@ import (
 	"github.com/google/uuid"
 )
 
+const calCountSessionsBefore = `-- name: CalCountSessionsBefore :one
+select count(*)::int from class_sessions
+where course_id = $1 and starts_at >= $2 and starts_at < $3
+`
+
+type CalCountSessionsBeforeParams struct {
+	CourseID uuid.UUID
+	FromAt   time.Time
+	ToAt     time.Time
+}
+
+func (q *Queries) CalCountSessionsBefore(ctx context.Context, arg CalCountSessionsBeforeParams) (int32, error) {
+	row := q.db.QueryRow(ctx, calCountSessionsBefore, arg.CourseID, arg.FromAt, arg.ToAt)
+	var column_1 int32
+	err := row.Scan(&column_1)
+	return column_1, err
+}
+
 const calCourseStatus = `-- name: CalCourseStatus :one
 select status from courses where id = $1
 `
@@ -345,16 +363,16 @@ const calList = `-- name: CalList :many
 with u as (
   select 'class_session'::text as src, cs.id, 'CLASS_SESSION'::text as typ, ('Buổi ' || cs.session_no::text || coalesce(' · ' || nullif(cs.topic, ''), ''))::text as title,
          cs.starts_at, cs.ends_at, cs.room as location, ''::text as exam_status, cs.updated_at, 0::int as ver
-  from class_sessions cs where cs.course_id = $9
+  from class_sessions cs where cs.course_id = $11
   union all
   select 'weekly_exam', e.id, 'EXAM', e.title, e.opens_at, e.closes_at, null, e.status::text, e.updated_at, 0
-  from exams e where e.course_id = $9 and e.status <> 'DRAFT' and e.opens_at is not null
+  from exams e where e.course_id = $11 and e.status <> 'DRAFT' and e.opens_at is not null
   union all
   select 'calendar_event', ce.id, ce.type::text, ce.title, ce.starts_at, ce.ends_at, ce.location, '', ce.updated_at, ce.version
-  from calendar_events ce where ce.course_id = $9
+  from calendar_events ce where ce.course_id = $11
   union all
   select 'assignment', asg.id, 'DEADLINE', asg.title, asg.due_at, null, null, '', asg.updated_at, 0
-  from assignments asg where asg.course_id = $9 and asg.published_at is not null
+  from assignments asg where asg.course_id = $11 and asg.published_at is not null
 )
 select u.src, u.id, u.typ, u.title, u.starts_at, coalesce(u.ends_at, 'epoch'::timestamptz)::timestamptz as ends_at, (u.ends_at is not null)::bool as has_end, u.location, u.exam_status, u.updated_at, u.ver,
        case when u.src = 'weekly_exam' and $1::bool then coalesce((
@@ -365,22 +383,26 @@ select u.src, u.id, u.typ, u.title, u.starts_at, coalesce(u.ends_at, 'epoch'::ti
        else '' end::text as personal_state
 from u
 where u.starts_at < $3::timestamptz and coalesce(u.ends_at, u.starts_at) >= $4::timestamptz
-  and (not $5::bool or u.typ = 'EXAM')
-  and ($6::timestamptz is null or (u.starts_at, u.id) > ($6::timestamptz, $7::uuid))
+  and (not $5::bool or u.starts_at >= $4)
+  and ($6::text = '' or u.typ = $6)
+  and ($7::text = '' or (u.typ = 'EXAM' and u.title ~* $7))
+  and ($8::timestamptz is null or (u.starts_at, u.id) > ($8::timestamptz, $9::uuid))
 order by u.starts_at, u.id
-limit $8
+limit $10
 `
 
 type CalListParams struct {
-	IsStudent bool
-	ViewerID  uuid.UUID
-	ToAt      time.Time
-	FromAt    time.Time
-	OnlyExam  bool
-	CursorAt  *time.Time
-	CursorID  *uuid.UUID
-	PageLimit int32
-	CourseID  uuid.UUID
+	IsStudent        bool
+	ViewerID         uuid.UUID
+	ToAt             time.Time
+	FromAt           time.Time
+	StartsOnly       bool
+	EventKind        string
+	ExamTitlePattern string
+	CursorAt         *time.Time
+	CursorID         *uuid.UUID
+	PageLimit        int32
+	CourseID         uuid.UUID
 }
 
 type CalListRow struct {
@@ -407,7 +429,9 @@ func (q *Queries) CalList(ctx context.Context, arg CalListParams) ([]CalListRow,
 		arg.ViewerID,
 		arg.ToAt,
 		arg.FromAt,
-		arg.OnlyExam,
+		arg.StartsOnly,
+		arg.EventKind,
+		arg.ExamTitlePattern,
 		arg.CursorAt,
 		arg.CursorID,
 		arg.PageLimit,

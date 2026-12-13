@@ -101,6 +101,14 @@ where a.course_id = sqlc.arg(course_id) and a.student_id = sqlc.arg(student_id) 
 order by s.starts_at desc, s.id desc
 limit 5;
 
+-- name: CrmMyRecentLate :many
+-- Tối đa 5 buổi LATE gần nhất của (lớp, sinh viên); lọc status trước LIMIT nên không chiếm chỗ của danh sách ABSENT. Không id, note, marked_by.
+select s.session_no, s.starts_at
+from attendance_records a join class_sessions s on s.course_id = a.course_id and s.id = a.session_id
+where a.course_id = sqlc.arg(course_id) and a.student_id = sqlc.arg(student_id) and a.status = 'LATE'
+order by s.starts_at desc, s.id desc
+limit 5;
+
 -- name: CrmMyParticipationSummary :one
 select (count(*) filter (where type = 'SPEAK'))::int as speak_count, count(*)::int as events, coalesce(sum(points), 0)::numeric(8,2) as points_total
 from participation_events where course_id = sqlc.arg(course_id) and student_id = sqlc.arg(student_id);

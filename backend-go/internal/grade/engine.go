@@ -311,8 +311,7 @@ func compute(s Scheme, in Input, ckOverride *decimal.Decimal) Result {
 	}
 	if penOn {
 		p := s.Rules.Penalty
-		over := decimal.Max(decimal.Zero, decimal.NewFromInt(int64(in.Absent-p.Free)))
-		r.Penalty = over.Mul(p.Per).Add(in.PenaltyEventPoints)
+		r.Penalty = AbsencePenalty(in.Absent, p.Free, p.Per).Add(in.PenaltyEventPoints)
 		q, pg, fu := p.quote()
 		penText := "Điểm trừ " + fmtNum(r.Penalty) + " · vắng " + strconv.Itoa(in.Absent) + " buổi, được miễn " + strconv.Itoa(p.Free) + ", mỗi buổi trừ " + fmtNum(p.Per)
 		if in.PenaltyEventPoints.Sign() > 0 {

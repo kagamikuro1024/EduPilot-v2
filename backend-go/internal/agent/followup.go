@@ -75,14 +75,8 @@ func scoreFollowUp(prev, text string) (Intent, string) {
 		return "", ""
 	}
 	switch p {
-	case IntentWhatIf, IntentGrade:
-		got, bare := assumedScores(s)
-		if len(got)+len(bare) > 0 && reIfWord.MatchString(s) {
-			return IntentWhatIf, text
-		}
-		if p == IntentGrade {
-			return IntentGrade, text
-		}
+	case IntentGrade:
+		return IntentGrade, text
 	case IntentAttendance, IntentParticipation:
 		return p, text
 	}
@@ -103,7 +97,7 @@ func knowledgePart(text string) string {
 		if c == "" || DetectIntent(c) != IntentCourseQA || !reKnowledge.MatchString(k) || hasPersonalKeyword(c) || refersSelf(c) && len(strings.Fields(k)) < 5 {
 			continue
 		}
-		if got, bare := assumedScores(scoreText(c)); len(got) > 0 || len(bare) > 0 && reTotalAsk.MatchString(scoreText(c)) {
+		if got, bare, invalid, ambiguous, brokenUnit := assumedScores(conditionScoreText(c)); invalid || ambiguous || brokenUnit || len(got) > 0 || len(bare) > 0 && reTotalAsk.MatchString(k) {
 			continue
 		}
 		keep = append(keep, c)

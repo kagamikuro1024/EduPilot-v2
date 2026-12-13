@@ -20,14 +20,25 @@ var (
 	reScheduleExam  = regexp.MustCompile(`\b(thi|kiem tra)\b`)
 	reScheduleNext  = regexp.MustCompile(`\b(tiep theo|sap toi nhat|buoi toi|gan nhat)\b`)
 	reScheduleRange = regexp.MustCompile(`\b([0-9]+ ngay|tuan nay|tuan toi|tuan sau|hai tuan|thang nay)\b`)
-	reAskScore      = regexp.MustCompile(`\b(diem|may diem|nhan xet)\b`)
+	reScheduleClass = regexp.MustCompile(`\b(lich hoc|buoi hoc|buoi toi|buoi tiep theo)\b`)
+	reScheduleCount = regexp.MustCompile(`\b(bao nhieu|may) buoi (hoc|nua|truoc)\b`)
+	reScheduleMid   = regexp.MustCompile(`\b(giua ky|midterm)\b`)
+	reScheduleEnd   = regexp.MustCompile(`\b(cuoi ky|final exam)\b`)
+	reAskScore      = regexp.MustCompile(`\b(diem|may diem|nhan xet|ket qua)\b`)
+	reAskSentAt     = regexp.MustCompile(`\b(nop|gui|(?:he thong|trang web) (?:da )?nhan|duoc nhan)\b.{0,50}\b(luc nao|khi nao|ngay nao|hom nao|may gio)\b|\bngay (nop|gui|nhan ban nop)\b`)
+	reAskDeadline   = regexp.MustCompile(`\b(han|deadline)\b`)
+	reLeadZeros     = regexp.MustCompile(`\b0+([0-9])`)
 )
+
+// zeroless đưa số thứ tự về dạng chuẩn («03» → «3») để so cả token, không so chuỗi con.
+func zeroless(s string) string { return reLeadZeros.ReplaceAllString(s, "$1") }
 
 // AssignmentFact chỉ có trạng thái nộp và kết quả được công bố. Không có trạng thái chấm nháp.
 type AssignmentFact struct {
 	ID                 uuid.UUID
 	Title              string
 	DueAt, PublishedAt time.Time
+	ReceivedAt         time.Time // received_at của bản MATCHED mới nhất; chỉ có nghĩa khi Submitted
 	Submitted, Graded  bool
 	Score, Max         decimal.Decimal
 	AppealDays         int
@@ -44,6 +55,10 @@ func (a *Agent) routedData(ctx context.Context, tc TrustedContext, in Input, out
 	switch out.Class.Intent {
 	case IntentGrade, IntentAttendance, IntentParticipation:
 		k := scoreText(in.Text)
+		if out.Class.Intent == IntentGrade && a.Dir != nil && examComparison(k) {
+			out.Canned, _, err = a.publishedExamScore(ctx, tc, k, "", true)
+			return out, err
+		}
 		if prior != "" && !reCourseEnd.MatchString(k) && !reAskWeekly.MatchString(k) && !reAskAll.MatchString(k) {
 			in.Text = prior + "\n" + in.Text
 		}
@@ -62,7 +77,7 @@ func (a *Agent) routedData(ctx context.Context, tc TrustedContext, in Input, out
 	case IntentAssignment:
 		out.Canned, err = a.assignmentReply(ctx, tc, in.Text, prior)
 	case IntentUpcoming:
-		out.Canned, err = a.scheduleReply(ctx, tc, in.Text, prior)
+		out.Canned, err = a.scheduleReply(ctx, tc, scheduleQuery(in.Text, prior))
 	case IntentProfile:
 		out.Canned, err = a.routingProfile(ctx, tc, in)
 	case IntentLibrary:
@@ -166,19 +181,52 @@ func onlyLibraryReference(text string) bool {
 	return true
 }
 
-func (a *Agent) scheduleReply(ctx context.Context, tc TrustedContext, text, prior string) (string, error) {
-	k := keyText(text)
-	days := 14
+// ScheduleQuery chỉ có loại/mốc từ luật Go, không chuyển nguyên văn qua nguồn lịch.
+type ScheduleQuery struct {
+	Days                  int
+	Kind, ExamPeriod      string
+	Next, CountBeforeExam bool
+}
+
+func scheduleQuery(text, prior string) ScheduleQuery {
+	k, p := scoreText(text), scoreText(prior)
+	q := ScheduleQuery{Days: 14, Next: reScheduleNext.MatchString(k)}
 	if reScheduleRange.MatchString(k) {
-		days = UpcomingDays(text)
-	} else if reScheduleRange.MatchString(keyText(prior)) {
-		days = UpcomingDays(prior)
+		q.Days = UpcomingDays(text)
+	} else if reScheduleRange.MatchString(p) {
+		q.Days = UpcomingDays(prior)
 	}
-	exams := reScheduleExam.MatchString(k) || !strings.Contains(k, "hoc") && reScheduleExam.MatchString(keyText(prior))
+	switch {
+	case reScheduleExam.MatchString(k):
+		q.Kind = "EXAM"
+	case reScheduleClass.MatchString(k):
+		q.Kind = "CLASS_SESSION"
+	case reScheduleExam.MatchString(p):
+		q.Kind = "EXAM"
+	case reScheduleClass.MatchString(p):
+		q.Kind = "CLASS_SESSION"
+	}
+	if q.Kind == "EXAM" {
+		switch {
+		case reScheduleEnd.MatchString(k):
+			q.ExamPeriod = "FINAL"
+		case reScheduleMid.MatchString(k):
+			q.ExamPeriod = "MIDTERM"
+		case !reScheduleExam.MatchString(k) && reScheduleEnd.MatchString(p):
+			q.ExamPeriod = "FINAL"
+		case !reScheduleExam.MatchString(k) && reScheduleMid.MatchString(p):
+			q.ExamPeriod = "MIDTERM"
+		}
+		q.CountBeforeExam = reScheduleCount.MatchString(k)
+	}
+	return q
+}
+
+func (a *Agent) scheduleReply(ctx context.Context, tc TrustedContext, q ScheduleQuery) (string, error) {
 	if a.RoutedSchedule == nil {
 		return ReplyNoData("lịch"), nil
 	}
-	f, ok, err := a.RoutedSchedule(ctx, tc, days, exams)
+	f, ok, err := a.RoutedSchedule(ctx, tc, q)
 	if err != nil {
 		return "", fmt.Errorf("agent: lịch lớp: %w", err)
 	}
@@ -186,11 +234,12 @@ func (a *Agent) scheduleReply(ctx context.Context, tc TrustedContext, text, prio
 		return "Chưa có lịch sắp tới của lớp.", nil
 	}
 	rows, _ := f["events"].([]map[string]any)
-	if reScheduleNext.MatchString(k) {
-		rows = rows[:min(1, len(rows))]
-	}
 	var b strings.Builder
-	b.WriteString("Lịch sắp tới:\n")
+	if n, ok := f["sessions_before_exam"].(int32); ok {
+		fmt.Fprintf(&b, "Còn %d buổi học trước buổi thi.\n", n)
+	} else {
+		b.WriteString("Lịch sắp tới:\n")
+	}
 	for _, r := range rows {
 		title, _ := r["title"].(string)
 		starts, _ := r["starts"].(string)
@@ -219,18 +268,18 @@ func (a *Agent) assignmentReply(ctx context.Context, tc TrustedContext, text, pr
 	k := scoreText(text)
 	candidates := make([]ExamScore, len(all))
 	for i, r := range all {
-		candidates[i].Title = r.Title
+		candidates[i].Title = zeroless(r.Title)
 	}
-	got, specific := matchExams(k, candidates, true)
+	got, specific := matchExams(zeroless(k), candidates, true)
 	if !specific && prior != "" {
-		got, specific = matchExams(scoreText(prior), candidates, true)
+		got, specific = matchExams(zeroless(scoreText(prior)), candidates, true)
 	}
 	if specific && len(got) == 0 {
 		return "Mình chưa tìm thấy bài bạn hỏi. Bạn cho mình tên bài tập nhé.", nil
 	}
 	if len(got) == 1 {
 		for _, r := range all {
-			if r.Title == got[0].Title {
+			if zeroless(r.Title) == got[0].Title {
 				return a.oneAssignment(k, r), nil
 			}
 		}
@@ -255,7 +304,7 @@ func (a *Agent) assignmentReply(ctx context.Context, tc TrustedContext, text, pr
 		if specific {
 			matched := false
 			for _, e := range got {
-				matched = matched || e.Title == r.Title
+				matched = matched || e.Title == zeroless(r.Title)
 			}
 			if !matched {
 				continue
@@ -287,6 +336,12 @@ func assignmentLine(r AssignmentFact) string {
 func (a *Agent) oneAssignment(k string, r AssignmentFact) string {
 	if reWhereSubmit.MatchString(k) {
 		return fmt.Sprintf("Vào mục Bài tập, mở «%s» rồi chọn Nộp bài.", r.Title)
+	}
+	if reAskSentAt.MatchString(k) && !reAskDeadline.MatchString(k) {
+		if !r.Submitted {
+			return fmt.Sprintf("Bạn chưa nộp «%s».", r.Title)
+		}
+		return fmt.Sprintf("Bạn đã nộp «%s» lúc %s.", r.Title, chatDate(r.ReceivedAt))
 	}
 	if !r.Graded && (reAskScore.MatchString(k) || reAppealAsk.MatchString(k)) {
 		return "Điểm bài này chưa được công bố."

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -203,6 +204,42 @@ func TestToolMyAttendance(t *testing.T) {
 	require.Regexp(t, `^\d{4}-\d{2}-\d{2}$`, recent[0]["date"])
 	require.NotContains(t, fmt.Sprint(f), "bệnh", "ghi chú điểm danh không đi vào kết quả tool")
 	require.NotContains(t, fmt.Sprint(f), w.teacher.FullName, "không có tên người điểm")
+}
+
+// Mỗi loại có hơn 5 buổi: hai danh sách giới hạn độc lập (LATE không chiếm chỗ của ABSENT và ngược lại), đúng sinh viên, ngày theo giờ VN.
+func TestToolMyAttendanceLateAndAbsentCapsIndependent(t *testing.T) {
+	r := newRig(t)
+	w := r.world(2)
+	for i := 1; i <= 14; i++ { // 18:00 UTC = 01:00 hôm sau theo giờ VN
+		start := time.Date(2026, 1, 1, 18, 0, 0, 0, time.UTC).AddDate(0, 0, i)
+		var id uuid.UUID
+		require.NoError(t, r.pool.QueryRow(t.Context(), `insert into class_sessions (course_id, session_no, starts_at, ends_at) values ($1, $2, $3, $4) returning id`,
+			w.course, 2+i, start, start.Add(2*time.Hour)).Scan(&id))
+		w.ses = append(w.ses, id)
+		mine, other := "LATE", "ABSENT"
+		if i%2 == 1 {
+			mine, other = other, mine
+		}
+		require.Equal(t, http.StatusOK, w.put(w.T, 1+i, []rec{row(w.students[0].ID, mine, "note", "ghi chú riêng"), row(w.students[1].ID, other)}, false).code)
+	}
+	f, ok, err := (&crm.Service{Pool: r.pool}).Attendance(t.Context(), w.tc(w.students[0].ID))
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Equal(t, []any{14, 7, 7}, []any{f["recorded"], f["late"], f["absent"]})
+	days := func(key string) (no []int, date []string) {
+		for _, d := range f[key].([]map[string]any) {
+			require.Len(t, d, 2, "không id, note, marked_by")
+			no, date = append(no, d["session_no"].(int)), append(date, d["date"].(string))
+		}
+		return
+	}
+	no, date := days("recent_absent")
+	require.Equal(t, []int{15, 13, 11, 9, 7}, no)
+	require.Equal(t, []string{"2026-01-15", "2026-01-13", "2026-01-11", "2026-01-09", "2026-01-07"}, date)
+	no, date = days("recent_late")
+	require.Equal(t, []int{16, 14, 12, 10, 8}, no)
+	require.Equal(t, []string{"2026-01-16", "2026-01-14", "2026-01-12", "2026-01-10", "2026-01-08"}, date)
+	require.NotContains(t, fmt.Sprint(f), "ghi chú riêng")
 }
 
 func TestToolMyParticipation(t *testing.T) {
