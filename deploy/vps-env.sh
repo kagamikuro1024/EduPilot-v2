@@ -24,6 +24,7 @@ set_kv BLOB_SECRET_KEY "$MS"
 set_kv JUDGE_TOKEN "$(rnd 24)"
 set_kv SEED_DEFAULT_PASSWORD "Ep-$(rnd 6)-Seed#26"
 set_kv EP_HOST "$EP_HOST"
+set_kv EP_WWW_HOST "${EP_WWW_HOST:-}" # tuỳ chọn, vd www.<tên miền>: chuyển hướng 301 về EP_HOST
 set_kv APP_PUBLIC_URL "https://$EP_HOST"
 set_kv CORS_ORIGINS "https://$EP_HOST"
 set_kv NEXT_PUBLIC_API_URL ""

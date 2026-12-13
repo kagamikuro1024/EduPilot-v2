@@ -5,7 +5,7 @@ Từ 2026-11-25 Mac không chạy Docker (lệnh chủ dự án); stack demo `ed
 | Tệp | Việc |
 | --- | --- |
 | `deploy/vps.compose.yml` | override chồng lên `docker-compose.local.yml`: bỏ cổng công khai, Caddyfile riêng |
-| `deploy/caddy/Caddyfile.vps` | site `$EP_HOST` (HTTPS tự cấp) + `/edupilot/*` → MinIO |
+| `deploy/caddy/Caddyfile.vps` | site `$EP_HOST` (HTTPS tự cấp) + `/edupilot/*` → MinIO; `$EP_WWW_HOST` (tuỳ chọn) chuyển hướng 301 về `$EP_HOST` |
 | `deploy/vps-env.sh` | sinh `.env.local` (bí mật ngẫu nhiên, `chmod 600`, không commit) |
 | `deploy/dc` | bọc `docker compose` với hai tệp trên, project `edupilot`, profile `ingest` |
 | `deploy/vps-llm.mjs` | cấu hình LLM qua API quản trị: `router-chat` (9router) + `embed-gia` (fake) (`PHASE=probe|seed|live`, `BASE`, `MODEL`, `FALLBACK`; khoá 9router từ `ROUTER_API_KEY` hoặc `~/.9router/db/data.sqlite`) |

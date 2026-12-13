@@ -36,6 +36,7 @@ services:
     restart: unless-stopped
     environment:
       EP_HOST: ${EP_HOST}
+      EP_WWW_HOST: ${EP_WWW_HOST:-http://www.disabled.invalid} # tên phụ chuyển hướng 301 về EP_HOST; trống = không khớp host nào
       EP_CADDY_GLOBAL: ${EP_CADDY_GLOBAL:-}
     volumes: !override
       - ./deploy/caddy/Caddyfile.vps:/etc/caddy/Caddyfile:ro
