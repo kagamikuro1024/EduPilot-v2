@@ -41,8 +41,8 @@ func (s *scoreSrc) WhatIf(_ context.Context, _ TrustedContext, a map[string]deci
 	}
 	return factsJSON(s.what)
 }
-func (s *scoreSrc) MinFinal(_ context.Context, _ TrustedContext, l string) (Facts, bool, error) {
-	s.letter = l
+func (s *scoreSrc) MinFinal(_ context.Context, _ TrustedContext, l string, assumed map[string]decimal.Decimal) (Facts, bool, error) {
+	s.letter, s.assumed = l, assumed
 	return factsJSON(s.what)
 }
 func (s *scoreSrc) Scheme(context.Context, TrustedContext) (Facts, bool, error) {
@@ -223,6 +223,7 @@ func TestWhatIfRevisionKeepsOtherAssumptions(t *testing.T) {
 		clarify         bool
 	}{
 		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Thế nếu được 8,25 thì sao?", false, map[string]decimal.Decimal{"midterm": dec("8.25")}, false},
+		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Thế nếu được tám thì sao?", false, map[string]decimal.Decimal{"midterm": dec("8")}, false},
 		{"Nếu giữa kỳ được 6,5 và cuối kỳ được 7 thì tổng kết mấy điểm?", "Còn cuối kỳ 9 thì sao?", false, map[string]decimal.Decimal{"midterm": dec("6.5"), "final": dec("9")}, false},
 		{"Nếu giữa kỳ được 6,5 và cuối kỳ được 7 thì tổng kết mấy điểm?", "Vậy 9 thì sao?", false, nil, true},
 		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Thế nếu được 8 thì sao?", true, nil, false},
@@ -267,6 +268,12 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 		"Giả sử thi cuối kỳ em đạt 10 thì sao":                            {"final": "10"},
 		"Bài cuối tám phẩy năm thì tổng kết được mấy điểm?":               {"final": "8.5"},
 		"Nếu em đạt bảy giữa kỳ và cuối kỳ được sáu thì sao?":             {"midterm": "7", "final": "6"},
+		"Nếu cuối kỳ được không điểm thì tổng kết sao?":                   {"final": "0"},
+		"neu ck dc sau diem thi tong ket may":                             {"final": "6"},
+		"neu gk bay phay nam thi diem hoc phan may":                       {"midterm": "7.5"},
+		"Nếu giữa kỳ được ba điểm thì điểm học phần là mấy?":              {"midterm": "3"},
+		"Nếu em được sáu cuối kỳ thì tổng kết sao?":                       {"final": "6"},
+		"Nếu cuối kỳ không điểm thì tổng kết sao?":                        {"final": "0"},
 	} {
 		r, src, g := scoreRig(t)
 		require.Equal(t, IntentWhatIf, DetectIntent(text), text)
@@ -280,11 +287,28 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 		require.Equal(t, want, got, text)
 	}
 	for _, s := range []string{"Điểm kiểm tra tuần 8 của em?", "Bài kiểm tra tuần 9 em được mấy điểm", "Giữa kỳ và cuối kỳ em được mấy điểm",
-		"Chương 8 nói gì về tường lửa", "Nếu cuối kỳ 25% thì quy chế tính tổng kết ra sao?", "Giả sử điểm cuối kỳ là -1 thì sao?",
-		"Nếu học vào ngày 7 thì phòng nào?", "Nếu thi cuối kỳ ngày 4 thì khi nào biết điểm?"} {
-		require.NotEqual(t, IntentWhatIf, DetectIntent(s), s)
+		"Chương 8 nói gì về tường lửa", "Nếu cuối kỳ 25% thì quy chế tính tổng kết ra sao?",
+		"Nếu học vào ngày 7 thì phòng nào?", "Nếu thi cuối kỳ ngày 4 thì khi nào biết điểm?",
+		"Nếu em thi cuối kỳ sau 2 tuần thì ôn gì?", "Nếu em thi cuối kỳ sau Tết thì cần ôn gì?", "Nếu cuối kỳ không được 8 thì sao?",
+		"Nếu điểm cuối kỳ không phải 8 mà là 9 thì sao?",
+		"neu ck khong dat tam diem thi tong ket ra sao", "neu ck sau thi tong ket may",
+		"Nếu điểm cuối kỳ năm học này chưa có thì tổng kết sao?", "Giữa kỳ không biết điểm thì sao?",
+		"Nếu bài tập một tuần nữa mới có điểm thì sao?", "Nếu cuối kỳ bay về quê thì điểm nhận ở đâu?"} {
+		r, src, _ := scoreRig(t)
+		out := r.respond(t, s)
+		require.NotEqual(t, IntentWhatIf, out.Plan, s)
+		require.Empty(t, src.assumed, s)
+	}
+	for _, text := range []string{"Giả sử điểm cuối kỳ là -1 thì sao?", "Nếu giữa kỳ 7, cuối kỳ 11 thì tổng kết được mấy?", "Nếu cuối kỳ 8 và giữa kỳ -1,5 thì tổng kết sao?"} {
+		r, src, g := scoreRig(t)
+		require.Equal(t, replyWhatIfRange, r.respond(t, text).Canned, text)
+		require.Empty(t, src.assumed, text)
+		require.Empty(t, src.letter, text)
+		require.Zero(t, g.calls.Load(), text)
 	}
 	r, src, _ := scoreRig(t)
+	_ = r.respond(t, "Nếu cuối kỳ em được 8 và giữa kỳ không có điểm thì sao?")
+	require.Equal(t, map[string]decimal.Decimal{"final": dec("8")}, src.assumed)
 	src.whatErr = &NeedScoresError{Missing: []string{"kiểm tra hằng tuần", "cuối kỳ"}}
 	require.Equal(t, "Để tính, mình cần thêm điểm kiểm tra hằng tuần, cuối kỳ. Bạn cho mình biết nhé.", r.respond(t, "Nếu giữa kỳ em được 9 thì tổng kết bao nhiêu").Canned)
 
@@ -292,6 +316,11 @@ func TestWhatIfReadsScoresFromText(t *testing.T) {
 	src.what = `{"min_final_exam_score":"9.84","reachable":true}`
 	require.Equal(t, "Bạn cần thi cuối kỳ ít nhất 9,84 để được B.", r.respond(t, "Em cần thi cuối kỳ mấy điểm để được B?").Canned)
 	require.Equal(t, "B", src.letter)
+	r, src, _ = scoreRig(t)
+	src.what = `{"min_final_exam_score":"8.25","reachable":true}`
+	require.Equal(t, "Với điểm bạn giả định, bạn cần thi cuối kỳ ít nhất 8,25 để được A.", r.respond(t, "Nếu giữa kỳ 8, cuối kỳ cần bao nhiêu điểm để đạt A?").Canned)
+	require.Equal(t, "A", src.letter)
+	require.Equal(t, map[string]decimal.Decimal{"midterm": dec("8")}, src.assumed)
 	src.what = `{"reachable":false}`
 	require.Equal(t, "Với điểm quá trình hiện tại, cuối kỳ được 10 cũng chưa tới A.", r.respond(t, "em phai thi cuoi ky may diem de dc A").Canned)
 }
@@ -371,11 +400,19 @@ func TestAttendanceLateDatesAndPenaltyLeft(t *testing.T) {
 	got, err = attendanceReply(f, "Em vắng mấy buổi rồi", nil)
 	require.NoError(t, err)
 	require.Equal(t, abs+", đi muộn 7 buổi. Lớp đã điểm danh 20 buổi.", got, "không hỏi muộn thì chỉ đếm muộn")
+	got, err = attendanceReply(f, "Em muốn biết em vắng mấy buổi?", nil)
+	require.NoError(t, err)
+	require.NotContains(t, got, "12/03/2026")
 
 	pen := func(absent int) *grade.MePenalty {
 		return &grade.MePenalty{Value: "0.5", Absent: absent, Free: 3, Per: "0.5"}
 	}
 	const note = "Đi muộn được ghi riêng, không tính vào số buổi vắng."
+	for _, question := range []string{"Em còn mấy lần vắng nữa thì bị trừ điểm?", "Em còn có thể vắng mấy buổi nữa thì bị trừ điểm?"} {
+		got, err := attendanceReply(f, question, pen(1))
+		require.NoError(t, err)
+		require.True(t, strings.HasPrefix(got, "Bạn còn được vắng không phép 2 buổi trước khi bị trừ điểm."), got)
+	}
 	f2, _, err := factsJSON(`{"recorded":8,"absent":2,"late":4}`)
 	require.NoError(t, err)
 	got, err = attendanceReply(f2, "Em còn được vắng mấy buổi nữa thì bị trừ điểm?", pen(2))

@@ -265,11 +265,12 @@ type WhatIfArgs struct {
 	Assumed map[string]decimal.Decimal `json:"assumed"`
 	// TargetLetter: điểm chữ mong muốn ("B") → điểm cuối kỳ tối thiểu. Không có id nào trong tham số của tool (luật 2).
 	TargetLetter string `json:"target_letter"`
+	clarify      string // chỉ dùng khi đọc câu hỏi trong Go; không truyền qua tool
 }
 
 // LetterGradeSource: nguồn có thể tính điểm cuối kỳ tối thiểu cho một điểm chữ mục tiêu (cài đặt tuỳ chọn của GradeSource).
 type LetterGradeSource interface {
-	MinFinal(ctx context.Context, tc TrustedContext, letter string) (Facts, bool, error)
+	MinFinal(ctx context.Context, tc TrustedContext, letter string, assumed map[string]decimal.Decimal) (Facts, bool, error)
 }
 
 type whatIfTool struct {
@@ -286,8 +287,16 @@ func (t whatIfTool) Run(ctx context.Context, tc TrustedContext, raw json.RawMess
 	if err != nil {
 		return Result{}, err
 	}
-	if ls, okLS := t.Src.(LetterGradeSource); okLS && a.TargetLetter != "" && len(a.Assumed) == 0 {
-		f, ok, err := ls.MinFinal(ctx, tc, a.TargetLetter)
+	if a.TargetLetter != "" {
+		ls, ok := t.Src.(LetterGradeSource)
+		if !ok {
+			return Result{NoData: true}, nil
+		}
+		f, ok, err := ls.MinFinal(ctx, tc, a.TargetLetter, a.Assumed)
+		var need *NeedScoresError
+		if errors.As(err, &need) {
+			return Result{NoData: true, Message: need.Reply()}, nil
+		}
 		if errors.Is(err, ErrNoScheme) {
 			return Result{NoData: true, Message: ReplyNoFormula}, nil
 		}

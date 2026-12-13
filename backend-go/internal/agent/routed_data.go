@@ -25,7 +25,7 @@ var (
 	reScheduleMid   = regexp.MustCompile(`\b(giua ky|midterm)\b`)
 	reScheduleEnd   = regexp.MustCompile(`\b(cuoi ky|final exam)\b`)
 	reAskScore      = regexp.MustCompile(`\b(diem|may diem|nhan xet|ket qua)\b`)
-	reAskSentAt     = regexp.MustCompile(`\b(nop|gui)\b.{0,30}\b(luc nao|khi nao|ngay nao|hom nao|may gio)\b|\bngay (nop|gui|nhan)\b`)
+	reAskSentAt     = regexp.MustCompile(`\b(nop|gui|(?:he thong|trang web) (?:da )?nhan|duoc nhan)\b.{0,50}\b(luc nao|khi nao|ngay nao|hom nao|may gio)\b|\bngay (nop|gui|nhan ban nop)\b`)
 	reAskDeadline   = regexp.MustCompile(`\b(han|deadline)\b`)
 	reLeadZeros     = regexp.MustCompile(`\b0+([0-9])`)
 )
@@ -189,7 +189,7 @@ type ScheduleQuery struct {
 }
 
 func scheduleQuery(text, prior string) ScheduleQuery {
-	k, p := keyText(text), keyText(prior)
+	k, p := scoreText(text), scoreText(prior)
 	q := ScheduleQuery{Days: 14, Next: reScheduleNext.MatchString(k)}
 	if reScheduleRange.MatchString(k) {
 		q.Days = UpcomingDays(text)

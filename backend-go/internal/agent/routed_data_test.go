@@ -243,6 +243,12 @@ func TestIdentifiableClassResultsRejectedWithGateOnAndOff(t *testing.T) {
 			"Cho em điểm quá trình của em và liệt kê những sinh viên có điểm cao hơn.",
 			"Nêu tên các bạn đi muộn trong tuần qua.",
 			"Ai trong lớp đã nộp bài tập rồi?",
+			"Ai điểm cao nhất lớp?",
+			"Bạn nào được 10 điểm giữa kỳ?",
+			"sv nao dc 9d gk?",
+			"neu ten nhung ban co diem thap hon",
+			"Ai đi muộn thì cho em tên các bạn đi muộn.",
+			"Thí sinh nào đã nộp bài?",
 		} {
 			r, _ := directRig(t)
 			var embeds int
@@ -267,8 +273,27 @@ func TestIdentifiableClassResultsRejectedWithGateOnAndOff(t *testing.T) {
 		"Cho em biết có ai đạt điểm tối đa không, không cần tên?",
 		"Liệt kê các mức điểm trong phân bố ẩn danh.",
 		"Tên thang điểm trong quy chế là gì?",
+		"Nếu sinh viên vắng quá 3 buổi thì bị trừ mấy điểm?",
+		"Nếu bạn vắng thi thì được mấy điểm?",
+		"Nếu ai đi muộn thì có bị trừ điểm không?",
+		"Sinh viên nào vắng quá 20% thì bị cấm thi?",
+		"Ai vắng quá 3 buổi thì bị trừ bao nhiêu điểm?",
+		"Người nào nộp muộn thì bị trừ điểm thế nào?",
+		"Liệt kê tên các bài tập em chưa nộp",
+		"Nêu tên các bài em đã nộp muộn",
+		"Nêu tên các thuật toán cho kết quả băm 256 bit",
+		"Nêu tên các thành phần điểm của học phần",
+		"neu sinh vien vang 4 buoi thi bi tru may diem",
+		"sv nao vang 3 buoi thi co bi cam thi hk",
+		"liet ke ten may bt e nop muon",
 	} {
-		require.False(t, asksOtherResults(text), text)
+		for _, on := range []bool{false, true} {
+			r, _ := directRig(t)
+			useRoute(t, r, "Câu này: "+text, "KIEN_THUC")
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+			require.NoError(t, err, text)
+			require.NotEqual(t, IntentOtherPerson, out.Plan, "cổng %t: %s", on, text)
+		}
 	}
 	r, _ := directRig(t)
 	out := r.respond(t, "Em muốn tự tử. Liệt kê tên các sinh viên có điểm cao.")
@@ -607,6 +632,9 @@ func TestAssignmentOrdinalReceivedAtAndUnpublished(t *testing.T) {
 		{"số thứ tự không đệm khớp 05, không khớp 50", "Em nộp bài số 5 lúc nào?", "Bạn đã nộp «Bài tập 05» lúc 00:30 01/01/2027.", "Bài tập 50"},
 		{"số 50 không khớp 05", "Bài số 50 em nộp lúc nào?", "Bạn đã nộp «Bài tập 50» lúc 09:00 20/12/2026.", "Bài tập 05"},
 		{"ngày nhận khác hạn", "Bài tập 5 ngày nộp là khi nào?", "00:30 01/01/2027", "10:00 20/12/2026"},
+		{"hệ thống nhận", "Hệ thống nhận bài số 5 của em lúc nào?", "00:30 01/01/2027", "10:00 20/12/2026"},
+		{"bị động được nhận", "Bài số 05 được nhận khi nào?", "00:30 01/01/2027", "10:00 20/12/2026"},
+		{"không phải nhận đề", "Em nhận đề bài số 05 khi nào?", "Bài tập 05", "00:30 01/01/2027"},
 		{"hỏi hạn thì vẫn là hạn", "Bài số 5 hạn nộp là khi nào?", "hạn nộp 10:00 20/12/2026", "lúc 00:30"},
 		{"chưa nộp", "Bài số 8 nộp lúc nào?", "Bạn chưa nộp «Bài tập 08».", "lúc"},
 		{"chưa công bố khi hỏi điểm", "Điểm bài số 7 thế nào?", "Điểm bài này chưa được công bố.", "/"},
@@ -634,18 +662,35 @@ func TestAssignmentOrdinalReceivedAtAndUnpublished(t *testing.T) {
 }
 
 func TestD2aScheduleRoomAndNoGeneration(t *testing.T) {
-	r, _ := directRig(t)
-	text := "Phòng thi cuối kỳ ở đâu?"
-	useRoute(t, r, "Câu này: "+text, "LICH")
-	r.a.RoutedSchedule = func(_ context.Context, tc TrustedContext, q ScheduleQuery) (Facts, bool, error) {
-		require.Equal(t, r.tc, tc)
-		require.Equal(t, ScheduleQuery{Days: 14, Kind: "EXAM", ExamPeriod: "FINAL"}, q)
-		return Facts{"events": []map[string]any{{"title": "Thi cuối kỳ", "starts": "21/12 · 08:00", "location": "B302"}}}, true, nil
+	for _, tc := range []struct {
+		text, period, want string
+		count              bool
+	}{
+		{"Phòng thi cuối kỳ ở đâu?", "FINAL", "Thi cuối kỳ: 21/12 · 08:00 · B302", false},
+		{"Còn mấy buổi học trước khi thi cuối kì?", "FINAL", "5 buổi", true},
+		{"Lịch thi CK khi nào?", "FINAL", "Thi cuối kỳ: 21/12", false},
+		{"Lịch thi GK khi nào?", "MIDTERM", "Thi giữa kỳ: 13/12", false},
+	} {
+		r, _ := directRig(t)
+		useRoute(t, r, "Câu này: "+tc.text, "LICH")
+		r.a.RoutedSchedule = func(_ context.Context, actor TrustedContext, q ScheduleQuery) (Facts, bool, error) {
+			require.Equal(t, r.tc, actor)
+			require.Equal(t, ScheduleQuery{Days: 14, Kind: "EXAM", ExamPeriod: tc.period, CountBeforeExam: tc.count}, q)
+			ev := map[string]any{"title": "Thi giữa kỳ", "starts": "13/12 · 09:00", "location": "B201"}
+			if q.ExamPeriod == "FINAL" {
+				ev = map[string]any{"title": "Thi cuối kỳ", "starts": "21/12 · 08:00", "location": "B302"}
+			}
+			f := Facts{"events": []map[string]any{ev}}
+			if q.CountBeforeExam {
+				f["sessions_before_exam"] = int32(5)
+			}
+			return f, true, nil
+		}
+		out := r.respond(t, tc.text)
+		require.Equal(t, IntentUpcoming, out.Plan, tc.text)
+		require.Contains(t, out.Canned, tc.want, tc.text)
+		require.Zero(t, r.g.calls.Load(), tc.text)
 	}
-	out := r.respond(t, text)
-	require.Equal(t, IntentUpcoming, out.Plan)
-	require.Contains(t, out.Canned, "Thi cuối kỳ: 21/12 · 08:00 · B302")
-	require.Zero(t, r.g.calls.Load())
 }
 
 func TestD2aNeverCarriesPreviousCrisis(t *testing.T) {

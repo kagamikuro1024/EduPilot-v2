@@ -230,7 +230,7 @@ func calcLines(ls []grade.MeLine) string {
 }
 
 // whatIfReply: kết quả tính thử của grade engine; lớp đã chốt sổ thì tool trả điểm đã chốt.
-func whatIfReply(f Facts, text string) (string, error) {
+func whatIfReply(f Facts, args WhatIfArgs) (string, error) {
 	if _, locked := f["status"]; locked {
 		s, err := gradeReply(f, "tổng kết")
 		return "Điểm đã chốt nên không tính thử được nữa. " + s, err
@@ -239,12 +239,20 @@ func whatIfReply(f Facts, text string) (string, error) {
 	if err := decodeFacts(f, &w); err != nil {
 		return "", err
 	}
-	letter := targetLetter(text, scoreText(text))
+	letter := args.TargetLetter
 	switch {
 	case w.Reachable != nil && !*w.Reachable:
-		return fmt.Sprintf("Với điểm quá trình hiện tại, cuối kỳ được 10 cũng chưa tới %s.", letter), nil
+		prefix := "Với điểm quá trình hiện tại"
+		if len(args.Assumed) > 0 {
+			prefix = "Với điểm bạn giả định"
+		}
+		return fmt.Sprintf("%s, cuối kỳ được 10 cũng chưa tới %s.", prefix, letter), nil
 	case w.MinFinalExam != nil:
-		return fmt.Sprintf("Bạn cần thi cuối kỳ ít nhất %s để được %s.", vi(*w.MinFinalExam), letter), nil
+		prefix := "Bạn"
+		if len(args.Assumed) > 0 {
+			prefix = "Với điểm bạn giả định, bạn"
+		}
+		return fmt.Sprintf("%s cần thi cuối kỳ ít nhất %s để được %s.", prefix, vi(*w.MinFinalExam), letter), nil
 	case w.HP == "":
 		return ReplyNoData("điểm"), nil
 	}
@@ -256,9 +264,10 @@ func whatIfReply(f Facts, text string) (string, error) {
 }
 
 var (
-	reAskLate        = regexp.MustCompile(`\b(muon|tre)\b`)
+	reAskLate        = regexp.MustCompile(`(?i)\bmuộn\b`)
+	reAskLateBare    = regexp.MustCompile(`\b(?:di (?:hoc )?|den |vao |ghi (?:di )?)(?:muon|tre)\b`)
 	reAskPenalty     = regexp.MustCompile(`\b(tru|cam thi|mien)\b`)
-	reAskMoreAbsence = regexp.MustCompile(`\b(con (duoc )?(nghi|vang)|nghi them|vang them)\b`)
+	reAskMoreAbsence = regexp.MustCompile(`\b(con (?:(?:duoc|co the) )?(nghi|vang)|con (?:may|bao nhieu) (?:lan|buoi) (?:nghi|vang)|nghi them|vang them)\b`)
 	reAskMoreSpeak   = regexp.MustCompile(`\b(them|con)\b.*\b(tran|toi da)\b`)
 )
 
@@ -290,6 +299,7 @@ func attDays(rs []attDay, total int) string {
 
 // attendanceReply: số buổi đã điểm danh của chính người hỏi; penalty ≠ nil khi câu hỏi nhắc tới việc trừ điểm.
 func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, error) {
+	askLate := reAskLate.MatchString(text) || reAskLateBare.MatchString(keyText(text))
 	var a struct {
 		Recorded   int      `json:"recorded"`
 		Present    int      `json:"present"`
@@ -312,11 +322,11 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 	}
 	if a.Late > 0 {
 		p := fmt.Sprintf("đi muộn %d buổi", a.Late)
-		if reAskLate.MatchString(s) { // ngày muộn chỉ nêu khi người hỏi nhắc tới muộn; vắng và muộn đếm riêng
+		if askLate { // ngày muộn chỉ nêu khi người hỏi nhắc tới muộn; vắng và muộn đếm riêng
 			p += attDays(a.RecentLate, a.Late)
 		}
 		parts = append(parts, p)
-	} else if reAskLate.MatchString(s) {
+	} else if askLate {
 		parts = append(parts, "chưa đi muộn buổi nào")
 	}
 	if a.Excused > 0 {
@@ -357,7 +367,7 @@ func attendanceReply(f Facts, text string, penalty *grade.MePenalty) (string, er
 		tail = fmt.Sprintf(" Vắng không phép quá %d buổi thì mỗi buổi trừ %s điểm.", penalty.Free, vi(penalty.Per))
 	}
 	out += tail
-	if reAskMoreAbsence.MatchString(s) || reAskLate.MatchString(s) {
+	if reAskMoreAbsence.MatchString(s) || askLate {
 		out += " Đi muộn được ghi riêng, không tính vào số buổi vắng."
 	}
 	if strings.Contains(s, "cam thi") {

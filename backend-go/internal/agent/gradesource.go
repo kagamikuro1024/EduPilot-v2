@@ -138,6 +138,10 @@ func missingQT(comps []grade.Component, mine []grade.MeComponent, assumed map[st
 // WhatIf là `what_if_final_grade`: giả định do Go đọc từ câu hỏi; điểm do `grade.MeWhatIf` (engine) tính. Thành phần quá trình không nêu thì lấy điểm đã công bố;
 // vẫn thiếu thì trả NeedScoresError để hỏi lại (không bịa). Đã chốt → trả điểm đã chốt thay cho tính thử.
 func (a GradeAdapter) WhatIf(ctx context.Context, tc TrustedContext, assumed map[string]decimal.Decimal) (Facts, bool, error) {
+	return a.whatIfWithAssumptions(ctx, tc, nil, assumed)
+}
+
+func (a GradeAdapter) whatIfWithAssumptions(ctx context.Context, tc TrustedContext, target *string, assumed map[string]decimal.Decimal) (Facts, bool, error) {
 	l, ok, err := grade.LoadConfirmed(ctx, store.New(a.Grade.Pool), tc.CourseID)
 	if err != nil {
 		return nil, false, fmt.Errorf("agent: công thức điểm: %w", err)
@@ -145,7 +149,7 @@ func (a GradeAdapter) WhatIf(ctx context.Context, tc TrustedContext, assumed map
 	if !ok {
 		return nil, false, ErrNoScheme
 	}
-	in, need := grade.WhatIfInput{Assumed: map[string]decimal.Decimal{}}, &NeedScoresError{}
+	in, need := grade.WhatIfInput{TargetLetter: target, Assumed: map[string]decimal.Decimal{}}, &NeedScoresError{}
 	for id, v := range assumed {
 		switch id {
 		case "final":
@@ -179,7 +183,7 @@ func (a GradeAdapter) WhatIf(ctx context.Context, tc TrustedContext, assumed map
 		}
 		need.Missing = append(need.Missing, missingQT(l.Scheme.Components, me.Components, in.Assumed)...)
 	}
-	if in.FinalExamScore == nil {
+	if target == nil && in.FinalExamScore == nil {
 		need.Missing = append(need.Missing, "cuối kỳ")
 	}
 	if len(need.Missing) > 0 {
@@ -189,8 +193,11 @@ func (a GradeAdapter) WhatIf(ctx context.Context, tc TrustedContext, assumed map
 }
 
 // MinFinal là `what_if_final_grade {target_letter}`: điểm cuối kỳ tối thiểu để đạt điểm chữ mục tiêu.
-func (a GradeAdapter) MinFinal(ctx context.Context, tc TrustedContext, letter string) (Facts, bool, error) {
-	return a.whatIf(ctx, tc, grade.WhatIfInput{TargetLetter: &letter})
+func (a GradeAdapter) MinFinal(ctx context.Context, tc TrustedContext, letter string, assumed map[string]decimal.Decimal) (Facts, bool, error) {
+	if len(assumed) == 0 {
+		return a.whatIf(ctx, tc, grade.WhatIfInput{TargetLetter: &letter})
+	}
+	return a.whatIfWithAssumptions(ctx, tc, &letter, assumed)
 }
 
 func (a GradeAdapter) whatIf(ctx context.Context, tc TrustedContext, in grade.WhatIfInput) (Facts, bool, error) {

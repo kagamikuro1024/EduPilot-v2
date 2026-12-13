@@ -100,9 +100,9 @@ type Outcome struct {
 
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
 func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outcome, error) {
-	in.whatIf = reviseWhatIf(in.Previous, in.Text)
 	prev := ""
 	if !in.Previous.Discard && (in.Previous.Text == "" || DetectIntent(in.Previous.Text) != IntentCrisis) {
+		in.whatIf = reviseWhatIf(in.Previous, in.Text)
 		prev = followUpOf(in) // "" = câu tự đứng được
 	}
 	cl, err := a.An.analyze(ctx, tc, in, prev != "")
@@ -343,10 +343,13 @@ func (a *Agent) whatIf(ctx context.Context, tc TrustedContext, in Input, out Out
 	args, _ := parseWhatIf(in.Text)
 	if in.whatIf != nil {
 		args = *in.whatIf
-		if len(args.Assumed) == 0 {
-			out.Canned = "Bạn muốn đổi điểm thành phần nào?"
-			return out, nil
+		if len(args.Assumed) == 0 && args.clarify == "" {
+			args.clarify = "Bạn muốn đổi điểm thành phần nào?"
 		}
+	}
+	if args.clarify != "" {
+		out.Canned = args.clarify
+		return out, nil
 	}
 	raw, _ := json.Marshal(args)
 	res, err := a.Private.Run(ctx, "what_if_final_grade", tc, raw)
@@ -363,7 +366,7 @@ func (a *Agent) whatIf(ctx context.Context, tc TrustedContext, in Input, out Out
 	if res.Block != nil {
 		out.Blocks = append(out.Blocks, *res.Block)
 	}
-	text, err := whatIfReply(res.Facts, in.Text)
+	text, err := whatIfReply(res.Facts, args)
 	if err != nil {
 		return out, err
 	}

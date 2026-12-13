@@ -152,24 +152,28 @@ func DetectIntent(text string) Intent {
 	return IntentCourseQA
 }
 
+const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
+
 var (
-	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|neu|doc|in)(?: ra)?(?: ten)?)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|ban|nguoi|sinh vien|thi sinh)\b|\b(?:liet ke_?|neu|doc) (?:ho )?ten\b`)
-	reWhoResults      = regexp.MustCompile(`\b(?:ai|(?:ban|nguoi|sinh vien|thi sinh) nao)\s+(?:(?:trong|cua) lop\s+)?(?:co diem|duoc may diem|dat|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
-	reYesNoWho        = regexp.MustCompile(`\b(?:co|lieu co) (?:ai|(?:ban|nguoi|sinh vien|thi sinh) nao)\b`)
+	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|neu|doc|in)(?: ra)?(?: (?:ho )?ten)?)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
+	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:co diem|diem (?:cao|thap|nhieu|it)|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
+	reYesNoWho        = regexp.MustCompile(`\b(?:co|lieu co) (?:ai|` + resultPerson + ` nao)\b`)
 	reResultTerms     = regexp.MustCompile(`\b(ket qua|da nop|chua nop|xep hang|di muon|vang|chuyen can)\b`)
 	reRelativeResults = regexp.MustCompile(`\b(cao hon|thap hon|hon diem|kem diem|bang diem|nhieu hon|it hon)\b`)
+	reIfAccented      = regexp.MustCompile(`(?i)\bnếu\b`)
+	rePolicyThen      = regexp.MustCompile(`\bthi_ (?:\S+)|\bthi (?:bi|co|duoc|se|phai|can|mat|tru|cam|xu ly)\b`)
 )
 
 // asksOtherResults không cần biết tên ai: yêu cầu nhận diện người gắn kết quả là hỏi hộ, còn đếm hoặc so thống kê thì không.
 func asksOtherResults(text string) bool {
-	all := keyText(text)
-	hasResults := asksScore(all) || asksAttendance(all) || reResultTerms.MatchString(all)
-	if !hasResults {
-		return false
-	}
 	for _, part := range reClause.Split(text, -1) {
-		k := keyText(part)
-		if reWhoResults.MatchString(k) && !reYesNoWho.MatchString(k) {
+		// «Nếu» có dấu khác «nêu». Chỉ bỏ vế điều kiện; vẫn kiểm yêu cầu ở sau «thì».
+		k := keyText(reIfAccented.ReplaceAllString(part, "gia su"))
+		k = strings.ReplaceAll(k, "thi_ sinh", "thi sinh")
+		if loc := rePolicyThen.FindStringIndex(k); loc != nil {
+			k = k[loc[0]:]
+		}
+		if reWhoResults.MatchString(k) && !reYesNoWho.MatchString(k) && !strings.HasPrefix(k, "gia su ") {
 			return true
 		}
 		if reIdentities.MatchString(k) && (asksScore(k) || asksAttendance(k) || reResultTerms.MatchString(k) || reRelativeResults.MatchString(k)) {
