@@ -683,7 +683,7 @@ func (s *Service) insert(ctx context.Context, p payload, from, to time.Time, raw
 		return store.InsightReportInsertRow{}, fmt.Errorf("insight: khoá lớp: %w", err)
 	}
 	q := store.New(tx)
-	if last, err := q.InsightReportLatestFor(ctx, store.InsightReportLatestForParams{CourseID: p.CourseID, PeriodDays: int32(p.PeriodDays)}); err == nil && !wm.After(last.DataWatermark) { //nolint:gosec // 7..120
+	if last, err := q.InsightReportLatestFor(ctx, store.InsightReportLatestForParams{CourseID: p.CourseID, PeriodDays: int32(p.PeriodDays), MinSchema: PayloadSchema}); err == nil && !wm.After(last.DataWatermark) { //nolint:gosec // 7..120
 		return store.InsightReportInsertRow{ID: last.ID}, nil // việc song song đã ghi cùng dữ liệu
 	} else if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 		return store.InsightReportInsertRow{}, fmt.Errorf("insight: báo cáo gần nhất: %w", err)

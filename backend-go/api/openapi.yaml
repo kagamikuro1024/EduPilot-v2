@@ -10201,7 +10201,7 @@ paths:
     get:
       operationId: getLatestKnowledgeGap
       tags: [insights]
-      summary: "Báo cáo lỗ hổng kiến thức mới nhất của lớp (Giảng viên / TA) kèm so với bản trước (chủ đề mới, đổi hạng) và has_new_data. Chưa có, hoặc chỉ có báo cáo cũ (payload.schema < 2) → 404. Cache-Control: no-store"
+      summary: "Báo cáo lỗ hổng kiến thức mới nhất của lớp (Giảng viên / TA) kèm so với bản trước (chủ đề mới, đổi hạng) và has_new_data. Chưa có, hoặc chỉ có báo cáo cũ (payload.schema < 3) → 404. Cache-Control: no-store"
       parameters:
         - $ref: "#/components/parameters/CourseId"
       responses:
@@ -10221,7 +10221,7 @@ paths:
     get:
       operationId: exportKnowledgeGap
       tags: [insights]
-      summary: "Xuất báo cáo dạng Markdown (Giảng viên / TA); `format` chỉ nhận md. Không có / lớp khác / báo cáo cũ (payload.schema < 2) → 404"
+      summary: "Xuất báo cáo dạng Markdown (Giảng viên / TA); `format` chỉ nhận md. Không có / lớp khác / báo cáo cũ (payload.schema < 3) → 404"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: rid
@@ -15797,8 +15797,8 @@ components:
       properties:
         schema:
           type: integer
-          enum: [2]
-          description: Phiên bản payload; báo cáo cũ (không có schema) bị coi như không tồn tại (404 ở latest / export, không dùng lại)
+          enum: [3]
+          description: Phiên bản payload; báo cáo không có schema hoặc schema dưới 3 không được đọc, xuất, so sánh hoặc dùng lại
         topics:
           type: array
           items:
