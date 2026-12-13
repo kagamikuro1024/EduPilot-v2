@@ -10,7 +10,7 @@ Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `QUESTIONS.md`
 | # | Điều kiện | Chặn |
 | --- | --- | --- |
 | K1 | Chủ dự án cho bắt đầu | cả sprint |
-| K2 | PM duyệt SRS; T-6, T-7, T-8 đã có trả lời | cả sprint |
+| K2 | PM duyệt SRS sau thẩm định | cả sprint |
 | K3 | Thẩm định đọc xong SRS mục 5, 6 | đợt 1 |
 | K4 | Sửa B-1, B-2 đã lên `main` (cùng chạm `thread/edit.go`) | đợt 1 |
 | K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |

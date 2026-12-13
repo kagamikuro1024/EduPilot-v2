@@ -1,5 +1,5 @@
 # SRS FEAT-thread-discussion Threads: trao đổi thật của lớp
-Phiên bản 0.2 · 2026-12-13 · Trạng thái: **DRAFT**. Mục 1, 5, 6 PM đã duyệt 2026-12-13; các mục còn lại chờ PM đọc.
+Phiên bản 0.2 · 2026-12-13 · Trạng thái: **DRAFT**. PM đã đọc đủ 11 mục 2026-12-13; mục 5, 6 đang thẩm định.
 
 Yêu cầu: `US.md` (US-TH-01…07). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
 
@@ -164,8 +164,8 @@ flowchart TD
 | E12 | Hết lượt AI của người, hoặc của câu hỏi | bài đăng, `SKIPPED` | «Hết lượt AI hôm nay» |
 | E13 | Ngoài phạm vi, dưới sàn, không có tài liệu | bài đăng, `SKIPPED` | «Không có trong tài liệu» |
 | E14 | Nhà cung cấp lỗi, hết trần hệ thống, Redis lỗi | bài đăng, `SKIPPED`, hoàn lượt nếu đã giữ | «AI chưa trả lời được», `Thử lại` |
-| E15 | Xoá bài trước khi AI chạy | việc dừng, hoàn lượt | bài biến mất |
-| E16 | Xoá bài trong lúc AI đang sinh chữ | trước khi lưu kiểm lại bài; đã mất thì bỏ câu trả lời, hoàn lượt theo US-TH-05 AC17 (xem T-7) | bài biến mất |
+| E15 | Xoá bài trước khi AI bắt đầu sinh chữ | việc dừng, hoàn lượt | bài biến mất |
+| E16 | Xoá bài trong lúc AI đang sinh chữ | trước khi lưu kiểm lại bài; đã mất thì bỏ câu trả lời, **không** hoàn lượt (T-7) | bài biến mất |
 | E17 | Worker chết giữa chừng | giao lại; chỉ mục duy nhất giữ một câu | không thấy gì |
 | E18 | Hai Staff chọn hai câu | người sau `409 VERSION_CONFLICT` | lựa chọn hiện tại, chọn lại được |
 | E19 | Câu đang được chọn bị xoá, ẩn, loại | tự bỏ chọn trong cùng giao dịch | khối câu hay nhất biến mất |
@@ -493,7 +493,7 @@ Khi nào có dòng giữ chỗ: bài cấp đầu đã xoá, đang ẩn với ng
 
 **Đường 7.** Chỉ chạy khi `ask_state = SKIPPED` và lý do cho thử lại. Đang `PENDING` thì trả `202` như đã nhận, để bấm đúp không lỗi. Giữ một lượt mới; hết lượt thì `429`, trạng thái bài không đổi. Trừ giới hạn phút như một bình luận.
 
-**Đường 9.** Mỗi hàng thêm `has_best_answer` và, chỉ cho Staff, `ai_pending_count`. Câu AI đầu bị bỏ qua vẫn hiện «Đang chờ giảng viên» và thành việc ở «Hôm nay» như hiện nay, kể cả khi lạc đề (xem T-8).
+**Đường 9.** Mỗi hàng thêm `has_best_answer`, `awaiting_staff` và, chỉ cho Staff, `ai_pending_count`. `awaiting_staff` đúng khi câu AI đầu bị bỏ qua vì lý do khác `OUT_OF_SCOPE`; giao diện dùng nó cho nhãn «Đang chờ giảng viên». «Hôm nay» cũng không đếm câu hỏi `OUT_OF_SCOPE` (T-8).
 
 | Trường hoặc lọc | Đổi thành |
 | --- | --- |
@@ -703,9 +703,9 @@ Theo US-TH-07 AC1, ở lớp demo, qua `scripts/seed.mjs`. Mọi tên là tên m
 | T-3 | Kiểm khủng hoảng trước khoá giờ thi khi đăng câu hỏi | đồng ý |
 | T-4 | Câu AI đầu cũng qua cổng D2 | có |
 | T-5 | `ALTER` hai bảng `forum_*` là ngoại lệ có chủ ý | đồng ý |
-| T-6 | Cổng phân vân, cần hỏi model sinh chữ nhưng hết trần hệ thống | **chờ PM**. BA viết tạm: chỉ dùng luật, vẫn đăng, cùng lý do với Q-TH-16 |
-| T-7 | Xoá bài **trong lúc** AI đang sinh chữ: US-TH-05 AC17 hoàn lượt, còn Q-TH-11 chỉ hoàn khi xoá trước khi AI chạy. Hoàn cả hai thì tag rồi xoá liền là gọi AI không mất lượt | **chờ PM**. Spec đang theo AC17. BA đề nghị không hoàn khi đã sinh chữ, và sửa AC17 |
-| T-8 | Câu hỏi mới bị cổng D2 coi là ngoài phạm vi có thành việc của Staff không | **chờ PM**. Spec đang theo US-TH-06 AC8: có. BA đề nghị không, cùng hướng với luật «câu lạc đề không tự mở ticket» |
+| T-6 | Cổng phân vân, cần hỏi model sinh chữ nhưng hết trần hệ thống | PM: đồng ý. Chỉ dùng luật, vẫn đăng |
+| T-7 | Xoá bài **trong lúc** AI đang sinh chữ: US-TH-05 AC17 hoàn lượt, còn Q-TH-11 chỉ hoàn khi xoá trước khi AI chạy. Hoàn cả hai thì tag rồi xoá liền là gọi AI không mất lượt | PM: **không** hoàn khi AI đã bắt đầu sinh chữ. US-TH-05 AC17, E16 |
+| T-8 | Câu hỏi mới bị cổng D2 coi là ngoài phạm vi có thành việc của Staff không | PM: **không**. US-TH-06 AC8, US-TH-05 AC24 |
 
 ### 10.2 Dòng cần sửa ở tài liệu nền
 

@@ -1,6 +1,6 @@
 # FEAT-thread-discussion Threads: trao đổi thật của lớp
 Nguồn: bản đề xuất của PM «Threads thành nơi trao đổi thật của lớp» (13/12/2026) · PRD M1, M2 · FLOWS F4 · `DESIGN.md` §13, §14.3, §14.4 · `UX.md` quy tắc 1–3, 6, 7, 9 · `FEAT-private-chat-pii` SRS 4.9 · `FEAT-escalation-notify` SRS 4.4, 4.7, 4.8, 4.10, 4.11 · kế hoạch hạn mức (P-11-158, PR #34).
-Sprint: 12. Trạng thái: **PM duyệt M1** 2026-12-13, bản v0.4 (ghi các câu PM trả lời và cổng phân loại dùng chung). Q-TH-1…17 đã có trả lời; T-6, T-7, T-8 ở SRS 10.1 chờ PM. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
+Sprint: 12. Trạng thái: **PM duyệt M1** 2026-12-13, bản v0.5 (ghi các câu PM trả lời và cổng phân loại dùng chung). Q-TH-1…17 và T-1…T-8 (SRS 10.1) đã có trả lời. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
 
 Câu hỏi mở và chỗ bản đề xuất lệch với mã: `QUESTIONS.md` (mã `Q-TH-n` câu hỏi, `L-n` chỗ lệch, `B-n` lỗi có sẵn). AC nào phụ thuộc một lựa chọn chưa chốt thì ghi mã câu hỏi trong ngoặc.
 
@@ -231,14 +231,14 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 
 **Sửa, xoá, hạn mức**
 - AC16 (sửa). Given sửa bài đã đăng, kể cả thêm `@AI` Then không gọi AI; ô sửa không gợi ý `@AI`. Sửa khi AI chưa chạy thì AI đọc bản mới nhất.
-- AC17 (xoá, Q-TH-8). Given xoá bài trước khi AI trả lời Then việc dừng, hoàn lượt, không có câu AI mồ côi. Xoá sau khi AI đã trả lời Then câu AI còn lại dưới dòng «Bình luận đã xoá» cho tới khi Staff loại hoặc ẩn.
+- AC17 (xoá, Q-TH-8). Given xoá bài trước khi AI bắt đầu sinh chữ Then việc dừng, hoàn lượt. Given xoá khi AI đã bắt đầu sinh chữ Then bỏ câu trả lời, **không** hoàn lượt (T-7). Cả hai trường hợp không có câu AI mồ côi. Xoá sau khi AI đã trả lời Then câu AI còn lại dưới dòng «Bình luận đã xoá» cho tới khi Staff loại hoặc ẩn.
 - AC18 (hạn mức người). Given sinh viên đã dùng 5 lượt AI ở Threads trong ngày, tính **gộp** câu hỏi mới và `@AI`, ngày theo giờ Việt Nam When tag `@AI` Then bài đăng, AI không chạy. 20 yêu cầu song song không vượt 5. Staff không bị hạn mức người.
 - AC19 (trần câu hỏi). Given câu hỏi đã có 10 câu AI trong ngày Then người tag tiếp, kể cả Staff, nhận «Hết lượt AI hôm nay» và không bị trừ lượt; trần này không tính câu AI đầu.
 - AC20 (không đọc được hạn mức). Given Redis lỗi Then bài vẫn đăng, AI không chạy, không có lời gọi nào ra nhà cung cấp.
 - AC21 (báo). Given AI trả lời Then người đã tag nhận một chuông «AI đã trả lời bạn»; chủ câu hỏi và người khác không bị báo; Staff thấy số câu chờ duyệt tăng.
 - AC22 (phân quyền). Given mọi thành viên `ACTIVE` Then tag `@AI` được; người ngoài lớp, ADMIN → `403`. JSON cho sinh viên không có độ tin cậy, mã lý do nội bộ.
 - AC23 (kiểm phạm vi qua cổng chung). Given cổng phạm vi bật When cổng kết luận chắc chắn là ngoài phạm vi lớp Then không nhúng, không sinh chữ, hiện «Không có trong tài liệu», có trừ lượt. Given cổng lỗi, phân vân hoặc hết lượt Then `@AI` **vẫn chạy** với luật, sàn liên quan và mã từ chối, không báo gì cho người dùng.
-- AC24 (câu hỏi mới). Given đăng câu hỏi mới Then câu AI đầu đi qua cùng cổng và cùng luật ở AC15, AC23. Câu hỏi bị coi là ngoài phạm vi vẫn đăng.
+- AC24 (câu hỏi mới). Given đăng câu hỏi mới Then câu AI đầu đi qua cùng cổng và cùng luật ở AC15, AC23. Câu hỏi bị coi là ngoài phạm vi vẫn đăng, không hiện «Đang chờ giảng viên» (T-8).
 
 Kiểm: `go test -tags integration ./internal/thread -run 'TestAskAI'`; bộ đo ở US-TH-07; `$PW threads-discussion.spec.ts -g 'ask ai'`.
 
@@ -265,7 +265,7 @@ Lý do có story này: mã hiện tại giả định mỗi câu hỏi có **m�
 - AC5 (danh sách). Given câu AI đầu đã xác nhận và một câu trong nhánh đang chờ Then sinh viên thấy trạng thái của câu AI đầu; Staff thấy thêm «1 chờ xác nhận»; lọc «Chờ xác nhận» liệt kê câu hỏi này.
 - AC6 (tìm ra câu cần duyệt). Given câu chờ duyệt nằm sau «Xem thêm» Then Staff thấy «Xem thêm 5 trả lời · 1 chờ xác nhận»; mở từ chuông hoặc «Hôm nay» thì đi tới câu chờ duyệt **cũ nhất**.
 - AC7 (đếm). Given ba câu chờ duyệt ở hai câu hỏi Then chuông gộp và «Hôm nay» đều ghi 3; tuổi của việc tính từ câu AI chờ lâu nhất, không phải từ ngày đăng câu hỏi; xử lý hết thì việc biến mất trong 60 giây.
-- AC8 (câu AI không trả lời được). Given `@AI` bị bỏ qua vì bất kỳ lý do gì Then **không** thành việc của Staff ở «Hôm nay»; chỉ câu AI đầu bị bỏ qua mới thành việc như hiện nay.
+- AC8 (câu AI không trả lời được). Given `@AI` bị bỏ qua vì bất kỳ lý do gì Then **không** thành việc của Staff ở «Hôm nay»; chỉ câu AI đầu bị bỏ qua mới thành việc như hiện nay, trừ câu hỏi ngoài phạm vi lớp (T-8).
 - AC9 (báo đúng người). Given Staff xác nhận hoặc sửa câu AI trong nhánh Then người đã tag được báo, không phải chủ câu hỏi; loại thì không báo ai.
 - AC10 (loại câu có trả lời). Given câu AI bị loại đang là đầu nhánh và có trả lời Then sinh viên thấy dòng «Bình luận đã ẩn» giữ chỗ; câu AI bị loại không có trả lời thì biến mất với sinh viên như hiện nay.
 - AC11 (nhánh lỗi: hai người cùng duyệt). Given hai Staff duyệt cùng một câu trái ngược nhau Then người sau nhận `409` như hiện nay; duyệt hai câu khác nhau trong cùng câu hỏi thì cả hai thành công.
