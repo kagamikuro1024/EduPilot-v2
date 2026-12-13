@@ -14,11 +14,11 @@ Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2
 | Làn của decision | `decide()` ép mọi làn khác `BATCH` về `INTERACTIVE` | `NEAR_REALTIME` cho worker |
 | Cảnh báo ADMIN | `decision.Alerter` chạy ở worker, 5 phút một lần, chỉ có `DECISION_FAIL_CLOSED` | hai mức 80 % và hết |
 | Câu AI đầu ở Threads (`thread/answer.go`) | nhúng → tìm tài liệu → sàn → sinh chữ | cổng phạm vi |
-| `503 POST_CHECK_UNAVAILABLE` | xong mã ở **PR #47** (P-11-166), chờ vào `main`: đăng, sửa câu hỏi và bình luận | kiểm lại |
+| `503 POST_CHECK_UNAVAILABLE` | #47 đã vào `main` (`ffd2b16b`, P-11-166): đăng, sửa câu hỏi và bình luận | kiểm lại |
 | Hạn mức người | 30 câu chat, 5 lượt AI Threads mỗi ngày (PR #34) | – |
 | Trần hệ thống | chưa có. Nhánh `feat/llm-guardrail` (`8d0d36e5`) có bản dở **chưa biên dịch**, dùng tham khảo được | toàn bộ |
 
-**Cần có trước cho 0a:** D2a và #47 trên `main` (K9; #43 và migration 00032 đã có). 0b và 0c không chờ K9; không bật trần trước khi cả gateway và worker có 0c.
+**Cần có trước cho 0a:** D2a vào `main` (K9). #47 đã có từ `ffd2b16b`; #43 và migration 00032 đã có. 0b và 0c không chờ K9; không bật trần trước khi cả gateway và worker có 0c.
 **Không migration, không thư viện mới** ở cả đợt 0.
 
 ## 2. D2b

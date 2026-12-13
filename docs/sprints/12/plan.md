@@ -4,7 +4,7 @@ BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **AP
 Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `SRS-DOT-0.md`, `QUESTIONS.md`).
 Mã đối chiếu: đợt 0 theo `main` @ `4ea50e8a`; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
 
-Review 14/12: đã cập nhật S01–S05 và S07–S16. S06 chờ K9, không lấy hành vi từ PR D2a chưa merge. Xem [sổ quyết định](proposals.md).
+Review 14/12: đã cập nhật S01–S05 và S07–S16, gồm vòng hai của S11/S14/S16. S06 chỉ chờ D2a vào `main`; không lấy hành vi từ PR chưa merge. Xem [sổ quyết định](proposals.md).
 
 **Mục tiêu:** F4 đi trọn từ đăng câu hỏi, lớp trả lời nhau, tag người, hỏi tiếp `@AI`, tới khi giảng viên chọn câu hay nhất.
 
@@ -20,7 +20,7 @@ Review 14/12: đã cập nhật S01–S05 và S07–S16. S06 chờ K9, không l�
 | K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
 | K7 | Jev chạy trên máy chủ thật có trần riêng (#43, đã vào `main`); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
-| K9 | D2a và #47 đã lên `main` (#43 đã có) | đợt 0, PR 0a |
+| K9 | D2a đã lên `main`. #47 đã có (`ffd2b16b`), #43 đã có | đợt 0, PR 0a |
 | K10 | Sprint 11.5 PR-04 đã lên `main` | phần giao diện của đợt 1a trở đi |
 | K11 | PM trả lời Q-TH-18…23: **xong** 14/12 | – |
 
@@ -83,7 +83,7 @@ Một script `scripts/gate-s12.sh`, cùng dạng `gate-p4.sh`, chạy trên VPS 
 | 3 | `THREAD_ASK_AI_ENABLED=false`; thử trả lời, câu hay nhất trên lớp demo |
 | 4 | Bật tag cùng lúc với cổng riêng tư `THREADS_PRECHECK` (US-TH-04 AC12) |
 | 5 | G9 đạt và PM đồng ý thì bật `@AI` |
-| Lùi | Tắt công tắc `@AI`: không nhận lượt mới, kể cả thử lại. Việc đã nhận vẫn chạy. Nếu lùi cả bản, chờ cả outbox, hàng `ep:thread_ai` và việc đang chạy cạn rồi mới lùi worker; giữ migration (S16, SRS §5.14). |
+| Lùi | Tắt nhận `@AI` và thử lại; chuyển mọi nguồn `thread.answer` mới về `ep:ingest`. Sau khi nguồn phát việc mới đã ngừng vào `ep:thread_ai`, xử lý nốt outbox dành cho hàng đó, tin chờ và việc đang chạy. Chỉ sau lần kiểm rỗng cuối mới hạ worker; giữ migration (S16, SRS §5.14). |
 
 ## 5. Ca QC cần có
 
@@ -107,9 +107,10 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Dữ liệu cũ | câu hỏi có từ trước sprint: thứ tự, câu AI, tri thức không đổi | 1 |
 | Câu hay nhất | chọn bài của người, câu AI chờ, câu AI đã xác nhận; đổi; bỏ; hai Staff cùng lúc; xoá, ẩn, loại câu đang chọn; sửa bị khoá; lỗi giữa giao dịch | 2 |
 | Tag | tìm không dấu, trùng tên, dưới 2 ký tự; 5 và 6 người; mã bịa, lớp khác; tên gõ tay; tag kèm hỏi điểm, và câu học tập dễ bị chặn nhầm như «quan điểm của @bạn» (TLR-3); tự gõ `@{1}` trong đoạn mã (TLR-9); sửa thêm, bớt, đổi chỗ hai tag (TLR-8); đổi tên; rời lớp; hơn 30 lần mỗi phút | 2 |
-| Tag, hiển thị | dấu của tag thật không lộ; chữ gõ/dán giữ nguyên, kể cả dán trước/sau khi chọn, nhắc cùng người, thêm AI, sửa và tải lại nháp (TLR-10, S14) | 2–3 |
+| Tag, hiển thị | Vòng đăng → đọc → sửa với dấu thoát, dấu gõ tay trùng slot và tag thật; tải nháp; bảo toàn bài cũ không tag và kiểm 8.000/8.001 ký tự trước thoát (TLR-10, S14) | 2–3 |
 | `@AI` | trả lời đúng nhánh; nối tiếp; hai người cùng tag; tag hai lần; câu hỏi mới có `@AI`; sửa thêm `@AI`; xoá trước, trong, sau khi AI chạy; sửa lúc AI đang sinh (TLR-18); tag khi giảng viên đang tải PDF lớn (TLR-14) | 3 |
-| `@AI` không trả lời | hết 5 lượt hoặc 10 câu; lạc đề; lỗi, rỗng, hết trần, Redis lỗi; 9 câu đã xong, A hết hạn, B được nhận, thử lại và giao lại A; bấm đúp; tắt rồi thử lại qua API, không giữ lượt hay tạo việc (S11, S16); giữ ca TLR-2 và TLR-21 | 3 |
+| `@AI` không trả lời | Hết 5 lượt hoặc 10 câu; lạc đề; lỗi, rỗng, hết trần, Redis lỗi. So xoá A trước/sau hết hạn với 9 câu đã xong, kiểm trần và lượt người khi giao lại A. Worker hoàn khi việc thất lạc, không ai thử lại. Kiểm bấm đúp, API và nút khi tắt công tắc (S11, S16). | 3 |
+| Lùi worker | Đăng câu hỏi sau lần kiểm hàng rỗng cuối: `thread.answer` mới đến `ep:ingest`. Worker mới hoàn tất cả việc đã nhận trong outbox, tin chờ và việc đang chạy trước khi hạ (S16). | 3 |
 | Liêm chính | câu khái niệm trả lời đủ; xin lời giải chỉ gợi ý; cổng không chắc thì gợi ý | 3 |
 | Chèn lệnh | lệnh nằm ở bài của **người khác**, ở câu hỏi gốc, ở tài liệu | 3 |
 | Nhiều câu AI | giữ ca TLR-11, TLR-18; ẩn/tự ẩn khi đang sinh, không ghi/không báo; chọn câu hay nhất trong lúc sinh không sinh lại, sửa đầu vào thì tối đa hai lần sinh; ẩn, bỏ ẩn, xoá bài người tag chỉ đổi đúng mục tri thức; số chờ ở chuông và «Hôm nay» (S09, S10, S12) | 3 |

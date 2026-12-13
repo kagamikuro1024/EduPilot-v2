@@ -1,5 +1,5 @@
 # SRS FEAT-thread-discussion Threads: trao đổi thật của lớp
-Phiên bản 1.1 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.0 thêm đợt 0 và khớp Sprint 11.5 (§7.8); 27 ý `TLR-n` trong `TL-REVIEW.md` giữ nguyên trừ chỗ đã được PM quyết lại. Bản 1.1 cập nhật S01–S05 và S07–S16 theo [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
+Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.0 thêm đợt 0 và khớp Sprint 11.5 (§7.8); 27 ý `TLR-n` giữ nguyên trừ chỗ PM quyết lại. Bản 1.1 nhận S01–S05 và S07–S16; bản 1.2 khép ba ý S11, S14, S16 theo [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
 
 Yêu cầu: `US.md` (US-TH-01…07; US-TH-08, 09 đặc tả ở `SRS-DOT-0.md`). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
 
@@ -158,7 +158,7 @@ stateDiagram-v2
   PENDING --> SKIPPED: quá 10 phút, lượt hết hiệu lực
 ```
 
-**Lượt quá hạn (TLR-13, S11).** Mỗi lần gọi có `ask_attempt_id` riêng. Lượt `PENDING` quá 10 phút từ `ask_at` được coi là `SKIPPED`, lý do `LLM_UNAVAILABLE`: nhả chỗ trong trần câu hỏi, hoàn lượt người đã giữ đúng một lần (§5.11), không giữ kết quả hay gửi chuông nếu kết quả về muộn. Người tag thấy «Trợ lý AI chưa trả lời được» và có thể `Thử lại` nếu công tắc bật. Lần thử lại có mã mới, không dùng lại mã đã hết hiệu lực.
+**Lượt quá hạn (TLR-13, S11).** Mỗi lần gọi có `ask_attempt_id` riêng. Bài chưa xoá có lượt `PENDING` quá 10 phút từ `ask_at` nhả chỗ ngay và được đọc như `SKIPPED` (`LLM_UNAVAILABLE`). Worker chốt hết hạn và hoàn lượt dù việc ban đầu thất lạc, kể cả khi không ai bấm `Thử lại` (§5.11). Kết quả muộn không được lưu, không gửi chuông. Người tag thấy «Trợ lý AI chưa trả lời được»; chỉ có `Thử lại` nếu công tắc bật và bài còn đủ điều kiện. Lượt mới có mã mới.
 
 **Sửa bài khi AI đang chạy (TLR-18, S12).** Dưới khoá, so lại chữ đầu vào của bài đang được AI trả lời sau khi trung tính hoá tag. Chỉ đổi chữ hoặc tag làm thay đổi đầu vào mới đọc và sinh lại **tối đa một lần**, không trừ thêm lượt. Chọn, bỏ chọn câu hay nhất có tăng `version` nhưng không làm sinh lại nếu đầu vào không đổi. Lần hai vẫn đổi chữ thì lưu câu trả lời của lần đó, nhưng chỉ khi vẫn qua kiểm hiển thị và hiệu lực ở trên. Áp cho cả câu AI đầu.
 
@@ -265,7 +265,7 @@ Migration đặt `lock_timeout` ngắn: không lấy được khoá thì dừng,
 | `ask_skip_reason` | `text NULL` | lý do, bảng 5.5 |
 | `ask_at` | `timestamptz NULL` | lúc gọi AI: khi đăng, hoặc khi `Thử lại`. Mốc tính «kẹt 10 phút» (TLR-13) và «trong ngày» của trần câu hỏi (TLR-2) |
 | `ask_attempt_id` | `uuid NULL` | mã riêng mỗi lần giữ chỗ `@AI`, có khi có `ask_at`; đổi khi nhận `Thử lại`. Việc cũ không được cập nhật lượt mới (S11). |
-| `ai_started_at` | `timestamptz NULL` | ghi và commit **ngay trước** lời gọi sinh chữ (TLR-2). Rỗng = AI chưa sinh chữ. Nhà cung cấp lỗi, hoặc `Thử lại`, thì đặt về rỗng |
+| `ai_started_at` | `timestamptz NULL` | ghi và commit ngay trước khi sinh chữ; xoá khi chốt hết hạn, lỗi nhà cung cấp hoặc nhận `Thử lại`. Dấu này không tự quyết định trần khi bài bị xoá (§5.11). |
 | `ai_quota_day` | `date NULL` | ngày của lượt **người** đã giữ, để hoàn đúng ngày; `NULL` = không giữ lượt hoặc đã hoàn |
 
 | Ràng buộc | Nội dung |
@@ -347,7 +347,9 @@ Nội dung lưu dấu giữ chỗ: `@{1}` … `@{5}` cho người, `@{ai}` cho A
 
 Vì sao không đặt mã thành viên vào nội dung: 0,35 % mã UUIDv7 bị tường lửa nhận nhầm là CCCD (L-7). Số thứ tự thì không trùng mẫu nào.
 
-**Khi nào dấu là tag (TLR-9, S14).** Chỉ dấu do bộ chọn tạo mới gửi dưới dạng tag. Ký tự thoát và dấu `@{n}`, `@{ai}` trong phần người dùng tự gõ/dán được thoát khi mã hoá để gửi và lưu; khi đọc trả lại đúng chữ gốc. Tag người còn phải có mục `forum_mentions` đúng số; tag AI phải thuộc lượt gọi AI. Chữ gõ/dán không chiếm slot, kể cả khi có cùng số với tag thật. Dùng cùng cách tách chữ và tag khi kiểm, lưu, đọc, sửa và phục hồi nháp. Tiêu đề, câu AI và bản Staff sửa không dịch dấu; nội dung cũ trước khi có bộ chọn vẫn đọc nguyên văn.
+**Chữ và tag (TLR-9, S14).** Dùng `\` để thoát: chữ `\` ghi thành `\\`; dấu `@{n}` hoặc `@{ai}` do người dùng gõ/dán ghi thành `\@{n}` hoặc `\@{ai}`. Đọc từ trái sang phải, `\\` là một dấu `\`, `\@{…}` là chữ, không phải tag. Chỉ token chưa thoát do bộ chọn tạo mới là tag: số 1–5 phải có mục `mentions` đúng slot; `@{ai}` mới chỉ gọi AI khi đường đăng nhận `ask_ai: true`. Chữ trùng token không chiếm slot. Dùng cùng quy ước khi kiểm, gửi, lưu, dựng chữ, sửa và phục hồi nháp.
+
+Lưu dạng đã thoát cho nội dung người dùng. Migration §5.1 đánh dấu định dạng lưu trên `forum_threads` và `forum_posts`: `body_escaped` có giá trị `true` cho bài ghi theo quy ước mới, rỗng cho chữ cũ. Không diễn giải dấu của bài cũ; khi trả `body` của bài người dùng, mã hoá toàn bộ chữ cũ như chữ thường. Không dịch dấu trong tiêu đề, câu AI và bản Staff sửa câu AI. Giới hạn 1–8.000 ký tự của chữ gốc và token tag, không tính ký tự thoát; cột `body` chứa tối đa 16.000 ký tự cho dạng đã thoát, vẫn 8.000 cho dạng cũ. Khi được phép `Down`, bỏ thoát nội dung không có tag trước khi trả giới hạn lưu cũ (§5.14).
 
 Một nội dung có **ba cách đọc**, do một hàm duy nhất tạo ra:
 
@@ -374,7 +376,7 @@ Bị chặn thì là `PERSONAL_QUESTION`, không có lối ẩn rồi đăng. C�
 | Nơi | Cách đọc |
 | --- | --- |
 | `ThreadList`, `ThreadSimilar` (xem trước 160 ký tự), `ModerationQueue` (140 ký tự) | hiển thị; cắt **sau** khi thay |
-| `ThreadDetail`, `ThreadPosts` | giữ dấu, kèm `mentions` |
+| `ThreadDetail`, `ThreadPosts` | trả `body` ở dạng đã thoát, kèm `mentions`; chỉ bỏ thoát khi dựng chữ đúng chế độ, không bỏ thoát ở JSON |
 | `ThreadKnowledgeSource`, `InsightThreadQuestions`, `ThreadAnswerLoad` | trung tính |
 | `POST …/similar-confirmed` | trung tính |
 | `POST …/precheck` | như lúc đăng: nhận diện, rồi trung tính |
@@ -423,10 +425,10 @@ Thao tác trên **một** câu AI (xác nhận, sửa, loại, ẩn, bỏ ẩn) 
 | Bài | Vì sao đếm |
 | --- | --- |
 | `ANSWERED`, kể cả đã xoá | AI đã trả lời |
-| `PENDING`, chưa xoá, chưa quá 10 phút | đang chạy |
-| đã xoá và `ai_started_at` có giá trị | AI đã bắt đầu sinh chữ; không đếm thì tag rồi xoá lách được trần |
+| `PENDING`, chưa xoá, chưa quá 10 phút | đang giữ chỗ |
+| Xoá một lượt còn hiệu lực, đang `PENDING` và đã bắt đầu sinh chữ | Giữ chỗ T-7 cho ngày của `ask_at`, dù sau đó đã qua 10 phút. Giữ `PENDING` trên hàng đã xoá chỉ để đếm; hàng này không còn chạy, không cho thử lại. |
 
-`SKIPPED` không đếm, nên nhà cung cấp lỗi không làm câu hỏi hết lượt.
+`SKIPPED` và lượt quá hạn trước khi xoá không đếm. Chỉ có `ai_started_at` không đủ để đếm lại. Kiểm thứ tự dưới khoá câu hỏi và bài (§5.15): nếu đã hết hạn khi xử lý xoá, chốt lượt thành `SKIPPED`, xoá `ai_started_at` và hoàn lượt theo mã **trước** khi ghi xoá. Nếu xoá lúc lượt còn hiệu lực và đã sinh thì giữ T-7, không hoàn sau mốc 10 phút.
 
 **Thứ tự giữ lượt.** Giữ lượt người ở Redis trước giao dịch; trong giao dịch, sau khi khoá câu hỏi, mới đếm trần câu hỏi. Hết trần thì ghi `SKIPPED`, `THREAD_CAP` và hoàn lượt người ngay. Staff không giữ lượt người nhưng vẫn chịu trần câu hỏi.
 
@@ -436,13 +438,15 @@ Thao tác trên **một** câu AI (xác nhận, sửa, loại, ẩn, bỏ ẩn) 
 | --- | --- |
 | Không lưu được bài; hết trần câu hỏi | có |
 | Nhà cung cấp lỗi sau lần thử cuối; hết trần hệ thống | có |
-| Xoá bài khi `ai_started_at` rỗng | có |
-| Xoá bài khi `ai_started_at` đã có (T-7) | không |
-| `PENDING` quá 10 phút | có, kể cả khi `ai_started_at` đã có (TLR-13, S11); chốt hết hạn và hoàn lượt cũ trước khi giữ lượt mới |
+| Xoá khi lượt còn hiệu lực, chưa bắt đầu sinh chữ | có |
+| Xoá khi lượt còn hiệu lực, đã bắt đầu sinh chữ (T-7) | không, kể cả sau mốc 10 phút |
+| Lượt `PENDING` đã quá 10 phút trước khi xoá hoặc thử lại, hoặc vẫn còn bài | có, kể cả đã bắt đầu sinh chữ; chốt `SKIPPED`, xoá `ai_started_at`, hoàn theo mã trước khi nhận lượt mới |
 | Câu trả lời rỗng (TLR-21) | không; `ai_started_at` giữ nguyên, `Thử lại` trừ một lượt mới |
 | Ngoài phạm vi, dưới sàn, không có tài liệu | không |
 
-Cách hoàn: đặt `ai_quota_day = NULL` trong cùng giao dịch đổi trạng thái, lấy giá trị **cũ** rồi mới trừ ở Redis. Khi worker bắt đầu, kết thúc hay hoàn lượt `@AI`, ràng cả `ask_state = 'PENDING'` và `ask_attempt_id` của việc; `Thử lại` so mã lượt cũ và trạng thái đủ điều kiện. Lượt quá hạn nhả chỗ theo `ask_at`; chốt trạng thái và hoàn lượt theo đúng mã, không hoàn lượt mới nếu việc cũ giao lại. Cách này hoàn **nhiều nhất một lần**; giữ giới hạn TLR-20 nếu worker chết giữa cập nhật DB và Redis.
+Worker quét định kỳ theo lô các bài **chưa xoá** còn `PENDING` và quá hạn. Dưới khoá, kiểm lại mã lượt và hạn trước khi chốt, không cần việc ban đầu còn trong hàng hay ai bấm thử lại. Đường xoá, thử lại và worker dùng chung quy tắc chốt; không quét lại hàng đã xoá giữ chỗ T-7.
+
+Khi hoàn, đặt `ai_quota_day = NULL` trong cùng giao dịch đổi trạng thái, lấy ngày **cũ** rồi mới trừ ở Redis. Cập nhật có điều kiện theo `ask_attempt_id` và trạng thái; việc cũ giao lại không hoàn hay thay lượt mới. Hoàn nhiều nhất một lần, giữ giới hạn TLR-20 nếu worker chết giữa commit DB và Redis.
 
 `COMMIT` của giao dịch đăng bài chạy bằng `context.WithoutCancel`: người dùng ngắt kết nối đúng lúc đó không làm máy chủ hoàn lượt của bài đã lưu (TLR-21).
 
@@ -478,8 +482,12 @@ Ba loại đầu dùng chung khoá cũ `reply:{post}` cho mỗi bài. Khi sửa 
 
 | Cách lùi | Khi nào |
 | --- | --- |
-| Lùi ảnh gateway, worker; **giữ** migration | Cách chính. Bản cũ hiện bài trong nhánh thành danh sách phẳng, không dịch dấu tag. Tắt nhận `@AI` mới; đợi việc đã nhận chạy hết, gồm việc chưa chuyển từ outbox, tin còn trong hàng `ep:thread_ai` và việc đang chạy, rồi mới hạ worker (S16). |
+| Lùi ảnh gateway, worker; **giữ** migration | Cách chính. Bản cũ hiện bài trong nhánh thành danh sách phẳng, không dịch dấu tag. Thực hiện theo thứ tự dưới bảng (S16). |
 | `goose down` | Chỉ khi chưa có bài trong nhánh, tag, câu hay nhất hay bài có `ask_state`. Có dữ liệu thì `Down` dừng với lỗi rõ ràng, không xoá âm thầm |
+
+1. Tắt `@AI` mới, gồm cả `Thử lại`. Việc đã nhận vẫn chạy.
+2. Chuyển mọi nguồn phát `thread.answer` mới về `ep:ingest`, kể cả relay xử lý việc mới. Xác nhận không tiến trình cũ hay giao dịch đang dở còn có thể nhận việc mới cho `ep:thread_ai`. Worker mới tiếp tục đọc cả hai hàng.
+3. Chuyển hết việc đã nhận còn trong outbox dành cho `ep:thread_ai`, rồi vét tin chờ và tin đang chạy. Chỉ hạ worker sau lần kiểm cuối xác nhận không còn việc đã nhận có thể vào hàng này. Câu hỏi mới đăng trong lúc vét vẫn dùng `ep:ingest`.
 
 Trước khi dựng lại ràng buộc cũ của `forum_threads`, `Down` đổi `QUOTA` → `LLM_UNAVAILABLE` và `OUT_OF_SCOPE` → `LOW_SCORE`, vì ràng buộc cũ không nhận hai lý do này (TLR-15).
 
@@ -489,7 +497,7 @@ Trước khi áp trên máy chủ thật: sao lưu. Trên bản sao lược đ�
 
 **Mọi đường ghi khoá hàng `forum_threads` trước, rồi tới các hàng `forum_posts` theo `id` tăng dần.** Đường chỉ nhận `post_id` thì đọc `thread_id` không khoá trước, rồi khoá theo thứ tự trên và kiểm lại bài.
 
-Áp cho: đăng, sửa, xoá, ẩn, bỏ ẩn, báo cáo, xác nhận, sửa, loại câu AI, chọn và bỏ chọn câu hay nhất, `Thử lại`, và lúc worker lưu.
+Áp cho: đăng, sửa, xoá, ẩn, bỏ ẩn, báo cáo, xác nhận, sửa, loại câu AI, chọn và bỏ chọn câu hay nhất, `Thử lại`, và lúc worker lưu hoặc chốt lượt quá hạn.
 
 Lý do: hiện xoá, ẩn, loại khoá bài trước, còn sửa câu hỏi khoá câu hỏi trước. Sprint này bắt cả hai cập nhật câu hỏi lẫn bài, nên giữ nguyên thì hai chiều gặp nhau, Postgres huỷ một bên và người dùng nhận lỗi 500. Test chạy song song từng cặp đường ghi (`TestThreadLockOrder`).
 
@@ -526,14 +534,24 @@ Tiền tố `/api/v1/courses/{id}`. Guard `Member` = STUDENT, TA, TEACHER đang 
 
 - `reply_to_id` bỏ trống = bình luận cấp đầu. Máy khách **không** gửi đầu nhánh; máy chủ tự suy ra.
 - `member_id` là `enrollments.id`, lấy từ đường 6. Không nhận `user_id`.
-- Gọi AI hay không do trường `ask_ai` quyết định, không do chữ trong nội dung (TLR-9). Đường `POST /threads` và đường sửa không nhận `ask_ai`: câu hỏi mới vốn được AI trả lời một lần, nên máy khách ghi `@AI` ở đó thành chữ thường.
+- Trong bình luận/trả lời mới, chỉ tag AI do bộ chọn tạo với `ask_ai: true` mới yêu cầu AI. `POST /threads` và đường sửa `PUT` không nhận `ask_ai`. Khi sửa bài đã tag AI, có thể giữ token cũ để hiện đúng, nhưng không tạo lượt mới. Dấu AI mới gõ/dán phải thoát như chữ thường.
+
+Ví dụ `POST` → `GET` → `PUT` với `body` sau (dạng JSON):
+
+```json
+{ "body": "\\\\ \\@{1} @{1} \\@{ai} @{ai}",
+  "mentions": [{ "slot": 1, "member_id": "…" }],
+  "ask_ai": true }
+```
+
+`GET` trả đúng chuỗi `body` đã thoát cùng thông tin tag; giao diện dựng một dấu `\`, chữ `@{1}`, tag người số 1, chữ `@{ai}` và tag AI thật. Khi lưu qua `PUT`, giữ cùng quy ước `body` và `mentions`, không gửi `ask_ai`. Tag AI cũ không tạo việc lần hai.
 
 Thứ tự xử lý:
 
 | Bước | Việc | Dừng với |
 | --- | --- | --- |
 | 1 | Câu hỏi thấy được; lớp chưa lưu trữ | `404`, `409` |
-| 2 | Độ dài 1–8.000 ký tự, tính cả dấu `@{n}` | `422` |
+| 2 | Độ dài 1–8.000 ký tự trước khi thoát, tính cả ký tự của token tag; không đếm ký tự chỉ thêm để thoát (§5.7) | `422` |
 | 3 | Khủng hoảng | `422 CRISIS_SUPPORT` |
 | 4 | Khoá giờ thi | `409 EXAM_IN_PROGRESS` |
 | 5 | Giới hạn phút | `429` |
@@ -578,6 +596,7 @@ Số câu truy vấn cố định, không theo số nhánh: câu hỏi, bài c�
 | Trường | Kiểu | Luật |
 | --- | --- | --- |
 | `root_id` | `uuid` hoặc `null` | đầu nhánh |
+| `body` | `string` | Với bài người dùng còn thấy được, trả dạng đã thoát để dựng lại cả chữ và tag, không trả dạng đã bỏ thoát (§5.7, §6.2). Câu AI và bản Staff sửa câu AI trả chữ thường. |
 | `reply_to` | `{id, kind, full_name, suffix, gone}` hoặc `null` | Bài đích không còn thấy được thì chỉ trả `{id, gone: true}`. |
 | `gone` | `"DELETED"`, `"HIDDEN"` hoặc `null` | Dòng giữ chỗ chỉ trả `id`, `gone`; ở đầu nhánh thêm `replies`, `reply_total`, `replies_cursor` và `pending_rest` (chỉ Staff). `replies` cũng lọc theo quyền. Không có tên, nội dung, tag, bài đích, trạng thái AI, lý do ẩn hay trường dùng để thao tác. |
 | `mentions` | `[{slot, full_name, suffix, role, is_me}]` | `member_id` chỉ có khi bài là của người đọc, để sửa lại được. Phản hồi `201` của đường 1 và `POST /threads` **không** có `full_name`, `suffix` trong `mentions`, vì lớp idempotency lưu nguyên phản hồi; máy khách vừa gửi nên đã biết tên (TLR-17) |
@@ -715,7 +734,7 @@ Dùng chung cho câu hỏi, bình luận, trả lời, sửa bài. Là primitive
 | Ở 375 px | nằm **trên** ô nhập để bàn phím không che |
 | Bàn phím | `combobox` và `listbox` như `CommandPalette`; mũi tên, `Enter`, `Tab` chọn, `Esc` đóng. `Enter` không gửi bài khi gợi ý đang mở |
 | Thời điểm tìm | 200 ms sau phím cuối; huỷ yêu cầu cũ |
-| `@AI` trong ô sửa | không gợi ý |
+| `@AI` trong ô sửa | không gợi ý; dựng được tag cũ từ `body` đã thoát, không tạo lượt mới khi lưu |
 | `@AI` trong ô câu hỏi mới | chữ thường, vì AI vốn trả lời câu hỏi mới |
 
 ### 7.4 Trạng thái
@@ -828,9 +847,9 @@ Số đo phải ghi cỡ mẫu và cấu hình. Chưa có số thì ghi «chưa 
 | Tích hợp | `TestNotifyFailureKeepsPost`: tiêm lỗi ở lệnh chèn thông báo (TLR-16) | 02: 8 |
 | Tích hợp | `TestReply*`, `TestReplyNotify`, `TestOneEventOneNotification`: quyền dòng giữ chỗ ở mọi góc đọc; bài cũ đã báo chủ, sửa tag chủ và người mới thì chỉ báo người mới (S08, S13) | 01, 02 |
 | Tích hợp | `TestBestAnswer*`, gồm lỗi tiêm giữa hai phần của giao dịch | 03 |
-| Tích hợp | `TestMention*`, gồm mã có đuôi 12 chữ số; đổi chỗ hai tag; gõ/dán dấu trước và sau chọn, nhắc lại người, thêm AI và tải lại nháp (S14) | 04 |
+| Tích hợp | `TestMention*`: vòng POST → GET → PUT ở §6.2; dấu gõ/dán trùng slot, nhắc lại người, nháp, bài cũ không tag, độ dài 8.000/8.001 trước thoát (S14). Giữ kiểm mã có đuôi 12 chữ số và đổi chỗ tag. | 04 |
 | Đơn vị | `TestMentionPersonalRule`: bộ câu hai chiều (TLR-3) | 04: 10, 12 |
-| Tích hợp | `TestAskAI*`: giao lại, song song, hoàn lượt, Redis lỗi, xoá và trần theo TLR-2; bài ẩn lúc chờ; lượt quá hạn khi đã nhận lượt thứ 10 rồi thử lại, giao lại việc cũ; chọn câu hay nhất và sửa chữ giữa chừng; câu rỗng; tắt rồi thử lại trực tiếp (S09, S11, S12, S16) | 05 |
+| Tích hợp | `TestAskAI*`: giữ ca giao lại, song song, hoàn lượt, Redis lỗi, bài ẩn lúc chờ, đổi chữ và câu rỗng. So xoá sau hết hạn với xoá lúc còn hiệu lực đã sinh: trần không vượt 10, lượt người hoàn đúng, worker chốt cả khi việc thất lạc, giao lại không tác dụng. Tắt rồi thử lại; đăng câu hỏi mới ngay sau lần kiểm hàng rỗng, tin mới chỉ đi `ep:ingest` (S11, S16). | 05 |
 | Tích hợp | `TestManyAI*`: tri thức, đếm, sửa câu hỏi, câu hỏi tương tự; ẩn, tự ẩn, bỏ ẩn, xoá bài người đã tag, kiểm mục tri thức và truy xuất (S10) | 06 |
 | Đợt 0 | các test ở `SRS-DOT-0.md` mục 4 | 08, 09 |
 | Tích hợp | `TestPostCheckUnavailable`: `FAIL_CLOSED` trả `503`, không `pii_events`, không báo riêng tư (TLR-4) | 01: 16 |

@@ -1,6 +1,6 @@
 # FEAT-thread-discussion Threads: trao đổi thật của lớp
 Nguồn: bản đề xuất của PM «Threads thành nơi trao đổi thật của lớp» (13/12/2026) · PRD M1, M2 · FLOWS F4 · `DESIGN.md` §13, §14.3, §14.4 · `UX.md` quy tắc 1–3, 6, 7, 9 · `FEAT-private-chat-pii` SRS 4.9 · `FEAT-escalation-notify` SRS 4.4, 4.7, 4.8, 4.10, 4.11 · kế hoạch hạn mức (P-11-158, PR #34).
-Sprint: 12. Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.1 nhận S01–S05 và S07–S16 theo [sổ quyết định](../../sprints/12/proposals.md); bản 1.0 thêm đợt 0, khớp 11.5. Q-TH-1…23, T-1…T-8 và các ý `TLR-n` giữ nguyên trừ chỗ PM quyết lại. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
+Sprint: 12. Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.2 khép S11, S14, S16; bản 1.1 nhận S01–S05 và S07–S16 theo [sổ quyết định](../../sprints/12/proposals.md). Q-TH-1…23, T-1…T-8 và các ý `TLR-n` giữ nguyên trừ chỗ PM quyết lại. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
 
 Câu hỏi mở và chỗ bản đề xuất lệch với mã: `QUESTIONS.md` (mã `Q-TH-n` câu hỏi, `L-n` chỗ lệch, `B-n` lỗi có sẵn). AC nào phụ thuộc một lựa chọn chưa chốt thì ghi mã câu hỏi trong ngoặc.
 
@@ -176,7 +176,7 @@ Truy vết: PRD M1 (tường lửa), M2; F4 bước 1–2; `FEAT-private-chat-pi
 
 **Lưu và hiển thị**
 - AC6 (lưu theo mã). Given chọn một người rồi đăng Then nội dung lưu chỉ có vị trí tag, danh sách tag lưu mã thành viên; **không** bảng nào của Threads (`forum_*`) lưu họ tên người được tag (TLR-17). Người đó đổi tên thì bài cũ hiện tên mới.
-- AC7 (giới hạn). Hơn 5 người → `422`, không lưu; tag lặp cùng người tính một, `@AI` không tính vào 5. Dán các dấu `@{1}`…`@{5}` hoặc `@{ai}` trước hoặc sau khi chọn tag: các dấu đã gõ/dán vẫn là chữ, không chiếm chỗ hay gọi AI. Khi sửa bài hoặc mở lại nháp, chỉ tag do bộ chọn tạo còn là tag (S14).
+- AC7 (giới hạn). Hơn 5 người → `422`, không lưu; tag lặp cùng người tính một, `@AI` không tính vào 5. Gõ/dán dấu `\`, `@{1}`…`@{5}` hoặc `@{ai}` trước/sau khi chọn tag: giữ đúng chữ và tag thật qua đăng, đọc, sửa và hồi phục nháp, không gọi AI khi chỉ sửa bài. Kiểm bài cũ không tag và độ dài 8.000/8.001 ký tự trước khi thoát (S14, SRS §6.2).
 - AC8 (tag không hợp lệ). Given mã thành viên của lớp khác, người chưa được duyệt, người đã rời lớp, hoặc mã bịa → `422 MENTION_INVALID`, cùng một câu lỗi cho mọi trường hợp để không dò được ai thuộc lớp nào; chữ giữ nguyên.
 - AC9 (người được tag rời lớp sau đó). Given bài cũ có tag người đã rời lớp Then tag vẫn hiện tên; sửa bài đó vẫn lưu được; không có thông báo nào gửi cho họ.
 
@@ -247,15 +247,15 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 
 **Sửa, xoá, hạn mức**
 - AC16 (sửa). Sửa bài đã đăng không tạo lượt mới; ô sửa không gợi ý `@AI`. Nếu đang sinh, đổi chữ hoặc tag làm đổi đầu vào thì sinh lại tối đa một lần, không trừ thêm lượt. Chọn/bỏ câu hay nhất mà không đổi chữ không làm sinh lại, kể cả với câu AI đầu (TLR-18, S12).
-- AC17 (xoá, Q-TH-8). Given xoá bài trước khi AI bắt đầu sinh chữ Then việc dừng, hoàn lượt. Given xoá khi AI đã bắt đầu sinh chữ Then bỏ câu trả lời, **không** hoàn lượt (T-7). Cả hai trường hợp không có câu AI mồ côi. Xoá sau khi AI đã trả lời Then câu AI còn lại dưới dòng «Bình luận đã xoá» cho tới khi Staff loại hoặc ẩn.
+- AC17 (xoá, Q-TH-8). Xoá lượt còn hiệu lực: trước khi sinh thì hoàn, đã bắt đầu sinh thì không hoàn và vẫn tính trần (T-7), kể cả sau khi qua 10 phút. Nếu đã hết hạn trước khi xoá, hoàn lượt cũ và không đếm lại. Không đăng kết quả của lượt đang chạy khi bài đã xoá. Nếu đã trả lời trước khi xoá thì giữ câu AI theo quy tắc dòng «Bình luận đã xoá» cho tới khi Staff loại hoặc ẩn.
 - AC18 (hạn mức người). Given sinh viên đã dùng 5 lượt AI ở Threads trong ngày, tính **gộp** câu hỏi mới và `@AI`, ngày theo giờ Việt Nam When tag `@AI` Then bài đăng, AI không chạy. 20 yêu cầu song song không vượt 5. Staff không bị hạn mức người.
-- AC19 (trần câu hỏi). Khi đủ 10 câu AI, kể cả chỗ do lượt chưa hết hạn đang giữ, lần tag tiếp nhận «Hết lượt AI hôm nay» và không mất lượt, kể cả Staff. Không tính câu AI đầu hay lượt hết hiệu lực; bài xoá khi đã sinh vẫn tính theo AC17 và SRS §5.11 (TLR-2, S11).
+- AC19 (trần câu hỏi). Khi đủ 10 chỗ, lần tag tiếp nhận «Hết lượt AI hôm nay» và không mất lượt, kể cả Staff. Với 9 câu xong: A đang sinh rồi hết hạn, B lấy chỗ thứ 10, sau đó xoá A; tổng vẫn 10. Nếu xoá A khi còn hiệu lực và đã sinh thì A giữ chỗ, B không được nhận kể cả sau mốc 10 phút. Giao lại A cũ không đổi số chỗ hay lượt người (S11, SRS §5.11).
 - AC20 (không đọc được hạn mức). Given Redis lỗi Then bài vẫn đăng, AI không chạy, không có lời gọi nào ra nhà cung cấp.
 - AC21 (báo). Given AI trả lời Then người đã tag nhận một chuông «Trợ lý AI đã trả lời bạn»; chủ câu hỏi và người khác không bị báo; Staff thấy số câu chờ duyệt tăng.
 - AC22 (phân quyền). Given mọi thành viên `ACTIVE` Then tag `@AI` được; người ngoài lớp, ADMIN → `403`. JSON cho sinh viên không có độ tin cậy, mã lý do nội bộ.
 - AC23 (kiểm phạm vi qua cổng chung). Given cổng phạm vi bật When cổng kết luận chắc chắn là ngoài phạm vi lớp Then **không sinh chữ**, hiện «Không có trong tài liệu», có trừ lượt; vẫn một lần nhúng, vì bảng ngưỡng (dùng chung với chat) cần độ tương đồng (Q-TH-19). Given cổng lỗi, phân vân hoặc hết lượt Then `@AI` **vẫn chạy** với luật, sàn liên quan và mã từ chối, không báo gì cho người dùng.
 - AC24 (câu hỏi mới). Given đăng câu hỏi mới Then câu AI đầu đi qua cùng cổng và cùng luật ở AC15, AC23. Câu hỏi bị coi là ngoài phạm vi vẫn đăng, không hiện «Đang chờ giảng viên» (T-8).
-- AC25 (việc AI bị kẹt, TLR-13). Given bài đã tag `@AI` mà sau 10 phút AI chưa trả lời Then người tag thấy «Trợ lý AI chưa trả lời được» và `Thử lại`; bấm thì lượt cũ được hoàn và chạy lại; không có lúc nào bài kẹt ở «Trợ lý AI đang trả lời» mà không có lối ra. Bấm đúp `Thử lại` chỉ chạy một lần, trừ một lượt.
+- AC25 (việc AI bị kẹt, TLR-13). Quá 10 phút, người tag thấy «Trợ lý AI chưa trả lời được». Worker hoàn lượt cũ dù việc thất lạc và không ai bấm. Chỉ hiện `Thử lại` khi bật `@AI` và bài còn đủ điều kiện; tắt vẫn hiện trạng thái lỗi nhưng không có nút. Đủ điều kiện và bấm đúp thì chỉ nhận một lượt mới, trừ một lượt (S11, S16).
 - AC26 (khoá sửa bài đã được trả lời và xác nhận, TLR-18). Given câu AI trả lời bài X đã được Staff xác nhận hoặc sửa When tác giả sửa X Then `409 EDIT_LOCKED_VERIFIED`, không hiện `Sửa`; xoá vẫn được. Câu AI còn chờ hoặc đã loại thì sửa được.
 
 Kiểm: `go test -tags integration ./internal/thread -run 'TestAskAI'`; bộ đo ở US-TH-07; `$PW threads-discussion.spec.ts -g 'ask ai'`.
