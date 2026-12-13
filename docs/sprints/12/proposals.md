@@ -1,0 +1,22 @@
+# Sprint 12: quyết định sau thẩm định
+
+PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định Sprint 12 của Tech Lead và quyết định PM cùng ngày. Bảng ghi trạng thái **tài liệu**; chưa cho bắt đầu code, không đổi K1/K8/K9 của [plan](plan.md).
+
+| # | Vấn đề | PM chốt | Nơi nhận | Trạng thái |
+| --- | --- | --- | --- | --- |
+| S01 | Đếm ở đầu chuỗi bỏ sót lô nhúng và có thể tính decision. | Tính mỗi lần thực gửi sinh chữ hoặc nhúng, kể cả probe. Không tính decision. Hết trần nhả permit, ngắt chuỗi, không fallback hay báo breaker. | Đợt 0 §3.1, §4; US-TH-09 AC1, AC6 | Đã vá |
+| S02 | Worker có thể tính câu AI của SV vào nhóm việc nền. | Máy chủ lấy vai trong lớp lúc đăng và lưu nhóm theo việc; không đổi khi thay danh tính, người đăng đổi vai hay rời lớp. | Đợt 0 §3.2, §4; SRS §5.12; US-TH-09 AC5 | Đã vá |
+| S03 | Một mẫu `429` rồi im lặng không xác nhận hết lượt; chuỗi liên tục không được mất ở phút 61. | Hai mẫu `429` cách nhau ít nhất 10 phút, không có thành công ở giữa. `5xx` và im lặng không ngắt cũng không thêm mẫu; lời gọi thành công xoá chuỗi. | Đợt 0 §2.2, §4; SRS §3.2; US-TH-08 AC1 | Đã vá tài liệu; 0a vẫn chờ K9 |
+| S04 | Nhánh hoãn cũ có thể coi job đã giao xong hoặc làm mất lần thử của chấm bài. | Job về `QUEUED` cùng giao dịch dời outbox; chấm bài hoàn lần thử, bỏ lease. Giữ mốc hoãn đầu qua giao lại để áp giới hạn 3 ngày. | Đợt 0 §3.6, §4; US-TH-09 AC9 | Đã vá |
+| S05 | Bật giữa ngày khi bộ đếm mới bằng 0, hoặc khi worker chưa biết hoãn, cho kết quả sai. | Bật lúc 00:00 giờ Việt Nam khi cả gateway và worker có 0c. Đối chiếu lần thực gửi, tách probe, decision và lô nhúng. | Đợt 0 §5; US-TH-09 AC10; plan §2 | Đã vá |
+| S06 | Luật chặn sáng tác là ngoại lệ của chế độ tắt; số lời gọi khi kiểm đăng khác khi worker trả lời. | Luật chặn sáng tác luôn áp. Khi tắt/lỗi chỉ dùng sàn cũ, không dùng ngưỡng D2a hay hỏi `duong`. Tách phép đo kiểm lúc đăng và worker trả lời; đo worker khi có/không có vectơ dùng lại. Đối chiếu ngưỡng và hai biên sau K9. | Đợt 0 §2 (phạm vi câu AI đầu), §4; US-TH-08 AC6–AC11; plan §5 | Chờ D2a và #47 vào `main` (K9). Chưa vá phần phạm vi/ngưỡng. |
+| S07 | Chỉ mục thiếu lớp; bản sao cũ chưa thể có hai lý do mới. | Bắt đầu chỉ mục bằng `course_id`, giữ `(created_at, id)` và hai khoá duy nhất của AI. `Up` trước khi thêm hai lý do, kiểm ánh xạ khi `Down` rồi `Up` lại. Tách ca `Down` từ chối. | SRS §5.3, §5.14; US-TH-01 AC15; G4 | Đã vá |
+| S08 | Chỉ xoá chữ và tên chưa đủ để giữ kín bài không còn hiện. | Dùng cùng phép chiếu theo người đọc tại mọi góc đọc; dòng giữ chỗ chỉ có ID, trạng thái mất, điều hướng và đếm theo quyền. | SRS §2, §6.4; US-TH-01 AC7 | Đã vá |
+| S09 | Bài không công khai có thể lọt vào ngữ cảnh; bài có thể mất hiển thị khi đang sinh. | Chỉ dùng nội dung cả lớp thấy, trung tính hoá tag. Kiểm lại dưới khoá khi lưu; không ghi, không báo nếu đã mất hiển thị. | SRS §3.3; US-TH-05 AC6 | Đã vá |
+| S10 | Mục tri thức không cập nhật khi bài người đã tag bị ẩn hoặc xoá. | Ẩn, tự ẩn, bỏ ẩn, xoá bài người đã tag thì chỉ đồng bộ mục AI trỏ vào bài đó; kiểm cả kết quả truy xuất. | SRS §5.9; US-TH-06 AC3 | Đã vá |
+| S11 | Lượt đã hết hạn có thể ghi hoặc hoàn nhầm lượt mới. | Mỗi lượt có mã riêng. Quá 10 phút thì hết hiệu lực, hoàn lượt cũ; kết quả muộn không ghi, không báo, không đổi lượt mới. | SRS §3.3, §5.2, §5.11–12, §6.6; US-TH-05 AC11, AC19 | Đã vá |
+| S12 | Chọn câu hay nhất tăng version nhưng không đổi chữ. | So chữ sau khi trung tính hoá tag dưới khoá. Chỉ sinh lại khi đầu vào đổi, tối đa một lần; chọn/bỏ chọn không tự gây gọi lại. | SRS §3.3; US-TH-05 AC16 | Đã vá |
+| S13 | Đổi khoá chuông làm chủ câu hỏi cũ nhận lại chuông. | Giữ `reply:{post}` cho ba loại liên quan tới cùng bài; khi sửa chỉ báo người mới chưa từng được báo về bài đó. | SRS §5.13; US-TH-02 AC3 | Đã vá |
+| S14 | Dấu gõ hoặc dán trùng với tag thật. | Thoát dấu trong chữ người dùng khi lưu. Chỉ bộ chọn tạo tag; dùng cùng cách đọc khi kiểm, lưu, đọc, sửa và mở nháp. | SRS §5.7, §6.2, §7.3; US-TH-04 AC7 | Đã vá |
+| S15 | Thay quyền có thể làm sót bài trước con trỏ; mở từ chuông có thể lặp nhánh. | Tải lại từ đầu khi bỏ ẩn/đổi quyền. Ghép theo ID và chỉ tiếp con trỏ từ đoạn đã đọc liên tục. | SRS §6.3, §7.5; US-TH-01 AC3; US-TH-02 AC1 | Đã vá |
+| S16 | Tắt `@AI` nhưng đường thử lại vẫn có thể nhận việc mới. | Tắt thì chặn cả thử lại, `can_retry=false`. Việc đã nhận vẫn chạy; chờ cả outbox và hàng cạn rồi mới hạ worker. | SRS §5.14, §6.6, §6.8; US-TH-05 AC11; plan §4 | Đã vá |

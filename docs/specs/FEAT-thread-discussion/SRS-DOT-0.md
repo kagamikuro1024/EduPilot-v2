@@ -1,5 +1,5 @@
 # SRS đợt 0: cổng phạm vi cho Threads, luật hết lượt, trần toàn hệ thống
-Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
+Phiên bản 1.1 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.1 nhận S01–S05; S06 chờ K9 theo [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
 
 Chủ dự án dời hai việc vào Sprint 12 ngày 14/12: **D2b** và **C**. Làm trước mọi đợt khác vì `@AI` phụ thuộc.
 Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2 của dev (PM duyệt 14/12), kế hoạch hạn mức (b), SRS 3.2.
@@ -18,7 +18,7 @@ Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2
 | Hạn mức người | 30 câu chat, 5 lượt AI Threads mỗi ngày (PR #34) | – |
 | Trần hệ thống | chưa có. Nhánh `feat/llm-guardrail` (`8d0d36e5`) có bản dở **chưa biên dịch**, dùng tham khảo được | toàn bộ |
 
-**Cần có trước:** D2a trên `main` (hàm hỏi nhiều câu trong một lời gọi, câu hỏi `pham_vi`, ngưỡng đã chỉnh); #47. (#43 và migration 00032 đã có.)
+**Cần có trước cho 0a:** D2a và #47 trên `main` (K9; #43 và migration 00032 đã có). 0b và 0c không chờ K9; không bật trần trước khi cả gateway và worker có 0c.
 **Không migration, không thư viện mới** ở cả đợt 0.
 
 ## 2. D2b
@@ -31,21 +31,22 @@ Hàm dự phòng của người gọi nhận thêm `Cause`, và `Cascade` trả 
 | --- | --- |
 | `NONE` | cổng kết luận được, hoặc cổng tắt |
 | `UNSURE` | có trả lời nhưng ở vùng phân vân |
-| `QUOTA` | đụng trần riêng trong ngày; hết ngân sách tiền; hoặc đang ở trạng thái «429 kéo dài» (2.2) |
-| `ERROR` | còn lại: quá 800 ms, `5xx`, mất kết nối, trả lời thiếu, và một `429` lẻ |
+| `QUOTA` | đụng trần riêng trong ngày; hết ngân sách tiền; hoặc mẫu `429` của lượt này thuộc chuỗi đã xác nhận (§2.2) |
+| `ERROR` | còn lại: quá 800 ms, `5xx`, mất kết nối, trả lời thiếu, và `429` chưa được xác nhận kéo dài |
 
 - `llm_audit` không đổi cột: `cascade_path` như cũ, `error_kind` = `REAL_DAILY_CAP`, `BUDGET`, `RATE_LIMIT`….
 - Hai cổng còn lại (`INJECTION_FLAG`, `CHAT_ROUTING`) bỏ qua `Cause`: hành vi không đổi, có test.
 - `QUOTA` không tính vào tỷ lệ của cảnh báo `DECISION_FAIL_CLOSED`.
 
-### 2.2 «429 kéo dài»
+### 2.2 «429 kéo dài» (S03)
 
-| Bước | Việc |
+| Tín hiệu | Xử lý |
 | --- | --- |
-| Jev trả `429` | `SET ep:decision:429_since <giờ> NX EX 3600` |
-| Jev trả lời được | xoá khoá |
-| Khoá có tuổi ≥ 10 phút | coi là `QUOTA` cho tới khi Jev trả lời lại. Vẫn gọi Jev mỗi lần để biết lúc nào hồi phục |
-| Redis lỗi | coi như `429` lẻ |
+| `429` đầu tiên | Lưu giờ mẫu đầu ở Redis; lượt này là `ERROR`. |
+| `429` tiếp theo | Giữ mốc đầu và ghi mốc mẫu mới. Chỉ trả `QUOTA` khi hai mẫu cách nhau ít nhất 10 phút, không có lời gọi thành công ở giữa. Giữ chuỗi qua mốc 60 phút; không đặt hạn cố định từ mẫu đầu. |
+| Lời gọi Jev thành công | Xoá chuỗi. Vẫn gọi Jev khi đã xác nhận «429 kéo dài» để phát hiện hồi phục. |
+| `5xx` hoặc không có lời gọi | Không thêm mẫu, không xác nhận và không xoá chuỗi. Lượt `5xx` vẫn là `ERROR`. |
+| Redis lỗi | Không suy ra trạng thái từ đồng hồ; xử lý `429` như lỗi lẻ. |
 
 ### 2.3 Đăng bài ở Threads: bảy tình huống
 
@@ -122,7 +123,7 @@ Một lượt = **một yêu cầu thật sự gửi đi** tới nhà cung cấp
 | Lời gọi decision | có trần riêng (PM 13/12) |
 | Kết quả lấy từ bộ nhớ đệm, câu mẫu do Go trả | không gửi gì đi |
 
-Ngày tính theo giờ Việt Nam. Một chỗ đếm: ngay trước `CountCall` trong `withRetry` (`llm/gateway.go:291`), cộng `llmhttp/verify.go`.
+Ngày tính theo giờ Việt Nam. Thu lượt ngay trước từng lần thực gửi `Chat`, `Stream`, từng `Embed` trong vòng lặp và probe sinh chữ/nhúng. Không thu lượt của decision, kể cả probe. Nếu bị trần chặn, nhả permit, trả `ErrDailyCap` ra khỏi cả chuỗi: không gửi, thử lại, chuyển dự phòng hay báo breaker (S01).
 
 ### 3.2 Ba nhóm, ba mức
 
@@ -134,7 +135,7 @@ Ngày tính theo giờ Việt Nam. Một chỗ đếm: ngay trước `CountCall`
 
 **Vì sao cần số 1.350.** Chỉ có 1.200 và 1.500 thì chưa giữ được phần cho giảng viên: sinh viên dùng 1.200 và việc nền dùng 300 là hết sạch. Giữ riêng **150 lượt cuối** cho giảng viên thì lúc nào họ cũng còn lượt. Đây cũng là mốc «gần hết» để hoãn việc nền. PM chốt 14/12 (Q-TH-20); là biến cấu hình.
 
-**Nhóm lấy từ đâu:** yêu cầu HTTP thì theo vai trong JWT và lớp; worker thì mặc định là «việc nền», riêng AI ở Threads ghi rõ theo vai người đăng hoặc người tag. Quên khai thì rơi vào «việc nền», không bao giờ rơi vào nhóm giảng viên.
+**Nhóm lấy từ đâu (S02):** Máy chủ lấy vai hiện hành của thành viên trong lớp khi nhận đăng bài hoặc tag; không lấy vai do người dùng gửi. Lưu nhóm trần cùng việc Threads và giữ nhóm đó qua mọi lần thay danh tính, kể cả đường dự phòng kiểm riêng tư. Người đăng rời lớp hoặc đổi vai sau đó không đổi nhóm của việc đã nhận. Việc nền ngoài Threads dùng nhóm «Việc nền»; không dùng mặc định đó cho câu AI của Threads.
 
 ### 3.3 Biến
 
@@ -177,14 +178,14 @@ Chạy lại từ **00:00 ngày kế tiếp**, rải đều trong 30 phút đầ
 
 | Hàng | Cách hoãn |
 | --- | --- |
-| Chấm bài (`grading_results`) | `not_before` = giờ chạy lại, giữ nguyên `attempts`; có sẵn cột |
-| Outbox và `jobs` (tri thức, gom chủ đề, trích và sinh câu hỏi, trích công thức) | truy vấn mới: đặt `next_attempt_at`, **không** tăng `attempts`; việc về `QUEUED` |
+| Chấm bài (`grading_results`) | Chuyển về `QUEUED`, đặt `not_before`, hoàn lần thử vừa tính khi claim, bỏ lease trong cùng lần cập nhật. |
+| Outbox và `jobs` (tri thức, gom chủ đề, trích và sinh câu hỏi, trích công thức) | Trong cùng giao dịch: đưa job về `QUEUED`, đặt `next_attempt_at` cho **outbox**, bỏ dấu đã đưa vào hàng, không tăng `attempts`. Chỉ xác nhận tin cũ sau commit; nếu tin đó được giao lại trước giờ hẹn, không chạy job và không đánh dấu outbox đã xử lý. |
 | `ep:ingest` (nạp tài liệu) | `ZADD ep:defer:ingest`, rồi mới `XACK` |
 | `ep:grading.reflect` | như trên, `ep:defer:reflect` |
 
 - Worker dời việc đến giờ từ `ep:defer:*` về hàng gốc, mỗi phút một lần, một worker làm nhờ khoá leader. `ZADD` trước `XACK`, `XADD` trước `ZREM`: chết giữa chừng thì việc chạy hai lần (handler vốn idempotent), không mất.
 - Tệp đã trích xong mà hết lượt lúc nhúng thì giữ phần đã trích, hôm sau chỉ nhúng phần còn thiếu.
-- Việc bị hoãn lần hai (hôm sau vẫn hết) thì hoãn tiếp; quá 3 ngày thì thành lỗi như bình thường.
+- Hoãn do trần là nhánh riêng, không dùng `ErrDeferred` (đã giao việc dài), không đánh dấu `FAILED` hay đã xử lý xong. Lưu mốc hoãn đầu cùng việc qua các lần giao lại; nếu hôm sau vẫn hết thì hoãn tiếp. Quá 3 ngày từ mốc đầu, xử lý lỗi như bình thường. Không dùng số lần thử để tính 3 ngày (S04).
 
 ### 3.7 Giao diện
 
@@ -206,16 +207,17 @@ Không màn mới. Ba chỗ đổi:
 | --- | --- |
 | `TestPostGateFallbackMatrix` | bảy dòng của 2.3, đếm số lời gọi mỗi dòng |
 | `TestCascadeCause` | bốn nguyên nhân; hai cổng kia không đổi kết quả |
-| `TestDecisionSustained429` | `429` lẻ; đủ 10 phút; hồi phục; Redis lỗi |
+| `TestDecisionSustained429` | `429` ở phút 0, 10, 59, 61; một mẫu rồi im lặng hoặc có `5xx`; thành công ngắt chuỗi; Redis lỗi (S03) |
 | `TestDecisionQuotaAlert` | 79 %, 80 %, 100 %, nhảy thẳng, chạy lại, sang ngày, đổi trần giữa ngày |
 | `TestDecideLaneNearRealtime` | làn ghi ở `llm_audit`; chat không phải chờ |
 | `TestThreadScopeGate` | bảng ngưỡng; cổng tắt thì **giống hệt** hiện nay; bị chặn thì 0 lần sinh chữ; không tên người trong yêu cầu gửi đi |
 | `TestThreadNoCreative` | L33: thơ, truyện, đóng vai về DDoS và về chuyện ngoài lớp, có dấu và không dấu; câu học tập gần giống vẫn qua; câu ghép; cùng kết quả với chat |
 | `TestSystemCapAlert` | 80 %, 100 %, không trùng trong ngày |
 | `TestDailyCapConcurrent` | 50 lời gọi song song; ba nhóm; phần giữ cho giảng viên |
-| `TestDailyCapCounts` | thử lại, dự phòng, từng lô nhúng, `Test kết nối` đều đếm; decision không đếm |
+| `TestDailyCapCounts` | Còn 1 lượt, 2 lô: chỉ lô đầu gửi. Lô sau lỗi rồi thử lại: mỗi lần gửi đều tính. Hết trần nhả permit, không fallback hay báo breaker. Probe sinh chữ/nhúng có tính, decision và probe decision vẫn chạy khi tổng đã đầy (S01). |
+| `TestDailyCap` — nhóm của Threads | Tổng 1.200 lượt đều của SV: bài SV đăng được, worker không gửi lời gọi sinh chữ/nhúng và hoàn lượt; GV cùng lớp, cùng worker vẫn chạy. Đổi vai/rời lớp hoặc thay danh tính không đổi nhóm đã lưu (S02). |
 | `TestDailyCapRedisDown` | không gọi ra ngoài; không báo là hết lượt |
-| `TestDailyCapDefer` | từng hàng ở 3.6: không trừ lần thử, chạy lại đúng giờ, worker chết giữa chừng không mất việc |
+| `TestDailyCapDefer` | Bốn hàng ở 3.6; dừng worker giữa hai cập nhật job/outbox và giao lại; chấm bài hoàn attempt đã claim và bỏ lease; hoãn tiếp không đổi mốc đầu; ngày thứ tư chuyển sang lỗi (S04). |
 | `TestDailyCapCrisis` | hết lượt, tin khủng hoảng vẫn được trả lời |
 | `TestDailyCapOff` | biến bằng 0: không gọi Redis, hành vi như cũ |
 | E2E `daily-cap.spec.ts` | sinh viên thấy câu hết lượt, chữ còn; giảng viên vẫn hỏi được; bài Threads vẫn đăng |
@@ -224,10 +226,10 @@ Không màn mới. Ba chỗ đổi:
 
 | Bước | Việc |
 | --- | --- |
-| 1 | Áp bản có ba biến bằng 0. Hành vi không đổi |
-| 2 | Đặt trần thử: `MAX` = đã dùng + 20, `STAFF_RESERVE` = 10. Thử: sinh viên bị dừng, giảng viên vẫn hỏi được, một tài liệu bị hoãn |
-| 3 | Đặt 1.500 / 1.200 / 150. Sáng hôm sau kiểm tài liệu đã nạp xong |
-| 4 | Đối chiếu bộ đếm với `llm_audit` trong ngày, báo chênh lệch |
+| 1 | Áp bản có ba biến bằng 0. Chỉ bật trần khi cả gateway và worker có 0c. |
+| 2 | Lúc 00:00 giờ Việt Nam, bật trần thử từ đầu ngày: `MAX=20`, `STAFF_RESERVE=10`, trần SV thấp hơn phần có thể dùng. Thử SV dừng trước, GV vẫn hỏi được, một tài liệu bị hoãn. |
+| 3 | Lúc 00:00 giờ Việt Nam của ngày chuyển sang trần chính thức, đặt 1.500 / 1.200 / 150. Kiểm tài liệu hoãn đã nạp xong sau giờ chạy lại. |
+| 4 | Đối chiếu bộ đếm với số lần thực gửi trong ngày, tách probe sinh chữ/nhúng, decision và từng lô. Không dùng số dòng `llm_audit` làm số lần gửi (S05). |
 | 5 | D2b: bật `CHAT_ROUTING` cho lớp demo trước, đo lại tỷ lệ chặn oan trên câu hỏi Threads, rồi mới bật cho mọi lớp |
 | Lùi | C: đặt `MAX=0`, khởi động lại; việc đang hoãn vẫn chạy đúng giờ. D2b: tắt công tắc |
 
