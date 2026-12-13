@@ -17,6 +17,8 @@ import (
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/httpapi"
 	"github.com/edupilot/backend-go/internal/llm/fake"
+	"github.com/edupilot/backend-go/internal/platform/clock"
+	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 	"github.com/google/uuid"
 )
 
@@ -127,7 +129,12 @@ func (r *runner) request(c call, base string) (*http.Request, error) {
 // do gọi qua server HTTP thật, ghi quan sát và trả (status, header, thân).
 func (r *runner) do(c call) (int, http.Header, []byte) {
 	r.t.Helper()
-	req, err := r.request(c, r.rig.srv.URL)
+	return r.doAt(c, r.rig.srv.URL)
+}
+
+func (r *runner) doAt(c call, base string) (int, http.Header, []byte) {
+	r.t.Helper()
+	req, err := r.request(c, base)
 	if err != nil {
 		r.t.Fatalf("dựng request %s %s: %v", c.method, c.path, err)
 	}
@@ -199,7 +206,12 @@ func (r *runner) add(o Observation) {
 
 func (r *runner) must(c call, want int) (http.Header, []byte) {
 	r.t.Helper()
-	st, h, b := r.do(c)
+	return r.mustAt(c, want, r.rig.srv.URL)
+}
+
+func (r *runner) mustAt(c call, want int, base string) (http.Header, []byte) {
+	r.t.Helper()
+	st, h, b := r.doAt(c, base)
 	if st != want {
 		r.t.Fatalf("%s %s → %d (cần %d): %s", c.method, c.path, st, want, b)
 	}
@@ -298,8 +310,27 @@ func (r *runner) prodScenarios() {
 // freshIP đổi IP khách giả: bộ đếm giới hạn theo IP ở Redis dùng chung giữa các lần chạy (cửa sổ 1 phút – 1 giờ) nên mỗi nhóm kịch bản
 // dùng một IP riêng để kết quả không phụ thuộc thứ tự hay lần chạy trước.
 func (r *runner) freshIP() {
-	id := uuid.New()
-	r.xff = fmt.Sprintf("198.18.%d.%d", id[0], id[1]) // 198.18.0.0/15: dải kiểm thử mạng (RFC 2544)
+	r.t.Helper()
+	r.xff = r.rig.freshIP(r.t)
+}
+
+// Nửa 198.19 dành cho contract; nửa 198.18 dành cho auth. Redis cấp số chung cho các tiến trình test.
+func (rg *rig) freshIP(t *testing.T) string {
+	t.Helper()
+	seq, err := rg.deps.Redis.Incr(t.Context(), appredis.Key("test", "contract-ip")).Result()
+	if err != nil || seq <= 0 || seq >= 1<<16-1 {
+		t.Fatalf("cấp IPv4 thử cho contract: số=%d, lỗi=%v", seq, err)
+	}
+	return fmt.Sprintf("198.19.%d.%d", seq>>8, seq&255)
+}
+
+// rateWindow dùng router thật và các kho của rig; chỉ truyền đồng hồ đứng yên cho đoạn kiểm hạn mức.
+func (r *runner) rateWindow() string {
+	deps := r.rig.deps
+	deps.Clock = clock.NewFake(time.Now())
+	srv := httptest.NewServer(httpapi.NewRouter(deps))
+	r.t.Cleanup(srv.Close)
+	return srv.URL
 }
 
 // exhaust gọi c (với IP riêng) tới khi gặp 429; fail nếu 80 lần mà chưa thấy. Trả số lần gọi.
@@ -308,8 +339,9 @@ func (r *runner) exhaust(c call) int {
 	saved := r.xff
 	defer func() { r.xff = saved }()
 	r.freshIP()
+	base := r.rateWindow()
 	for i := 1; i <= 80; i++ {
-		if st, _, _ := r.do(c); st == 429 {
+		if st, _, _ := r.doAt(c, base); st == 429 {
 			return i
 		}
 	}
@@ -738,7 +770,7 @@ func (r *runner) passwordScenarios() {
 	r.exhaust(call{method: "POST", path: "/api/v1/auth/register", body: `{"email":"a@b","password":"x","full_name":""}`})
 	r.exhaust(call{method: "POST", path: "/api/v1/auth/verify-email", body: `{"token":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"}`})
 	r.exhaust(call{method: "POST", path: "/api/v1/auth/reset-password", body: `{"token":"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA","new_password":"Mat-khau-moi-2026"}`})
-	r.exhaust(call{method: "POST", path: "/api/v1/auth/refresh", headers: map[string]string{"Origin": "https://localhost"}})
+	r.refreshThrottle()
 
 	// khoá đăng nhập: 10 lần sai ⇒ LOGIN_THROTTLED (cùng mã 429 với giới hạn IP)
 	r.freshIP()
@@ -750,6 +782,29 @@ func (r *runner) passwordScenarios() {
 		r.must(call{method: "POST", path: "/api/v1/auth/login", headers: map[string]string{"Origin": "https://localhost"}, body: `{"email":"` + locked + `","password":"sai-mat-khau-1"}`}, 401)
 	}
 	r.must(call{method: "POST", path: "/api/v1/auth/login", headers: map[string]string{"Origin": "https://localhost"}, body: `{"email":"` + locked + `","password":"` + password + `"}`}, 429)
+}
+
+// Giữ đồng hồ riêng của gateway tại đầu một cửa sổ; 61 yêu cầu không thể bị chia qua hai phút.
+func (r *runner) refreshThrottle() {
+	r.t.Helper()
+	base := r.rateWindow()
+	r.freshIP()
+	c := call{method: "POST", path: "/api/v1/auth/refresh", headers: map[string]string{"Origin": "https://localhost"}}
+	limit := r.rig.deps.Cfg.AuthRefreshIPPerMin
+	for i := 1; i <= limit+1; i++ {
+		st, headers, b := r.doAt(c, base)
+		var problem struct {
+			Code string `json:"code"`
+		}
+		if i <= limit {
+			if st != http.StatusUnauthorized {
+				_ = json.Unmarshal(b, &problem)
+				r.t.Fatalf("refresh %d/%d: cần 401, nhận %d (code=%s)", i, limit, st, problem.Code)
+			}
+		} else if err := json.Unmarshal(b, &problem); err != nil || st != http.StatusTooManyRequests || problem.Code != "RATE_LIMITED" || headers.Get("Retry-After") == "" {
+			r.t.Fatalf("refresh %d: cần 429 RATE_LIMITED + Retry-After, nhận %d (code=%s, Retry-After=%q)", i, st, problem.Code, headers.Get("Retry-After"))
+		}
+	}
 }
 
 // clearPreviewLimit xoá bộ đếm 20 lần / phút / IP của tokens/preview: Redis dùng chung giữa các test và các lần chạy (TTL 2 phút),

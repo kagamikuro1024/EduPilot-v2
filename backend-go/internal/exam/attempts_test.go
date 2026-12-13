@@ -617,7 +617,8 @@ func TestSaveRateLimit(t *testing.T) {
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = rdb.Close() })
 	svc := *r.svc
-	svc.Redis, svc.Attempt = rdb, exam.AttemptConfig{SaveRate: 3}
+	// Đồng hồ đứng yên: 4 lần lưu luôn rơi vào MỘT ô phút (ep:rl:exam:{attempt}:{phút}), không bị cắt đôi khi qua phút thật.
+	svc.Redis, svc.Attempt, svc.Clock = rdb, exam.AttemptConfig{SaveRate: 3}, clock.NewFake(time.Now().UTC())
 	sv, tab := r.student("ACTIVE"), uuid.New()
 	e := r.openExam("giới hạn", true, r.mcqSet(2)...)
 	v, _ := r.start(e, sv, tab)

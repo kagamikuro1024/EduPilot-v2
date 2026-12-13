@@ -7,13 +7,15 @@ import (
 
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/llm/scheduler"
+	"github.com/edupilot/backend-go/internal/platform/clock"
 )
 
 // TestDecideBucketAndNoWait: bucket RPM riêng của provider decision; hết giấy phép → ErrOverloaded NGAY (NoWait) để cascade đi fallback,
 // còn provider chat vẫn được cấp (không dùng chung bucket).
 func TestDecideBucketAndNoWait(t *testing.T) {
 	t.Parallel()
-	s := scheduler.New(baseCfg(), nil, discard())
+	// Đồng hồ đứng yên: bucket 20 RPM (1 token / 3 s) không nạp thêm giữa lần cấp thứ 2 và thứ 3 dù máy chậm.
+	s := scheduler.New(baseCfg(), nil, discard(), scheduler.WithClock(clock.NewFake(time.Now().UTC())))
 	dec := llm.Work{Lane: llm.LaneInteractive, Task: llm.TaskDecide, ProviderID: "dec", RPM: 20, TPM: 1_000_000, EstTokens: 10, NoWait: true} // burst = RPM/10 = 2
 	for i := range 2 {
 		p, err := s.Admit(t.Context(), dec)
