@@ -769,6 +769,32 @@ func (r *runner) passwordScenarios() {
 	r.must(call{method: "POST", path: "/api/v1/auth/login", headers: map[string]string{"Origin": "https://localhost"}, body: `{"email":"` + locked + `","password":"` + password + `"}`}, 429)
 }
 
+// Giữ đồng hồ riêng của gateway tại đầu một cửa sổ; 61 yêu cầu không thể bị chia qua hai phút.
+func (r *runner) refreshThrottle() {
+	r.t.Helper()
+	deps := r.rig.deps
+	deps.Clock = clock.NewFake(time.Now().Truncate(time.Minute))
+	srv := httptest.NewServer(httpapi.NewRouter(deps))
+	defer srv.Close()
+	r.freshIP()
+	c := call{method: "POST", path: "/api/v1/auth/refresh", headers: map[string]string{"Origin": "https://localhost"}}
+	limit := deps.Cfg.AuthRefreshIPPerMin
+	for i := 1; i <= limit+1; i++ {
+		st, headers, b := r.doAt(c, srv.URL)
+		var problem struct {
+			Code string `json:"code"`
+		}
+		if i <= limit {
+			if st != http.StatusUnauthorized {
+				_ = json.Unmarshal(b, &problem)
+				r.t.Fatalf("refresh %d/%d: cần 401, nhận %d (code=%s)", i, limit, st, problem.Code)
+			}
+		} else if err := json.Unmarshal(b, &problem); err != nil || st != http.StatusTooManyRequests || problem.Code != "RATE_LIMITED" || headers.Get("Retry-After") == "" {
+			r.t.Fatalf("refresh %d: cần 429 RATE_LIMITED + Retry-After, nhận %d (code=%s, Retry-After=%q)", i, st, problem.Code, headers.Get("Retry-After"))
+		}
+	}
+}
+
 // clearPreviewLimit xoá bộ đếm 20 lần / phút / IP của tokens/preview: Redis dùng chung giữa các test và các lần chạy (TTL 2 phút),
 // IP của rig luôn là 127.0.0.1 nên bộ đếm của lần trước sẽ làm lần sau bị 429 sớm.
 func (rg *rig) clearPreviewLimit(t *testing.T) {
