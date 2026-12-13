@@ -15,7 +15,7 @@
   background: var(--ep-surface-subtle);
   padding: var(--ep-space-3) var(--ep-space-3);
   font-size: var(--ep-text-meta);
-  font-weight: 600;
+  font-weight: 500;
   color: var(--ep-ink-2);
   white-space: nowrap;
   border-bottom: 1px solid var(--ep-rule);
@@ -44,7 +44,7 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
 @media (hover: hover) and (pointer: fine) { .clickable:hover .frozen { background: var(--ep-surface-subtle); } }
 
 .checkCol { width: 40px; text-align: center; }
-.checkCol input { width: 16px; height: 16px; accent-color: var(--ep-red); }
+.checkCol input { width: 16px; height: 16px; accent-color: var(--ep-ink); }
 
 .empty { padding: var(--ep-space-12) var(--ep-space-4); }
 .more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ep-space-3); padding: var(--ep-space-3) var(--ep-space-4); }
@@ -58,8 +58,8 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
 .itemSelectable { display: flex; align-items: flex-start; }
 .itemSelectable > :last-child { flex: 1; min-width: 0; }
 .itemCheck { flex: none; display: grid; place-items: center; width: 44px; min-height: 56px; }
-.itemCheck input { width: 18px; height: 18px; accent-color: var(--ep-red); }
-.itemMain { min-width: 0; font-weight: 600; font-size: var(--ep-text-item); line-height: 1.4; overflow-wrap: anywhere; }
+.itemCheck input { width: 18px; height: 18px; accent-color: var(--ep-ink); }
+.itemMain { min-width: 0; font-weight: 500; font-size: var(--ep-text-item); line-height: 1.4; overflow-wrap: anywhere; }
 .itemMeta { display: flex; flex-wrap: wrap; gap: var(--ep-space-1) var(--ep-space-4); margin: 0; }
 .itemField { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ep-space-1); min-width: 0; font-size: var(--ep-text-label); color: var(--ep-ink-2); }
 .itemField dt { font-size: var(--ep-text-meta); font-weight: 500; color: var(--ep-ink-3); }
@@ -86,10 +86,10 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
 .footCell { height: 48px; padding: var(--ep-space-2) var(--ep-space-3); }
 .skBar, .skIdle { display: block; height: var(--ep-space-4); width: 60%; border-radius: var(--ep-radius-xs); background: var(--ep-surface-subtle); }
 .skIdle { visibility: hidden; }
-.retry { font: inherit; font-weight: 600; color: var(--ep-ink); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; padding: 0 var(--ep-space-2); }
-@media (hover: hover) and (pointer: fine) { .retry:hover { text-decoration-color: var(--ep-red); } }
+.retry { font: inherit; font-weight: 500; color: var(--ep-ink); background: none; border: 0; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; min-height: 32px; padding: 0 var(--ep-space-2); }
+@media (hover: hover) and (pointer: fine) { .retry:hover { text-decoration-color: var(--ep-ink); } }
 .skCell { display: block; height: var(--ep-space-4); width: 70%; border-radius: var(--ep-radius-xs); background: var(--ep-surface-subtle); }
-.active td:first-child, .itemActive .itemMain { font-weight: 700; }
+.active td:first-child, .itemActive .itemMain { font-weight: 500; }
 
 .cellBox { display: inline-flex; align-items: center; gap: var(--ep-space-1); }
 .cellInput { width: 72px; min-height: 36px; padding: 0 var(--ep-space-2); border: 1px solid var(--ep-rule); border-radius: var(--ep-radius-sm); background: transparent; font: inherit; font-variant-numeric: tabular-nums; text-align: right; color: var(--ep-ink); }

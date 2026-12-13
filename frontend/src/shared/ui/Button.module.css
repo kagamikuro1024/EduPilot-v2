@@ -9,7 +9,7 @@
   border: 1px solid transparent;
   border-radius: var(--ep-radius-sm);
   font-size: var(--ep-text-label);
-  font-weight: 600;
+  font-weight: 500;
   line-height: 1.25;
   text-align: center;
   overflow-wrap: anywhere; /* nhãn dài xuống dòng, không đẩy trang tràn ngang (US-PU-02 AC4) */
@@ -19,8 +19,8 @@
 .btn svg { width: 16px; height: 16px; flex: none; stroke-width: 2; }
 .sm { min-height: 30px; padding: var(--ep-space-1) var(--ep-space-3); font-size: var(--ep-text-meta); }
 
-.primary { background: var(--ep-red); color: var(--ep-surface); }
-@media (hover: hover) and (pointer: fine) { .primary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ep-red-hover); } }
+.primary { background: var(--ep-primary); color: var(--ep-on-primary); }
+@media (hover: hover) and (pointer: fine) { .primary:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ep-primary-hover); } }
 
 .secondary { background: var(--ep-surface); color: var(--ep-ink); border-color: var(--ep-rule); }
 @media (hover: hover) and (pointer: fine) { .secondary:hover:not(:disabled, [aria-disabled="true"]) { border-color: var(--ep-ink-3); } }
@@ -28,9 +28,8 @@
 .ghost { background: transparent; color: var(--ep-ink-2); }
 @media (hover: hover) and (pointer: fine) { .ghost:hover:not(:disabled, [aria-disabled="true"]) { background: var(--ep-surface-subtle); color: var(--ep-ink); } }
 
-/* hành động dạng chữ đỏ ở cuối một hàng / section */
-.text { background: transparent; color: var(--ep-red); padding: var(--ep-space-1); min-height: 30px; }
-@media (hover: hover) and (pointer: fine) { .text:hover:not(:disabled, [aria-disabled="true"]) { color: var(--ep-red-hover); text-decoration: underline; text-underline-offset: 3px; } }
+.text { background: transparent; color: var(--ep-ink); padding: var(--ep-space-1); min-height: 30px; }
+@media (hover: hover) and (pointer: fine) { .text:hover:not(:disabled, [aria-disabled="true"]) { text-decoration: underline; text-underline-offset: 3px; } }
 
 /* khoá = nền trung tính, không đỏ mờ (đỏ chỉ mang nghĩa; M6, 11/2026) */
 .btn:disabled, .btn[aria-disabled="true"] { background: var(--ep-surface-subtle); color: var(--ep-ink-3); border-color: var(--ep-rule); }

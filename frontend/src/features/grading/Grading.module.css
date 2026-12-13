@@ -1,5 +1,5 @@
 .who { display: grid; gap: 2px; min-width: 150px; }
-.name { font-weight: 550; line-height: 1.35; }
+.name { font-weight: 500; line-height: 1.35; }
 .code { font-size: var(--ep-text-meta); color: var(--ep-ink-3); font-variant-numeric: tabular-nums; }
 .score { font-variant-numeric: tabular-nums; font-weight: 600; }
 .sub { font-size: var(--ep-text-meta); color: var(--ep-ink-3); }

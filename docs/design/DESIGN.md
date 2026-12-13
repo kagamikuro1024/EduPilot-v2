@@ -28,7 +28,7 @@ The interface should feel like a precise academic instrument with a human red-pe
 - No decorative AI neon.
 - No icon-only navigation for primary desktop tasks.
 - No giant rounded rectangles everywhere.
-- No decorative shadows. Panels may carry one static elevation (`--ep-elevation-1`, variant (a) only); floating layers keep `--ep-shadow-*`.
+- No shadows on static surfaces. Only floating layers use `--ep-shadow-popover`.
 - No badges for information that can be plain text.
 - No showing every filter/action/state at once.
 
@@ -111,13 +111,10 @@ Use a stable, familiar app shell:
 
 The sidebar is not a decorative object. It is an index.
 
-- White or very light warm-neutral ground.
+- White ground.
 - One 1px vertical divider.
 - Text labels remain visible in default desktop state.
-- Current item gets:
-  - stronger text,
-  - a 2px red indicator on the left OR a subtle red text state,
-  - never a large filled red pill.
+- Current item: `--ep-surface-strong` background, ink text at weight 500 and an ink icon. No indicator bar.
 - Group secondary routes under collapsible sections when there are too many items.
 - Do not show counters unless they affect action priority. Example: Inbox `5` is useful; Documents `24` is not.
 
@@ -144,13 +141,7 @@ Do not duplicate route titles in the top bar.
 
 ### Visual metaphor
 
-The “red thread” is not decoration. It has three meanings only:
-
-1. **Where I am** — active navigation / current step.
-2. **What needs action** — primary CTA / unresolved state.
-3. **What was corrected or verified** — academic review signal.
-
-If a red element does not express one of these, remove it.
+The logo retains the brand red. In the interface, red marks the primary action, urgency, errors, or deletion. Active navigation uses ink on `--ep-surface-strong`; verified states use green.
 
 ### Surface character
 
@@ -159,7 +150,7 @@ If a red element does not express one of these, remove it.
 - High contrast text.
 - Thin rules.
 - Small radii.
-- Disciplined panels: each working region is ONE Panel on the white page ground (`--ep-canvas` = `--ep-surface` = `#FFFFFF`, P-107-10); the panel is always drawn with BOTH its 1 px `--ep-panel-border` border and its static `--ep-elevation-1`, and no route removes either; the region title sits outside the panel; no Panel inside Panel; no KPI wall.
+- Disciplined panels: each working region is one Panel on white (`--ep-canvas` = `--ep-surface` = `#FFFFFF`). Use a 1 px `--ep-panel-border` with no shadow. Put the region title outside the panel. No nested panels or KPI walls.
 - Inside a Panel, use whitespace and 1 px rules before any further container.
 - Use proximity before borders.
 - Use hierarchy before color.
@@ -168,42 +159,40 @@ If a red element does not express one of these, remove it.
 
 ## 4. Color system
 
-Use OKLCH in implementation where supported. Fallback HEX values are supplied only for compatibility. **Exception (P-107-8):** the four colours taken from the HUST brand manual 2026 (pp. 4 and 6: red `#CE1628`, yellow `#F3C108`, black `#231F20`, deep blue `#003366`) are written as HEX so the screen value equals the official RGB.
+Use the exact RGB values for neutral and HUST brand colors. The 2026 HUST brand manual (pp. 4 and 6) defines red `#CE1628`, yellow `#F3C108`, black `#231F20`, and deep blue `#003366`.
 
 ### Core palette
 
-| Token | OKLCH intent | Fallback | Use |
-|---|---:|---:|---|
-| `--ep-canvas` | HEX is the source (white) | `#ffffff` | Page background; same white as `--ep-surface` since 10.7 (P-107-10). Panels separate from it by border + elevation, not by tone |
-| `--ep-surface` | `oklch(100% 0 0)` | `#ffffff` | Panels, inputs, sidebar, top bar |
-| `--ep-surface-subtle` | `oklch(97% 0.008 25)` | `#f9f3f3` | Row hover, table header, grouped secondary region inside a Panel |
-| `--ep-surface-strong` | `oklch(96% 0.012 25)` | `#faefee` | Emphasis cell inside a Panel: 1–3 key numbers/states |
-| `--ep-panel-border` | `var(--ep-rule)` (`oklch(89% 0.012 25)`) | `#e8dddd` | Panel edge |
-| `--ep-ink` | HEX is the source (brand black) | `#231f20` | Primary text |
-| `--ep-ink-2` | `oklch(40% 0.018 25)` | `#65595b` | Secondary text |
-| `--ep-ink-3` | `oklch(53% 0.014 25)` | `#746968` | Metadata / disabled labels — hạ từ 58 % (`#958a8c`, 3,9 : 1) để chữ phụ đạt WCAG AA 4,5 : 1 (góp ý #25, PM ACCEPTED) |
-| `--ep-rule` | `oklch(89% 0.012 25)` | `#e8dddd` | Dividers |
-| `--ep-red` | HEX is the source (brand red) | `#ce1628` | Primary brand/action |
-| `--ep-red-hover` | derived (red, 7.5 points darker in L) | `#a81220` | Primary hover |
-| `--ep-red-soft` | derived | `#fdeef0` | Selected / mild warning context; error background |
-| `--ep-yellow` | HEX is the source (brand yellow) | `#f3c108` | NEW. Rare accent only: a 8 px dot, a 3 px bar or a `--ep-yellow-soft` label for "needs attention, not urgent" or "next / open". Never text (1.69 : 1 on white) |
-| `--ep-yellow-soft` | derived | `#fdf4cf` | NEW. Label background for the yellow meaning; text on it is `--ep-ink` (14.76 : 1) |
-| `--ep-green` | `oklch(49% 0.13 145)` | `#287a4a` | Verified / success |
-| `--ep-amber` | `oklch(63% 0.14 75)` | `#a86600` | Needs review / warning |
-| `--ep-blue` | HEX is the source (brand deep blue) | `#003366` | Informational only |
+| Token | Value | Use |
+|---|---|---|
+| `--ep-canvas`, `--ep-surface` | `#FFFFFF` | Page, panels, inputs, sidebar, top bar |
+| `--ep-surface-subtle` | `#F5F5F5` | Row hover, table header, muted surfaces |
+| `--ep-surface-strong` | `#EFEFEF` | Selected items, emphasis cells |
+| `--ep-panel-border` | `var(--ep-rule)` | Panel edge |
+| `--ep-ink`, `--ep-ink-2`, `--ep-ink-3` | `#231F20`, `#4D4D4D`, `#666666` | Primary, secondary and metadata text |
+| `--ep-rule` | `#DEDEDE` | Decorative rules and borders |
+| `--ep-control-border` | `#858585` | Control boundaries, at least 3:1 on adjacent surfaces |
+| `--ep-primary`, `--ep-primary-hover`, `--ep-on-primary` | `var(--ep-red)`, `var(--ep-red-hover)`, `#FFFFFF` | Primary action and its label |
+| `--ep-red`, `--ep-red-hover` | `#CE1628`, `#A81220` | Brand, urgent and destructive states |
+| `--ep-red-soft` | `#FDEEF0` | Error notices and injection flags |
+| `--ep-yellow`, `--ep-yellow-soft` | `#F3C108`, `#FDF4CF` | Attention markers, label backgrounds and selected excerpts |
+| `--ep-green` | `oklch(49% 0.13 145)` | Verified / success |
+| `--ep-amber`, `--ep-amber-text` | `oklch(63% 0.14 75)`, `#8A5A00` | Warning icons and warning text respectively |
+| `--ep-blue` | `#003366` | Informational only |
+| `--ep-selection` | `#DADADA` | Text selection |
+| `--ep-focus` | `0 0 0 2px var(--ep-surface), 0 0 0 4px var(--ep-ink)` | Focus ring |
 
 ### Color rules
 
 - Red is not a background theme. It is a signal.
 - Aim for < 8% red area on ordinary application screens.
-- Use `red-soft` only behind selected/attention content, never as default card fill.
-- Semantic colors never compete with red CTA. If warning/error is primary on a screen, primary action can become neutral-dark.
-- Secondary text on a red surface must be tinted from the red/foreground relationship, not generic gray.
+- Use `--ep-red-soft` only behind error notices and injection flags.
+- Semantic colors never compete with the primary action. Set `--ep-primary` to change the primary fill without altering alert colors.
 - Never use pure `#000` as body text.
 - Do not paint the top bar or the sidebar red (unlike the school portal); red stays a signal (D28).
 - Yellow is rare: at most 3 yellow elements in one viewport, each ≤ 24 px in one dimension (dot 8 px, bar 3 px, `--ep-yellow-soft` label). It means only "needs attention, not urgent" or "next / open".
-- Yellow is never text, never a lone icon or border, never a button fill, and never touches red (red on yellow 3.30 : 1). A warning pairs the yellow dot with a 1 px `--ep-amber` ring and `--ep-amber` text on white; on a `--ep-yellow-soft` label the text is `--ep-ink` (amber on it is 4.17 : 1, below AA).
-- State colour always comes with a word or a symbol (§10.6). Three states: error = `--ep-red` on `--ep-red-soft`; warning = `--ep-amber` text with a yellow dot; success = `--ep-green`.
+- Yellow is never text, a lone icon or border, or a button fill. Use `--ep-ink` on `--ep-yellow-soft`.
+- State color always comes with a word or symbol (§10.6): error uses `--ep-red` on `--ep-red-soft`; warning uses `--ep-amber-text` with an amber or yellow marker; success uses `--ep-green`.
 
 ---
 
@@ -222,19 +211,19 @@ Why:
 - Good numeral and diacritic clarity.
 - Works for dense product UI without needing a decorative display face.
 
-Load only weights: `400`, `500`, `600`, `700`.
+Load only weights `400`, `500`, and `600`. Use `-0.01em` tracking on `h1` only, except for join codes, check-in codes and the landing page.
 
 ### Fixed type roles
 
 | Role | Size | Weight | Line height | Use |
 |---|---:|---:|---:|---|
-| Page title | 28px | 650/700 | 1.25 | One per route |
+| Page title | 28px | 600 | 1.25 | One per route |
 | Section title | 20px | 600 | 1.35 | Major groups |
-| Item title | 16px | 600 | 1.4 | Rows / object titles |
-| Body | 15px | 400 | 1.6 | Default text |
+| Item title | 16px | 500 | 1.4 | Rows / object titles |
+| Body | 16px | 400 | 1.6 | Default text |
 | UI label | 14px | 500 | 1.4 | Buttons / inputs / nav |
-| Metadata | 12px | 500 | 1.45 | Time, source, helper state |
-| Data emphasis | 24px | 650 | 1.15 | Only when a number is itself the task |
+| Metadata | 13px | 400 | 1.45 | Time, source, helper state |
+| Data emphasis | 24px | 600 | 1.15 | Only when a number is itself the task |
 
 Rules:
 - Do not use fluid/clamp typography in authenticated app surfaces.
@@ -284,22 +273,16 @@ Rules:
 
 Usage:
 - Buttons / inputs: 6–8px.
-- Panels: `--ep-radius-panel` (14 px; 12–16 px allowed) — one Panel per working region.
+- Panels: `--ep-radius-lg` (12 px) — one Panel per working region.
 - Tags/status chips: pill allowed.
 - Outside Panels avoid 16–24px generic SaaS rounding.
 
 ### Shadow
 
-Default: none. Exception: `--ep-elevation-1` on Panel when the chosen variant is (a).
-
-Allowed:
-- Menus/popovers/dialogs, and Panel via `--ep-elevation-1` (variant (a) only).
-- Sticky floating composer only if separation from scrolling content is otherwise unclear.
-
-Shadow must have offset + soft blur, e.g.:
+No shadows on static surfaces. Menus, popovers, dialogs, drawers, and disabled-reason popovers have a 1 px border and `--ep-shadow-popover`:
 
 ```css
-box-shadow: 0 10px 30px rgba(71, 32, 37, 0.12);
+box-shadow: 0 4px 16px rgb(0 0 0 / .10);
 ```
 
 No colored glow.
@@ -474,11 +457,11 @@ Use shape-matched skeletons, not centered spinners.
 `frontend/src/shared/ui/Panel.tsx` (D59 "disciplined panels"; a Server Component, pure CSS, 0 bytes of JS).
 
 - One working region = ONE `Panel` on `--ep-canvas`. The region title (`h2.ep-section-title`) and the page `h1` sit OUTSIDE the panel.
-- `Panel`: `as` `div | section`, `aria-label?`; neither `padding` nor `className` is accepted. One padding (`--ep-space-6`; `--ep-space-4` below 720 px); flush content only through `Split` (§23.3). Surface `--ep-surface`, 1 px `--ep-panel-border`, `--ep-radius-panel`, static `--ep-elevation-1`. Radius and shadow live ONLY in `Panel.module.css`.
+- `Panel`: `as` `div | section`, `aria-label?`; neither `padding` nor `className` is accepted. One padding (`--ep-space-6`; `--ep-space-4` below 720 px); flush content only through `Split` (§23.3). Use `--ep-surface`, 1 px `--ep-panel-border`, `--ep-radius-lg`, and no shadow.
 - `PanelSection` (`title?` → `h3`, `action?`, `tone`): groups inside a panel. Two adjacent sections are separated by one 1 px `--ep-rule` plus `--ep-space-6` of whitespace; no border, shadow or radius of its own.
 - `tone="strong"` is an emphasis cell (`--ep-surface-strong`, `--ep-radius-md`, no border, no shadow): only for key numbers or states, at most 3 per panel, never containing a `Panel` or `PanelSection`. 4+ side by side is a KPI wall.
 - No `Panel` inside `Panel`, and none inside `Dialog` / `Drawer` / `Popover` (use `PanelSection`). Enforced by `ui-antipatterns.sh` check 22 (same file) and the DOM assertion `[data-ep-panel] [data-ep-panel]` = 0 in `e2e/panels.spec.ts` (across components).
-- Inside a panel the roots of `DataTable`, `ActionList`, `Tabs` and `DefinitionList` have no border-top, shadow or radius (rows are separated by rules; the table header uses `--ep-surface-subtle`); `Composer` keeps its border and radius and only drops `--ep-shadow-composer` (P-11-157); `InlineNotice` keeps its light border (a warning, not a region frame).
+- Inside a panel the roots of `DataTable`, `ActionList`, `Tabs` and `DefinitionList` have no border-top, shadow or radius. Rows are separated by rules and the table header uses `--ep-surface-subtle`. `Composer` keeps its border and radius without a shadow. `InlineNotice` keeps its light border.
 - Mobile (< 720 px): the page padding is 12 px (`--ep-space-3`); the panel has no margin and 16 px padding.
 - Dark mode is not built (D59); every colour goes through the tokens so it can be added later.
 
@@ -1206,7 +1189,7 @@ A second sentence about the user's data ("Chữ bạn đã nhập vẫn còn") o
 
 Minimum:
 - WCAG AA text contrast.
-- Visible focus ring: 2px red/ink combination with offset.
+- Visible focus ring: 2 px ink with a 2 px white offset.
 - 44x44px effective touch target for touch UI.
 - Do not encode status by color alone.
 - `aria-live` for chat streaming status and notification arrival.
@@ -1250,7 +1233,8 @@ color.text.*
 color.action.*
 color.state.*
 color.rule.*
-elevation.*
+color.action.primary
+color.control.border
 space.*
 radius.*
 type.*
@@ -1343,7 +1327,7 @@ Reject or refactor when any of these appears without a task-specific reason:
 - More than one primary filled-red button in the same working region.
 - Icon-only desktop primary navigation.
 - A modal for a simple edit form.
-- Red used as decorative background on large areas.
+- Decorative red, including navigation indicators and progress bars.
 - More than two visible secondary actions beside primary action.
 - Random font sizes outside the role scale.
 - Generic `gray-*` colors instead of semantic tinted neutrals.
@@ -1418,7 +1402,7 @@ meta · meta · meta                                          row 2, optional, o
 ## 23.3 Body: sections and panels
 
 - One working region = one `Panel`. A `Panel` is always as wide as the page column, as tall as its content, with one padding (`--ep-space-6`; `--ep-space-4` below 720 px). `Panel` has no `padding` and no `className` prop.
-- The page ground and the panel are both white (`--ep-canvas` = `--ep-surface`). A panel is therefore always drawn with its 1 px `--ep-panel-border` and its static `--ep-elevation-1`; no route removes either.
+- The page ground and panel are both white (`--ep-canvas` = `--ep-surface`). Use a 1 px `--ep-panel-border`, not a shadow, to separate the surfaces.
 - A page with one region has no `h2`: the `h1` names it. A page with two or more regions gives each a `Section` whose `h2.ep-section-title` sits outside the panel. `h2` is rendered only by `Section`.
 - A section title has no second line. `Section` has `title` and at most one `action`; the `description` prop does not exist. Data that used to live there moves into the panel or into the header meta.
 - Section → section gap `--ep-space-12`; title → panel gap `--ep-space-4`.

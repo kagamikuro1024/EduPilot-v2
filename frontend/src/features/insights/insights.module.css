@@ -17,7 +17,7 @@
 .topic:last-child { padding-bottom: 0; }
 
 .topicHead { display: flex; align-items: baseline; gap: var(--ep-space-4); }
-.rank { font-size: var(--ep-text-section); font-weight: 650; color: var(--ep-ink-3); font-variant-numeric: tabular-nums; min-width: 1.25rem; }
+.rank { font-size: var(--ep-text-section); font-weight: 600; color: var(--ep-ink-3); font-variant-numeric: tabular-nums; min-width: 1.25rem; }
 .topicTitle { display: grid; gap: var(--ep-space-1); min-width: 0; }
 
 .why { max-width: 68ch; color: var(--ep-ink); margin: 0; }
@@ -25,8 +25,8 @@
 
 .samples { margin-left: var(--ep-space-8); font-size: var(--ep-text-label); }
 .samples summary { width: fit-content; color: var(--ep-ink); font-weight: 500; text-decoration: underline; text-decoration-color: var(--ep-rule); text-underline-offset: 3px; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .samples summary:hover { text-decoration-color: var(--ep-red); } }
-.samples ul { display: grid; gap: var(--ep-space-2); margin-top: var(--ep-space-2); padding-left: var(--ep-space-4); border-left: 2px solid var(--ep-red-soft); max-width: 68ch; color: var(--ep-ink-2); line-height: 1.5; list-style: none; }
+@media (hover: hover) and (pointer: fine) { .samples summary:hover { text-decoration-color: var(--ep-ink); } }
+.samples ul { display: grid; gap: var(--ep-space-2); margin-top: var(--ep-space-2); padding-left: var(--ep-space-4); border-left: 2px solid var(--ep-rule); max-width: 68ch; color: var(--ep-ink-2); line-height: 1.5; list-style: none; }
 
 .action { margin-left: var(--ep-space-8); max-width: 68ch; font-size: var(--ep-text-label); margin-top: 0; }
 .actionLabel { font-weight: 600; color: var(--ep-ink); }
@@ -50,7 +50,7 @@
 .compare { display: grid; gap: var(--ep-space-2); max-width: 68ch; font-size: var(--ep-text-label); color: var(--ep-ink-2); list-style: none; margin: 0; padding: 0; }
 .compare li { padding-left: var(--ep-space-4); border-left: 2px solid var(--ep-rule); line-height: 1.5; }
 
-.inline { display: grid; gap: var(--ep-space-4); margin-left: var(--ep-space-8); padding-left: var(--ep-space-4); border-left: 2px solid var(--ep-red-soft); max-width: 68ch; }
+.inline { display: grid; gap: var(--ep-space-4); margin-left: var(--ep-space-8); padding-left: var(--ep-space-4); border-left: 2px solid var(--ep-rule); max-width: 68ch; }
 .inlineActions { display: flex; align-items: center; gap: var(--ep-space-3); flex-wrap: wrap; }
 
 @media (max-width: 719px) {

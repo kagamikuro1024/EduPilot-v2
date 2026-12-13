@@ -9,10 +9,10 @@
 @media (hover: none) { .colMenu button { opacity: 1; } }
 .pubDot { display: inline-block; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--ep-ink-2); }
 .missDot { display: inline-block; width: 6px; height: 6px; margin-right: var(--ep-space-2); border-radius: 50%; background: var(--ep-amber); }
-.missLink { padding: 0; border: 0; background: none; color: var(--ep-amber); font: inherit; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.missLink { padding: 0; border: 0; background: none; font: inherit; color: var(--ep-amber-text); font-weight: 500; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .missLink[aria-pressed="true"] { color: var(--ep-ink); }
 .colName { font-weight: 600; }
-.cellOff { font-size: var(--ep-text-meta); color: var(--ep-amber); }
+.cellOff { font-size: var(--ep-text-meta); color: var(--ep-amber-text); }
 .cellErr { font-size: var(--ep-text-meta); color: var(--ep-red); max-width: 120px; }
 .note { margin: var(--ep-space-4) 0 0; display: flex; align-items: center; gap: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
 .warnList { display: block; margin-top: var(--ep-space-1); font-size: var(--ep-text-meta); }
@@ -36,4 +36,4 @@
 .history li { display: grid; gap: 2px; padding-bottom: var(--ep-space-3); border-bottom: 1px solid var(--ep-rule); font-size: var(--ep-text-label); }
 .history li span:first-child { font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
 .rowStatus { white-space: nowrap; }
-.drift { margin-left: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-amber); }
+.drift { margin-left: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-amber-text); }

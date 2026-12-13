@@ -29,7 +29,8 @@
 .itemActions { display: inline-flex; gap: var(--ep-space-1); }
 .sum { margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-label); }
 .problemList { margin: var(--ep-space-2) 0 0; padding-left: var(--ep-space-5); display: grid; gap: var(--ep-space-2); }
-.fix { background: none; border: 0; padding: 0; font: inherit; color: var(--ep-red); text-decoration: underline; cursor: pointer; }
+.fix { background: none; border: 0; padding: 0; font: inherit; color: var(--ep-ink); cursor: pointer; }
+@media (hover: hover) and (pointer: fine) { .fix:hover { text-decoration: underline; } }
 
 .picker { display: grid; gap: var(--ep-space-4); }
 .pickList { display: grid; margin: 0; padding: 0; list-style: none; }
