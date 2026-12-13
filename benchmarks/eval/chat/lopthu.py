@@ -31,7 +31,7 @@ def thu(email, loai):
     api = lambda p: json.loads(run.ssh("docker exec edupilot-mailpit-1 wget -qO- " + shlex.quote("http://127.0.0.1:8025/api/v1/" + p)))
     ms = [m for m in api(f"search?query=to:%22{email}%22&limit=5")["messages"] if {t["Address"] for t in m["To"]} == {email}]
     for m in ms:
-        t = re.search(loai + r"[^\s\"<>]*?[?#&]token=([A-Za-z0-9_\-.%]+)", api("message/" + m["ID"])["Text"])
+        t = re.search(re.escape(loai) + r"([A-Za-z0-9_\-]{20,})", api("message/" + m["ID"])["Text"])
         if t: return t.group(1)
     sys.exit(f"chưa thấy liên kết trong {len(ms)} thư gửi tới {email}")
 def main():
@@ -39,15 +39,15 @@ def main():
     if v == "gv":
         ad = admin(); c, b = goi("POST", "/admin/users", ad, {"email": GV[0], "full_name": GV[1], "role": "TEACHER"}); print("mời giảng viên:", c, (b or {}).get("error")); s["gv_id"] = (b or {}).get("id"); s["tk"][GV[0]] = secrets.token_urlsafe(15) + "aA1!"; luu(s)
     elif v == "gv-nhan":
-        c, b = goi("POST", "/auth/accept-invite", None, {"token": thu(GV[0], ""), "password": s["tk"][GV[0]]}); print("nhận lời mời:", c, (b or {}).get("error"))
+        c, b = goi("POST", "/auth/accept-invite", None, {"token": thu(GV[0], "/invite/"), "password": s["tk"][GV[0]]}); print("nhận lời mời:", c, (b or {}).get("error"))
     elif v == "mo-lop":
         if s.get("lop"): sys.exit("đã có lớp thử")
-        ad = admin(); c, b = goi("POST", "/admin/courses", ad, {"subject_code": "THUNGHIEM", "class_code": "THU-01", "name": "Lớp thử nghiệm", "semester": "2026-2027-HK1", "capacity": 10, "teacher_id": s["gv_id"]}); print("mở lớp:", c, (b or {}).get("error")); s["lop"] = b["id"]; luu(s)
+        ad = admin(); c, b = goi("POST", "/admin/courses", ad, {"subject_code": "THUNGHIEM", "class_code": "THU-01", "name": "LỚP THỬ (QC) — không dùng để học", "semester": "2026-2027-HK1", "capacity": 10, "teacher_id": s["gv_id"]}); print("mở lớp:", c, (b or {}).get("error")); s["lop"] = b["id"]; luu(s)
     elif v == "sv":
         e, t = SV[int(sys.argv[2]) - 1]; s["tk"].setdefault(e, secrets.token_urlsafe(15) + "aA1!"); luu(s)
         c, b = goi("POST", "/auth/register", None, {"email": e, "password": s["tk"][e], "full_name": t}); print("đăng ký", e, c, (b or {}).get("error"))
     elif v == "sv-nhan":
-        e = SV[int(sys.argv[2]) - 1][0]; c, b = goi("POST", "/auth/verify-email", None, {"token": thu(e, "")}); print("xác minh", e, c, (b or {}).get("error"))
+        e = SV[int(sys.argv[2]) - 1][0]; c, b = goi("POST", "/auth/verify-email", None, {"token": thu(e, "/verify-email?token=")}); print("xác minh", e, c, (b or {}).get("error"))
     elif v == "xem": print({"lop": s.get("lop"), "gv_id": s.get("gv_id"), "tai_khoan": list(s["tk"])})
     elif v == "luu-tru":
         c, b = goi("POST", f"/admin/courses/{s['lop']}/archive", admin(), {}); print("lưu trữ:", c, (b or {}).get("status") or b)

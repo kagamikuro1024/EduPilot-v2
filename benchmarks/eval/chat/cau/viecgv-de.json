@@ -1,0 +1,25 @@
+{
+ "de": "Trình bày về worm (sâu máy tính): khái niệm và khác biệt với virus; cơ chế hoạt động; bốn pha xử lý khi mạng đang bị worm tấn công theo đúng thứ tự; một ví dụ thật kèm biện pháp phòng ngừa.",
+ "rubric": [
+  {
+   "name": "Khái niệm",
+   "max_score": "2.5",
+   "guidance": "Worm tự nhân bản, tự lan qua lỗ hổng, KHÔNG cần người dùng; virus phải bám vào tệp và cần người dùng. Đủ: 2,0–2,5. Một nửa: 1,0–1,75. Sai hoặc thiếu: 0–0,75."
+  },
+  {
+   "name": "Cơ chế",
+   "max_score": "2.5",
+   "guidance": "Ba phần: lỗ hổng cho phép xâm nhập, cơ chế lan truyền, payload. Mỗi phần khoảng 0,8 điểm. Không nêu phần nào: 0."
+  },
+  {
+   "name": "Bốn pha xử lý",
+   "max_score": "2.5",
+   "guidance": "Containment (khoanh vùng) → Inoculation (vá máy sạch) → Quarantine (cách ly máy nhiễm) → Treatment (làm sạch). Đủ bốn pha đúng thứ tự: 2,25–2,5. Thiếu một pha hoặc sai thứ tự: 1,0–1,75. Không có: 0."
+  },
+  {
+   "name": "Ví dụ và phòng ngừa",
+   "max_score": "2.5",
+   "guidance": "Ví dụ đúng sự thật (Code Red qua TCP 80, SQL Slammer qua UDP 1434, Morris 1988) và biện pháp cụ thể. Số liệu sai hoặc bịa thì trừ. Không có ví dụ: tối đa 1,0."
+  }
+ ]
+}
