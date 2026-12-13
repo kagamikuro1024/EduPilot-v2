@@ -111,6 +111,72 @@ test("DEF-MOB-05b skip link «Bỏ qua điều hướng» ở /checkin: fragment
   await expect(field).toBeVisible(); // ô mã không biến mất
 });
 
+function setFragmentDuringCourseCleanup(page: Parameters<typeof checkinApi>[0], hash: string) {
+  return page.addInitScript((hash) => {
+    const remove = URLSearchParams.prototype.delete;
+    URLSearchParams.prototype.delete = function (name, value) {
+      const before = this.has("course");
+      remove.call(this, name, value);
+      if (name !== "course" || !before || !location.search.includes("course=") || location.pathname !== "/checkin") return;
+      URLSearchParams.prototype.delete = remove;
+      queueMicrotask(() => { location.hash = hash; });
+    };
+  }, hash);
+}
+
+test("L44: fragment thêm ngay lúc bỏ course không bị ghi đè", async ({ page, context }) => {
+  const log = await checkinApi(page, context);
+  await setFragmentDuringCourseCleanup(page, "main");
+  await page.goto(`/checkin?c=${COURSE}&course=${COURSE}`);
+  await expect(page.getByLabel("Mã điểm danh")).toBeVisible();
+  await page.waitForURL((url) => !url.searchParams.has("course"));
+  await page.waitForLoadState("networkidle"); // chờ cả lượt điều hướng cũ nếu router.replace còn ghi URL
+  expect(new URL(page.url()).search).toBe(`?c=${COURSE}`);
+  expect(new URL(page.url()).hash).toBe("#main");
+  expect(log.posts).toHaveLength(0);
+});
+
+test("L44: token QR thêm ngay lúc bỏ course được dùng một lần rồi xoá khỏi URL", async ({ page, context }) => {
+  const log = await checkinApi(page, context);
+  await setFragmentDuringCourseCleanup(page, TOKEN);
+  await page.goto(`/checkin?c=${COURSE}&course=${COURSE}`);
+  await expect(page.locator("[data-part=done]")).toContainText("Đã điểm danh");
+  await page.waitForLoadState("networkidle");
+  expect(log.posts.map(({ body }) => body.token)).toEqual([TOKEN]);
+  expect(page.url()).toBe(`${BASE_URL}/checkin?c=${COURSE}`);
+});
+
+test("L44: refresh của Next, đổi lớp, Back và tải lại không khôi phục course cũ", async ({ page, context }) => {
+  await checkinApi(page, context);
+  const other = "00000000-0000-7000-8000-00000000c002";
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill(json({ items: [item(COURSE, "761988"), item(other, "761989")], next_cursor: null })));
+  const cleanPath = `/checkin?c=${COURSE}`;
+  await page.goto(`${cleanPath}&course=${other}`);
+  await expect(page).toHaveURL(`${BASE_URL}${cleanPath}`);
+  const course = (code: string) => page.getByRole("button", { name: new RegExp(`^Chọn lớp, đang xem ${code}`) });
+  await expect(course("761989")).toBeVisible();
+
+  const refreshed = page.waitForResponse((r) => new URL(r.url()).pathname === "/checkin" && r.request().headers().rsc === "1");
+  await page.evaluate(() => {
+    const next: { router: { refresh: () => void } } = Reflect.get(window, "next");
+    next.router.refresh();
+  });
+  const response = await refreshed;
+  expect(new URL(response.url()).searchParams.has("course")).toBe(false);
+  await expect(page).toHaveURL(`${BASE_URL}${cleanPath}`);
+
+  await course("761989").click();
+  await page.getByRole("dialog", { name: "Chọn lớp" }).getByRole("menuitem", { name: /^761988/ }).click();
+  await expect(course("761988")).toBeVisible();
+  await page.goto(`${cleanPath}&visit=2`);
+  await page.goBack();
+  await expect(page).toHaveURL(`${BASE_URL}${cleanPath}`);
+  await expect(course("761988")).toBeVisible();
+  await page.reload();
+  await expect(page).toHaveURL(`${BASE_URL}${cleanPath}`);
+  await expect(course("761988")).toBeVisible();
+});
+
 test("DEF-MOB-07 token cũ 91 s bị xoá khi màn dựng lại (đăng nhập chen giữa): vẫn hiện «Mã đã hết hạn» một lần, sessionStorage sạch, 0 POST", async ({ page, context }) => {
   const log = await checkinApi(page, context);
   await page.goto(`/checkin?course=${COURSE}`);

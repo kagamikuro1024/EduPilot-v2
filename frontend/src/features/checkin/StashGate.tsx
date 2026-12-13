@@ -11,10 +11,11 @@ export function StashGate() {
     const onShow = (e: PageTransitionEvent) => {
       if (e.persisted) stashFromLocation();
     };
-    window.addEventListener("hashchange", stashFromLocation);
+    const onHashChange = () => stashFromLocation(true);
+    window.addEventListener("hashchange", onHashChange);
     window.addEventListener("pageshow", onShow);
     return () => {
-      window.removeEventListener("hashchange", stashFromLocation);
+      window.removeEventListener("hashchange", onHashChange);
       window.removeEventListener("pageshow", onShow);
     };
   }, []);
