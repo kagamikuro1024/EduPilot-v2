@@ -1,8 +1,10 @@
-# EduPilot v2
+# EduPilot — tài liệu cho đội phát triển
+
+> Trang giới thiệu sản phẩm nằm ở [`README.md`](../README.md). Tệp này giữ nguyên nội dung kỹ thuật của README cũ: kiến trúc, công nghệ, cách chạy trên máy, kiểm thử và quy trình.
 
 Nền tảng vận hành lớp học có AI cho một học phần đại học: hỏi đáp hai kênh (chat riêng tư + Threads công khai) có tường lửa dữ liệu cá nhân, escalation sang giảng viên, CRM sinh viên và điểm danh, sổ điểm tính theo quy chế môn học, chấm tự luận tự động có giảng viên duyệt, **bài thi hằng tuần (trắc nghiệm + lập trình C/C++ chấm tự động)**, tài liệu và lịch, luyện đề, cấu hình LLM nhiều nhà cung cấp, và màn quan sát lớp học.
 
-Đồ án tốt nghiệp — viết mới hoàn toàn (D45) từ ý tưởng của Project III. Mã Project III nằm ở [`legacy/`](legacy/) **chỉ để tham khảo**: không build, không chạy, không import.
+Đồ án tốt nghiệp — viết mới hoàn toàn (D45) từ ý tưởng của Project III. Mã Project III nằm ở [`legacy/`](../legacy/) **chỉ để tham khảo**: không build, không chạy, không import.
 
 > **Trạng thái:** đã vào `main`:
 > - sprint 1 (P0), 1.5 (prototype giao diện), 2 (PG — nền Go), 3 (PU + P1 LLM Gateway), 4 (P2 Lớp học);
@@ -13,7 +15,7 @@ Nền tảng vận hành lớp học có AI cho một học phần đại học:
 > - **8 (P6):** sổ điểm kiểu bảng tính; AI trích công thức từ quy chế → giảng viên xác nhận → code tính (decimal, 30/30 khớp đáp án tính tay); chốt / mở khoá có lý do; nhập / xuất XLSX; điểm của tôi + tính thử; cổng P6 đạt.
 > - **9 (P7):** bài tập nộp trong app / ZIP / mail / Teams giả lập, khớp sinh viên theo danh sách lớp, AI chấm nháp hai lượt có bằng chứng, duyệt cạnh nhau, chỉ giảng viên công bố, phúc khảo; cổng P7 đạt kỹ thuật (nợ LCP màn nộp bài).
 >
-> Đang làm: sprint 11 (P10: quan sát AI, lỗ hổng kiến thức, thống kê điểm thi, nhật ký quản trị) và 10.8 (điểm danh bằng QR). Tiến độ: [`docs/PROGRESS.md`](docs/PROGRESS.md) · Báo cáo sprint: [`docs/sprints/<N>/report.md`](docs/sprints/) · Lộ trình: [`docs/sprints/ROADMAP.md`](docs/sprints/ROADMAP.md).
+> Đang làm: sprint 11 (P10: quan sát AI, lỗ hổng kiến thức, thống kê điểm thi, nhật ký quản trị) và 10.8 (điểm danh bằng QR). Tiến độ: [`docs/PROGRESS.md`](PROGRESS.md) · Báo cáo sprint: [`docs/sprints/<N>/report.md`](sprints/) · Lộ trình: [`docs/sprints/ROADMAP.md`](sprints/ROADMAP.md).
 
 ---
 
@@ -44,7 +46,7 @@ Một học phần đại cương: 1.000 sinh viên, 20 lớp, 5 trợ giảng, 
 | G5 | Điểm cuối kỳ đúng tuyệt đối | 30/30 khớp bảng tính tay; không dùng LLM để tính |
 | G6 | Hiệu năng ở T1 | Sự kiện SSE đầu ≤ 300 ms; TTFT ≤ 1,5 s (cache) / ≤ 4 s (RAG); API đọc p95 ≤ 300 ms |
 
-Đầy đủ: [`docs/PRD.md`](docs/PRD.md) (module M0–M15, tiêu chí nghiệm thu), [`docs/FLOWS.md`](docs/FLOWS.md) (luồng F1–F19).
+Đầy đủ: [`docs/PRD.md`](PRD.md) (module M0–M15, tiêu chí nghiệm thu), [`docs/FLOWS.md`](FLOWS.md) (luồng F1–F19).
 
 ## 2. Kiến trúc
 
@@ -70,7 +72,7 @@ flowchart LR
 - **Mọi lời gọi LLM qua `internal/llm`** với Scheduler ba làn ưu tiên (`INTERACTIVE` > `NEAR_REALTIME` > `BATCH`), hạn mức, cầu dao — chấm bài hàng loạt không làm chat của sinh viên treo.
 - **Luật tốc độ đường hỏi–đáp (D47):** đúng một lời gọi LLM sinh chữ có stream mỗi câu hỏi; truy xuất tất định (vector + từ khoá bằng SQL); phân loại một lần bằng luật + embedding; không vòng lặp agent mở.
 
-Chi tiết: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (lược đồ dữ liệu, API, cấu trúc package, biến môi trường), [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) (ước lượng tải, SLO, lộ trình mở rộng).
+Chi tiết: [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) (lược đồ dữ liệu, API, cấu trúc package, biến môi trường), [`docs/SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) (ước lượng tải, SLO, lộ trình mở rộng).
 
 ## 3. Công nghệ
 
@@ -308,7 +310,7 @@ SEED_ON_EMPTY_DB=true COMPOSE_PROFILES=ingest pnpm dev
 - Camera và định vị của trình duyệt cần ngữ cảnh an toàn (HTTPS hoặc `localhost`): trên HTTP IP LAN, kiểm bằng APK.
 
 ### Prototype (sprint 1.5)
-Các màn chưa dựng thật (Threads, sổ điểm, chấm bài…) vẫn là bản mô phỏng của sprint 1.5 (`frontend/src/mock/`), được thay dần bằng màn thật theo từng sprint (D51). Kịch bản đi trọn: [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md).
+Các màn chưa dựng thật (Threads, sổ điểm, chấm bài…) vẫn là bản mô phỏng của sprint 1.5 (`frontend/src/mock/`), được thay dần bằng màn thật theo từng sprint (D51). Kịch bản đi trọn: [`docs/DEMO_SCRIPT.md`](DEMO_SCRIPT.md).
 
 ## 6. Kiểm thử và CI
 
@@ -333,7 +335,7 @@ Quản trị viên đầu tiên (không có route HTTP tạo ADMIN; mật khẩu
 printf '%s\n' '…' | docker compose -p edupilot exec -T gateway /gateway admin create --email admin@edupilot.local --name "Quản trị"   # stack đang chạy; mật khẩu qua stdin
 ```
 
-CI (`.github/workflows/ci.yml`, runner `ubuntu-24.04`) chạy job **Go** (`go vet` hai bộ tag, `golangci-lint`, `sqlc diff`, `go test -race -tags testroutes`) và **Frontend** (lint, build, `ui-antipatterns.sh`, Playwright gồm ảnh mốc và axe, Lighthouse CI) trên mọi push và pull request; không đụng `legacy/`, không dùng secret, không gọi LLM thật (provider `fake` + bản ghi replay). Ảnh mốc Playwright sinh trong image `mcr.microsoft.com/playwright` để khớp CI. Số đo nền của bản Go: [`benchmarks/reports/pg-baseline.md`](benchmarks/reports/pg-baseline.md).
+CI (`.github/workflows/ci.yml`, runner `ubuntu-24.04`) chạy job **Go** (`go vet` hai bộ tag, `golangci-lint`, `sqlc diff`, `go test -race -tags testroutes`) và **Frontend** (lint, build, `ui-antipatterns.sh`, Playwright gồm ảnh mốc và axe, Lighthouse CI) trên mọi push và pull request; không đụng `legacy/`, không dùng secret, không gọi LLM thật (provider `fake` + bản ghi replay). Ảnh mốc Playwright sinh trong image `mcr.microsoft.com/playwright` để khớp CI. Số đo nền của bản Go: [`benchmarks/reports/pg-baseline.md`](../benchmarks/reports/pg-baseline.md).
 
 ### Smoke hồi quy toàn bộ ca cũ (sprint 11)
 Trước Gate P10, các phiên QC hồi quy chạy lại test case của **mọi sprint đã gộp** (1 → 10.8, kèm lượt OpenCode Go) trên đầu nhánh `sprint/11-p10-eval`, trên stack riêng (`ep-r` và các stack `ep-*` khác, không ghi lên demo). Nhãn mỗi ca: `P` đạt, `F` trượt, `K` không kiểm được với đúng một trong ba lý do (thiết bị không có, cần người thật, ngoài phạm vi đồ án), `D` lỗi thời vì spec đã đổi hợp lệ (ghi mã đề xuất), `N` / `M` / `X` chưa chạy (ghi lý do). Quy ước đầy đủ ở dòng đầu mỗi `smoke-*.md`. Lỗi tìm thấy được sửa trên nhánh `fix/…` riêng; QC chạy lại đúng ca gốc trên bản sửa rồi mới đóng.
@@ -353,7 +355,7 @@ Kết quả nằm trên nhánh **`qc2/regression`** (không gộp vào `main`), 
 
 ## 7. Luật bất biến
 
-Tóm tắt; bản đầy đủ và có hiệu lực là [`CLAUDE.md`](CLAUDE.md).
+Tóm tắt; bản đầy đủ và có hiệu lực là [`CLAUDE.md`](../CLAUDE.md).
 
 1. Go sở hữu nghiệp vụ và AI; không service Python.
 2. Danh tính lấy từ JWT — tool của agent không nhận MSSV/user id từ LLM.
@@ -369,23 +371,23 @@ Tóm tắt; bản đầy đủ và có hiệu lực là [`CLAUDE.md`](CLAUDE.md)
 
 | File | Nội dung |
 | --- | --- |
-| [`docs/PRD.md`](docs/PRD.md) | Yêu cầu, module M0–M15, tiêu chí nghiệm thu, mục tiêu G1–G8 |
-| [`docs/FLOWS.md`](docs/FLOWS.md) | 20 luồng end-to-end F1–F19 (thêm F7b), cả nhánh lỗi |
-| [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) | Thành phần, lược đồ dữ liệu, REST, provider LLM, env, kiểm thử |
-| [`docs/SYSTEM_DESIGN.md`](docs/SYSTEM_DESIGN.md) | Tải T1, nút cổ chai, SLO, lộ trình mở rộng |
-| [`docs/DECISIONS.md`](docs/DECISIONS.md) | Nhật ký quyết định D1–D62 |
-| [`docs/design/DESIGN.md`](docs/design/DESIGN.md), [`docs/UX.md`](docs/UX.md) | Hệ thiết kế "Red Thread / Academic Instrument" + panel có kỷ luật (D59), hợp đồng từng route, luật UX |
-| [`docs/phases/`](docs/phases/) | Backlog kỹ thuật: P0, PG, PU, P1–P10, PR — lát việc + cổng nghiệm thu |
-| [`docs/specs/`](docs/specs/) | User story + SRS theo feature (BA viết) |
-| [`docs/sprints/`](docs/sprints/) | Kế hoạch, handoff, test case, QC report, góp ý, báo cáo từng sprint |
-| [`docs/thesis-notes/`](docs/thesis-notes/) | Nguyên liệu luận văn theo sprint |
-| [`docs/research/`](docs/research/) | Báo cáo nghiên cứu công nghệ / hạ tầng có PoC (vai Research) |
-| [`docs/DEMO_SCRIPT.md`](docs/DEMO_SCRIPT.md) | Kịch bản demo bảo vệ 15 phút |
-| [`docs/PROGRESS.md`](docs/PROGRESS.md) | Đang ở đâu, nợ gì |
+| [`docs/PRD.md`](PRD.md) | Yêu cầu, module M0–M15, tiêu chí nghiệm thu, mục tiêu G1–G8 |
+| [`docs/FLOWS.md`](FLOWS.md) | 20 luồng end-to-end F1–F19 (thêm F7b), cả nhánh lỗi |
+| [`docs/ARCHITECTURE.md`](ARCHITECTURE.md) | Thành phần, lược đồ dữ liệu, REST, provider LLM, env, kiểm thử |
+| [`docs/SYSTEM_DESIGN.md`](SYSTEM_DESIGN.md) | Tải T1, nút cổ chai, SLO, lộ trình mở rộng |
+| [`docs/DECISIONS.md`](DECISIONS.md) | Nhật ký quyết định D1–D62 |
+| [`docs/design/DESIGN.md`](design/DESIGN.md), [`docs/UX.md`](UX.md) | Hệ thiết kế "Red Thread / Academic Instrument" + panel có kỷ luật (D59), hợp đồng từng route, luật UX |
+| [`docs/phases/`](phases/) | Backlog kỹ thuật: P0, PG, PU, P1–P10, PR — lát việc + cổng nghiệm thu |
+| [`docs/specs/`](specs/) | User story + SRS theo feature (BA viết) |
+| [`docs/sprints/`](sprints/) | Kế hoạch, handoff, test case, QC report, góp ý, báo cáo từng sprint |
+| [`docs/thesis-notes/`](thesis-notes/) | Nguyên liệu luận văn theo sprint |
+| [`docs/research/`](research/) | Báo cáo nghiên cứu công nghệ / hạ tầng có PoC (vai Research) |
+| [`docs/DEMO_SCRIPT.md`](DEMO_SCRIPT.md) | Kịch bản demo bảo vệ 15 phút |
+| [`docs/PROGRESS.md`](PROGRESS.md) | Đang ở đâu, nợ gì |
 
 ## 9. Quy trình làm việc: đội agent và sprint
 
-Một người (chủ dự án) và các phiên agent, giao tiếp qua file trong repo ([`docs/team/`](docs/team/)); đến sprint 11 có mười một phiên: `pm`, `ba`, `writer`, hai Tech Lead (`techlead-dd` nghiên cứu, `techlead-ui` giao diện) và ba cặp dev / QC. Các phiên chạy trong bộ chia terminal (herdr, từ 16/11 là Tern) và nhắn nhau chỉ để đánh thức; nội dung việc luôn nằm trong tệp. Mọi vai đọc [`docs/team/CONTEXT.md`](docs/team/CONTEXT.md) trước khi làm. Sau mỗi lượt test, agent chạy `docker volume prune -f`; PM dọn sâu Docker khi đóng sprint.
+Một người (chủ dự án) và các phiên agent, giao tiếp qua file trong repo ([`docs/team/`](team/)); đến sprint 11 có mười một phiên: `pm`, `ba`, `writer`, hai Tech Lead (`techlead-dd` nghiên cứu, `techlead-ui` giao diện) và ba cặp dev / QC. Các phiên chạy trong bộ chia terminal (herdr, từ 16/11 là Tern) và nhắn nhau chỉ để đánh thức; nội dung việc luôn nằm trong tệp. Mọi vai đọc [`docs/team/CONTEXT.md`](team/CONTEXT.md) trước khi làm. Sau mỗi lượt test, agent chạy `docker volume prune -f`; PM dọn sâu Docker khi đóng sprint.
 
 | Vai | Việc | Sửa được |
 | --- | --- | --- |
@@ -443,8 +445,8 @@ flowchart LR
 | 10.8 | ✅ Xong | M5 | Điểm danh tự phục vụ: QR xoay vòng + mã ngắn, cờ nghi điểm danh hộ, app Android có khoá thiết bị |
 | 11 | ✅ Xong | P10 | Quan sát AI + nhật ký quản trị (F16), báo cáo lỗ hổng kiến thức (F17), đánh giá E1–E6, smoke hồi quy toàn bộ ca cũ (mục 6), thêm OpenCode Go, **Gate P10**: chạy `docs/DEMO_SCRIPT.md` trên demo dựng lại (lượt 2: 44 đạt, 3 trượt, 4 chưa kiểm, `gate-p10-demo.md`) → **vạch bảo vệ** |
 
-Chi tiết ghép phase, cổng và mục cắt được khi trễ: [`docs/sprints/ROADMAP.md`](docs/sprints/ROADMAP.md).
+Chi tiết ghép phase, cổng và mục cắt được khi trễ: [`docs/sprints/ROADMAP.md`](sprints/ROADMAP.md).
 
 ## 11. Vì sao viết mới
 
-Đọc mã Project III ([`docs/thesis-notes/legacy-perf.md`](docs/thesis-notes/legacy-perf.md)) cho thấy hệ cũ chậm vì **thiết kế**, không vì ngôn ngữ: mỗi câu hỏi gọi LLM 2–6 lần nối tiếp trước khi hiện chữ đầu (tạo thread kèm AI: 6 lần, 4 lần là cùng một phép phân loại), danh sách thread N+1, DB đặt xa, trích tài liệu chạy chung tiến trình với chat, sáu runtime trong một container CPU yếu. Các quyết định D45 (viết mới), D46 (chỉ Go), D47 (luật tốc độ), D48 (phiên bản nền) trả lời trực tiếp từng nguyên nhân.
+Đọc mã Project III ([`docs/thesis-notes/legacy-perf.md`](thesis-notes/legacy-perf.md)) cho thấy hệ cũ chậm vì **thiết kế**, không vì ngôn ngữ: mỗi câu hỏi gọi LLM 2–6 lần nối tiếp trước khi hiện chữ đầu (tạo thread kèm AI: 6 lần, 4 lần là cùng một phép phân loại), danh sách thread N+1, DB đặt xa, trích tài liệu chạy chung tiến trình với chat, sáu runtime trong một container CPU yếu. Các quyết định D45 (viết mới), D46 (chỉ Go), D47 (luật tốc độ), D48 (phiên bản nền) trả lời trực tiếp từng nguyên nhân.

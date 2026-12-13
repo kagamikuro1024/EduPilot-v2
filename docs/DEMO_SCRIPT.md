@@ -1,6 +1,6 @@
 # Kịch bản demo bảo vệ — 15 phút
 
-Phiên bản 2 · 2026-11-15 · Luồng: `FLOWS.md` F2 → F3 → F5 → F7 (điểm danh bằng mã QR, sprint 10.8) → F9 → F10 → F17 (`/insights` thật) → nhật ký quản trị (`/admin/audit`) · Lớp trình bày: **761987** · Seed: `README.md` mục 5, `ARCHITECTURE.md` mục 9
+Phiên bản 2 · 2026-11-15 · Luồng: `FLOWS.md` F2 → F3 → F5 → F7 (điểm danh bằng mã QR, sprint 10.8) → F9 → F10 → F17 (`/insights` thật) → nhật ký quản trị (`/admin/audit`) · Lớp trình bày: **761987** · Seed: `DEVELOPMENT.md` mục 5, `ARCHITECTURE.md` mục 9
 
 Câu hỏi còn mở: `docs/specs/FEAT-demo-script/QUESTIONS.md` (Q1–Q9). «Lớp 1» ở các bảng dưới = lớp 761987, «lớp 2» = 761988.
 
@@ -31,7 +31,7 @@ Giới hạn cứng: kịch bản chính **≤ 13:30**, dự trữ **≥ 1:30**.
 
 | # | Việc | Lệnh / nơi làm | Kiểm |
 | --- | --- | --- | --- |
-| 1 | Dựng stack trên DB trống, seed tự chạy | `SEED_ON_EMPTY_DB=true COMPOSE_PROFILES=ingest pnpm dev` (terminal riêng; ≈ 10 phút, `README.md` 5.2) | `pnpm dev:status`: mọi service healthy; `https://localhost` đăng nhập được; `http://localhost:8025` mở được |
+| 1 | Dựng stack trên DB trống, seed tự chạy | `SEED_ON_EMPTY_DB=true COMPOSE_PROFILES=ingest pnpm dev` (terminal riêng; ≈ 10 phút, `DEVELOPMENT.md` 5.2) | `pnpm dev:status`: mọi service healthy; `https://localhost` đăng nhập được; `http://localhost:8025` mở được |
 | 2 | Chọn tầng chạy: LLM thật (9router) hay bản ghi sẵn (mục 5) | `/settings/llm`; 9router bật: `curl -s http://127.0.0.1:20128/v1/models` | Gửi câu D1 thử một lần, xem có trả lời |
 | 3 | **Làm ĐẦU TIÊN (trước #4–#11): bài chấm cần ≈ 12–13 phút** (đo 25/11: 22 bài, LLM giả, xếp hàng, worker chấm lần lượt; LLM thật có thể lâu hơn). Tạo kết quả chấm nháp cho Bài tập 03 lớp 761987 (chưa công bố); không thể làm trong lúc trình bày | Giảng viên chạy "Chấm tất cả" cho Bài tập 03 ở `/grading`; làm các việc #4–#11 trong lúc chờ | Đủ 22 bài có kết quả; bài của Sinh viên B ở trạng thái nháp, có cờ "cần xem kỹ" (trong hàng chờ, không nhất thiết ở đầu danh sách) |
 | 4 | Có báo cáo lỗ hổng kiến thức ở cả hai lớp (không chờ nền trong lúc trình bày). **Sau seed trong ngày (#5), sinh sẵn báo cáo «30 ngày» cho CẢ HAI lớp.** **Tạo MỚI sau khi triển khai mã hiện tại**: báo cáo sinh bằng mã cũ trả 404 (P-11-34, `payload.schema` < 2) | Giảng viên, từng lớp, `/insights` → `Tạo báo cáo mới` | **Embedding THẬT** (OpenCode Go, `qwen3-embedding-8b`) và đặt tên chủ đề bằng `deepseek-v4.1-flash` (route `INSIGHT` / `EMBEDDING` ở `/settings/llm`): với embedding giả báo cáo vô nghĩa (đã kiểm 25/11). Chọn khoảng **«30 ngày»** (đo 25/11: xếp đầu «chủ đề về quy chế / học vụ» 6 sinh viên · 7 câu và «chủ đề về mã độc tống tiền» 5 sinh viên · 7 câu, có câu mẫu); «14 ngày» thì dữ liệu seed thưa, chủ đề A / B không đứng đầu. **Sinh báo cáo TRƯỚC buổi trình bày** (mỗi lớp tối đa 3 lượt / giờ: không bấm thừa); báo cáo đã sinh mở lại không cần mạng. Tên chủ đề do LLM đặt nên **không đọc cứng tên**; nói «chủ đề về quy chế / học vụ» và «chủ đề về mã độc tống tiền». Lớp 761988: chủ đề TCP / UDP (C) đứng đầu chỉ khi lớp có câu hỏi seed (0 câu → seed cũ, chạy lại seed) `[CHƯA KIỂM]`. Không có embedding thật (tầng 2 / 3) → bỏ Bước 7 hoặc phát video; P-11-114 |
@@ -195,7 +195,7 @@ Ba tầng, đi từ trên xuống. Người trình bày (chủ dự án) quyết
 
 | Tầng | Khi nào dùng | Bật ở đâu, thế nào | Mất gì |
 | --- | --- | --- | --- |
-| 1. LLM thật | Mặc định khi 9router chạy | Nhà cung cấp «9router» đang bật ở `/settings/llm` (`README.md` 5.3) | – |
+| 1. LLM thật | Mặc định khi 9router chạy | Nhà cung cấp «9router» đang bật ở `/settings/llm` (`DEVELOPMENT.md` 5.3) | – |
 | 2. Bản ghi sẵn (nhà cung cấp giả) | 9router hoặc mạng lỗi lúc chuẩn bị, hoặc một bước LLM lỗi / chậm quá 2 lần liên tiếp | Admin `/settings/llm` → công tắc «Đang bật» của nhà cung cấp thật sang **tắt** (nạp lại ≤ 60 s, không dựng lại container). Không còn nhà cung cấp bật thì gateway dùng nhà cung cấp giả của `.env.local` (`LLM_PROVIDER=fake`) | Câu trả lời chat là bản giả, ít tự nhiên; chấm bài / quy chế dùng bản ghi sẵn nên giống thật |
 | 3. Video quay sẵn | Stack không lên, hoặc tầng 2 cũng lỗi | Mở file video trên laptop (bản sao trên USB), nhảy tới chương của bước đang dở | Không tương tác được |
 

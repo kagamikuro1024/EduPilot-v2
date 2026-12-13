@@ -14,7 +14,7 @@ Từ 2026-11-25 Mac không chạy Docker (lệnh chủ dự án); stack demo `ed
 ## LLM trên VPS
 
 - Đổi tuyến (UI hay API) có hiệu lực ở gateway sau ≤ ~40 s (đo trên VPS 25/11; cơ chế: `ep:llm:reload` pub/sub + thăm dò 60 s). Đợi rồi mới kiểm.
-- Tuyến không nhận chuỗi rỗng (`422 ROUTE_INVALID`). Đưa một tác vụ về bản giả: xoá hàng của tác vụ đó trong `llm_task_routes` (`deploy/dc exec -T postgres psql -U edupilot -d edupilot -c "delete from llm_task_routes where task = '<TASK>'"`), rồi đợi lần thăm dò 60 s hoặc tạo lại `gateway` và `worker`. Chi tiết: `README.md` mục 5.3.
+- Tuyến không nhận chuỗi rỗng (`422 ROUTE_INVALID`). Đưa một tác vụ về bản giả: xoá hàng của tác vụ đó trong `llm_task_routes` (`deploy/dc exec -T postgres psql -U edupilot -d edupilot -c "delete from llm_task_routes where task = '<TASK>'"`), rồi đợi lần thăm dò 60 s hoặc tạo lại `gateway` và `worker`. Chi tiết: `docs/DEVELOPMENT.md` mục 5.3.
 - `scripts/check-knowledge-seed.mjs` chỉ tất định khi chữ OCR của tài liệu seed khớp bản ghi (tạo trên Mac arm64); trên VPS amd64 chữ OCR có thể khác nên kết quả có thể lệch (dev báo qua PM 25/11).
 
 Quy trình đo LLM thật: `benchmarks/README.md` mục "LLM thật" và `benchmarks/real-llm/README.md`.
