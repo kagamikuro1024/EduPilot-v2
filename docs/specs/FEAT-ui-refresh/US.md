@@ -113,6 +113,7 @@ Cỡ L · PR-02
 - AC3 (chưa có lớp). PR-02 sửa thành phần dùng chung theo 6.1. Từng PR của màn kiểm các trạng thái 6.1 trên màn đó.
 - AC4 (ngày giờ). Cùng mục đích, cùng cách định dạng, kể cả khi máy ở múi giờ khác. `ExamTake` chỉ hiện giờ Việt Nam ở cảnh báo sắp đóng; lịch và hạn dùng `formatFull`, việc đã xảy ra dùng `formatWhen`, ngày lịch không dịch ngày. Kiểm theo 4.2.
 - AC5 (không vỡ chỗ cũ). Xoá `bareMobile`, `barePanel`, `noDot` và `Switch.description`, gồm đường chuyển tiếp và nơi gọi trong PR-02. Khung chat bỏ hẳn ở PR-13. Không để lại prop vô tác dụng.
+- AC6 (menu trong bảng). Tài liệu, Người dùng và Lớp học chỉ có một hàng: menu không bị khung cắt, tự lật khi thiếu chỗ. Mở và chọn bằng phím; Esc đóng và trả focus về nút mở (P-11-233).
 
 ### US-UIR-03: Hàng nào bấm được thì nhìn là biết, và bấm được bằng mọi cách
 Cỡ L · PR-03
@@ -132,31 +133,32 @@ Cỡ M · PR-04 · làm trước Sprint 12
 ### US-UIR-05: Giảng viên điểm danh một lượt, nút việc tiếp theo luôn ở cùng chỗ
 Cỡ M · PR-05
 - AC1. S05-1…S05-6 và bảng năm trạng thái đạt ở 1440 và 390.
-- AC2 (một nút chính). Given mỗi trạng thái của buổi Then có nhiều nhất một nút đỏ trên màn.
+- AC2 (một nút chính). Mỗi trạng thái của buổi có tối đa một nút hành động chính; không đếm các ô chọn đỏ trong lưới (P-11-225).
 - AC3 (60 giây). US-UX91-12 AC10 vẫn đạt: 30 sinh viên, 2 vắng, 375 px, dưới 60 giây.
 - AC4 (bàn phím). Phím 1–4, `P`, mũi tên như trước. Ở 375 px, dùng Tab và mũi tên tới hàng cuối, thanh đáy không che ô đang focus.
 - AC5 (mất mạng, xung đột). US-UX91-12 AC7, AC8 không đổi.
-- AC6 (lưu và mở vòng). Lưu thủ công khi chưa có vòng vẫn mở được vòng đầu; đóng xong mở được vòng tiếp. «Đã lưu» chỉ thay nút «Lưu điểm danh».
+- AC6 (lưu và mở vòng). Ở 375 px, lúc đang lưu, chờ mạng hoặc vừa lưu vẫn có «Mở điểm danh» nếu chưa mở vòng đầu. Sau khi đóng, mở vòng tiếp theo từ «⋯» nếu chưa hết lượt. «Đã lưu» chỉ thay nút «Lưu điểm danh» (P-11-224, P-11-225).
 
 ### US-UIR-06: Sinh viên mở Luyện đề là biết nên bấm gì
 Cỡ M · PR-06
 - AC1. S06-1…S06-7 đạt.
-- AC2 (nút chính). Có lượt dở hoặc khuyến nghị hợp lệ thì đúng một nút chính; không có cả hai thì không có nút chính. Chủ đề thiếu câu không có nút khoá. Số trong nhãn nhìn, nhãn đọc và yêu cầu tạo lượt bằng số câu sẽ tạo.
+- AC2 (nút chính). Ở tab «Theo chủ đề», có lượt dở hoặc khuyến nghị hợp lệ thì có đúng một nút chính; không có cả hai thì không có nút chính. Chủ đề 4 câu không bấm được, chủ đề 5 câu tạo lượt 5 câu. Số trong nhãn nhìn, nhãn đọc và yêu cầu tạo lượt giống nhau. Sang «Thi thử», «Bắt đầu» là nút chính duy nhất khi dùng được, vẫn có lối tiếp tục lượt dở (P-11-226).
 - AC3 (đang gửi). Bấm đúp hoặc kích hoạt bằng phím khi đang gửi không tạo thêm lượt; giữ một yêu cầu tạo.
+- AC4 (lượt dở khi hết chủ đề). Máy chủ trả lượt dở nhưng không còn chủ đề: vẫn có «Tiếp tục»; chỉ vùng chọn lượt mới báo «Giảng viên chưa mở câu hỏi» (P-11-227).
 
 ### US-UIR-07: Giảng viên đổi cài đặt lớp mà không phải nhớ bấm lưu
 Cỡ M · PR-07
 - AC1. S07-1…S07-12 đạt.
-- AC2 (gộp và rời trang). Giữ PUT đầu, đổi ba mục cùng `/settings`: yêu cầu kế gộp ba thay đổi và dùng version vừa nhận. Đổi màn trong ứng dụng chờ ghi xong mới đi; tải lại hay rời trình duyệt lúc còn thay đổi phải hỏi xác nhận. Không khôi phục nháp nếu người dùng vẫn chọn rời.
+- AC2 (gộp và rời trang). Giữ PUT đầu, đổi ba mục cùng `/settings`: yêu cầu kế gộp ba thay đổi và dùng version vừa nhận. «Học từ lần sửa» giữ API riêng và «Hoàn tác». Vừa gõ nháp hợp lệ rồi đổi màn hoặc đổi lớp: lưu vào lớp cũ trước khi đi. Lỗi hoặc nháp sai thì ở lại. Tải lại hay rời trình duyệt lúc còn thay đổi phải hỏi xác nhận, không khôi phục nháp nếu vẫn chọn rời (P-11-229).
 - AC3 (giá trị sai). Nhập sĩ số «abc» lúc tên miền đang lưu: báo lỗi tại ô, không gửi sĩ số sai. Khi trả `200` hoặc `409`, giữ «abc» và focus nếu người dùng vẫn ở ô đó; GET giữ nguyên sĩ số.
-- AC4 (máy chủ từ chối). Khi trả `422` hoặc `500`, dòng lưu lỗi báo «Chưa lưu được» và quay về giá trị cũ; không bỏ nháp hay đổi focus ở dòng khác.
+- AC4 (máy chủ từ chối). `422`/`500`: dòng lưu lỗi báo «Chưa lưu được» và quay về giá trị cũ. `409 VERSION_CONFLICT`: dùng lối ở S07-4; riêng mục tham gia, chỉ áp lựa chọn vào trường xung đột. `409` nghiệp vụ: giữ lý do và điều kiện khoá, không tự gửi lại. Các nhánh đều giữ nháp và focus ở dòng khác (P-11-228).
 
 ### US-UIR-08: Quản trị đọc nhật ký mà không cần biết mã
 Cỡ M · PR-08
 - AC1. S08-1…S08-7 đạt.
-- AC2 (mã lạ). Given một dòng có `entity` và `action` chưa có trong bảng Then hiện nguyên mã, không trống, không lỗi.
+- AC2 (mã lạ). Quản trị thấy nguyên mã nếu `entity` không có nhãn hoặc `action` không khớp cả mã đầy đủ lẫn hậu tố. Không để trống (P-11-232).
 - AC3 (không lộ thêm). Given phản hồi của API Then giao diện không hiện gì ngoài các trường đang hiện.
-- AC4 (lọc và xem giờ). A → B → A khi dữ liệu A còn mới chỉ phát một GET cho B; hàng không có ID người thao tác không có mục lọc theo người. Xem giờ đủ giây được bằng bàn phím và cảm ứng.
+- AC4 (lọc và xem giờ). Đổi khoảng thời gian hoặc đổi đối tượng/người A → B → A: nếu A còn mới trong 60 giây và B chưa có dữ liệu, chỉ có một GET và một `VIEW_LIST` cho B. Hàng không có ID người thao tác không có mục lọc theo người. Dùng Tab hoặc chạm để xem giờ Việt Nam đủ giây, không mở lọc (P-11-231, P-11-232).
 
 ### US-UIR-09: Mở ứng dụng là thấy việc nào làm trước
 Cỡ L · PR-09
