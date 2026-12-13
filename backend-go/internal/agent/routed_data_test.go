@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"strings"
 	"testing"
@@ -444,6 +445,73 @@ func TestD2aDecisionDeadlineIncludesMetadata(t *testing.T) {
 	require.Equal(t, IntentCourseQA, got.Intent, "80 ms mục lục + 760 ms Jev vượt 800 ms")
 	require.EqualValues(t, 1, ctl.Decisions())
 	require.EqualValues(t, 1, r.embeds.Load())
+}
+
+// Nhả FAST thật sau khi context chọn đường đã hết để kiểm chính Analyzer, không dựa vào việc Gateway tự hủy.
+type returnAfterRouteDeadline struct {
+	Decider
+	finished chan struct{}
+}
+
+func (d returnAfterRouteDeadline) Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, policy llm.Policy, fallback llm.Fallback, failed llm.Verdict) (llm.Verdict, llm.Path) {
+	<-ctx.Done()
+	defer close(d.finished)
+	return d.Decider.Cascade(context.WithoutCancel(ctx), gate, req, policy, fallback, failed)
+}
+
+func TestD2aKeepsOnlyTimelyJevAcrossSlowEmbedding(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		late bool
+		want Intent
+	}{
+		{"100 ms trong hạn, nhúng mất hơn một giây", false, IntentUpcoming},
+		{"FAST đến muộn, nhúng mất hơn một giây", true, IntentCourseQA},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := newRig(t, true, 3)
+			const q = "Giao thức TCP truyền tin qua mạng như thế nào?"
+			ctl := fake.NewController(fake.Settings{DecisionP50: 100 * time.Millisecond, DecisionP95: 100 * time.Millisecond})
+			ctl.AddDecision("Câu này: "+q, "duong", fake.DecisionRecord{Choice: "LICH", Probabilities: map[string]float64{"LICH": .99}})
+			r.a.An.Decider = llmtest.Gateway(ctl, r.tc.CourseID, llm.GateRouting)
+			var finished chan struct{}
+			if tc.late {
+				finished = make(chan struct{})
+				r.a.An.Decider = returnAfterRouteDeadline{Decider: r.a.An.Decider, finished: finished}
+			}
+			var logs bytes.Buffer
+			r.a.An.Log = newLog(&logs)
+			r.a.An.Embed = func(ctx context.Context, _ string) ([]float32, error) {
+				r.embeds.Add(1)
+				timer := time.NewTimer(1200 * time.Millisecond)
+				defer timer.Stop()
+				select {
+				case <-ctx.Done():
+					return nil, ctx.Err()
+				case <-timer.C:
+				}
+				if finished != nil {
+					select {
+					case <-ctx.Done():
+						return nil, ctx.Err()
+					case <-finished:
+					}
+				}
+				return []float32{0, 1, 0, 0, 0, 0, 0, 0}, nil
+			}
+			ctx, cancel := context.WithTimeout(t.Context(), 4*time.Second)
+			defer cancel()
+			got, err := r.a.An.Analyze(ctx, r.tc, q)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got.Intent)
+			require.EqualValues(t, 1, r.embeds.Load())
+			require.EqualValues(t, 1, ctl.Decisions())
+			require.Contains(t, logs.String(), "chọn đường chat xong")
+			require.Contains(t, logs.String(), `"duration_ms":`)
+			require.NotContains(t, logs.String(), q)
+		})
+	}
 }
 
 func useRoute(t *testing.T, r *rig, input, label string) *fake.Controller {

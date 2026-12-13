@@ -65,7 +65,15 @@ func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) 
 }
 
 // analyze: followUp = câu nối tiếp của câu trước; không nhúng câu đứng riêng vì truy xuất sẽ dùng câu ghép.
-func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, followUp bool) (Classification, error) {
+func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, followUp bool) (out Classification, err error) {
+	var usedJev bool
+	if in.RoutingReady && a.Log != nil {
+		start := time.Now()
+		defer func() {
+			a.Log.InfoContext(ctx, "chọn đường chat xong", "duration_ms", time.Since(start).Milliseconds(),
+				"intent", out.Intent, "used_jev", usedJev, "ok", err == nil, "trace_id", tc.TraceID)
+		}()
+	}
 	text := in.Text
 	intent := DetectIntent(text)
 	var routed chan routing
@@ -86,7 +94,14 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		}
 		dctx, cancel = context.WithTimeout(dctx, 800*time.Millisecond)
 		routed = make(chan routing, 1)
-		go func(ch chan routing) { ch <- a.routeDecision(dctx, tc, in) }(routed)
+		go func(decisionCtx context.Context, ch chan<- routing) {
+			defer close(ch)
+			got := a.routeDecision(decisionCtx, tc, in) // gồm cả kiểm tra riêng tư sau Jev
+			deadline, _ := decisionCtx.Deadline()
+			if decisionCtx.Err() == nil && time.Now().Before(deadline) {
+				ch <- got
+			}
+		}(dctx, routed)
 	}
 	var embed func(context.Context) ([]float32, error)
 	if a.Embed != nil && !intent.direct() && !followUp { // câu trả lời dựng thẳng và tìm theo từ khoá không cần vectơ
@@ -99,7 +114,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	if err != nil {
 		return Classification{}, fmt.Errorf("agent: phân loại: %w", err)
 	}
-	out := Classification{Class: res, Vec: vec, Intent: intent}
+	out = Classification{Class: res, Vec: vec, Intent: intent}
 	for _, r := range res.Reasons {
 		switch r {
 		case privacy.ReasonPIIMSSV, privacy.ReasonPIIEmail, privacy.ReasonPIIPhone, privacy.ReasonPIICCCD, privacy.ReasonPIIName:
@@ -139,24 +154,36 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	out.Extra = extraPersonal(text, out.Intent)
 	launch() // không nhúng (mẫu cá nhân / câu ngắn / nối tiếp) vẫn có thể cần decision
 	if routed != nil {
-		select {
-		case got := <-routed:
-			switch {
-			case got.intent == "" || dctx.Err() != nil:
-				// Lỗi, quá hạn hoặc nhãn dưới ngưỡng: không thay luật hay sàn truy xuất.
-			case got.intent == IntentOtherPerson:
-				out.Intent, out.OtherPerson = got.intent, true
-				out.Extra = nil
-			case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
-				// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
-			default:
-				out.Intent, out.routing = got.intent, got
-				out.Extra = extraPersonal(text, out.Intent)
-			}
-		case <-dctx.Done():
+		got := receiveRouting(dctx, routed)
+		switch {
+		case got.intent == "" || ctx.Err() != nil:
+			// Lỗi, quá hạn hoặc nhãn dưới ngưỡng: không thay luật hay sàn truy xuất.
+		case got.intent == IntentOtherPerson:
+			out.Intent, out.OtherPerson, usedJev = got.intent, true, true
+			out.Extra = nil
+		case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
+			// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
+		default:
+			out.Intent, out.routing, usedJev = got.intent, got, true
+			out.Extra = extraPersonal(text, out.Intent)
 		}
 	}
 	return out, nil
+}
+
+func receiveRouting(ctx context.Context, results <-chan routing) routing {
+	select {
+	case got := <-results:
+		return got
+	case <-ctx.Done():
+		// Nhúng có thể mất hơn 800 ms; dùng nhãn đã gửi đúng hạn trước đó.
+		select {
+		case got := <-results:
+			return got
+		default:
+			return routing{}
+		}
+	}
 }
 
 // RoutingEnabled kiểm cùng công tắc có hiệu lực cho việc đọc lịch sử và quyết định.
