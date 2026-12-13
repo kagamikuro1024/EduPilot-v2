@@ -154,7 +154,7 @@ func isSelfDeclaration(runeStart int, runes []rune) bool {
 // smalltalk: (A) có từ xã giao và MỌI từ còn lại là từ đệm — không giới hạn độ dài; hoặc (B) tin ≤ 12 ký tự không khớp từ khoá intent nào (Q-QC-P3-04-8).
 func smalltalk(text, folded string) bool {
 	// (B) rào chắn của dev (ngoài chữ BA, ghi ở handoff): câu hỏi ngắn ("TCP là gì ạ") vẫn đi truy xuất, không rơi vào SMALLTALK
-	if utf8.RuneCountInString(strings.TrimSpace(text)) <= 12 && !reQuestion.MatchString(folded) && !strings.Contains(text, "?") {
+	if utf8.RuneCountInString(strings.TrimSpace(text)) <= 12 && !reQuestion.MatchString(folded) && !strings.Contains(text, "?") && !reRefer.MatchString(folded) {
 		return true // tới đây đã không khớp intent nào ở trên
 	}
 	if !reGreet.MatchString(folded) {

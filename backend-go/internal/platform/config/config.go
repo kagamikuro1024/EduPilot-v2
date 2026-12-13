@@ -256,6 +256,8 @@ type Config struct {
 	RegressionExportAllowed bool            // REGRESSION_EXPORT_ALLOWED
 	ThreadSuggestMin        float64         // THREAD_SUGGEST_MIN (cosine)
 	ThreadSuggestRPM        int             // THREAD_SUGGEST_RPM
+	RagSimFloor             float64         // RAG_SIM_FLOOR (cosine)
+	RagSimCeil              float64         // RAG_SIM_CEIL (cosine)
 	QuestionHintsMinRejects int             // QUESTION_HINTS_MIN_REJECTS
 	QuestionHintsWindowDays int             // QUESTION_HINTS_WINDOW_DAYS
 
@@ -520,6 +522,10 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 	c.RegressionExportAllowed = l.boolean("REGRESSION_EXPORT_ALLOWED", false)
 	c.ThreadSuggestMin = l.rate("THREAD_SUGGEST_MIN", 0.80)
 	c.ThreadSuggestRPM = l.num("THREAD_SUGGEST_RPM", 30, 1, 100_000)
+	c.RagSimFloor, c.RagSimCeil = l.fraction("RAG_SIM_FLOOR", 0.25), l.fraction("RAG_SIM_CEIL", 0.65)
+	if c.RagSimFloor >= c.RagSimCeil {
+		l.bad("RAG_SIM_FLOOR", "phải nhỏ hơn RAG_SIM_CEIL")
+	}
 	c.QuestionHintsMinRejects = l.num("QUESTION_HINTS_MIN_REJECTS", 5, 1, 1000)
 	c.QuestionHintsWindowDays = l.num("QUESTION_HINTS_WINDOW_DAYS", 90, 1, 3650)
 
