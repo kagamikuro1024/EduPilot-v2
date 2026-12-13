@@ -32,7 +32,8 @@ if [ "${1:-}" = "--selftest" ]; then
     "Emoji làm icon chức năng|features/_selftest/q.tsx|export const Q = () => <button>🚀</button>;"
     "Token / bí mật ghi vào storage|features/_selftest/r.ts|export const r = () => localStorage.setItem(\"access_token\", \"x\");"
     "Tailwind / @theme|features/_selftest/s.css|@theme { --x: 1; }"
-    "Độ đậm ngoài 400, 500, 600|features/_selftest/weight.module.css|.w { font-weight: 700; }"
+    "Độ đậm ngoài 400, 500, 600|features/_selftest/weight.module.css|.w { font-weight:"$'\n'"700; }"
+    "Độ đậm ngoài 400, 500, 600|features/_selftest/weight-inherit.module.css|.w { font-weight: inherit; }"
     "Câu mô tả tĩnh dưới tiêu đề|features/_selftest/desc.tsx|export const D = () => <PageHeader title=\"x\" description=\"Câu giải thích rất dài nằm dưới tiêu đề của trang này đấy\" />;"
     "Panel lồng Panel (cùng tệp)|features/_selftest/nest.tsx|export const N = () => (<Panel"$'\n'"  aria-label=\"a\">"$'\n'"<Panel>x</Panel></Panel>);"
     "Khung tự đặt độ rộng|features/_selftest/w.module.css|.a { max-width: 840px; }"
@@ -215,7 +216,15 @@ out=$( { grep -rnE '<Demo[A-Z]' "$SRC" --include=*.tsx 2>/dev/null | grep -vE 'd
 report "Màn mô phỏng ngoài CourseGate" "$out"
 
 # 36: chỉ ba độ đậm của phông đang tải (SRS 3.3).
-out=$(grep -rnoE 'font-weight[[:space:]]*:[^;}]+' "$SRC" --include=*.css 2>/dev/null | grep -v 'features/landing/' \
-  | grep -vE 'font-weight[[:space:]]*:[[:space:]]*(400|500|600|inherit)[[:space:]]*(!important)?[[:space:]]*$' || true)
+out=$(find "$SRC" -type f -name '*.css' ! -path '*/features/landing/*' -exec perl -0777 -ne '
+  s{/\*.*?\*/}{$& =~ s/[^\n]/ /gr}gse;
+  while (/(?:^|[;{])\s*font-weight\s*:\s*([^;{}]*)/gi) {
+    my ($value, $offset) = ($1, $-[1]);
+    next if $value =~ /\A(?:400|500|600)(?:\s*!\s*important)?\s*\z/i;
+    my $line = 1 + (substr($_, 0, $offset) =~ tr/\n/\n/);
+    $value =~ s/\s+/ /g;
+    print "$ARGV:$line:font-weight: $value\n";
+  }
+' {} +)
 report "Độ đậm ngoài 400, 500, 600" "$out"
 exit $FAIL
