@@ -33,6 +33,7 @@
 
 @media (max-width: 719px) {
   .row { flex-wrap: wrap; gap: 0; }
+  .compact > .row .main { padding-block: var(--ep-space-3); }
   .action { width: 100%; padding: 0 var(--ep-space-2) var(--ep-space-4); }
   .row.inline { flex-wrap: nowrap; gap: var(--ep-space-2); }
   .row.inline .action { width: auto; padding: 0 var(--ep-space-2) 0 0; }

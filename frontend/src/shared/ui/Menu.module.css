@@ -52,5 +52,5 @@
 }
 .item:disabled { color: var(--ep-ink-3); cursor: not-allowed; }
 @media (hover: hover) and (pointer: fine) { .item:disabled:hover { background: transparent; } }
-.picked { font-weight: 600; }
+.picked { font-weight: 500; }
 .tick { margin-left: auto; }

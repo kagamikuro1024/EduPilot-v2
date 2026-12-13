@@ -88,7 +88,7 @@
 .demoMobile { display: none; }
 .scope { font-size: var(--ep-text-label); font-weight: 600; color: var(--ep-ink); }
 
-.courseBtn { display: inline-flex; align-items: center; gap: var(--ep-space-2); min-height: 36px; padding: 0 var(--ep-space-2); border: 0; border-radius: var(--ep-radius-sm); background: transparent; color: var(--ep-ink); font-size: var(--ep-text-label); font-weight: 600; max-width: 360px; min-width: 0; }
+.courseBtn { display: inline-flex; align-items: center; gap: var(--ep-space-2); min-height: 36px; padding: 0 var(--ep-space-2); border: 0; border-radius: var(--ep-radius-sm); background: transparent; color: var(--ep-ink); font-size: var(--ep-text-label); font-weight: 500; max-width: 360px; min-width: 0; }
 .courseBtn[aria-expanded="true"] { background: var(--ep-surface-subtle); }
 @media (hover: hover) and (pointer: fine) { .courseBtn:hover { background: var(--ep-surface-subtle); } }
 .courseBtn svg { width: 16px; height: 16px; color: var(--ep-ink-2); flex: none; }
@@ -128,7 +128,7 @@
 .iconBtn svg { width: 18px; height: 18px; }
 .unreadDot { position: absolute; top: 3px; right: 2px; display: grid; place-items: center; min-width: 18px; height: 18px; padding: 0 4px; border-radius: var(--ep-radius-pill); background: var(--ep-red); color: var(--ep-surface); border: 1.5px solid var(--ep-surface); font-size: var(--ep-text-meta); font-weight: 600; line-height: 1; }
 
-.profile { display: inline-flex; align-items: center; gap: var(--ep-space-2); height: 36px; padding: 0 var(--ep-space-2) 0 var(--ep-space-1); border: 1px solid var(--ep-rule); border-radius: var(--ep-radius-sm); background: var(--ep-surface); color: var(--ep-ink); font-size: var(--ep-text-label); font-weight: 600; }
+.profile { display: inline-flex; align-items: center; gap: var(--ep-space-2); height: 36px; padding: 0 var(--ep-space-2) 0 var(--ep-space-1); border: 1px solid var(--ep-rule); border-radius: var(--ep-radius-sm); background: var(--ep-surface); color: var(--ep-ink); font-size: var(--ep-text-label); font-weight: 500; }
 .profile[aria-expanded="true"] { border-color: var(--ep-ink-3); }
 @media (hover: hover) and (pointer: fine) { .profile:hover { border-color: var(--ep-ink-3); } }
 .profile svg { width: 14px; height: 14px; color: var(--ep-ink-2); }
