@@ -15,7 +15,7 @@ Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `QUESTIONS.md`
 | K4 | Sửa B-1, B-2 đã lên `main` (cùng chạm `thread/edit.go`) | đợt 1 |
 | K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |
 | K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
-| K7 | Jev chạy trên máy chủ thật, có trần riêng (việc 8b, C), và cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
+| K7 | Jev chạy trên máy chủ thật, có trần riêng (việc 8b, C) và cảnh báo 80 %, hết lượt (D2); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A2, A3, trần hệ thống (C), cổng D2 đã lên `main` và đạt số đo | đợt 3 |
 
 Đợt 1 và 2 không chờ K7, K8. Trễ K8 thì đợt 3 lùi, hai đợt đầu vẫn giao được.
@@ -98,6 +98,7 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Đổi dạng phản hồi đọc câu hỏi làm hỏng màn đang chạy | API và giao diện cùng lượt; `threads.spec.ts` cũ phải xanh |
 | Sót một nơi đọc `body`, lộ dấu `@{1}` | test kiến trúc `TestForumBodyReadersRender` |
 | Tag mở lối hỏi chuyện riêng của người khác | luật tất định, cộng cổng riêng tư bật cùng lúc |
+| Lúc Jev hết lượt, bài riêng tư nói vòng có thể lên công khai: khi đó chỉ còn luật, mà luật để lọt 15/15 bài loại này (L12) | trần riêng đủ rộng theo số đo D1; cảnh báo ADMIN ở 80 % và khi hết (việc D2); Staff ẩn bài như hiện nay |
 | Cổng D2 trễ hoặc không đạt | đợt 3 lùi; `@AI` tắt mặc định |
 | Bộ câu đo do agent gán nhãn, chưa có người soát | ghi đúng như vậy ở báo cáo và đồ án |
 

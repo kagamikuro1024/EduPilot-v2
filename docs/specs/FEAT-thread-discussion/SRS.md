@@ -80,6 +80,17 @@ Decision model là **Jev**, một nhà duy nhất, không có nhà dự phòng (
 
 Trường hợp `503` **không** mở hộp thoại hai lối, không ghi `pii_events`, vì hệ thống không biết bài có riêng tư hay không. Chữ và tag giữ nguyên; gửi lại dùng cùng `Idempotency-Key` (lớp idempotency không lưu phản hồi 5xx).
 
+**Rủi ro chấp nhận.** Lúc Jev hết lượt, bài riêng tư nói vòng (không tên, không MSSV) có thể lên công khai, vì luật không bắt được loại này. Giảm bằng trần đủ rộng và cảnh báo sớm:
+
+| Mức | Khi nào | Tiêu đề chuông cho ADMIN |
+| --- | --- | --- |
+| Sắp hết | dùng từ 80 % trần riêng trong ngày | «Quyết định nhanh: đã dùng 80 % lượt hôm nay» |
+| Hết | dùng 100 % trần riêng, hoặc Jev trả `429` | «Quyết định nhanh: hết lượt hôm nay» |
+
+- Việc **D2 làm**, Sprint 12 chỉ dùng lại. Kênh: bộ cảnh báo `decision.Alerter` đang chạy ở worker (đã gửi `DECISION_FAIL_CLOSED`), liên kết tới `/observability`. Không màn mới, không thư.
+- Mỗi mức tối đa một cảnh báo mỗi ngày (giờ Việt Nam), nhờ khoá khử trùng theo ngày và mức. Vượt thẳng từ dưới 80 % lên hết thì chỉ gửi mức «Hết».
+- Nội dung chỉ có số lượt đã dùng và trần; không nội dung bài, không tên người, không tên lớp.
+
 ### 3.3 `@AI` trong nhánh
 
 ```mermaid
@@ -656,7 +667,7 @@ Mỗi người một thông báo cho một bài; không ai được báo về vi
 | Lời gọi mỗi lượt `@AI` | 1 decision, 1 nhúng, 1 sinh chữ; thử lại khi lỗi tối đa 3 lần | đếm ở nhà cung cấp giả |
 | Làn | mọi lời gọi của `@AI` ở `NEAR_REALTIME`, kể cả decision (T-2) | đọc `llm_audit` |
 | Chi phí | không tăng trần: 55 sinh viên × 5 lượt = 275 lượt sinh chữ mỗi ngày | tính |
-| Trần decision | riêng; mức cụ thể lấy từ số đo D1 (Q-TH-17) | |
+| Trần decision | riêng; mức cụ thể lấy từ số đo D1 (Q-TH-17); cảnh báo ADMIN ở 80 % và khi hết (3.2) | test của việc D2 |
 | Riêng tư | không họ tên, MSSV, `member_id` trong lời gọi ra ngoài, trong log, trong URL | test chặn yêu cầu, quét log |
 | Idempotent | đăng bài theo `Idempotency-Key`; việc AI theo chỉ mục duy nhất | chạy song song |
 | Phân trang | con trỏ ở cả hai tầng; không `OFFSET` | |
@@ -730,7 +741,7 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 | `ARCHITECTURE.md` §5, dòng «Threads (P3)» | sáu đường hiện có | thêm `GET …/posts/{pid}/replies`, `PUT/DELETE …/threads/{tid}/best-answer`, `POST …/threads/mentionable`, `POST …/posts/{pid}/ask-ai/retry`; `GET …/threads/{tid}` trả theo nhánh |
 | `ARCHITECTURE.md` §6, dòng `THREADS_PRECHECK` | «**chặn** bài (không lưu), cảnh báo `DECISION_FAIL_CLOSED`» | «Jev hết lượt: chỉ dùng luật; Jev và LLM `Structured` đều lỗi: **chặn**, `503 POST_CHECK_UNAVAILABLE`, cảnh báo `DECISION_FAIL_CLOSED`» |
 | `ARCHITECTURE.md` env | – | thêm `THREAD_ASK_AI_ENABLED`, `THREAD_ASK_AI_PER_THREAD_DAILY` |
-| `DECISIONS.md` D60 | «đúng ba cổng»; lỗi cả hai thì chặn | sửa cùng việc 8b và D2: provider là Jev thay `gemini-decision-1`, không nhà dự phòng; cổng D2; trần riêng; phân biệt hết lượt với lỗi thật |
+| `DECISIONS.md` D60 | «đúng ba cổng»; lỗi cả hai thì chặn | sửa cùng việc 8b và D2: provider là Jev thay `gemini-decision-1`, không nhà dự phòng; cổng D2; trần riêng, cảnh báo ADMIN ở 80 % và khi hết; phân biệt hết lượt với lỗi thật |
 | `DESIGN.md` §14.3 | – | thêm: «Row shows the author role for staff. A chosen answer replaces the AI status with `Đã có câu trả lời`.» |
 | `DESIGN.md` §14.4 | «Primary job: understand one discussion and its verified answer.» | «Primary job: understand one discussion, its best answer, and who replies to whom.» |
 | `DESIGN.md` §14.4 | «Thread content first.» | «Thread content first, then the chosen answer, then the discussion. Replies indent exactly one level; three show by default. One reply box open at a time.» |
