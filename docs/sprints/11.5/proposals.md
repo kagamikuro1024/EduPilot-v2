@@ -214,3 +214,15 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-288 | **(a)** Ở 1440 px, tên bài dài làm nhãn trục Xu hướng chồng chữ. **(b)** Ở 390 px, cột Chủ đề trong «Câu sai nhiều nhất» chỉ khoảng 40 px, chữ xuống 9 dòng. **(c)** Bảng hiện cả câu có tỷ lệ sai bằng 0. | **(a)** Rút gọn hoặc thưa nhãn trục; trỏ hoặc chạm vẫn xem được tên bài đầy đủ. **(b)** Dùng mẫu bảng hẹp chung của PR-03, không cuộn ngang. **(c)** Chỉ lọc ở giao diện theo `wrong_rate > 0`, dùng số API trả về trước khi làm tròn phần trăm để hiển thị. Giữ API, test hiện có, thứ tự, con trỏ và liên kết AC4. Chấp nhận câu CODE mất điểm rất nhỏ có thể đã làm tròn về 0; không thêm nguồn đếm. Nếu không còn câu nào đủ điều kiện, chỉ khối này hiện «Chưa có câu nào cần chú ý». | PR-10c, S10-23, US-P10-06 AC1/4; giữ trạng thái toàn trang theo AC8. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-03 — Nhãn danh sách hẹp
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-289 | Ảnh 390 px trên `8cf9979d` cho thấy 9 màn có dữ liệu phụ thiếu ngữ cảnh, như «24/30 · 20/12» và «120 · 2,4 s · 3». | Ở danh sách dưới 720 px, mặc định lấy tiêu đề cột làm nhãn. Chỉ bỏ nhãn khi giá trị đứng một mình vẫn rõ nghĩa. Luôn gắn nhãn cho giá trị dạng số và tên người ở dòng phụ. | PR-03, SRS §5.3; áp cùng quy tắc ở S08-6 và S12-8. | **CHẤP NHẬN** 14/12/2026 |
+
+## D2a-2 — Tin trước khi tắt định tuyến
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-290 | Khi `CHAT_ROUTING` tắt, thiếu `Previous` để xử lý câu kế về tính thử hoặc ngắt nối tiếp sau câu hỏi hộ. | Điền `Previous` giống khi bật: tin ngay trước đó của người học trong cùng phiên, cách không quá 30 phút. Khi tắt, chỉ dùng tin đó để sửa giả định điểm ở câu kế và ngăn nối tiếp sau câu hỏi hộ. Giữ nguyên `History` và `Prior` gửi mô hình khi tắt. | D2a-2, D2a-04/06; đổi đúng hai phép so `Previous` trong `ticket_test.go`, giữ các phép so `History`/`Prior`. | **CHẤP NHẬN** 14/12/2026 |
