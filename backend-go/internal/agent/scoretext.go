@@ -86,16 +86,46 @@ func scoreAt(ws []string, i int, cue bool) (decimal.Decimal, int, bool) {
 	if err != nil {
 		return decimal.Zero, i, false
 	}
+	half := end
+	if half < len(ws) && ws[half] == "diem" {
+		half++
+	}
+	if half < len(ws) && ws[half] == "ruoi" && !strings.Contains(word, ".") {
+		delta := decimal.New(5, -1)
+		if strings.HasPrefix(word, "negscore") {
+			delta = delta.Neg()
+		}
+		return d.Add(delta), half + 1, true
+	}
 	return d, end, true
 }
 
+func numberedScorePart(part string) bool {
+	return part == "weekly" || part == "assignment"
+}
+
+func scoreAnchor(ws []string, start, number, end int) bool {
+	for _, w := range ws[start:number] {
+		switch w {
+		case "duoc", "dat", "la", "bang":
+			return true
+		}
+	}
+	return scoreUnit(ws, number, end)
+}
+
+func scoreUnit(ws []string, number, end int) bool {
+	return (end < len(ws) && ws[end] == "diem") || (end >= number+3 && ws[end-1] == "ruoi" && ws[end-2] == "diem")
+}
+
 func scoreEnd(ws []string, i int) bool {
+	if i < len(ws) && ws[i] == "diem" {
+		i++
+	}
 	if i == len(ws) || whatIfPart(ws, i) != "" {
 		return true
 	}
 	switch ws[i] {
-	case "diem":
-		return i+1 == len(ws) || ws[i+1] != "phan"
 	case "thi": // Không dấu: chỉ nhận «thì» khi sau nó là vế hỏi, không phải «thi 2 tiếng».
 		if i+1 < len(ws) {
 			switch ws[i+1] {
@@ -108,13 +138,15 @@ func scoreEnd(ws []string, i int) bool {
 }
 
 // Không đi xuyên qua một từ không nằm trong danh sách cho phép để ghép một điểm với thành phần.
-func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Decimal, invalid, ambiguous bool) {
+func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Decimal, invalid, ambiguous, brokenUnit bool) {
 	got = map[string]decimal.Decimal{}
 	named := false
 	for _, clause := range reScoreClause.Split(s, -1) {
 		ws := strings.Fields(reScoreIntro.ReplaceAllString(clause, ""))
 		start, cue := scoreBridge(ws, 0)
-		first, end, hasFirst := scoreAt(ws, start, cue)
+		first, firstEnd, hasFirst := scoreAt(ws, start, cue)
+		firstAnchored := hasFirst && scoreAnchor(ws, 0, start, firstEnd)
+		end := firstEnd
 		if hasFirst && end < len(ws) && ws[end] == "diem" {
 			end++
 		}
@@ -129,20 +161,32 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 			if !hasPart {
 				hasPart = true
 				if hasFirst && end == i {
-					got[part], invalid = first, invalid || scoreOutOfRange(first)
+					if !numberedScorePart(part) || firstAnchored {
+						got[part], invalid = first, invalid || scoreOutOfRange(first)
+					}
 					i++
 					continue
 				}
 				ambiguous = ambiguous || hasPossibleScore(ws[:i])
 			}
-			j, cue := scoreBridge(ws, next)
-			if value, after, ok := scoreAt(ws, j, cue); ok && scoreEnd(ws, after) {
-				if old, exists := got[part]; exists && !old.Equal(value) {
-					ambiguous = true
+			if numberedScorePart(part) && next+1 < len(ws) && (ws[next] == "so" || ws[next] == "tuan") {
+				if _, err := strconv.Atoi(ws[next+1]); err == nil {
+					next += 2 // «bài tập tuần 3» / «bài tập số 3»: đây là tên bài, không phải điểm
 				}
-				got[part], invalid = value, invalid || scoreOutOfRange(value)
-				i = after - 1
-				continue
+			}
+			j, cue := scoreBridge(ws, next)
+			if value, after, ok := scoreAt(ws, j, cue); ok {
+				if scoreEnd(ws, after) {
+					if !numberedScorePart(part) || scoreAnchor(ws, next, j, after) {
+						if old, exists := got[part]; exists && !old.Equal(value) {
+							ambiguous = true
+						}
+						got[part], invalid = value, invalid || scoreOutOfRange(value)
+					}
+					i = after - 1
+					continue
+				}
+				brokenUnit = brokenUnit || scoreUnit(ws, j, after)
 			}
 			finish := next
 			for finish < len(ws) && whatIfPart(ws, finish) == "" {
@@ -151,15 +195,19 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 			ambiguous = ambiguous || hasPossibleScore(ws[next:finish])
 			i++
 		}
-		if !hasPart && hasFirst && scoreEnd(ws, end) {
-			bare = append(bare, first)
+		if !hasPart && hasFirst {
+			if scoreEnd(ws, firstEnd) {
+				bare = append(bare, first)
+			} else {
+				ambiguous = ambiguous || scoreUnit(ws, start, firstEnd)
+			}
 		}
 	}
 	if named {
 		ambiguous = ambiguous || len(got) == 0 && len(bare) != 0
 		bare = nil
 	}
-	return got, bare, invalid, ambiguous
+	return got, bare, invalid, ambiguous, brokenUnit
 }
 
 func hasPossibleScore(ws []string) bool {
@@ -257,13 +305,19 @@ func parseWhatIf(text string) (WhatIfArgs, bool) {
 	letter := targetLetter(text, s)
 	conditional := reIfWord.MatchString(s)
 	total := reTotalAsk.MatchString(s) && reHowMuch.MatchString(s)
-	if letter != "" || conditional || total {
+	if letter != "" || conditional || total || strings.Contains(s, " diem ") {
 		if letter == "" && !total && reNonGradeAsk.MatchString(s) {
 			return WhatIfArgs{}, false
 		}
-		got, bare, invalid, ambiguous := assumedScores(s)
+		got, bare, invalid, ambiguous, brokenUnit := assumedScores(s)
+		if brokenUnit {
+			return WhatIfArgs{clarify: replyWhatIfClarify}, true
+		}
+		if letter == "" && !conditional && !total {
+			return WhatIfArgs{}, false
+		}
 		if ambiguous {
-			if conditional {
+			if conditional || total {
 				return WhatIfArgs{clarify: replyWhatIfClarify}, true
 			}
 			return WhatIfArgs{}, false
@@ -306,7 +360,7 @@ func reviseWhatIf(prev PreviousTurn, text string) *WhatIfArgs {
 	}
 	start, cue := scoreBridge(ws, 0)
 	value, end, ok := scoreAt(ws, start, cue)
-	if !ok {
+	if !ok || (numberedScorePart(part) && !scoreAnchor(ws, 0, start, end)) {
 		return nil
 	}
 	if end < len(ws) && ws[end] == "diem" {

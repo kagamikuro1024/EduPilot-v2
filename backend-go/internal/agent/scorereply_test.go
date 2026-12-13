@@ -230,6 +230,9 @@ func TestWhatIfRevisionKeepsOtherAssumptions(t *testing.T) {
 		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Thế nếu được 8 thì sao?", true, nil, false},
 		{"", "Thế nếu được 8 thì sao?", false, nil, false},
 		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Còn bài số 8 thì sao?", false, nil, false},
+		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Còn bài tập 8 thì sao?", false, nil, false},
+		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Còn hằng tuần 8 thì sao?", false, nil, false},
+		{"Nếu giữa kỳ được 6,5 thì tổng kết mấy điểm?", "Thế nếu được 7 điểm rưỡi thì sao?", false, map[string]decimal.Decimal{"midterm": dec("7.5")}, false},
 		{"Điểm tổng kết của em là bao nhiêu?", "Thế nếu được 8 thì sao?", false, nil, false},
 	} {
 		t.Run(tc.before+" / "+tc.current, func(t *testing.T) {
@@ -260,21 +263,27 @@ func TestWhatIfRevisionKeepsOtherAssumptions(t *testing.T) {
 func TestWhatIfReadsScoresFromText(t *testing.T) {
 	t.Parallel()
 	for text, want := range map[string]map[string]string{
-		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?":                   {"final": "8"},
-		"neu ck dc 8,5 thi tong ket may":                                  {"final": "8.5"},
-		"em 7 giữa kỳ, 8 cuối kỳ thì tổng bao nhiêu":                      {"midterm": "7", "final": "8"},
-		"gk 7 ck 8 thì tổng kết mấy":                                      {"midterm": "7", "final": "8"},
-		"giữa kỳ 6.5, hằng tuần 7, cuối kỳ 9 thì điểm học phần bao nhiêu": {"midterm": "6.5", "weekly": "7", "final": "9"},
-		"quá trình 7 mà cuối kỳ 5 thì có qua môn không":                   {"process": "7", "final": "5"},
-		"Giả sử thi cuối kỳ em đạt 10 thì sao":                            {"final": "10"},
-		"Bài cuối tám phẩy năm thì tổng kết được mấy điểm?":               {"final": "8.5"},
-		"Nếu em đạt bảy giữa kỳ và cuối kỳ được sáu thì sao?":             {"midterm": "7", "final": "6"},
-		"Nếu cuối kỳ được không điểm thì tổng kết sao?":                   {"final": "0"},
-		"neu ck dc sau diem thi tong ket may":                             {"final": "6"},
-		"neu gk bay phay nam thi diem hoc phan may":                       {"midterm": "7.5"},
-		"Nếu giữa kỳ được ba điểm thì điểm học phần là mấy?":              {"midterm": "3"},
-		"Nếu em được sáu cuối kỳ thì tổng kết sao?":                       {"final": "6"},
-		"Nếu cuối kỳ không điểm thì tổng kết sao?":                        {"final": "0"},
+		"Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?":                        {"final": "8"},
+		"neu ck dc 8,5 thi tong ket may":                                       {"final": "8.5"},
+		"em 7 giữa kỳ, 8 cuối kỳ thì tổng bao nhiêu":                           {"midterm": "7", "final": "8"},
+		"gk 7 ck 8 thì tổng kết mấy":                                           {"midterm": "7", "final": "8"},
+		"giữa kỳ 6.5, hằng tuần được 7, cuối kỳ 9 thì điểm học phần bao nhiêu": {"midterm": "6.5", "weekly": "7", "final": "9"},
+		"Nếu bài tập bằng 7 thì tổng kết mấy?":                                 {"assignment": "7"},
+		"Nếu bài tập 7 điểm thì tổng kết mấy?":                                 {"assignment": "7"},
+		"Nếu 7 điểm bài tập thì tổng kết mấy?":                                 {"assignment": "7"},
+		"Nếu bài tập 7 điểm rưỡi thì tổng kết mấy?":                            {"assignment": "7.5"},
+		"Nếu cuối kỳ 7 rưỡi thì tổng kết mấy?":                                 {"final": "7.5"},
+		"Nếu cuối kỳ 7 điểm rưỡi thì tổng kết mấy?":                            {"final": "7.5"},
+		"quá trình 7 mà cuối kỳ 5 thì có qua môn không":                        {"process": "7", "final": "5"},
+		"Giả sử thi cuối kỳ em đạt 10 thì sao":                                 {"final": "10"},
+		"Bài cuối tám phẩy năm thì tổng kết được mấy điểm?":                    {"final": "8.5"},
+		"Nếu em đạt bảy giữa kỳ và cuối kỳ được sáu thì sao?":                  {"midterm": "7", "final": "6"},
+		"Nếu cuối kỳ được không điểm thì tổng kết sao?":                        {"final": "0"},
+		"neu ck dc sau diem thi tong ket may":                                  {"final": "6"},
+		"neu gk bay phay nam thi diem hoc phan may":                            {"midterm": "7.5"},
+		"Nếu giữa kỳ được ba điểm thì điểm học phần là mấy?":                   {"midterm": "3"},
+		"Nếu em được sáu cuối kỳ thì tổng kết sao?":                            {"final": "6"},
+		"Nếu cuối kỳ không điểm thì tổng kết sao?":                             {"final": "0"},
 	} {
 		r, src, g := scoreRig(t)
 		require.Equal(t, IntentWhatIf, DetectIntent(text), text)
@@ -348,12 +357,49 @@ func TestWhatIfDoesNotCalculateThroughUnknownWords(t *testing.T) {
 					require.Empty(t, src.letter, text)
 				}
 			}
-			for _, suffix := range []string{"2 tiếng", "2 tuần", "tám ngày", "năm nay", "ba tiết"} {
+			for _, suffix := range []string{"2 tiếng", "2 tuần", "tám ngày", "năm nay", "ba tiết", "7 điểm hoặc 9 điểm", "7 điểm chưa rõ", "7,5 điểm rưỡi"} {
 				text := "Nếu " + part + " " + suffix + " và hằng tuần đạt 7 thì điểm học phần mấy?"
 				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
 				require.NoError(t, err, text)
 				require.Equal(t, replyWhatIfClarify, out.Canned, text)
 				require.Empty(t, src.assumed, text)
+			}
+		}
+	}
+}
+
+func TestWhatIfClarifiesUnrecognizedTextAfterScoreUnit(t *testing.T) {
+	for _, on := range []bool{false, true} {
+		for _, text := range []string{"Cuối kỳ 7 điểm hoặc 9 điểm", "Nếu được 7 điểm hoặc 9 điểm thì tổng kết mấy?"} {
+			r, src, _ := scoreRig(t)
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+			require.NoError(t, err, text)
+			require.Equal(t, replyWhatIfClarify, out.Canned, text)
+			require.Empty(t, src.assumed, text)
+		}
+	}
+}
+
+func TestWhatIfNeverUsesNumberedAssignmentOrWeekAsScore(t *testing.T) {
+	t.Parallel()
+	for _, on := range []bool{false, true} {
+		for _, part := range []string{"bài tập", "hằng tuần", "hàng tuần", "tuần"} {
+			r, src, _ := scoreRig(t)
+			values := []string{"2", "03", "5"}
+			if part == "bài tập" {
+				values = append(values, "tuần 3", "số 3")
+			}
+			for _, value := range values {
+				for _, prefix := range []string{"chưa nộp", "không làm", "bỏ qua"} {
+					text := fmt.Sprintf("Nếu em %s %s %s thì điểm học phần mấy?", prefix, part, value)
+					if on {
+						useRoute(t, r, "Câu này: "+text, "QUY_CHE")
+					}
+					out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+					require.NoError(t, err, text)
+					require.NotEqual(t, IntentWhatIf, out.Plan, text)
+					require.Empty(t, src.assumed, text)
+				}
 			}
 		}
 	}
