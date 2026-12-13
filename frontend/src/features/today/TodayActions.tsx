@@ -12,7 +12,6 @@ import { TODAY_KEY, type TodayItem } from "./todayApi";
 const CTA: Record<string, string> = {
   JOIN_REQUEST: "Xem yêu cầu",
   EMAIL_MISMATCH: "Xem và xác nhận",
-  COURSE_SETUP: "Mở thiết lập",
   LLM_PROVIDER_ERROR: "Mở cấu hình AI",
   LLM_BUDGET_EXHAUSTED: "Mở cấu hình AI",
   LLM_BUDGET_WARN: "Mở cấu hình AI",
@@ -70,7 +69,7 @@ export function TodayActions({ actions, showClass, canDismiss }: { actions: Toda
               <ActionRow
                 key={a.id}
                 tone={a.urgency === "overdue" ? "red" : a.urgency === "high" ? "amber" : "neutral"}
-                href={a.steps ? undefined : a.href || undefined}
+                href={a.href || undefined}
                 redThread={!a.steps}
                 data={{ "data-kind": a.kind }}
                 title={showClass ? a.title : withoutClass(a.title, a.course)}
@@ -84,25 +83,25 @@ export function TodayActions({ actions, showClass, canDismiss }: { actions: Toda
                         <Button size="sm" variant="text" aria-expanded={open.has(a.id)} onClick={() => toggle(a.id)}>
                           {open.has(a.id) ? "Ẩn các bước" : `Xem ${a.steps.length} bước`}
                         </Button>
-                        {open.has(a.id) && (
-                          <ol className={s.steps}>
-                            {a.steps.map((st) => (
-                              <li key={st.key} className={st.done ? s.done : undefined}>
-                                {st.done ? <Check aria-label="Đã xong" /> : <span className={s.pending} aria-hidden />}
-                                <a href={st.href}>{st.label}</a>
-                              </li>
-                            ))}
-                          </ol>
-                        )}
                       </>
                     )}
                   </>
                   )
                 }
+                expanded={a.steps && open.has(a.id) && (
+                  <ol className={s.steps}>
+                    {a.steps.map((st) => (
+                      <li key={st.key} className={st.done ? s.done : undefined}>
+                        {st.done ? <Check aria-label="Đã xong" /> : <span className={s.pending} aria-hidden />}
+                        <a href={st.href}>{st.label}</a>
+                      </li>
+                    ))}
+                  </ol>
+                )}
                 meta={showClass ? classLabel(a.course) : undefined}
-                action={
+                action={(!a.steps || canDismiss) && (
                   <span className={s.rowActions}>
-                    {a.href && (
+                    {a.href && !a.steps && (
                       // một nút đỏ duy nhất: việc đầu của nhóm đầu; các việc còn lại là ghost có mũi tên (US-UX91-10 AC2)
                       <ButtonLink href={a.href} size="sm" variant={gi === 0 && ai === 0 ? "primary" : "ghost"} iconEnd={gi === 0 && ai === 0 ? undefined : <ArrowRight aria-hidden />}>
                         {CTA[a.kind] ?? "Mở"}
@@ -114,7 +113,7 @@ export function TodayActions({ actions, showClass, canDismiss }: { actions: Toda
                       </Button>
                     )}
                   </span>
-                }
+                )}
               />
             ))}
           </ActionList>

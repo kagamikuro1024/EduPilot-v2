@@ -4,13 +4,12 @@ import { Search } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
-import { useCursorList } from "@/shared/data/useCursorList";
+import { cursorPagination, useCursorList } from "@/shared/data/useCursorList";
 import { Button, type Column, DataTable, EmptyState, FilterChips, Input, Page, PageHeader, Panel, Skeleton, StatusText, Toolbar } from "@/shared/ui";
 import { FILTERS, isFilter, signedPoints, type StudentFilter, type StudentRow } from "./studentsApi";
 import s from "./StudentsView.module.css";
 
 const SEARCH_DELAY_MS = 300;
-const TABLE_HEIGHT = 560;
 
 /**
  * `/students` của lớp thật (US-P5-04, DESIGN §14.6): tìm + chip lọc, bảng ảo hoá phân trang con trỏ, bấm dòng mở hồ sơ.
@@ -57,6 +56,7 @@ export function RealStudents({ courseId, classCode }: { courseId: string; classC
       key: "name",
       header: "Sinh viên",
       frozen: true,
+      primary: true,
       width: "26%",
       render: (r) => (
         <span className={s.name}>
@@ -97,13 +97,16 @@ export function RealStudents({ courseId, classCode }: { courseId: string; classC
           <Skeleton lines={10} />
         ) : (
           <DataTable
-            virtual={{ height: TABLE_HEIGHT }}
+            key={JSON.stringify([courseId, urlQ, filter])}
+            virtual
+            mobile="scroll"
+            filtered={filtered}
             caption={`Sinh viên lớp ${classCode}`}
             columns={columns}
             rows={list.items}
             rowKey={(r) => r.student.id}
-            onRowClick={(r) => router.push(`/students/${r.student.id}`)}
-            pagination={{ nextCursor: list.hasNextPage ? (list.data?.pages.at(-1)?.next_cursor ?? null) : null, onLoadMore: () => void list.fetchNextPage(), loading: list.isFetchingNextPage, error: list.isFetchNextPageError ? "Chưa tải được trang kế." : undefined }}
+            rowHref={(r) => `/students/${r.student.id}`}
+            pagination={cursorPagination(list)}
             empty={
               filtered ? (
                 <EmptyState title="Không có sinh viên nào khớp" action={<Button onClick={() => { setText(""); setUrl({ q: "", chips: [] }); }}>Bỏ lọc</Button>} />

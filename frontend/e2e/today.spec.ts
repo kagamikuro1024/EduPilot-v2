@@ -258,10 +258,24 @@ test("staff today: 'Thiết lập lớp mới' mở 4 bước tại chỗ, Bỏ 
   const row = main(page).locator('li[data-kind="COURSE_SETUP"]');
   await expect(row).toBeVisible();
   await expect(row.locator("li")).toHaveCount(0);
-  await row.getByRole("button", { name: "Xem 4 bước" }).click();
+  const title = row.getByRole("link", { name: /Thiết lập lớp mới/ });
+  await expect(title).toHaveAttribute("href", `/class/settings?course=${C1}`);
+  await title.focus();
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "Xem 4 bước" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(row.locator("ol li")).toHaveCount(4);
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await row.getByRole("button", { name: "Bỏ qua" }).click();
+  await expect(page).toHaveURL(/\/$/);
+  for (const step of steps) {
+    await page.keyboard.press("Tab");
+    const link = row.getByRole("link", { name: step.label });
+    await expect(link).toBeFocused();
+    await expect(link).toHaveAttribute("href", step.href);
+  }
+  await page.keyboard.press("Tab");
+  await expect(row.getByRole("button", { name: "Bỏ qua" })).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect(row).toHaveCount(0);
   expect(st.dismiss).toEqual([`/api/v1/courses/${C1}/setup/dismiss`]);
 });

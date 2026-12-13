@@ -293,52 +293,88 @@ test("overflow: tràn chữ Việt ở 5 bề rộng, AUDIT sạch và TOUCH ở
   }
 });
 
+const tableBottom = (box: Locator) => box.evaluate((el) => {
+  window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight);
+});
+
 test.describe("datatable 1.000 dòng", () => {
   test("ảo hoá, tiêu đề dính, bàn phím, Drawer giữ cuộn và dòng chọn", async ({ page }) => {
     await page.goto("/dev/ui");
-    const box = page.locator("[data-part=datatable-1000] [data-part=virtual-scroll]");
-    await box.scrollIntoViewIfNeeded();
-    await expect(box.locator("tbody tr").first()).toBeVisible();
-    const h = await box.locator("tbody tr[data-index]").first().evaluate((e) => e.getBoundingClientRect().height);
+    const box = page.locator("[data-part=datatable-1000] [data-part=virtual-page]");
+    const first = box.locator('tbody tr[data-index="0"]');
+    await expect(first).toBeVisible();
+    await box.locator("tbody").evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top - 120));
+    await expect(first).toBeInViewport();
+    const h = await first.evaluate((e) => e.getBoundingClientRect().height);
     expect(h).toBeGreaterThanOrEqual(44);
     expect(h).toBeLessThanOrEqual(52);
     expect(await box.locator("th").first().evaluate((e) => getComputedStyle(e).position)).toBe("sticky");
     const t0 = Date.now();
-    await box.evaluate((e) => { e.scrollTop = e.scrollHeight; });
-    await expect(box.locator('tbody tr[data-index="999"]')).toBeVisible();
+    await tableBottom(box);
+    await expect(box.locator('tbody tr[data-index="999"]')).toBeInViewport();
     expect(Date.now() - t0).toBeLessThan(1000);
     expect(await box.locator("tbody tr").count()).toBeLessThan(80);
 
-    // bàn phím
-    await box.evaluate((e) => { e.scrollTop = 0; });
-    await box.locator("table").focus(); // phần tử lấy focus là <table role=grid> (aria-activedescendant hợp lệ)
+    const grid = box.getByRole("grid");
+    await box.locator("thead").evaluate((e) => window.scrollBy(0, e.getBoundingClientRect().top));
+    await grid.evaluate((e: HTMLElement) => e.focus({ preventScroll: true }));
     for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowDown");
-    await expect(box.locator('tr[aria-current="true"]')).toHaveAttribute("data-index", "2");
+    const current = box.locator('tr[aria-current="true"]');
+    await expect(current).toHaveAttribute("data-index", "2");
     await page.keyboard.press("ArrowUp");
-    await expect(box.locator('tr[aria-current="true"]')).toHaveAttribute("data-index", "1");
+    await expect(current).toHaveAttribute("data-index", "1");
     await page.keyboard.press("End");
-    await expect(box.locator('tr[aria-current="true"]')).toHaveAttribute("data-index", "999");
+    await expect(current).toHaveAttribute("data-index", "999");
     await page.keyboard.press("Home");
-    await expect(box.locator('tr[aria-current="true"]')).toHaveAttribute("data-index", "0");
+    await expect(current).toHaveAttribute("data-index", "0");
     for (let i = 0; i < 8; i++) await page.keyboard.press("ArrowDown");
-    const scrollBefore = await box.evaluate((e) => e.scrollTop);
-    await page.keyboard.press("Enter"); // kích hoạt dòng → Drawer
+    const scrollBefore = await page.evaluate(() => window.scrollY);
+    await page.keyboard.press("Enter");
     const drawer = page.locator("dialog[open]");
-    await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole("heading", { name: "Sinh viên 0009" })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(drawer).toHaveCount(0);
-    expect(await box.evaluate((e) => e.scrollTop)).toBe(scrollBefore);
-    await expect(box.locator('tr[aria-current="true"]')).toHaveAttribute("data-index", "8");
+    expect(await page.evaluate(() => window.scrollY)).toBe(scrollBefore);
+    await expect(current).toHaveAttribute("data-index", "8");
     await page.keyboard.press("Escape");
     expect(await page.evaluate(() => document.activeElement === document.body)).toBe(true);
   });
 
+  test("K5: dòng không có đích không mở ngăn, không có nút", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const box = page.locator("[data-part=datatable-1000]");
+    const row = box.getByRole("row", { name: /Sinh viên 0002/ });
+    await expect(row.getByRole("button")).toHaveCount(0);
+    await expect(row.getByRole("link")).toHaveCount(0);
+    await expect(row.getByText("›")).toHaveCount(0);
+    await row.click();
+    await expect(page.locator("dialog[open]")).toHaveCount(0);
+  });
+
+  test("K6: bảng 1.000 dòng có tối đa 60 dòng trong DOM", async ({ page }) => {
+    await page.goto("/dev/ui");
+    const box = page.locator("[data-part=datatable-1000] [data-part=virtual-page]");
+    await expect(box.locator('tbody tr[data-index="0"]')).toBeVisible();
+    for (const index of [0, 500, 999]) {
+      const target = box.locator(`tbody tr[data-index="${index}"]`);
+      await expect.poll(async () => box.locator("tbody").evaluate((e, index) => {
+        const row = e.querySelector(`tr[data-index="${index}"]`)?.getBoundingClientRect();
+        if (row && row.top >= 100 && row.bottom <= window.innerHeight) return true;
+        const top = row?.top ?? e.getBoundingClientRect().top + index * 48;
+        window.scrollBy({ top: top - 160, behavior: "instant" });
+        return false;
+      }, index), { message: `Dòng ${index + 1} vào khung nhìn` }).toBe(true);
+      await expect(target).toBeInViewport();
+      expect(await box.locator("tbody tr").count()).toBeLessThanOrEqual(60);
+    }
+  });
+
   test("đo khung hình khi cuộn tự động (ghi, không chặn)", async ({ page }, info) => {
     await page.goto("/dev/ui");
-    const box = page.locator("[data-part=datatable-1000] [data-part=virtual-scroll]");
+    const box = page.locator("[data-part=datatable-1000] [data-part=virtual-page]");
     await box.scrollIntoViewIfNeeded();
     const p95 = await box.evaluate(
-      (e) =>
+      () =>
         new Promise<number>((done) => {
           const frames: number[] = [];
           let last = performance.now();
@@ -346,7 +382,7 @@ test.describe("datatable 1.000 dòng", () => {
           const tick = (t: number) => {
             frames.push(t - last);
             last = t;
-            e.scrollTop += 120;
+            window.scrollBy(0, 120);
             if (++n < 120) requestAnimationFrame(tick);
             else done(frames.sort((a, b) => a - b)[Math.floor(frames.length * 0.95)]);
           };
@@ -359,20 +395,30 @@ test.describe("datatable 1.000 dòng", () => {
 });
 
 test.describe("cursor", () => {
-  const box = (page: Page) => page.locator("[data-part=cursor-demo] [data-part=virtual-scroll]");
+  const box = (page: Page) => page.locator("[data-part=cursor-demo] [data-part=virtual-page]");
   const calls = (page: Page) => page.evaluate(() => (window as unknown as { __cursorCalls: string[] }).__cursorCalls);
+
+  test("không tải khi cả bảng còn dưới màn, kể cả khi 30 dòng vừa chiều cao màn", async ({ page }) => {
+    await page.setViewportSize({ width: 1440, height: 2000 });
+    await page.goto("/dev/ui");
+    await expect(box(page).getByRole("grid")).toBeVisible();
+    expect(await box(page).evaluate((e) => e.getBoundingClientRect().top)).toBeGreaterThan(2000);
+    expect(await calls(page)).toEqual([]);
+    await tableBottom(box(page));
+    await expect.poll(() => calls(page)).toContain("c2");
+  });
 
   test("gọi đúng một lần cho mỗi con trỏ, dừng khi hết", async ({ page }) => {
     await page.goto("/dev/ui");
     await box(page).scrollIntoViewIfNeeded();
     for (let i = 0; i < 40; i++) {
-      await box(page).evaluate((e) => { e.scrollTop = e.scrollHeight; }); // cuộn nhanh liên tục
+      await tableBottom(box(page)); // cuộn nhanh liên tục
       await page.waitForTimeout(40);
     }
     await expect.poll(() => box(page).locator("tbody tr[data-index]").count()).toBeGreaterThan(0);
     await page.waitForTimeout(600);
     expect(await calls(page)).toEqual(["c2", "c3"]);
-    await box(page).evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    await tableBottom(box(page));
     await expect(box(page).locator('tbody tr[data-index="59"]')).toBeVisible();
     expect(await calls(page)).toEqual(["c2", "c3"]);
     await expect(page.locator("[data-part=cursor-demo] [data-part=load-more]")).toHaveCount(0);
@@ -381,16 +427,18 @@ test.describe("cursor", () => {
   test("lỗi trang kế: giữ dòng đã có, có Thử lại", async ({ page }) => {
     await page.goto("/dev/ui?fail2=1");
     await box(page).scrollIntoViewIfNeeded();
-    await box(page).evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    await tableBottom(box(page));
     const retry = page.locator("[data-part=cursor-demo]").getByRole("button", { name: "Thử lại" });
     await expect(retry).toBeVisible();
-    await expect(page.locator("[data-part=cursor-demo] [role=alert]")).toBeVisible();
+    await expect(page.locator("[data-part=cursor-demo] [role=alert]").getByText("Chưa tải được", { exact: true })).toBeVisible();
+    await expect(box(page).getByText("Dòng trang 1 · 30", { exact: true })).toBeVisible();
+    await expect(box(page).getByRole("button", { name: "Tải thêm" })).toHaveCount(0);
     expect(await box(page).locator("tbody tr[data-index]").count()).toBeGreaterThan(0);
     await retry.click();
     await expect.poll(() => calls(page)).toEqual(["c2", "c2"]);
     await expect(retry).toHaveCount(0);
     for (let i = 0; i < 10; i++) {
-      await box(page).evaluate((e) => { e.scrollTop = e.scrollHeight; });
+      await tableBottom(box(page));
       await page.waitForTimeout(60);
     }
     await expect.poll(() => calls(page)).toEqual(["c2", "c2", "c3"]);
@@ -603,20 +651,21 @@ test("BUG-PU02-2: Dialog, Drawer, ConfirmIrreversible khoá cuộn nền và m�
 
 test("BUG-PU02-1: hàng DataTable focus bằng bàn phím có box-shadow = --ep-focus", async ({ page }) => {
   await page.goto("/dev/ui");
-  const row = page.locator('[data-part=primitive][data-name="DataTable"] tbody tr[tabindex="0"]').first();
-  await row.scrollIntoViewIfNeeded();
+  const target = cell(page, "DataTable", "default").locator("[data-row-target]:visible").first();
+  await target.scrollIntoViewIfNeeded();
   await page.keyboard.press("Tab"); // bật chế độ focus-visible bằng bàn phím
-  await row.focus();
+  await target.focus();
   const r = await page.evaluate(() => {
     const el = document.activeElement as HTMLElement;
+    const row = el.closest("tr, li")!;
     const probe = document.createElement("i");
     probe.style.boxShadow = "var(--ep-focus)";
     document.body.append(probe);
     const want = getComputedStyle(probe).boxShadow;
     probe.remove();
-    return { tag: el.tagName, got: getComputedStyle(el).boxShadow, want };
+    return { tag: el.tagName, got: getComputedStyle(row).boxShadow, want };
   });
-  expect(r.tag).toBe("TR");
+  expect(r.tag).toBe("BUTTON");
   expect(r.got).toBe(r.want);
   expect(r.got).not.toBe("none");
 });

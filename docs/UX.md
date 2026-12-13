@@ -50,7 +50,7 @@ Hình thức của mọi thành phần dưới đây theo `design/DESIGN.md` §1
 | `useSSE` | Kết nối, tự nối lại có backoff, `Last-Event-ID`, dọn dẹp khi rời trang |
 | `useAutosaveDraft(key)` | Quy tắc 3 |
 | `useUndoableAction` + dòng xác nhận tại chỗ | Quy tắc 1, 2 |
-| `DataTable` (primitive của `DESIGN.md` §10.4) | Thêm: ảo hoá, phân trang con trỏ, điều hướng bàn phím, giữ vị trí cuộn khi mở / đóng chi tiết |
+| `DataTable` (primitive của `DESIGN.md` §10.4) | Ảo hoá theo trang, không khung cuộn riêng (trừ Sổ điểm); phân trang con trỏ; mở bằng bàn phím và về đúng dòng khi quay lại |
 | `<PageState>` bọc `Skeleton` / `EmptyState` / lỗi của `DESIGN.md` §15 | Quy tắc 4, 5; không bao giờ chặn cả màn vì một vùng đang tải |
 | `VerificationState`, `CitationList`, `PIIProtectionNotice` (thành phần miền của `DESIGN.md` §19) | Quy tắc 7 |
 | `<ConfirmIrreversible>` dựng trên `Dialog` | Quy tắc 2, bắt buộc truyền mô tả hậu quả bằng con số; chỉ dùng cho danh sách việc cần bảo vệ ở `DESIGN.md` §10.11 |
@@ -82,6 +82,7 @@ Cấm viết `fetch` trần, spinner riêng, hộp thoại xác nhận riêng, h
 - [ ] Mọi màn mới dùng `<PageState>`: có đủ tải / rỗng / lỗi, và trạng thái rỗng theo `DESIGN.md` §23.4
 - [ ] Không có `fetch` trần, spinner riêng, confirm riêng (`grep` kiểm được)
 - [ ] Chạy được bằng bàn phím từ đầu đến cuối luồng chính; axe không báo lỗi nghiêm trọng
+- [ ] Không lồng nút, liên kết hoặc điều khiển khác trong một phần tử tương tác
 - [ ] Một thanh cuộn dọc mỗi trang, trừ Sổ điểm, các ngăn của `Split`, `Drawer` và ô code (SRS 5.10 K7)
 - [ ] Đúng bốn mốc bề rộng của `DESIGN.md` §17 (< 720, 720–1099, ≥ 1100, ≥ 1440); zoom 200% vẫn thao tác được; chữ Việt dài không vỡ bố cục, dấu không bị cắt
 - [ ] Xem ở bề rộng 375 px: không tràn ngang, vùng chạm ≥ 44 px (bắt buộc với màn của sinh viên và `/attendance`, `/inbox`)

@@ -47,7 +47,7 @@ type Big = { id: string; name: string; score: string };
 const BIG: Big[] = Array.from({ length: 1000 }, (_, i) => ({ id: `r${i}`, name: `Sinh viên ${String(i + 1).padStart(4, "0")}`, score: ((i * 37) % 100 / 10).toFixed(1).replace(".", ",") }));
 const BIG_COLS: Column<Big>[] = [
   { key: "no", header: "Mã", render: (r) => r.id, width: "20%" },
-  { key: "name", header: "Sinh viên", render: (r) => r.name },
+  { key: "name", header: "Sinh viên", primary: true, render: (r) => r.name },
   { key: "score", header: "Điểm", render: (r) => r.score, align: "end" },
 ];
 
@@ -55,7 +55,7 @@ function BigTable() {
   const [open, setOpen] = useState<Big | null>(null);
   return (
     <div data-part="datatable-1000">
-      <DataTable caption="1.000 sinh viên" columns={BIG_COLS} rows={BIG} rowKey={(r) => r.id} onRowClick={setOpen} activeKey={open?.id} virtual={{ height: 420 }} />
+      <DataTable caption="1.000 sinh viên" columns={BIG_COLS} rows={BIG} rowKey={(r) => r.id} onRowClick={setOpen} canOpenRow={(r) => r.id !== "r1"} activeKey={open?.id} virtual mobile="scroll" />
       <Drawer open={open !== null} onClose={() => setOpen(null)} title={open?.name ?? ""}>
         <p>Điểm: {open?.score}</p>
       </Drawer>
@@ -65,7 +65,7 @@ function BigTable() {
 
 type Item = { id: string; name: string };
 function CursorDemo() {
-  const [rows, setRows] = useState<Item[]>(() => Array.from({ length: 20 }, (_, i) => ({ id: `p1-${i}`, name: `Dòng trang 1 · ${i + 1}` })));
+  const [rows, setRows] = useState<Item[]>(() => Array.from({ length: 30 }, (_, i) => ({ id: `p1-${i}`, name: `Dòng trang 1 · ${i + 1}` })));
   const [next, setNext] = useState<string | null>("c2");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -83,17 +83,17 @@ function CursorDemo() {
       setLoading(false);
       if (cursor === "c2" && failTwo && !failed.current) {
         failed.current = true;
-        setError("Không tải được trang tiếp theo. Các dòng đã có vẫn còn nguyên.");
+        setError("Chưa tải được");
         return;
       }
       const page = Number(cursor.slice(1));
-      setRows((r) => [...r, ...Array.from({ length: 20 }, (_, i) => ({ id: `p${page}-${i}`, name: `Dòng trang ${page} · ${i + 1}` }))]);
+      setRows((r) => [...r, ...Array.from({ length: 15 }, (_, i) => ({ id: `p${page}-${i}`, name: `Dòng trang ${page} · ${i + 1}` }))]);
       setNext(page >= 3 ? null : `c${page + 1}`);
     }, 250);
   };
   return (
     <div data-part="cursor-demo">
-      <DataTable caption="Phân trang con trỏ" columns={[{ key: "n", header: "Tên", render: (r: Item) => r.name }]} rows={rows} rowKey={(r) => r.id} virtual={{ height: 240 }} pagination={{ nextCursor: next, onLoadMore: load, loading, error }} />
+      <DataTable caption="Phân trang con trỏ" columns={[{ key: "n", header: "Tên", render: (r: Item) => r.name }]} rows={rows} rowKey={(r) => r.id} virtual mobile="scroll" pagination={{ nextCursor: next, onLoadMore: load, loading, error }} />
     </div>
   );
 }
@@ -215,6 +215,11 @@ export default function DevUi() {
         </div>
       </section>
 
+      <section className={s.sub} aria-label="Khung xương khớp hình">
+        <h2 className="ep-section-title">Khung xương → nội dung</h2>
+        <ClsDemo />
+      </section>
+
       <section className={s.sub} aria-label="Bảng 1.000 dòng">
         <h2 className="ep-section-title">Bảng 1.000 dòng (ảo hoá)</h2>
         <BigTable />
@@ -223,11 +228,6 @@ export default function DevUi() {
       <section className={s.sub} aria-label="Phân trang con trỏ">
         <h2 className="ep-section-title">Phân trang con trỏ</h2>
         <CursorDemo />
-      </section>
-
-      <section className={s.sub} aria-label="Khung xương khớp hình">
-        <h2 className="ep-section-title">Khung xương → nội dung</h2>
-        <ClsDemo />
       </section>
 
       <section className={s.long} aria-label="Chuỗi dài" data-part="overflow">

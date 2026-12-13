@@ -1,9 +1,8 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ArrowRight, Upload } from "lucide-react";
+import { Upload } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ApiError, ApiErrorNotice, cursorPagination, newIdempotencyKey, useJob, useSSE } from "@/shared/data";
 import { checkSubmissionBundle, uploadSubmissionBundle } from "@/shared/data/uploadFile";
@@ -48,13 +47,6 @@ export const reviewHref = (id: string, f: QueueFilter, total?: number) => {
   if (f.needs_review) p.set("needs", "1");
   const q = p.toString();
   return q ? `/grading/${id}?${q}` : `/grading/${id}`;
-};
-
-const NARROW = "(max-width: 719px)";
-const subscribeNarrow = (cb: () => void) => {
-  const m = window.matchMedia(NARROW);
-  m.addEventListener("change", cb);
-  return () => m.removeEventListener("change", cb);
 };
 
 const NEEDS_KEY = "ep.grading.queue.needs";
@@ -118,13 +110,11 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
   const [job, setJob] = useState<{ id: string; queued: number; regrade?: boolean } | null>(null);
   const [confirming, setConfirming] = useState(false);
   const publishIdem = useRef<string | null>(null);
-  const relaxed = useRef(params.has("needs") || savedNeeds !== null); // người dùng đã chọn (URL có tham số hoặc đã lưu): không tự nới lại
   const relaxedStatus = useRef(params.has("status"));
   const [teamsJob, setTeamsJob] = useState<string | null>(null);
   const [teamsWait, setTeamsWait] = useState(0);
 
   const filter: QueueFilter = { assignment_id: assignmentId || undefined, status, needs_review: flagOnly };
-  const narrow = useSyncExternalStore(subscribeNarrow, () => window.matchMedia(NARROW).matches, () => false);
   const list = useQueue(courseId, filter);
   const rows = list.items;
   // Bài CHƯA CHẤM của bài tập đang chọn (độc lập với bộ lọc đang xem): nguồn cho nút «Chấm tất cả» và cho việc tự chuyển khỏi hàng chờ trống (GV-BUG lọc mặc định che bài chưa chấm)
@@ -133,13 +123,11 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
   const everything = useQueue(courseId, { assignment_id: assignmentId || undefined });
   const classEmpty = !everything.isPending && !everything.isError && everything.items.length === 0;
 
-  // Lọc mặc định có `Cần xem kỹ`; nếu không còn việc chờ nào thì bỏ lọc cờ MỘT lần (AC1).
+  // Khi không có lựa chọn trước đó, giữ khung chờ cho tới lúc URL và danh sách đã đổi sang lọc rộng.
+  const autoRelaxFlags = !params.has("needs") && savedNeeds === null && flagOnly && !list.isPending && !list.isError && rows.length === 0;
   useEffect(() => {
-    if (!relaxed.current && savedNeeds === null && flagOnly && !list.isPending && !list.isError && rows.length === 0) {
-      relaxed.current = true;
-      patchRef.current({ needs: "0" });
-    }
-  }, [flagOnly, savedNeeds, list.isPending, list.isError, rows.length]);
+    if (autoRelaxFlags) patchRef.current({ needs: "0" });
+  }, [autoRelaxFlags]);
 
   // Hàng chờ «Chưa duyệt» trống mà còn bài chưa chấm: chuyển MỘT lần sang «Chưa chấm» để giảng viên thấy việc cần làm.
   useEffect(() => {
@@ -364,16 +352,16 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
       />
     ),
     width: "44px",
-    frozen: true,
     render: (r) =>
       r.result?.status === "REVIEWED" ? (
-        <input
-          type="checkbox"
-          aria-label={`Chọn bài của ${r.student?.full_name ?? "sinh viên"}`}
-          checked={picked.has(r.id)}
-          onClick={(ev) => ev.stopPropagation()}
-          onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })}
-        />
+        <label className={s.pick}>
+          <input
+            type="checkbox"
+            aria-label={`Chọn bài của ${r.student?.full_name ?? "sinh viên"}`}
+            checked={picked.has(r.id)}
+            onChange={() => setPicked((p) => { const n = new Set(p); if (n.has(r.id)) n.delete(r.id); else n.add(r.id); return n; })}
+          />
+        </label>
       ) : null };
 
   const columns: Column<QueueRow>[] = [
@@ -397,6 +385,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
     {
       key: "score",
       header: "Điểm",
+      mobileLabel: "Điểm",
       align: "end",
       width: "90px",
       render: (r) => (
@@ -423,16 +412,6 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
           {formatWhen(r.received_at)}
           {r.late_days > 0 ? ` · muộn ${r.late_days} ngày` : ""}
         </span>
-      ) },
-    {
-      key: "open",
-      header: <span className="ep-sr-only">Duyệt</span>,
-      align: "end",
-      width: "100px",
-      render: (r) => (
-        <Link href={reviewHref(r.id, filter, rows.length)} className={s.open} onClick={(e) => e.stopPropagation()} aria-label={`Duyệt bài của ${r.student?.full_name ?? "sinh viên"}`}>
-          Duyệt <ArrowRight aria-hidden />
-        </Link>
       ) },
   ];
 
@@ -474,10 +453,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
           <FilterChips
             label="Lọc hàng chờ chấm"
             value={flagOnly ? ["flag"] : []}
-            onChange={(next) => {
-              relaxed.current = true;
-              setFlagOnly(next.includes("flag"));
-            }}
+            onChange={(next) => setFlagOnly(next.includes("flag"))}
             options={[{ value: "flag", label: "Cần xem kỹ" }]}
           />
         </Toolbar>
@@ -542,7 +518,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
           </div>
         )}
     <PageState
-      query={{ isPending: list.isPending, isError: list.isError, isFetchNextPageError: list.isFetchNextPageError, error: list.error, data: rows, refetch: list.refetch }}
+      query={{ isPending: list.isPending || autoRelaxFlags, isError: list.isError, isFetchNextPageError: list.isFetchNextPageError, error: list.error, data: rows, refetch: list.refetch }}
       isEmpty={(d) => (d as QueueRow[]).length === 0}
       loading={<Skeleton lines={10} />}
       empty={
@@ -571,25 +547,14 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
         <p className={s.progressText} data-part="queue-count">{`${rows.length}${list.hasNextPage ? "+" : ""} bài`}</p>
         <DataTable
           caption="Hàng chờ chấm bài"
+          key={JSON.stringify([courseId, filter])}
           columns={teacher && reviewable.length > 0 ? [pickCol, ...columns] : columns}
           rows={rows}
           rowKey={(r) => r.id}
-          onRowClick={(r) => router.push(reviewHref(r.id, filter, rows.length))}
-          rowHref={(r) => reviewHref(r.id, filter, rows.length)} /* ở danh sách di động cả hàng là MỘT liên kết (không liên kết lồng liên kết) */
+          rowHref={(r) => reviewHref(r.id, filter, rows.length)}
+          rowLabel={(r) => `Duyệt bài của ${r.student?.full_name ?? "sinh viên"}`}
           rowAttrs={(r) => ({ "data-part": "queue-row", "data-submission-id": r.id })}
-          virtual={narrow ? undefined : { height: 560 }}
-          mobileRow={(r) => (
-            <div className={s.mItem} data-part="queue-row" data-submission-id={r.id}>
-              <span className={s.name}>{r.student?.full_name ?? "Chưa khớp"}</span>
-              <span className={s.code}>{r.student ? r.student.student_code : ""}</span>
-              {flagText(r) && <span className={s.flag}>{flagText(r)}</span>}
-              <span className={s.mMeta}>
-                <span className={s.score}>{r.result?.total ? vi(r.result.total) : "—"}</span>
-                <StatusText tone={reviewTone(reviewStateText(r.result))}>{reviewStateText(r.result)}</StatusText>
-              </span>
-              <span className={s.mOpen}>Duyệt <ArrowRight aria-hidden /></span>
-            </div>
-          )}
+          virtual
           pagination={cursorPagination(list)}
         />
       </>

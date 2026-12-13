@@ -98,7 +98,7 @@ test("students virtual mobile: khung cuộn ngang của bảng ảo hoá có dat
   test.skip(info.project.name !== "mobile", "đo ở 390 px");
   await open(page, () => pageOf(Array.from({ length: 12 }, (_, i) => stu(i + 1)), null, 12));
   await expect(page.getByText("12 sinh viên")).toBeVisible();
-  const scroller = page.locator("[data-part=virtual-scroll]");
+  const scroller = page.locator("[data-part=virtual-page]");
   expect(await scroller.evaluate((el) => el.scrollWidth > el.clientWidth)).toBe(true);
   await expect(scroller).toHaveAttribute("data-scroll-x", "");
   const { AUDIT_SRC } = await loadAudit();
@@ -117,15 +117,56 @@ test("students virtual cursor: 1.000 dòng chỉ dựng phần nhìn thấy, cu�
   });
   await expect(page.getByText("250 sinh viên")).toBeVisible();
   expect(await rows(page).count()).toBeLessThan(60); // ảo hoá: không dựng đủ 100 dòng
-  const scroller = page.locator("[data-part=virtual-scroll]");
-  await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight));
+  const scroller = page.locator("[data-part=virtual-page]");
+  await scroller.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight));
   await expect.poll(() => api.calls.map((c) => c.get("cursor"))).toContain("100");
   await expect
     .poll(async () => {
-      await scroller.evaluate((el) => el.scrollTo(0, el.scrollHeight)); // trang mới dựng xong thì đáy dịch xuống: cuộn lại tới khi xin trang kế
+      await scroller.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - window.innerHeight)); // trang mới dựng xong thì đáy dịch xuống
       return api.calls.map((c) => c.get("cursor"));
     })
     .toContain("200");
+});
+
+test("K6/K8: đổi chiều cao và thay cùng số dòng bằng bộ lọc; con trỏ cũ vẫn tải đúng trang mới", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo hai bề rộng trong một ngữ cảnh");
+  await page.setViewportSize({ width: 1440, height: 700 });
+  const api = await open(page, (q) => {
+    const start = q.get("filter") ? 100 : 0;
+    return q.get("cursor") ? pageOf([stu(start + 31)]) : pageOf(Array.from({ length: 30 }, (_, i) => stu(start + i + 1)), "c2", 31);
+  });
+  const table = page.locator("[data-part=virtual-page]");
+  const exhaust = () => table.evaluate(e => window.scrollBy(0, e.getBoundingClientRect().bottom - innerHeight));
+  await expect(table.getByRole("link", { name: /Sinh Viên 001/ })).toBeVisible();
+  await exhaust();
+  await expect.poll(() => api.calls.filter(q => q.get("cursor")).map(q => q.get("cursor"))).toEqual(["c2"]);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.setViewportSize({ width: 375, height: 700 });
+  await page.getByRole("button", { name: "Vắng nhiều" }).click();
+  await expect(table.getByRole("link", { name: /Sinh Viên 101/ })).toBeInViewport();
+  await expect(table.getByRole("link", { name: /Sinh Viên 001/ })).toHaveCount(0);
+  expect(api.calls.filter(q => q.get("cursor"))).toHaveLength(1);
+  await exhaust();
+  await expect.poll(() => api.calls.filter(q => q.get("cursor")).map(q => q.get("cursor"))).toEqual(["c2", "c2"]);
+  await exhaust();
+  await expect(table.getByRole("link", { name: /Sinh Viên 131/ })).toBeInViewport();
+});
+
+test("K4/K6: mở sinh viên dòng 60 bằng Enter, quay lại đúng dòng và vị trí", async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === "mobile" ? 375 : 1440, height: 900 });
+  await open(page, () => pageOf(Array.from({ length: 100 }, (_, i) => stu(i + 1))));
+  const table = page.locator("[data-part=virtual-page]");
+  await expect(table.getByRole("row", { name: /Sinh Viên 001/ })).toBeVisible();
+  await table.locator("tbody").evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().top + 59 * 48 - 120));
+  const target = table.getByRole("link", { name: /Sinh Viên 060/ });
+  await expect(target).toBeInViewport();
+  await target.evaluate((e: HTMLAnchorElement) => e.focus({ preventScroll: true }));
+  const where = (await target.boundingBox())!.y;
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/students\/00000000-0000-7000-8000-00000000d060$/);
+  await page.goBack();
+  await expect(target).toBeInViewport();
+  await expect.poll(async () => Math.abs((await target.boundingBox())!.y - where)).toBeLessThanOrEqual(1);
 });
 
 test("students no real class: không còn màn mô phỏng (AC10), chưa có lớp → câu rỗng và không gọi API sinh viên", async ({ page }, info) => {

@@ -79,7 +79,7 @@ test("trang kế hỏng: dòng đã tải còn nguyên, nút «Thử lại» t�
   await page.route("**/api/v1/admin/users**", pages(list(31, user), {}, { failOnce: true }));
   await page.goto("/admin/users");
   await more(page).click();
-  await expect(page.locator("[data-part=load-more]").getByRole("alert")).toHaveText("Chưa tải được trang kế.");
+  await expect(page.locator("[data-part=load-more]").getByRole("alert")).toHaveText("Chưa tải được");
   await expect(page.getByRole("table").locator("tbody tr")).toHaveCount(30);
   await expect(more(page)).toHaveText("Thử lại");
   await loadAll(page, "Danh sách người dùng", 31, 1);
@@ -97,16 +97,56 @@ test("bản chốt 61 sinh viên: tải hết ở Lịch sử chốt", async ({ 
   await loadAll(page, "Điểm đã chốt v1", 61, 1);
 });
 
-test("hàng chờ chấm ở 375 px: có lối tải trang kế", async ({ page, context }) => {
+async function openQueue375(page: Page, context: Parameters<typeof asDemo>[0], failOnce = false) {
   await page.setViewportSize({ width: 375, height: 800 });
   await asDemo(context, "teacher");
   await gradingApi(page, {});
   const base = defaultRows()[0];
-  await page.route("**/api/v1/courses/*/submissions?**", pages(list(61, (n) => ({ ...base, id: id(n) }))));
+  const respond = pages(list(61, (n) => ({ ...base, id: id(n) })), {}, { failOnce });
+  const cursors: number[] = [];
+  await page.route("**/api/v1/courses/*/submissions?**", (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    if (q.get("status") !== "DRAFT" || q.get("needs_review") !== "true") return r.fallback();
+    cursors.push(Number(q.get("cursor") ?? 0));
+    return respond(r);
+  });
   await page.goto("/grading?tab=queue");
-  const rows = page.locator("[data-part=queue-row]").filter({ visible: true });
-  await expect(rows.first()).toBeVisible();
-  while (await more(page).count()) { const b = await rows.count(); await more(page).click(); await expect.poll(() => rows.count()).toBeGreaterThan(b); }
-  const ids = await rows.evaluateAll((e) => e.map((x) => x.getAttribute("data-submission-id")));
-  expect(new Set(ids).size).toBe(61);
+  await expect(page.locator("[data-part=queue-row]").first()).toBeVisible();
+  return cursors;
+}
+
+test("P-11-287: Hàng chờ 375 px tự tải và duyệt đủ 61 hàng không trùng", async ({ page, context }) => {
+  const cursors = await openQueue375(page, context);
+  const rows = page.locator("[data-part=queue-row]");
+  const seen = new Map<string, string>();
+  await expect.poll(async () => {
+    const items = await rows.evaluateAll((nodes) => nodes.map((n) => ({ index: n.getAttribute("data-index")!, id: n.getAttribute("data-submission-id")! })));
+    expect(items.length).toBeLessThanOrEqual(60);
+    expect(new Set(items.map((r) => r.id)).size).toBe(items.length);
+    for (const item of items) seen.set(item.index, item.id);
+    await page.evaluate(() => window.scrollBy(0, innerHeight * 0.8));
+    return seen.size;
+  }, { timeout: 12_000, intervals: [80] }).toBe(61);
+  expect([...seen.values()].sort()).toEqual(list(61, id));
+  expect(cursors).toEqual([0, 50]);
+  await expect(more(page)).toHaveCount(0);
+});
+
+test("P-11-287: Hàng chờ 375 px giữ trang đầu khi lỗi, Enter trên Thử lại tải dòng 51", async ({ page, context }) => {
+  const cursors = await openQueue375(page, context, true);
+  const table = page.locator("[data-part=virtual-page]");
+  const bottom = () => table.evaluate((el) => window.scrollBy(0, el.getBoundingClientRect().bottom - innerHeight));
+  const row = (n: number) => table.locator(`[data-submission-id="${id(n)}"]`);
+  await bottom();
+  const retry = table.getByRole("button", { name: "Thử lại" });
+  await expect(table.getByText("Chưa tải được", { exact: true })).toBeVisible();
+  await bottom();
+  await expect(row(50)).toBeInViewport();
+  await expect(row(51)).toHaveCount(0);
+  await retry.press("Enter");
+  await expect(row(51)).toBeVisible();
+  await row(51).scrollIntoViewIfNeeded();
+  await expect(row(51)).toBeInViewport();
+  await expect(retry).toHaveCount(0);
+  expect(cursors).toEqual([0, 50, 50]);
 });

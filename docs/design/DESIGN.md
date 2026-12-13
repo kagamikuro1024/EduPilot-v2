@@ -361,14 +361,16 @@ Anatomy:
 - time/source metadata,
 - one direct action.
 
-Rows are separated by rules, not cards.
+Rows are separated by rules, not cards. If a row opens a destination, its title is a link or button. Secondary actions and expanded steps are separate controls. Only red and amber urgency get a dot, on the title line.
 
 ### 10.4 DataTable
 
 Use when comparison across rows/columns is core to the task.
 
 Rules:
-- Sticky header for long tables.
+- Virtual tables scroll with the page. The editable Gradebook keeps its own scroll area. Headers stick below the top bar when the table fits; wide tables scroll horizontally and keep the first identifying column visible.
+- Use a native link or button in the primary cell for an openable row. Menu and selection controls remain separate. A row without a destination has no chevron or opener.
+- Regular tables show «Tải thêm» at the end. Virtual tables fetch near the end of the visible rows. On failure, preserve loaded rows and show «Chưa tải được» with «Thử lại».
 - Row height 44–52px.
 - Minimal vertical rules; usually none.
 - Highlight current edited row with `surface-subtle`, not a box shadow.

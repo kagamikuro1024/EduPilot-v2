@@ -1,5 +1,5 @@
 .root { min-width: 0; }
-.scroll { overflow-x: auto; }
+.scroll[data-scroll-x] { overflow-x: auto; }
 .scroll[data-sticky] { max-height: var(--sh); overflow: auto; }
 .scroll[data-fade~="end"] { -webkit-mask-image: linear-gradient(to right, var(--ep-mask-solid) calc(100% - 32px), var(--ep-mask-clear)); mask-image: linear-gradient(to right, var(--ep-mask-solid) calc(100% - 32px), var(--ep-mask-clear)); }
 .scroll[data-fade~="start"] { -webkit-mask-image: linear-gradient(to left, var(--ep-mask-solid) calc(100% - 32px), var(--ep-mask-clear)); mask-image: linear-gradient(to left, var(--ep-mask-solid) calc(100% - 32px), var(--ep-mask-clear)); }
@@ -10,7 +10,7 @@
 .table th {
   width: var(--w);
   position: sticky;
-  top: 0;
+  top: var(--ep-topbar-safe);
   z-index: 3; /* trên ô cố định của thân bảng: menu trong tiêu đề cột không bị ô che */
   background: var(--ep-surface-subtle);
   padding: var(--ep-space-3) var(--ep-space-3);
@@ -20,6 +20,8 @@
   white-space: nowrap;
   border-bottom: 1px solid var(--ep-rule);
 }
+.scroll[data-scroll-x]:not([data-sticky]) th { top: auto; }
+.vscroll th, .scroll[data-sticky] th { top: 0; }
 .table td {
   height: 48px;
   padding: var(--ep-space-1) var(--ep-space-3); /* hai dòng chữ (tên + phụ) vẫn vừa 48 px: hàng bảng 48 | 44 (§23.6) */
@@ -33,48 +35,61 @@
 
 .clickable { transition: background-color var(--ep-fast) var(--ep-ease-standard); }
 @media (hover: hover) and (pointer: fine) { .clickable { cursor: pointer; } }
-.clickable:focus-visible td { background: var(--ep-surface-subtle); }
+.clickable:focus-within td { background: var(--ep-surface-subtle); }
+.clickable:has(.target:focus-visible), .item:has(.target:focus-visible) { box-shadow: var(--ep-focus); }
+.target { display: inline-block; padding: 0; border: 0; background: transparent; text-align: start; font: inherit; color: inherit; }
+.chevron { color: var(--ep-ink-3); font-size: var(--ep-text-item); }
+.table td:has(> .chevron):not(.frozen) { position: relative; padding-inline-end: var(--ep-space-8); }
+.table td > .chevron { position: absolute; inset-inline-end: var(--ep-space-3); inset-block-start: 50%; transform: translateY(-50%); }
 @media (hover: hover) and (pointer: fine) { .clickable:hover td { background: var(--ep-surface-subtle); } }
-.active td { background: var(--ep-surface-subtle); }
+.active td { background: var(--ep-surface-strong); }
 
 .scroll[data-scroll-x] .frozen { border-right: 1px solid var(--ep-rule); }
 .frozen { position: sticky; left: 0; background: var(--ep-surface); z-index: 1; }
 th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
-.active .frozen { background: var(--ep-surface-subtle); }
+.active .frozen { background: var(--ep-surface-strong); }
 @media (hover: hover) and (pointer: fine) { .clickable:hover .frozen { background: var(--ep-surface-subtle); } }
 
 .checkCol { width: 40px; text-align: center; }
 .checkCol input { width: 16px; height: 16px; accent-color: var(--ep-ink); }
+.table td:has(> .checkTarget) { padding: 0; }
+.checkTarget { display: grid; place-items: center; min-width: 40px; min-height: 48px; cursor: pointer; }
 
-.empty { padding: var(--ep-space-12) var(--ep-space-4); }
+.empty { min-width: 0; }
 .more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ep-space-3); padding: var(--ep-space-3) var(--ep-space-4); }
 
 /* Chế độ danh sách (< 720px): mỗi hàng 2–3 dòng, không cắt chữ, không cuộn ngang. */
 .item { border-bottom: 1px solid var(--ep-rule); }
-.itemLink, .itemStatic { display: grid; gap: var(--ep-space-1); padding: var(--ep-space-3) var(--ep-space-1); min-height: 56px; color: inherit; }
-.itemLink { cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .itemLink:hover { background: var(--ep-surface-subtle); } }
-.itemActive { background: var(--ep-surface-subtle); }
+.itemStatic { display: grid; gap: var(--ep-space-1); padding: var(--ep-space-3) var(--ep-space-1); min-height: 56px; color: inherit; }
+.itemActive { background: var(--ep-surface-strong); }
 .itemSelectable { display: flex; align-items: flex-start; }
 .itemSelectable > :last-child { flex: 1; min-width: 0; }
 .itemCheck { flex: none; display: grid; place-items: center; width: 44px; min-height: 56px; }
 .itemCheck input { width: 18px; height: 18px; accent-color: var(--ep-ink); }
 .itemMain { min-width: 0; font-weight: 500; font-size: var(--ep-text-item); line-height: 1.4; overflow-wrap: anywhere; }
-.itemMeta { display: flex; flex-wrap: wrap; gap: var(--ep-space-1) var(--ep-space-4); margin: 0; }
-.itemField { display: flex; align-items: baseline; flex-wrap: wrap; gap: var(--ep-space-1); min-width: 0; font-size: var(--ep-text-label); color: var(--ep-ink-2); }
-.itemField dt { font-size: var(--ep-text-meta); font-weight: 500; color: var(--ep-ink-3); }
-.itemField dt::after { content: ":"; }
-.itemField dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.itemMeta { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--ep-space-1); margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-label); }
+.itemField { min-width: 0; overflow-wrap: anywhere; }
+.itemField:has([data-ep-overflow]), .itemMeta > span:has(+ .itemField [data-ep-overflow]) { flex-basis: 0; }
+.itemMeta > span:has(+ .itemField [data-ep-overflow]) { display: none; }
+.itemLabel { color: var(--ep-ink-3); }
 
 .scrollHint { display: none; }
 
 @media (max-width: 719px) {
   .table th { width: var(--wm); }
+  .table td:has(> .target) { padding-block: 0; }
+  .table td > .target { display: flex; align-items: center; min-width: 44px; min-height: 44px; width: fit-content; }
   .tableOnly { display: none; }
   .list { display: block; }
   .item { position: relative; }
   .item:has([data-ep-overflow]) .itemMain { padding-inline-end: 44px; }
-  .item [data-ep-overflow] { position: absolute; inset-block-start: var(--ep-space-1); inset-inline-end: 0; }
+  .item:has(.chevron):not(:has([data-ep-overflow])) .itemMain > :not(.target), .item:has(.chevron):not(:has([data-ep-overflow])) .target { padding-inline-end: var(--ep-space-6); }
+  .itemStatic > .chevron { position: absolute; inset-inline-end: var(--ep-space-1); inset-block-start: var(--ep-space-3); pointer-events: none; }
+  .item:has([data-ep-overflow]) .chevron { inset-inline-end: 48px; }
+  .item .target { display: flex; align-items: center; min-height: 44px; width: 100%; }
+  .item .target::after { content: ""; position: absolute; inset: 0; }
+  .item :is(.itemCheck, .itemField a, .itemField button, .itemField input, .itemField select, .itemField textarea, .itemField label) { position: relative; z-index: 1; }
+  .item [data-ep-overflow] { position: absolute; inset-block-start: var(--ep-space-1); inset-inline-end: 0; z-index: 1; }
   /* 03-AC7: bảng cuộn ngang giữ cột tên dính trái và nói trước là cuộn được. */
   .scrollHint { display: block; margin-bottom: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
   .scroll[data-scroll-x] .frozen { border-right: 1px solid var(--ep-ink-3); }
@@ -83,7 +98,12 @@ th.frozen { z-index: 4; background: var(--ep-surface-subtle); }
 
 /* Bảng ảo hoá (US-PU-02 AC5/6): khung cuộn cao cố định, tiêu đề dính trong khung, dòng 48 px. */
 .vscroll { height: var(--vh, 60vh); overflow: auto; overscroll-behavior: contain; }
-.virtual tbody tr { height: 48px; }
+.vfallback { height: calc(var(--rows) * 48px + 46px); }
+.vfallback.dense { height: calc(var(--rows) * 44px + 46px); }
+@media (max-width: 719px) {
+  .vfallback.listFallback { height: calc(var(--rows) * 82px); }
+}
+.virtual:not(.dense) tbody tr { height: 48px; }
 .virtual:focus-visible { outline-offset: -2px; }
 .virtual .spacer { padding: 0; border: 0; height: auto; }
 .footCell { height: 48px; padding: var(--ep-space-2) var(--ep-space-3); }
