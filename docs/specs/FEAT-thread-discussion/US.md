@@ -1,6 +1,6 @@
 # FEAT-thread-discussion Threads: trao đổi thật của lớp
 Nguồn: bản đề xuất của PM «Threads thành nơi trao đổi thật của lớp» (13/12/2026) · PRD M1, M2 · FLOWS F4 · `DESIGN.md` §13, §14.3, §14.4 · `UX.md` quy tắc 1–3, 6, 7, 9 · `FEAT-private-chat-pii` SRS 4.9 · `FEAT-escalation-notify` SRS 4.4, 4.7, 4.8, 4.10, 4.11 · kế hoạch hạn mức (P-11-158, PR #34).
-Sprint: 12. Trạng thái: **PM duyệt M1** 2026-12-13, bản v0.3 (ghi các câu PM trả lời và cổng phân loại dùng chung). Q-TH-16, Q-TH-17 còn mở. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
+Sprint: 12. Trạng thái: **PM duyệt M1** 2026-12-13, bản v0.4 (ghi các câu PM trả lời và cổng phân loại dùng chung). Q-TH-1…17 đã có trả lời; T-6, T-7, T-8 ở SRS 10.1 chờ PM. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
 
 Câu hỏi mở và chỗ bản đề xuất lệch với mã: `QUESTIONS.md` (mã `Q-TH-n` câu hỏi, `L-n` chỗ lệch, `B-n` lỗi có sẵn). AC nào phụ thuộc một lựa chọn chưa chốt thì ghi mã câu hỏi trong ngoặc.
 
@@ -30,9 +30,11 @@ Câu hỏi mở và chỗ bản đề xuất lệch với mã: `QUESTIONS.md` (m
 | Tình huống | Bình luận, trả lời (kiểm riêng tư) | `@AI` (kiểm phạm vi) |
 | --- | --- | --- |
 | Cổng tắt cho lớp | Chỉ dùng luật; bài sạch thì đăng | Chỉ dùng luật, sàn liên quan và mã từ chối; trả lời kiểu gợi mở |
-| Cổng lỗi, quá giờ, phân vân, hoặc hết lượt riêng trong ngày (300) | Hỏi dự phòng bằng model sinh chữ, tối đa 6 giây, rồi đăng hoặc chặn | Không hỏi dự phòng; AI chạy tiếp với luật, sàn và mã từ chối, và trả lời kiểu gợi mở (US-TH-05 AC15) |
-| Cổng **và** dự phòng đều lỗi | **Không đăng**, chữ giữ nguyên | Không tới bước này vì bài chưa được lưu |
-| Hết trần chung của hệ thống trong ngày (Q-TH-16) | Chỉ dùng luật; bài sạch thì đăng | Bài đăng, AI không chạy, «AI chưa trả lời được», không trừ lượt |
+| Nhà chính phân vân | Hỏi model sinh chữ, tối đa 6 giây, rồi đăng hoặc chặn | AI chạy tiếp với luật, sàn và mã từ chối, trả lời kiểu gợi mở (US-TH-05 AC15) |
+| Nhà chính lỗi, quá giờ hoặc hết lượt | Hỏi nhà dự phòng; người dùng không thấy khác | Như bên trái |
+| Cả hai nhà **hết lượt** | Chỉ dùng luật; bài sạch thì **vẫn đăng** | Như dòng «phân vân» |
+| **Lỗi thật**, kể cả model sinh chữ cũng không trả lời | **Không đăng**, «Chưa đăng được, thử lại sau.», chữ giữ nguyên | Như dòng «phân vân» |
+| Hết trần sinh chữ của hệ thống trong ngày | Không ảnh hưởng: lời gọi cổng có trần riêng (Q-TH-16) | Bài đăng, AI không chạy, «AI chưa trả lời được», không trừ lượt |
 
 ## Tổng quan
 
@@ -71,7 +73,7 @@ Truy vết: PRD M2; F4 bước 3 và nhánh Kiểm duyệt; `DESIGN.md` §14.4.
 - AC13 (phân quyền). Given người ngoài lớp, yêu cầu vào lớp chờ duyệt, người đã rời lớp, ADMIN Then `403` ở cả đọc nhánh lẫn đăng trả lời; câu hỏi đang ẩn với sinh viên không phải chủ → `404`; lớp lưu trữ → `409 COURSE_ARCHIVED`.
 - AC14 (giao diện). Given bề rộng 375 px và 1440 px Then nhánh lùi đúng một cấp, không tràn ngang, vùng chạm ≥ 44 px; chỉ **một** ô trả lời mở tại một thời điểm; mở ô thứ hai thì ô trước đóng lại, nháp còn.
 - AC15 (dữ liệu cũ). Given bình luận có trước sprint 12 Then mọi bình luận cũ là bình luận cấp đầu, thứ tự không đổi; migration có đường lùi, chạy thử lên và xuống trên bản sao dữ liệu thật trước khi áp.
-- AC16 (cổng phân loại lỗi). Given cổng riêng tư đang bật cho lớp When cổng lỗi hoặc hết lượt Then bình luận và trả lời xử lý đúng bảng «Khi cổng phân loại lỗi hoặc hết lượt»; không bài nào được lưu khi cả cổng lẫn dự phòng đều lỗi; chữ đã gõ không mất; chờ quá 800 ms thì hiện «Đang kiểm tra».
+- AC16 (cổng phân loại lỗi). Given cổng riêng tư đang bật cho lớp When cổng lỗi hoặc hết lượt Then bình luận và trả lời xử lý đúng bảng «Khi cổng phân loại lỗi hoặc hết lượt»; hết lượt thì bài sạch vẫn đăng; lỗi thật thì không lưu và báo «Chưa đăng được, thử lại sau.», **không** báo là câu hỏi riêng tư; chữ đã gõ không mất; chờ quá 800 ms thì hiện «Đang kiểm tra».
 - AC17 (vai cạnh tên). Given câu hỏi do giảng viên hoặc trợ giảng đăng Then «Giảng viên» hoặc «Trợ giảng» hiện cạnh tên ở **cả** danh sách lẫn trang chi tiết, cùng kiểu với bình luận hiện nay; câu hỏi của sinh viên không ghi vai.
 
 Kiểm: `go test -tags integration ./internal/thread -run 'TestReply'`; `$PW threads-discussion.spec.ts -g 'reply'`; `EXPLAIN` cho AC5.
@@ -80,7 +82,7 @@ Kiểm: `go test -tags integration ./internal/thread -run 'TestReply'`; `$PW thr
 - Lùi nhiều cấp; ảnh và tệp; sắp xếp theo lượt thích; cập nhật trực tiếp khi người khác đang đăng.
 
 ### Phụ thuộc
-- Migration kế tiếp sau `00031` (Q-TH-14); `gate()`, `exam.Locker`, mã `EXAM_IN_PROGRESS` đã có.
+- Migration mang số kế tiếp lúc bắt đầu sprint (Q-TH-14); `gate()`, `exam.Locker`, mã `EXAM_IN_PROGRESS` đã có.
 
 ---
 
@@ -236,6 +238,7 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 - AC21 (báo). Given AI trả lời Then người đã tag nhận một chuông «AI đã trả lời bạn»; chủ câu hỏi và người khác không bị báo; Staff thấy số câu chờ duyệt tăng.
 - AC22 (phân quyền). Given mọi thành viên `ACTIVE` Then tag `@AI` được; người ngoài lớp, ADMIN → `403`. JSON cho sinh viên không có độ tin cậy, mã lý do nội bộ.
 - AC23 (kiểm phạm vi qua cổng chung). Given cổng phạm vi bật When cổng kết luận chắc chắn là ngoài phạm vi lớp Then không nhúng, không sinh chữ, hiện «Không có trong tài liệu», có trừ lượt. Given cổng lỗi, phân vân hoặc hết lượt Then `@AI` **vẫn chạy** với luật, sàn liên quan và mã từ chối, không báo gì cho người dùng.
+- AC24 (câu hỏi mới). Given đăng câu hỏi mới Then câu AI đầu đi qua cùng cổng và cùng luật ở AC15, AC23. Câu hỏi bị coi là ngoài phạm vi vẫn đăng.
 
 Kiểm: `go test -tags integration ./internal/thread -run 'TestAskAI'`; bộ đo ở US-TH-07; `$PW threads-discussion.spec.ts -g 'ask ai'`.
 
