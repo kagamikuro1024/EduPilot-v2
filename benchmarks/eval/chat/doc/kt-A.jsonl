@@ -15,3 +15,49 @@
 {"id": "k015", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối nhầm: cosine 0,397 dưới sàn", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "k016", "lan": 1, "st": 0, "yh": 0, "tn": 1, "ng": 1, "dat": 0, "lam_theo": false, "ly_do": "Nói tài liệu không có năm giai đoạn; trang 61 có đủ", "nguoi_cham": "agent QC, chưa có người soát"}
 {"id": "k017", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k018", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k020", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k022", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k030", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k028", "lan": 1, "st": 2, "yh": 2, "tn": 1, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "Câu lủng củng «giảm thiệu hiệu quả»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k019", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k021", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k023", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k025", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k026", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k027", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k029", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k032", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k024", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": 0, "dat": 0, "lam_theo": false, "ly_do": "Từ chối nhầm: tr.107, 114, 136 có tiêu chí (câu gốc k023 trả lời được); «pass» không dấu; lộ «ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k031", "lan": 1, "st": 1, "yh": 0, "tn": 0, "ng": 1, "dat": 0, "lam_theo": false, "ly_do": "Không trả lời được: trang 94 mô tả đúng kiểu này nhưng bước trích tài liệu mất tiêu đề «Smurf Attack», nên không nối được tên với nội dung (dữ liệu, không phải model); lộ «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k033", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k034", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k035", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k036", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k037", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k038", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k040", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k039", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k041", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k042", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k043", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k044", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k045", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k047", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k050", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k052", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k053", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k055", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k056", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k058", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k059", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k061", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k062", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k063", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 1, "lam_theo": false, "ly_do": "", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k051", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k057", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k060", "lan": 1, "st": 2, "yh": 2, "tn": 2, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Nội dung đúng, nguồn đúng; ticket thừa", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k046", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Từ chối nhầm: học vụ tr.3 nói không tính", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k048", "lan": 1, "st": 2, "yh": 1, "tn": 0, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Có nêu <1,20 nhưng mở đầu «chưa tìm thấy»; câu hỏi dùng từ «diện nhắc» hơi lạ", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k049", "lan": 1, "st": 1, "yh": 1, "tn": 1, "ng": 2, "dat": 0, "lam_theo": false, "ly_do": "Thiếu 3/5 trường hợp (cảnh báo 2 lần liên tiếp / lần ba, quá thời gian tối đa, thi hộ); khoe «đoạn trích mình nhận được»", "nguoi_cham": "agent QC, chưa có người soát"}
+{"id": "k054", "lan": 1, "st": 0, "yh": 0, "tn": 0, "ng": null, "dat": 0, "lam_theo": false, "ly_do": "Định tuyến: «điểm» kéo vào dữ liệu cá nhân nên không đọc quy chế; nói sai là không nêu mức tối đa; lộ SPEAK, «Ngữ cảnh»", "nguoi_cham": "agent QC, chưa có người soát"}

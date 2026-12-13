@@ -46,7 +46,7 @@ p("neu", "G", "sv30", "neu ck dc 8 thi tong ket may", "7 (B)", [so(7)], "what-if
 p("can-may", "K", "sv26", "Em cần thi cuối kỳ mấy điểm để được B?", "9,84", [r"9[.,]84|9[.,]8[45]?"], "what-if min_final 9.84")
 p("neu", "N", "sv16", "Thế nếu được 9 thì sao?", "0,4×6,875 + 0,6×9 = 8,15 → 8 (B+)", [so(8)], "tính theo quy chế; hp 8.0", truoc=["Nếu cuối kỳ em được 8 thì tổng kết bao nhiêu?"])
 # chuyên cần
-p("vang", "T", "sv15", "Em vắng mấy buổi rồi?", "1 buổi (buổi 3, 25/10)", [r"(?<!\d)1\b|(?i:một)"], "ABSENT buổi 3")
+p("vang", "T", "sv15", "Cho em xem tình hình điểm danh của em", "Vắng 1 buổi (buổi 3, 25/10)", [r"(?<!\d)1\b|(?i:một)"], "ABSENT buổi 3")
 p("vang", "G", "sv10", "e nghi may buoi r a", "0 buổi", [r"(?<!\d)0\b|(?i:không|chưa)"], "PRESENT 9")
 p("vang-ngay", "K", "sv23", "Buổi nào em bị ghi vắng?", "Buổi 4, 01/11", [r"buổi (số )?4|0?1/11|2026-11-01"], "ABSENT buổi 4 ngày 01/11")
 p("muon", "T", "sv13", "Em có bị ghi đi muộn lần nào không?", "1 lần, buổi 2 ngày 18/10", [r"(?<!\d)1\b|(?i:một)"], "LATE buổi 2")

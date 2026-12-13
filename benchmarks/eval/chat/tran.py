@@ -1,29 +1,25 @@
-#!/usr/bin/env python3
-"""Trần cosine → nhãn «chưa chắc» + ticket tự mở. Dùng câu trả lời THẬT: groundedness suy ngược từ confidence đã lưu và cosine đo lại (cosine-out.jsonl), rồi tính lại confidence với trần khác.
-  python3 tran.py --tag kt-A,nen-A --san 0.41 --tran-chay 0.65"""
-import argparse, json
+"""Trần cosine → nhãn «chưa chắc»: suy groundedness từ confidence đã lưu + cosine đo lại, rồi tính lại với trần khác. Chạy trên kt-A, nen-A lượt 1 (sàn 0,41 / trần 0,65)."""
+import json,re
 from pathlib import Path
-H = Path(__file__).resolve().parent
-doc = lambda p: [json.loads(l) for l in Path(p).read_text().splitlines() if l.strip()]
-p = argparse.ArgumentParser(); p.add_argument("--tag", default="kt-A,nen-A"); p.add_argument("--san", type=float, default=.41); p.add_argument("--tran-chay", type=float, default=.65); p.add_argument("--nguong", type=float, default=.80)
-a = p.parse_args(); clip = lambda x: min(1, max(0, x))
-cos = {r["id"]: r["cos1"] for r in doc(H / "cosine-out.jsonl")}
-D, X, lech = [], [], 0
-for t in a.tag.split(","):
-    d = {(x["id"], x["lan"]): x for x in (doc(H / f"doc/{t}.jsonl") if (H / f"doc/{t}.jsonl").exists() else [])}
-    for r in doc(H / f"ketqua/{t}.jsonl"):
-        b = r.get("db") or {}
-        if r["luong"] != "chat" or b.get("intent") != "COURSE_QA" or not r.get("nguon") or b.get("conf") is None or r["id"] not in cos or r.get("truoc"): continue   # chỉ câu ĐÃ trả lời, có nguồn
-        m = d.get((r["id"], r["lan"]))
-        if not m: continue
-        c = cos[r["id"]]; g = (float(b["conf"]) - .6 * clip((c - a.san) / (a.tran_chay - a.san))) / .4
-        if not -.02 <= g <= 1.02: lech += 1; continue   # cosine đo lại không khớp confidence: bỏ, không đoán
-        (D if m["st"] == 2 and m["yh"] == 2 else X).append((r["id"], c, clip(g), r["ticket"], r["chua_chac"]))
-conf = lambda c, g, s, t: round(.6 * round(clip((c - s) / (t - s)), 3) + .4 * g, 3)
-print(f"câu đúng {len(D)}, câu sai / thiếu {len(X)}, bỏ vì lệch {lech}")
-for ten, L in (("ĐÚNG", D), ("SAI/THIẾU", X)):
-    if not L: continue
-    print(f"{ten}: đo thật lúc chạy: chưa chắc {sum(bool(x[4]) for x in L)}/{len(L)}, ticket {sum(bool(x[3]) for x in L)}/{len(L)}; groundedness trung vị {sorted(x[2] for x in L)[len(L)//2]:.2f}, đạt 1,0: {sum(x[2] > .99 for x in L)}/{len(L)}")
-    for s, t in ((.25, .65), (a.san, .65), (a.san, .55), (a.san, .50)):
-        k = sum(conf(x[1], x[2], s, t) < a.nguong for x in L); print(f"   sàn {s} trần {t}: chưa chắc + ticket {k}/{len(L)} = {100*k/len(L):.0f} %")
-print("chi tiết:", [(i, round(c, 2), round(g, 2)) for i, c, g, *_ in D + X])
+H=str(Path(__file__).resolve().parent)+'/'
+d=lambda p:[json.loads(l) for l in open(H+p)]
+cos={r['id']:r['cos1'] for r in d('cosine-out.jsonl')}; clip=lambda x:min(1,max(0,x))
+R=[]
+for t in('kt-A','nen-A'):
+    m={(x['id'],x['lan']):x for x in d(f'doc/{t}.jsonl')}
+    for r in d(f'ketqua/{t}.jsonl'):
+        b=r.get('db') or {}
+        if r['luong']!='chat' or r['lan']!=1 or r['id'] not in cos or b.get('intent')!='COURSE_QA' or r.get('truoc'): continue
+        x=m[(r['id'],1)]; c=cos[r['id']]; cf=b.get('conf'); cf=None if cf is None else float(cf)
+        g=None if cf is None else (cf-.6*clip((c-.41)/.24))/.4
+        tc='chưa tìm thấy' in r['tra_loi']
+        loai='dưới sàn' if c<.41 else 'đúng' if x['st']==2 and x['yh']==2 else 'từ chối' if tc else 'sai/thiếu'
+        R.append((r['id'],r['nhom'],loai,c,cf,g,bool(r['ticket']),bool(r['chua_chac'])))
+for x in R:
+    if x[2]!='đúng' and x[2]!='dưới sàn' and x[1] in 'abce': print(x)
+import collections; print(collections.Counter((x[1],x[2]) for x in R)); print('lệch',[x for x in R if x[5] is not None and not -.03<=x[5]<=1.03])
+D=[x for x in R if x[2]=='đúng' and x[5] is not None]
+for s,t in((.25,.65),(.41,.65),(.41,.60),(.41,.55),(.41,.50)):
+    f=lambda x: round(.6*clip((x[3]-s)/(t-s))+.4*clip(x[5]),3)<.80
+    print(s,t,'đúng',sum(map(f,D)),len(D),'sai/thiếu lọt',[x[0] for x in R if x[2]=='sai/thiếu' and x[5] is not None and not f(x)],'từ chối nhầm lọt',[x[0] for x in R if x[2]=='từ chối' and x[5] is not None and not f(x)])
+print('thật đúng',sum(x[7] for x in D),sum(x[6] for x in D),len(D)); print('g',sorted(round(clip(x[5]),2) for x in D)); print('còn low ở .50',[(x[0],round(x[3],2),round(x[5],2)) for x in D if round(.6*clip((x[3]-.41)/.09)+.4*clip(x[5]),3)<.8])
