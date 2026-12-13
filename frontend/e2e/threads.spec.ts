@@ -249,6 +249,35 @@ test("S04-7 @375: Xong áp thẻ tự nhập và mở lại vẫn thấy giá tr
   await expect(dlg.getByLabel("Chủ đề")).toHaveValue("mã hoá");
 });
 
+test("S04-7 @375: Xong, Đóng, Esc khi đang gõ áp thẻ và nhả cờ bộ gõ", async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await openList(page, context, { [`GET ${T}`]: (r) => {
+    const tag = new URL(r.request().url()).searchParams.get("tag");
+    return r.fulfill(list([row({ title: tag ? `Câu về ${tag}` : "Nội quy", tags: ["tcp"] })]));
+  } });
+  const filters = page.getByRole("button", { name: /^Bộ lọc/ });
+  const drawer = page.getByRole("dialog", { name: "Bộ lọc" });
+  const topic = drawer.getByLabel("Chủ đề");
+  for (const [close, tag] of [["Xong", "mã hoá"], ["Đóng", "thẻ có dấu"], ["Escape", "xác thực"]] as const) {
+    await filters.click();
+    await topic.focus();
+    await topic.dispatchEvent("compositionstart");
+    await topic.fill(tag);
+    await topic.press("Enter");
+    await expect(page).toHaveURL((url) => url.searchParams.get("tag") !== tag);
+    if (close === "Escape") await topic.press("Escape");
+    else await drawer.getByRole("button", { name: close, exact: true }).click();
+    await expect(drawer).toHaveCount(0);
+    await expect(page).toHaveURL((url) => url.searchParams.get("tag") === tag);
+    await expect(page.locator("[data-part=thread-list]").getByText(`Câu về ${tag}`, { exact: true })).toBeVisible();
+  }
+  await filters.click();
+  await expect(topic).toHaveValue("xác thực");
+  await topic.fill("");
+  await topic.press("Enter");
+  await expect(page).toHaveURL((url) => !url.searchParams.has("tag"));
+});
+
 test("empty: câu dạy bước kế + Đặt câu hỏi", async ({ page, context }) => {
   await openList(page, context, { [`GET ${T}`]: list([]) });
   await expect(page.getByText("Chưa có câu hỏi nào")).toBeVisible();

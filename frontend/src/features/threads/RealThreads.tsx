@@ -26,6 +26,7 @@ export function RealThreads({ courseId }: { courseId: string }) {
   const [filter, setFilter] = useState({ q: "", week: "", state: "" });
   const [draft, setDraft] = useState({ from: tag, value: tag });
   const topic = draft.from === tag ? draft.value : tag;
+  const topicInput = useRef<HTMLInputElement>(null);
   const composingTopic = useRef(false);
   const wide = useMinWidth(1100);
   const [sheet, setSheet] = useState(false);
@@ -47,26 +48,30 @@ export function RealThreads({ courseId }: { courseId: string }) {
   const applyTopic = (value: string) => {
     if (composingTopic.current) return;
     const next = value.trim();
-    setDraft({ from: next, value: next });
+    setDraft({ from: tag, value: next });
     const url = new URL(window.location.href);
     if ((url.searchParams.get("tag") ?? "") === next) return;
     if (next) url.searchParams.set("tag", next);
     else url.searchParams.delete("tag");
     window.history.replaceState(null, "", url);
   };
-  const closeFilters = () => { applyTopic(topic); setSheet(false); };
+  const closeFilters = () => {
+    composingTopic.current = false;
+    applyTopic(topicInput.current?.value ?? topic);
+    setSheet(false);
+  };
   const fetchMore = () => void list.fetchNextPage();
   const fields = (
     <div className={r.filters} role="search">
       <Field label="Tìm theo tiêu đề">{(id) => <Input id={id} value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Ví dụ: cảnh báo học vụ" />}</Field>
       <Field label="Chủ đề">{(id) => (
-        <Input id={id} list={topicList} value={topic} placeholder="Ví dụ: tcp"
+        <Input ref={topicInput} id={id} list={topicList} value={topic} placeholder="Ví dụ: tcp"
           onChange={(e) => {
             const value = e.target.value;
             setDraft({ from: tag, value });
             if (topics.includes(value)) applyTopic(value);
           }}
-          onBlur={(e) => applyTopic(e.target.value)}
+          onBlur={(e) => { if (wide || sheet) applyTopic(e.target.value); }}
           onCompositionStart={() => { composingTopic.current = true; }}
           onCompositionEnd={() => { composingTopic.current = false; }}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) applyTopic(e.currentTarget.value); }}

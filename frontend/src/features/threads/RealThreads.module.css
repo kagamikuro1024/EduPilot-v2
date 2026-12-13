@@ -41,6 +41,7 @@
 @media (max-width: 719px) {
   .composerRow { grid-template-columns: minmax(0, 1fr); }
   .detail { row-gap: 0; }
+  .filterToggle { margin-block-end: var(--ep-space-3); }
 }
 
 .similar { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ep-space-2); font-size: var(--ep-text-label); overflow-wrap: anywhere; }
