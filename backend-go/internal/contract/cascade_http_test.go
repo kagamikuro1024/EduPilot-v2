@@ -2,6 +2,8 @@ package contract
 
 import (
 	"context"
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -106,13 +108,58 @@ func TestCascadeThreadsHTTP(t *testing.T) {
 	if p, k := lastRow(); p != "FALLBACK" || k != "SERVER" {
 		t.Fatalf("(b) path=%q kind=%q", p, k)
 	}
-	// (c) cả decision và Structured đều lỗi → chặn an toàn: 422 + path FAIL_CLOSED
-	reset(fake.Settings{DecisionMode: "error", ErrorRate: 1, ErrorKind: provider.KindAuth})
-	if raw := post(title, body+" (c)", 422); !contains(raw, "PII_DETECTED") {
-		t.Fatalf("(c): %s", raw)
+	// (c) cả decision và Structured đều lỗi → không đăng nhưng không kết luận riêng tư: 503 POST_CHECK_UNAVAILABLE ở cả bốn đường ghi + path FAIL_CLOSED (P-11-166)
+	var own struct {
+		Thread struct {
+			ID      string `json:"id"`
+			Version int    `json:"version"`
+		} `json:"thread"`
+	}
+	reset(fake.Settings{}) // hai nhà cung cấp khoẻ lại: cầu dao về 0 trước khi gây lỗi
+	if err := json.Unmarshal(post(title, body+" (gốc)", 201), &own); err != nil || own.Thread.ID == "" {
+		t.Fatalf("(c) thread gốc: %v %+v", err, own)
+	}
+	var cm struct {
+		ID      string `json:"id"`
+		Version int    `json:"version"`
+	}
+	_, raw := r.must(call{method: "POST", path: T + "/" + own.Thread.ID + "/posts", token: tok, headers: idem(), body: `{"body":"` + body + ` (bl)"}`}, 201)
+	if err := json.Unmarshal(raw, &cm); err != nil || cm.ID == "" {
+		t.Fatalf("(c) bình luận gốc: %v %s", err, raw)
+	}
+	down := fake.Settings{DecisionMode: "error", ErrorRate: 1, ErrorKind: provider.KindAuth}
+	again := call{method: "POST", path: T, token: tok, headers: idem(), body: `{"title":"` + title + `","body":"` + body + ` (c)"}`}
+	for _, c := range []call{
+		again,
+		{method: "POST", path: T + "/" + own.Thread.ID + "/posts", token: tok, headers: idem(), body: `{"body":"` + body + ` (c)"}`},
+		{method: "PUT", path: T + "/" + own.Thread.ID, token: tok, body: fmt.Sprintf(`{"title":"%s","body":"%s (c)","tags":[],"version":%d}`, title, body, own.Thread.Version)},
+		{method: "PUT", path: "/api/v1/courses/" + course.String() + "/posts/" + cm.ID, token: tok, body: fmt.Sprintf(`{"body":"%s (c)","version":%d}`, body, cm.Version)},
+	} {
+		// giữa hai lần gây lỗi có một lời gọi nhúng thành công: không để cầu dao (5 lỗi liên tiếp) của provider dùng chung mở ra
+		reset(fake.Settings{})
+		r.must(call{method: "POST", path: T + "/precheck", token: tok, body: `{"title":"` + title + `","body":"` + body + `"}`}, 200)
+		reset(down)
+		if _, raw := r.must(c, 503); !contains(raw, "POST_CHECK_UNAVAILABLE") || contains(raw, "personal_question") {
+			t.Fatalf("(c) %s %s: %s", c.method, c.path, raw)
+		}
 	}
 	if p, _ := lastRow(); p != "FAIL_CLOSED" {
 		t.Fatalf("(c) path=%q", p)
+	}
+	nC := func() (n int) {
+		if err := db.QueryRow(ctx, `select (select count(*) from forum_threads where course_id = $1 and body like '%(c)') + (select count(*) from forum_posts where course_id = $1 and body like '%(c)')`, course).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := nC(); n != 0 {
+		t.Fatalf("(c) đã lưu %d bài khi chưa kiểm được", n)
+	}
+	// hồi phục: gửi lại CÙNG Idempotency-Key đăng được; gửi thêm lần nữa phát lại đúng phản hồi, không tạo bài thứ hai
+	reset(fake.Settings{})
+	_, first := r.must(again, 201)
+	if _, second := r.must(again, 201); string(first) != string(second) || nC() != 1 {
+		t.Fatalf("(c) gửi lại: %d bài", nC())
 	}
 	// (f) khủng hoảng: 0 lời gọi decision, 422 CRISIS_SUPPORT
 	before = reset(fake.Settings{DecisionMode: "always_no"})

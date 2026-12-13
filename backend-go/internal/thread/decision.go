@@ -3,6 +3,7 @@ package thread
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"time"
 
 	"github.com/google/uuid"
@@ -26,6 +27,9 @@ const (
 	// answer là chuỗi "no" | "yes" (không phải boolean): giá trị đầu của enum là "no" nên provider giả tất định mặc định "không" (đường fallback không chặn nhầm ở dev / demo).
 	privateSchema = `{"type":"object","properties":{"answer":{"type":"string","enum":["no","yes"]}},"required":["answer"],"additionalProperties":false}`
 )
+
+// errCheckUnavailable: decision và model dự phòng đều lỗi nên chưa biết bài có riêng tư hay không. Không cho đăng, nhưng cũng KHÔNG kết luận là bài riêng tư.
+var errCheckUnavailable = errors.New("thread: cổng kiểm bài không kết luận được")
 
 // CheckPublish là tường lửa của MỌI đường LƯU bài công khai: luật (CheckPost) rồi cổng decision.
 // Luật đã chặn → trả ngay, KHÔNG gọi decision (AC1/AC3: chỉ thêm chặn, không đường nào gỡ chặn của luật).
@@ -60,6 +64,9 @@ func (f *Firewall) CheckPublish(ctx context.Context, courseID uuid.UUID, title, 
 		return llm.Verdict{Yes: out.Answer == "yes"}, nil
 	}
 	dv, path := f.Decider.Cascade(ctx, llm.GateThreads, req, llm.AddOnly{QID: privateQID}, fb, llm.Verdict{Yes: true}) // fail-closed = chặn
+	if path == llm.PathFailClosed {
+		return Verdict{}, errCheckUnavailable
+	}
 	if path == llm.PathNotUsed || !dv.Yes {
 		return v, nil
 	}

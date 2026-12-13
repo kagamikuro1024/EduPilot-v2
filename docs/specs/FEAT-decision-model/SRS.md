@@ -81,7 +81,7 @@ sequenceDiagram
       alt Structured trả lời
         L-->>T: chặn | cho qua (FALLBACK)
       else Structured lỗi / quá hạn
-        L-->>T: lỗi → chặn (FAIL_CLOSED)
+        L-->>T: lỗi → chưa kiểm được (FAIL_CLOSED), không lưu
       end
     end
     T-->>U: lưu bài | hộp thoại hai lối
@@ -94,7 +94,7 @@ sequenceDiagram
 | Decision «không» (≤ ε) | Cho qua, `FAST` | Bài đăng |
 | Lưỡng lự (ε < P < 0,5) | `Structured`, `FALLBACK` | Chờ ≤ 6 s «Đang kiểm tra» rồi đăng / hộp thoại |
 | Decision lỗi, hết hạn, 429, dao mở, ngân sách | `Structured`, `FALLBACK` | như trên |
-| `Structured` cũng lỗi / quá 6 s | Chặn, `FAIL_CLOSED`, `llm_audit` lỗi | Hộp thoại hai lối (cùng lời) |
+| `Structured` cũng lỗi / quá 6 s | `FAIL_CLOSED`, `503 POST_CHECK_UNAVAILABLE`; không lưu, không ghi `pii_events`, không trừ hạn mức đăng | «Chưa đăng được, thử lại sau.»; chữ đã gõ giữ nguyên |
 | Khủng hoảng | `422 CRISIS_SUPPORT` trước mọi cổng | Hộp thoại hỗ trợ như hiện hành |
 | Cổng không hiệu lực | Như trước sprint 10.5 | Không đổi |
 
@@ -179,7 +179,7 @@ Lỗi: `409 VERSION_CONFLICT` (tải lại hàng), `422` (ngoài khoảng), `409
 ### 3.6 Ma trận fallback (tóm tắt)
 | Cổng | Policy | Decision lỗi / lưỡng lự | Fallback | Cả hai lỗi |
 | --- | --- | --- | --- | --- |
-| `THREADS_PRECHECK` | `AddOnly{ε=0,05}` | → `Structured` (6 s) | LLM `Structured` | **chặn** (`FAIL_CLOSED`) |
+| `THREADS_PRECHECK` | `AddOnly{ε=0,05}` | → `Structured` (6 s) | LLM `Structured` | **không đăng**, `503 POST_CHECK_UNAVAILABLE` (`FAIL_CLOSED`) |
 | `INJECTION_FLAG` | OR, `τ=0,5` | tầng vắng | regex OR `Structured` | không thêm cờ từ tầng decision; chấm vẫn xong |
 | `CHAT_ROUTING` | `Symmetric{τ=0,95}` | → luật | **luật** (không LLM) | giữ luật |
 

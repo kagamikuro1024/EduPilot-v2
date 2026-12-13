@@ -203,6 +203,23 @@ test("offline keeps draft: mất mạng giữ chữ, gửi lại cùng khoá; re
   expect(new Set(posts.map((c) => c.headers["idempotency-key"])).size).toBe(1);
 });
 
+test("chưa kiểm được bài (503): «Chưa đăng được, thử lại sau.», giữ chữ, không hộp thoại riêng tư; gửi lại cùng khoá thì đăng", async ({ page, context }) => {
+  let down = true;
+  const calls = await openList(page, context, { [`POST ${T}`]: (r) => r.fulfill(down ? err(503, "POST_CHECK_UNAVAILABLE") : json(view([]), 201)) });
+  await fillForm(page, "Hỏi", "Câu hỏi sạch về Điều 5");
+  await page.locator("[data-part=thread-form]").getByRole("button", { name: "Đăng" }).click();
+  await expect(page.getByText("Chưa đăng được, thử lại sau.")).toBeVisible();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(page.getByLabel(/Tiêu đề/)).toHaveValue("Hỏi");
+  await expect(page.getByLabel(/Nội dung/)).toHaveValue("Câu hỏi sạch về Điều 5");
+  down = false;
+  await page.getByRole("button", { name: "Đăng lại" }).click();
+  await expect(page.locator("[data-part=thread-form]")).toHaveCount(0);
+  const posts = calls.filter((c) => c.method === "POST" && c.path === T);
+  expect(posts).toHaveLength(2);
+  expect(new Set(posts.map((c) => c.headers["idempotency-key"])).size).toBe(1);
+});
+
 test("reload keeps draft", async ({ page, context }) => {
   await openList(page, context);
   await fillForm(page, "Tiêu đề nháp", "Nội dung nháp");

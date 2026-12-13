@@ -396,22 +396,37 @@ func nonNil(r []Reason) []Reason {
 
 // rate: cửa sổ cố định theo phút; Redis lỗi → bỏ qua giới hạn.
 func (s *Service) rate(ctx context.Context, name string, uid uuid.UUID, limit int) error {
+	_, err := s.take(ctx, name, uid, limit)
+	return err
+}
+
+// take như rate, kèm hàm trả lại đúng lượt vừa lấy (bài không đăng được do lỗi phía hệ thống thì không tính vào hạn mức của sinh viên).
+func (s *Service) take(ctx context.Context, name string, uid uuid.UUID, limit int) (func(), error) {
+	none := func() {}
 	if s.Redis == nil {
-		return nil
+		return none, nil
 	}
 	now := s.now()
 	k := fmt.Sprintf("ep:rl:%s:%s:%d", name, uid, now.Unix()/60)
 	n, err := s.Redis.Incr(ctx, k).Result()
 	if err != nil {
-		return nil
+		return none, nil
 	}
 	if n == 1 {
 		_ = s.Redis.Expire(ctx, k, 70*time.Second).Err()
 	}
 	if int(n) > limit {
-		return apierr.New(http.StatusTooManyRequests, apierr.RateLimited).WithRetryAfter(int(60 - now.Unix()%60))
+		return none, apierr.New(http.StatusTooManyRequests, apierr.RateLimited).WithRetryAfter(int(60 - now.Unix()%60))
 	}
-	return nil
+	return func() {
+		ctx := context.WithoutCancel(ctx)
+		pipe := s.Redis.TxPipeline()
+		pipe.Decr(ctx, k)
+		pipe.Expire(ctx, k, 70*time.Second) // khoá có thể vừa hết hạn: DECR tạo lại khoá không TTL
+		if _, err := pipe.Exec(ctx); err != nil && s.Log != nil {
+			s.Log.WarnContext(ctx, "thread: trả lại lượt đăng lỗi", "error", err)
+		}
+	}, nil
 }
 
 // gate là phần chung của mọi đường ghi bài công khai: chạy `CheckPost`; không sạch thì (có redact và !Personal) lưu bản đã ẩn SAU KHI kiểm lại bản đó sạch,
@@ -421,12 +436,14 @@ func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, 
 	if agent.DetectIntent(title+"\n"+body) == agent.IntentCrisis {
 		return "", "", nil, apierr.New(http.StatusUnprocessableEntity, apierr.CrisisSupport).WithMessage(agent.CrisisText(s.Support)).WithDetails(map[string]any{"actions": []string{"OPEN_PRIVATE_CHAT"}})
 	}
-	if err := s.postRate(ctx, a, title == ""); err != nil { // trước tường lửa: lượt quá nhanh không tốn lần nhúng nào
+	refund, err := s.postRate(ctx, a, title == "")
+	if err != nil { // trước tường lửa: lượt quá nhanh không tốn lần nhúng nào
 		return "", "", nil, err
 	}
 	v, err := s.FW.CheckPublish(ctx, courseID, title, body)
 	if err != nil {
-		return "", "", nil, unavailableErr()
+		refund()
+		return "", "", nil, checkErr(err)
 	}
 	if v.Allowed {
 		return title, body, v.Vec, nil
@@ -434,7 +451,8 @@ func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, 
 	if redact && !v.Personal {
 		again, err := s.FW.CheckPublish(ctx, courseID, v.RedactedTitle, v.RedactedBody)
 		if err != nil {
-			return "", "", nil, unavailableErr()
+			refund()
+			return "", "", nil, checkErr(err)
 		}
 		if again.Allowed {
 			s.piiEvents(ctx, a, courseID, v.Reasons, store.PiiActionREDACTED)
@@ -449,15 +467,15 @@ func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, 
 }
 
 // postRate: giới hạn phút của sinh viên khi đăng / sửa; Staff trả lời hàng loạt nên không bị giới hạn.
-func (s *Service) postRate(ctx context.Context, a Actor, comment bool) error {
+func (s *Service) postRate(ctx context.Context, a Actor, comment bool) (func(), error) {
 	name, limit := "thread", s.Limits.PostPerMin
 	if comment {
 		name, limit = "comment", s.Limits.CommentPerMin
 	}
 	if limit <= 0 || a.Staff() {
-		return nil
+		return func() {}, nil
 	}
-	return s.rate(ctx, name, a.UserID, limit)
+	return s.take(ctx, name, a.UserID, limit)
 }
 
 func (s *Service) daily() quota.Daily {
@@ -489,6 +507,14 @@ func (s *Service) refundDay(ctx context.Context, t quota.Ticket) {
 	if err := s.daily().Refund(context.WithoutCancel(ctx), t); err != nil && s.Log != nil {
 		s.Log.WarnContext(ctx, "thread: hoàn lượt hạn mức ngày lỗi", "error", err)
 	}
+}
+
+// checkErr: cổng kiểm bài không kết luận được → mã riêng «Chưa đăng được, thử lại sau.»; lỗi khác của tường lửa → như trước.
+func checkErr(err error) *apierr.Error {
+	if errors.Is(err, errCheckUnavailable) {
+		return apierr.New(http.StatusServiceUnavailable, apierr.PostCheckUnavailable)
+	}
+	return unavailableErr()
 }
 
 func unavailableErr() *apierr.Error {
