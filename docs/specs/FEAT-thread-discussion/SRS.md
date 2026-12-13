@@ -675,7 +675,7 @@ Tên trong khung trên là ví dụ. «· 1 chờ xác nhận» chỉ Staff th�
 | `Trả lời` | nút chữ dưới nội dung, vùng chạm 44 px. Không hiện ở dòng giữ chỗ, câu AI đã loại, lớp lưu trữ |
 | Ô trả lời | mở tại chỗ dưới bài được bấm; một ô tại một thời điểm; nút chính `Đăng`, nút phụ `Huỷ`. `Huỷ` đóng ô, giữ nháp. Khoá nháp `thread:{course}:{thread}:reply:{post}` |
 | Tag trong bài đã đăng | chữ đậm, màu `--ep-ink`, không nền, không liên kết. Tag chính mình và `@AI` cùng kiểu |
-| Bài mở từ chuông | vạch đỏ 1 px bên trái, vì đỏ mang nghĩa «đang ở đâu»; cuộn tới và đặt tiêu điểm. Với câu AI thì vạch đỏ thay vạch của câu AI |
+| Bài mở từ chuông | vạch màu mực (`--ep-ink`) 1 px bên trái; cuộn tới và đặt tiêu điểm. Với câu AI thì vạch mực thay vạch của câu AI. Không dùng đỏ: từ Sprint 11.5 đỏ chỉ còn nghĩa nút chính, khẩn, lỗi, xoá (PM quyết 14/12, Q-UI-13 của FEAT-ui-refresh) |
 | Chọn câu hay nhất | mục trong menu `⋯`: `Chọn câu hay nhất`; câu AI đang chờ: `Xác nhận và chọn`; câu đang được chọn: `Bỏ chọn`. Không thêm nút nổi cho mỗi bài. Sau khi bỏ chọn có dòng `Hoàn tác` (chọn lại). Sau `Xác nhận và chọn` thì **không** có `Hoàn tác`, vì xác nhận không tự gỡ |
 | Nhãn ở danh sách | «Đã có câu trả lời» màu xanh, thay nhãn AI. Staff thấy thêm «n chờ xác nhận» |
 | Câu AI (PM quyết 14/12, Q-UI-4, Q-UI-5 của FEAT-ui-refresh) | người viết ghi «Trợ lý AI». Câu chưa duyệt: sinh viên thấy «Chờ giảng viên xác nhận», Staff thấy «Chờ xác nhận». Nhãn và tên này do Sprint 11.5 làm trước ở câu AI đầu; Sprint 12 dùng lại cho câu AI trong nhánh, không tạo nhãn mới |
