@@ -121,11 +121,12 @@ Cỡ L · PR-03
 - AC3 (trang 2). Given danh sách 45 dòng When bấm «Tải thêm» Then thấy dòng 31–45, vị trí cuộn giữ. Lỗi trang 2 hiện «Chưa tải được», 30 dòng đầu còn, bấm «Thử lại» tiếp tục tải (P-11-188).
 - AC4 (cuộn, quay lại). Mở hàng ở dòng 60 rồi bấm lùi về đúng vị trí. Khi bộ lọc phía trên đổi chiều cao, bảng vẫn cuộn đúng ở 375 px; kiểm giới hạn 1.000 dòng và ngoại lệ bảng rộng theo K6.
 - AC5 (bảng ảo). Cả `RealStudents` và `QueueTab` mở đúng trang một lần khi bấm hàng hoặc Enter trên liên kết của hàng. `QueueTab` không còn liên kết «Duyệt» trùng ở cuối hàng. Điều khiển riêng trong ô Sổ điểm giữ hành vi (P-11-190).
+- AC6 (hàng thiết lập lớp). Tab tới tiêu đề, «Xem 4 bước», các bước đã mở và «Bỏ qua» riêng. Enter trên nút chỉ mở phần bước; chọn từng bước bằng chuột hoặc phím mở đúng đích của bước, không đi theo liên kết của hàng (S09-8).
 
 ### US-UIR-04: Sinh viên đọc Hỏi đáp trên điện thoại không bị tràn và hiểu câu nào đã được xác nhận
 Cỡ M · PR-04 · làm trước Sprint 12
 - AC1. S04-1…S04-11 đạt.
-- AC2 (hai vai). Given câu trả lời chưa duyệt When sinh viên và giảng viên cùng xem Then lần lượt thấy «Chờ giảng viên xác nhận» và «Chờ xác nhận» ở cả danh sách, bộ lọc và trang chi tiết; người viết ghi «Trợ lý AI».
+- AC2 (hai vai). Sinh viên thấy «Chờ giảng viên xác nhận», staff thấy «Chờ xác nhận» ở hàng thường, hàng ghim, bộ lọc và chi tiết. Khi có 4/5 hàng chờ (tính cả bài ghim), nhãn danh sách nằm ở dòng tổng hợp, không lặp ở hàng; dưới 80% nhãn hiện trên từng hàng chờ. Người viết ghi «Trợ lý AI».
 - AC3 (không mất chữ). Given đang gõ bình luận When tải lại Then chữ còn.
 
 ### US-UIR-05: Giảng viên điểm danh một lượt, nút việc tiếp theo luôn ở cùng chỗ
@@ -133,27 +134,29 @@ Cỡ M · PR-05
 - AC1. S05-1…S05-6 và bảng năm trạng thái đạt ở 1440 và 390.
 - AC2 (một nút chính). Given mỗi trạng thái của buổi Then có nhiều nhất một nút đỏ trên màn.
 - AC3 (60 giây). US-UX91-12 AC10 vẫn đạt: 30 sinh viên, 2 vắng, 375 px, dưới 60 giây.
-- AC4 (bàn phím). Phím 1–4, `P`, mũi tên như trước; ô đang chọn không bị thanh đáy che khi đi bằng mũi tên.
+- AC4 (bàn phím). Phím 1–4, `P`, mũi tên như trước. Ở 375 px, dùng Tab và mũi tên tới hàng cuối, thanh đáy không che ô đang focus.
 - AC5 (mất mạng, xung đột). US-UX91-12 AC7, AC8 không đổi.
+- AC6 (lưu và mở vòng). Lưu thủ công khi chưa có vòng vẫn mở được vòng đầu; đóng xong mở được vòng tiếp. «Đã lưu» chỉ thay nút «Lưu điểm danh».
 
 ### US-UIR-06: Sinh viên mở Luyện đề là biết nên bấm gì
 Cỡ M · PR-06
 - AC1. S06-1…S06-7 đạt.
-- AC2 (một nút đỏ). Given 13 chủ đề, 5 chủ đề thiếu câu When mở Then đúng một nút đỏ trong vùng danh sách, không nút khoá nào.
-- AC3 (bấm đúp). Given bấm đúp một chủ đề Then đúng một lượt được tạo.
+- AC2 (nút chính). Có lượt dở hoặc khuyến nghị hợp lệ thì đúng một nút chính; không có cả hai thì không có nút chính. Chủ đề thiếu câu không có nút khoá. Số trong nhãn nhìn, nhãn đọc và yêu cầu tạo lượt bằng số câu sẽ tạo.
+- AC3 (đang gửi). Bấm đúp hoặc kích hoạt bằng phím khi đang gửi không tạo thêm lượt; giữ một yêu cầu tạo.
 
 ### US-UIR-07: Giảng viên đổi cài đặt lớp mà không phải nhớ bấm lưu
 Cỡ M · PR-07
 - AC1. S07-1…S07-12 đạt.
-- AC2 (không mất thay đổi). Given đổi ba cài đặt ở ba mục trong một giây When tải lại trang Then cả ba còn nguyên.
-- AC3 (giá trị sai). Given nhập sĩ số «abc» rồi rời ô Then báo lỗi tại ô, không yêu cầu nào được gửi, giá trị đang lưu không đổi.
-- AC4 (máy chủ từ chối). Given máy chủ trả `422` hoặc `500` Then dòng đó báo «Chưa lưu được», điều khiển về giá trị cũ, các dòng khác không bị ảnh hưởng.
+- AC2 (gộp và rời trang). Giữ PUT đầu, đổi ba mục cùng `/settings`: yêu cầu kế gộp ba thay đổi và dùng version vừa nhận. Đổi màn trong ứng dụng chờ ghi xong mới đi; tải lại hay rời trình duyệt lúc còn thay đổi phải hỏi xác nhận. Không khôi phục nháp nếu người dùng vẫn chọn rời.
+- AC3 (giá trị sai). Nhập sĩ số «abc» lúc tên miền đang lưu: báo lỗi tại ô, không gửi sĩ số sai. Khi trả `200` hoặc `409`, giữ «abc» và focus nếu người dùng vẫn ở ô đó; GET giữ nguyên sĩ số.
+- AC4 (máy chủ từ chối). Khi trả `422` hoặc `500`, dòng lưu lỗi báo «Chưa lưu được» và quay về giá trị cũ; không bỏ nháp hay đổi focus ở dòng khác.
 
 ### US-UIR-08: Quản trị đọc nhật ký mà không cần biết mã
 Cỡ M · PR-08
 - AC1. S08-1…S08-7 đạt.
 - AC2 (mã lạ). Given một dòng có `entity` và `action` chưa có trong bảng Then hiện nguyên mã, không trống, không lỗi.
 - AC3 (không lộ thêm). Given phản hồi của API Then giao diện không hiện gì ngoài các trường đang hiện.
+- AC4 (lọc và xem giờ). A → B → A khi dữ liệu A còn mới chỉ phát một GET cho B; hàng không có ID người thao tác không có mục lọc theo người. Xem giờ đủ giây được bằng bàn phím và cảm ứng.
 
 ### US-UIR-09: Mở ứng dụng là thấy việc nào làm trước
 Cỡ L · PR-09
@@ -166,7 +169,7 @@ Cỡ L · PR-09
 Cỡ L, tách 10a, 10b, 10c · PR-10
 - AC1. S10-1…S10-24 đạt.
 - AC2 (Sổ điểm chưa có công thức). Given lớp mới When mở Then đúng một lời mời làm việc trên màn.
-- AC3 (Tài liệu). Given đổi «Dùng cho Trợ lý AI» qua menu Then hàng đổi ngay, có «Hoàn tác», lỗi thì trả lại; kéo tệp vào bất kỳ đâu trên trang đều tải lên được.
+- AC3 (Tài liệu). Lệnh ở menu giữ quyền từng mục. Đáp án ở lớp gốc vẫn đổi loại được nhưng không bật hiển thị cho sinh viên; tài liệu chia sẻ không cho sửa ở lớp nhận. Lệnh khoá không gửi PATCH, «Hoàn tác» dùng version mới, lỗi trả lại giá trị cũ. Dùng phím được trong menu con; kéo tệp vào bất kỳ đâu trên trang đều tải lên được.
 - AC4 (bộ lọc). Given chọn hai bộ lọc ở Ngân hàng câu hỏi Then hai chip hiện, gỡ từng chip được, tải lại trang vẫn còn.
 
 ### US-UIR-11: Các màn của sinh viên theo cùng một kiểu
@@ -174,27 +177,32 @@ Cỡ M · PR-11
 - AC1. S11-1…S11-12 đạt.
 - AC2 (không lộ). Given bài thi chưa công bố điểm, bài tập còn nháp Then không điểm, không đáp án, không nhãn rủi ro nào hiện ra (quét DOM và phản hồi API).
 - AC3 (375 px). Mọi màn dùng được một tay, vùng bấm ≥ 44.
+- AC4 (hạn nộp). Đồng hồ giả chạy trước, đúng và qua hạn mà không tải lại trang: nút «Nộp bài» chỉ ở bài chưa nộp gần hạn nhất chưa quá; sau hạn chuyển sang bài kế tiếp hoặc biến mất. Bài quá hạn vẫn mở chi tiết.
+- AC5 (thời gian học). Các tuần toàn 0 hoặc toàn 30 đều bỏ biểu đồ, giữ một dòng dùng số thật của tuần này. Kiểm thêm các tuần khác nhau và không có mẫu.
 
 ### US-UIR-12: Các màn của quản trị theo cùng một kiểu
 Cỡ M · PR-12
 - AC1. S12-1…S12-10 đạt.
-- AC2 (mỗi số một chỗ). Given Quan sát AI Then mỗi chỉ số của 24 giờ qua hiện đúng một lần, có nhãn riêng.
+- AC2 (mỗi số một chỗ). Mỗi chỉ số 24 giờ qua hiện một lần, có nhãn riêng. Không có lượt gọi nhưng còn bài đang chờ thì vẫn hiện số hàng đợi; bộ lọc «Yêu cầu» không đổi các số này.
 
 ### US-UIR-13: Chat riêng thoáng hơn
 Cỡ M · PR-13 · sau A3, D2 và các PR đụng `RealChat.tsx`
 - AC1. S13-1…S13-7 đạt.
 - AC2 (không lùi). Bốn lỗi đã sửa ở #33 không quay lại: ô soạn có viền, cột 820, phiên trống nằm giữa, chữ gợi ý không bị cắt ở 375.
+- AC3 (chip và bàn phím). Ở 375 px khi bàn phím mở, chữ 200% hoặc màn thấp, chip xuống dòng không che tin hay nút Gửi. Chạm chỉ điền, không gửi. Có tin thì chip và khoảng chừa cùng biến mất.
 
 ### US-UIR-14: Cấu hình AI đọc được trong một lượt
 Cỡ M · PR-14 · #43 đã vào `main` (`4ea50e8a`)
 - AC1. S14-1…S14-8 đạt, gồm khối nhập khoá do #43 thêm.
 - AC2 (khoá). Không khoá nào hiện lại sau khi lưu; ô khoá luôn trống khi mở.
+- AC3 (đường cấu hình). Không có nhà cung cấp, chỉ Jev, chỉ chat hoặc đã đổi một phần: vẫn có lối thêm đúng loại đang thiếu và chọn mô hình cho mọi tác vụ. Chỉ thu gọn tóm tắt dự phòng.
 
 ### US-UIR-15: Trang đăng nhập và trang giới thiệu cùng diện mạo với ứng dụng
-Cỡ M · PR-15 · merge khi chủ dự án đã xem ảnh
+Cỡ M · PR-15 · sau PR-13 · merge khi chủ dự án đã xem ảnh
 - AC1. S15-1…S15-9 đạt.
 - AC2 (trình duyệt lưu mật khẩu). Given biểu mẫu mới When đăng nhập trên Chrome và Safari Then vẫn hỏi lưu mật khẩu như sau #31.
 - AC3 (tốc độ). LCP, JS, CLS trong hạn mức DESIGN §11.1.
+- AC4 (ảnh đúng bản). Ảnh chat chụp sau PR-13 lên web. Mọi cỡ có trong `src`/`srcset`, gồm 800 px và ảnh điện thoại 360 px, dùng ảnh mới; kiểm `currentSrc` ở các bề rộng và DPR.
 
 ### US-UIR-16: Không còn màn nào chưa ai nhìn
 Cỡ M, rải trong các PR
