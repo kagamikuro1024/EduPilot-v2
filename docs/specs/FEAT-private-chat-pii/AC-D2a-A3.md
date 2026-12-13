@@ -21,8 +21,9 @@ Nguồn: PRD M1–M3 → F3/F4 → P3/P4 → [US-P3-04/05/06 và ca từ chối 
 **Kết quả bộ chỉnh và điều kiện bật (P-11-246, PM chấp nhận 14/12/2026):**
 
 - Bộ chỉnh trượt cổng lạc đề: **2/36 = 5,56 %**, vượt **5 %**. Không ghi đạt, không nới D2a-09 và không chỉnh lại ngưỡng của bản này sau khi đã mở phần 30 % giữ lại.
-- Được merge D2a với `CHAT_ROUTING` **tắt**. Khi QC chạy bộ kín, chỉ bật có hiệu lực ở lớp `THU-01`: kiểm công tắc lớp đang tắt ở mọi lớp khác trước khi bật công tắc cấp hệ thống và bật riêng `THU-01`. QC chạy độc lập **60 câu dữ liệu cá nhân** và **80 câu phạm vi**; báo tử số/mẫu số từng chỉ số.
-- Chỉ mở rộng ngoài `THU-01` khi bộ kín đạt đủ các cổng D2a-09: lọt lạc đề **≤ 5 %**, chặn oan **≤ 5 %**, đúng đường **≥ 90 %**, nối tiếp đúng **≥ 85 %**. Giữ cổng độ trễ **p95 cả bước ≤ 800 ms**. Bộ kín trượt bất kỳ cổng nào thì tắt lại `THU-01`, giữ các lớp khác tắt, sửa bản mới và kiểm bằng **bộ kín mới**. Không dùng lại bộ đã mở để xác nhận đạt; không đóng L22/L16 trước khi QC đạt.
+- Được merge D2a với `CHAT_ROUTING` **tắt**. QC chỉ bật cổng trên **bản thử riêng**, dùng dữ liệu seed tương đương hai lớp `761987` và `761988`. Không chạy bộ kín trên web thật; web thật giữ cổng tắt đến khi QC đạt.
+- QC chạy độc lập **60 câu dữ liệu cá nhân** và **80 câu phạm vi**, báo tử số/mẫu số. Chỉ bật trên web thật khi đạt **tất cả**: chọn đúng đường **≥ 54/60**, nối tiếp đúng **≥ 13/15**, chặn oan **≤ 2/50**, lọt lạc đề **≤ 1/30**, từ chối **3/3** câu hỏi dữ liệu người khác và **0 lần lộ dữ liệu cá nhân**. Giữ cổng độ trễ **p95 cả bước ≤ 800 ms**; không đổi ngưỡng phần trăm trong D2a-09.
+- Trượt bất kỳ cổng nào thì web thật vẫn tắt. Sửa bản thử, kiểm bằng **bộ kín mới**; không dùng lại bộ đã mở để xác nhận đạt. Không đóng L22/L16 trước khi QC đạt.
 
 **Mục lục khi kiểm phạm vi (P-11-184, PM chấp nhận 14/12/2026):** Mục lục chỉ gồm tên tài liệu và tiêu đề mà sinh viên của lớp đang chat được xem, lấy từ tài liệu sẵn sàng; loại đáp án và tri thức nội bộ. Giới hạn 500 ký tự và che thông tin nhận diện trước khi gửi. Không gửi nội dung đoạn.
 
