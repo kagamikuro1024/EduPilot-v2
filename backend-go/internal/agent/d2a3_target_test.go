@@ -102,7 +102,7 @@ func TestD2a3UnmatchedNamedExamNeverReturnsOtherScore(t *testing.T) {
 			useRoute(t, tr.rig, "Câu này: "+q, "DIEM_BAI_THI")
 		}
 		out := tr.respond(t, q)
-		require.Equal(t, "Bài bạn hỏi chưa có điểm công bố.", out.Canned)
+		require.Equal(t, "Bạn muốn hỏi bài nào: «Kiểm tra tuần 4 — Ôn tập»?", out.Canned)
 		require.Zero(t, tr.asgn)
 	}
 }
@@ -111,13 +111,15 @@ func TestD2a3NameAndWeekMustReferToSameItem(t *testing.T) {
 	for _, tc := range []struct{ label, question, want string }{
 		{"DIEM_BAI_THI", "Điểm bài thi Mật mã tuần 4 của em là mấy?", "Tên và số chỉ hai bài khác nhau."},
 		{"BAI_TAP", "Điểm bài tuần 3 của em thế nào?", "Điểm bài này chưa được công bố."},
-		{"DIEM_BAI_THI", "Điểm bài thi Mật mã nâng cao tuần 9 của em thế nào?", "Bài bạn hỏi chưa có điểm công bố."},
-		{"BAI_TAP", "Điểm bài tập Quản trị sự cố của em là bao nhiêu?", "Điểm bài này chưa được công bố."},
+		{"DIEM_BAI_THI", "Điểm bài thi Mật mã nâng cao tuần 9 của em thế nào?", "«Kiểm tra tuần 9 — Mật mã» của bạn là 6/10"},
+		{"BAI_TAP", "Điểm bài tập Quản trị sự cố của em là bao nhiêu?", "Bạn muốn hỏi bài nào: «Bài tập 03 — Phân tích sự cố»?"},
 	} {
 		tr := targetFixture(t)
 		got := tr.ask(t, tc.label, tc.question)
 		require.Contains(t, got, tc.want, tc.question)
-		require.NotContains(t, got, "/10", tc.question)
+		if !strings.Contains(tc.want, "/10") {
+			require.NotContains(t, got, "/10", tc.question)
+		}
 		if strings.HasPrefix(got, "Tên và số") {
 			require.Contains(t, got, "«Kiểm tra tuần 4 — Ôn tập»")
 			require.Contains(t, got, "«Kiểm tra tuần 9 — Mật mã»")
@@ -132,6 +134,77 @@ func TestD2a3MissingAndUnpublishedAssignmentHaveSameReply(t *testing.T) {
 		tr := targetFixture(t)
 		require.Equal(t, "Điểm bài này chưa được công bố.", tr.ask(t, "BAI_TAP", text))
 		require.Zero(t, tr.dir.exams)
+	}
+}
+
+func TestD2a3PMTitlePhrases(t *testing.T) {
+	const (
+		math     = "DIEM Kiểm tra tuần 9 — Mật mã"
+		analysis = "DIEM Bài tập 03 — Phân tích sự cố"
+		ask      = "Bạn muốn hỏi bài nào: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 9 — Mật mã», «Thi giữa kỳ», «Bài tập 03 — Phân tích sự cố»?"
+		conflict = "Tên và số chỉ hai bài khác nhau. Bạn muốn hỏi bài nào: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 9 — Mật mã»?"
+		missing  = "Bài bạn hỏi chưa có điểm công bố."
+	)
+	var items []scoreItem
+	for _, title := range []string{"Kiểm tra tuần 4 — Ôn tập", "Kiểm tra tuần 9 — Mật mã", "Thi giữa kỳ", "Bài tập 03 — Phân tích sự cố", "Bài tập 04 — Quản trị mạng"} {
+		items = append(items, scoreItem{title, !strings.Contains(title, "04"), func() string { return "DIEM " + title }})
+	}
+	for _, tc := range []struct{ question, want string }{
+		{"Điểm bài thi Mật mã của em là mấy?", math},
+		{"Bài kiểm tra Mật mã em được mấy điểm ạ?", math},
+		{"Thầy ơi cho em hỏi điểm bài Mật mã với ạ", math},
+		{"Bài Mật mã em làm được mấy điểm rồi?", math},
+		{"Bài mật mã hôm qua em được bao nhiêu điểm?", math},
+		{"Cho em xem điểm bài kiểm tra Mật mã tuần 9 nhé", math},
+		{"Em muốn biết điểm bài Mật mã", math},
+		{"Điểm Mật mã có cao không?", math},
+		{"Bài Phân tích sự cố em được mấy?", analysis},
+		{"Bài về mật mã được mấy điểm?", math},
+		{"Điểm bài Mật mã đã có chưa?", math},
+		{"mat ma em dc may d", math},
+		{"Ad ơi bài Mật mã chấm xong chưa, em mấy điểm?", math},
+		{"Điểm bài kiểm tra vừa rồi của em?", ask},
+		{"Bài kiểm tra hôm qua em được mấy điểm?", ask},
+		{"Cho em xin điểm bài thi gần nhất", ask},
+		{"Điểm bài thi của em có ổn không?", ask},
+		{"Bài thi mới nhất của em mấy điểm ạ?", ask},
+		{"Điểm bài thi Lập trình của em là mấy?", ask},
+		{"Điểm bài thi Mật mã tuần 4 của em là mấy?", conflict},
+		{"Điểm bài tuần 3 của em ra sao?", missing},
+		{"Điểm bài tập Quản trị mạng của em là mấy?", ask},
+		{"Điểm bài tập Quản trị hệ thống của em là mấy?", ask},
+	} {
+		k := scoreText(tc.question)
+		target := scoreTarget(k, "")
+		require.True(t, asksOneResult(k) && target.signal(), tc.question)
+		got, err := pickOneScore(target, missing, &scoreSource{items: items})
+		require.NoError(t, err)
+		require.Equal(t, tc.want, got, tc.question)
+	}
+	items = append(items,
+		scoreItem{"Kiểm tra tuần 10 — Mật mã ứng dụng", true, func() string { return "dài nhất" }},
+		scoreItem{"Kiểm tra tuần 11 — Chữ ký số", true, func() string { return "ứng viên thứ sáu" }},
+	)
+	for q, want := range map[string]string{
+		"Điểm bài Mật mã ứng dụng của em?":        "dài nhất",
+		"Điểm bài thi Mật mã ứng dụng tuần 9?":    "Tên và số chỉ hai bài khác nhau. Bạn muốn hỏi bài nào: «Kiểm tra tuần 9 — Mật mã», «Kiểm tra tuần 10 — Mật mã ứng dụng»?",
+		"Cho em xin điểm bài thi Lập trình với ạ": "Bạn muốn hỏi bài nào: «Kiểm tra tuần 4 — Ôn tập», «Kiểm tra tuần 9 — Mật mã», «Thi giữa kỳ», «Bài tập 03 — Phân tích sự cố», «Kiểm tra tuần 10 — Mật mã ứng dụng»?",
+	} {
+		got, err := pickOneScore(targetOf(scoreText(q)), missing, &scoreSource{items: items})
+		require.NoError(t, err)
+		require.Equal(t, want, got, q)
+	}
+}
+
+func TestD2a3FullTitleWithFillerReachesPublishedExam(t *testing.T) {
+	for _, routed := range []bool{false, true} {
+		const q = "Thầy ơi cho em hỏi điểm bài Mật mã với ạ"
+		r := targetFixture(t)
+		if routed {
+			useRoute(t, r.rig, "Câu này: "+q, "DIEM_BAI_THI")
+		}
+		got := r.respond(t, q)
+		require.Contains(t, got.Canned, "«Kiểm tra tuần 9 — Mật mã» của bạn là 6/10")
 	}
 }
 

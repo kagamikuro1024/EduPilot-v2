@@ -57,6 +57,28 @@ func TestD2a3ScopeBlocksOnlyAcceptedOutsideLabel(t *testing.T) {
 	}
 }
 
+func TestD2a3GradeLabelNeedsScoreEvidence(t *testing.T) {
+	for _, q := range []string{
+		"Neu em nau com thi bo bao nhieu nuoc?",
+		"Nếu em nấu cơm thì thêm bao nhiêu nước?",
+		"Bài thi tuần 2 ở phòng nào?",
+	} {
+		r := newRig(t, true, 3)
+		ctl := useRoute(t, r, "Câu này: "+q, "DIEM_BAI_THI")
+		require.False(t, r.respond(t, q).Plan.Personal(), q)
+		require.EqualValues(t, 1, ctl.Decisions())
+	}
+	r := targetFixture(t)
+	require.Contains(t, r.ask(t, "DIEM_BAI_THI", "Bài kiểm tra tuần 9 của em được mấy?"), "«Kiểm tra tuần 9 — Mật mã» của bạn là 6/10")
+	for _, q := range []string{"Bài kiểm tra tuần 3 em được mấy?", "Kết quả bài thi của em thế nào?", "Thi giữa kỳ em được bao nhiêu?", "mat ma em dc may d", "Phần chiếm 40% của em bao nhiêu?"} {
+		require.True(t, routingGradeRequest(Input{Text: q}), q)
+	}
+	prev := PreviousTurn{Text: "Điểm bài kiểm tra tuần 2 của em thế nào?"}
+	require.True(t, routingGradeRequest(Input{Text: "Còn tuần 4 thì sao?", Previous: prev}))
+	prev.Discard = true
+	require.False(t, routingGradeRequest(Input{Text: "Còn tuần 4 thì sao?", Previous: prev}))
+}
+
 func TestD2a3CalculationWithoutAcademicSignalDoesNotAskGrades(t *testing.T) {
 	for _, q := range []string{
 		"Mua hai món 65 nghìn và 38 nghìn, tổng bao nhiêu?",

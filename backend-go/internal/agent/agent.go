@@ -436,13 +436,15 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 		}
 		q.Vec = v
 	}
+	start := time.Now()
 	hits, err := a.Rag.SearchStudent(ctx, q)
 	if err != nil {
 		return out, fmt.Errorf("agent: truy xuất: %w", err)
 	}
 	out.Hits = hits
 	if in.RoutingReady && a.Log != nil {
-		a.Log.InfoContext(ctx, "truy xuất chọn đường chat", "best_cosine", BestCosine(hits), "hits", len(hits), "trace_id", tc.TraceID)
+		a.Log.InfoContext(ctx, "truy xuất chọn đường chat", "duration_ms", time.Since(start).Milliseconds(),
+			"best_cosine", BestCosine(hits), "hits", len(hits), "trace_id", tc.TraceID)
 	}
 	if r.offTopic() || (r.intent == "" && a.Sim.Below(hits)) || (r.intent != "" && r.below(hits)) {
 		out.NoContext, out.Canned, out.CacheKey = true, ReplyNoContext, ""
