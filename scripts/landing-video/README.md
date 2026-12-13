@@ -31,10 +31,10 @@ STILLS_ONLY=1 EP_HOST=… SEED_DEFAULT_PASSWORD=… bash scripts/landing-video/r
 ## Đầu ra (`frontend/public/landing/`)
 | Tệp | Ngân sách |
 | --- | --- |
-| `gioi-thieu-v1.{mp4,webm,webp}` video đầy đủ ≈ 65 s + poster | mp4 ≤ 1,2 MB |
+| ~~`gioi-thieu-v1.{mp4,webm,webp}` video đầy đủ ≈ 65 s + poster~~ — nay là video giới thiệu đồ hoạ 30 s (có nhạc nền, 1280 × 720) dựng ngoài script này; `run.sh` sẽ ghi đè nếu chạy lại phần video | mp4 ≤ 1,2 MB |
 | `gioi-thieu-clip-v1.{mp4,webm}` clip lặp ≈ 7 s (màn đầu) | mỗi định dạng ≤ 1 MB |
 | `gioi-thieu-clip-v1.webp` (1280 px), `-640.webp` (điện thoại) | ≤ 60 KB, ≤ 25 KB |
 | `story-{chat,review,gradebook}-v1.webp` (1600 px) và `-800.webp` | ≤ 90 KB |
 
-Ảnh khung ghim chụp riêng ở cửa sổ 1360 × 850, độ phân giải gấp đôi, không phụ đề, không con trỏ. Phụ đề của video nằm ở mảng `CAPTIONS` trong `record.mjs`; lời thay cho video trong `Landing.tsx` (`VIDEO_CAPTIONS`) phải khớp.
+Ảnh khung ghim chụp riêng ở cửa sổ 1360 × 850, độ phân giải gấp đôi, không phụ đề, không con trỏ. Phụ đề của bản quay nằm ở mảng `CAPTIONS` trong `record.mjs`. Video đang dùng trên trang là bản đồ hoạ 30 s; lời thay trong `Landing.tsx` (`VIDEO_CAPTIONS`) khớp chữ in trong bản đó.
 Mỗi cảnh đăng nhập mới (refresh token xoay vòng); con trỏ vòng đỏ do script tự vẽ.

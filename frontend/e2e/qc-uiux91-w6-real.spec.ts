@@ -194,7 +194,7 @@ test("TC-UX08-16/17/18/21 Xem video: không tải trước, hộp thoại, focus
   await r.ctx.close();
 });
 
-test("TC-UX08-8b/19 video đầy đủ: thuộc tính; #video-loi; không rãnh âm (ffprobe ở shell)", async ({ browser }, info) => {
+test("TC-UX08-8b/19 video đầy đủ: thuộc tính; #video-loi", async ({ browser }, info) => {
   desktop(info);
   const { ctx, page } = await open(browser);
   const v = page.locator("video").last();
@@ -498,18 +498,22 @@ for (const [name, bt] of [["webkit", webkit], ["firefox", firefox]] as const) {
   });
 }
 
+// lời thay cho video 30 s (Landing.tsx, VIDEO_CAPTIONS): đầu câu của từng cảnh, theo thứ tự
 const CAPS = [
-  "Sinh viên hỏi riêng về điểm và chuyên cần của chính mình.",
-  "Họ tên và MSSV được che trước khi gửi cho AI; câu trả lời kèm nguồn trong tài liệu của lớp.",
-  "Câu hỏi AI chưa chắc được chuyển tới hộp thư của giảng viên, kèm lý do.",
-  "Giảng viên thấy hàng chờ chấm, AI chấm nháp theo rubric kèm đoạn trích từ bài làm.",
-  "Giảng viên sửa điểm, duyệt rồi mới công bố. AI không tự công bố.",
-  "Sổ điểm: điểm học phần do mã tính từ quy chế, mỗi điểm có giải trình từng dòng.",
-  "Hôm nay: việc cần giảng viên quyết, xếp theo mức khẩn.",
+  "EduPilot: nền tảng vận hành lớp học có AI.",
+  "Một học phần có 1.000 sinh viên",
+  "Tường lửa dữ liệu cá nhân:",
+  "Hỏi đáp hai kênh:",
+  "Chấm tự luận:",
+  "Điểm cuối kỳ không do LLM tính:",
+  "Trắc nghiệm và lập trình C/C++",
+  "Điểm danh và CRM sinh viên",
+  "Số đo:",
+  "Lớp học vận hành bằng AI, giảng viên luôn là người quyết định.",
 ];
 const openVideo = (page: Page) => page.getByRole("button", { name: "Xem video" }).or(page.getByRole("link", { name: "Xem video" })).first().click();
 
-test("TC-UX09-10 #video-loi có đủ 7 câu phụ đề theo thứ tự, ẩn trực quan, aria-describedby", async ({ browser }, info) => {
+test("TC-UX09-10 #video-loi có đủ 10 câu theo cảnh theo thứ tự, ẩn trực quan, aria-describedby", async ({ browser }, info) => {
   desktop(info);
   const { ctx, page } = await open(browser);
   const t = (await page.locator("#video-loi").textContent())!.replace(/\s+/g, " ");

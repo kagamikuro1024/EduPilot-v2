@@ -144,7 +144,7 @@
 @media (hover: hover) and (pointer: fine) { .legal a:hover { text-decoration-color: var(--ep-red); } }
 
 .dlg { width: min(960px, 100% - 48px); padding: 0; border: 0; border-radius: var(--ep-radius-lg); box-shadow: var(--ep-shadow-popover); overflow: hidden; } .dlg::backdrop { background: var(--ep-scrim); }
-.dlg video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 10; background: var(--ep-ink); } .dlg form { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; }
+.dlg video { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; background: var(--ep-ink); } .dlg form { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 12px; }
 .dlg__link { display: inline-flex; align-items: center; min-height: 44px; color: var(--ep-ink); text-decoration: underline; text-decoration-color: var(--ep-rule); text-underline-offset: 4px; }
 
 /* =================== CHUYỂN ĐỘNG (chỉ khi html.m-on) =================== */
