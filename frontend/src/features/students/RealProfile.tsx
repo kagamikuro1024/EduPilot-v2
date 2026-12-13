@@ -4,7 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { apiClient } from "@/shared/data";
-import { useCursorList } from "@/shared/data/useCursorList";
+import { cursorPagination, useCursorList } from "@/shared/data/useCursorList";
 import { GradeCalculation } from "@/shared/domain";
 import { useExplain, useSchemeStatus } from "../gradebook/gradeApi";
 import { ButtonLink, DataTable, DefinitionList, EmptyState, InlineNotice, Page, PageHeader, Panel, Section, Skeleton, StatusText, Tabs, TrendChart } from "@/shared/ui";
@@ -121,7 +121,7 @@ function AttendanceTab({ courseId, studentId, name }: { courseId: string; studen
         ]}
         rows={list.items}
         rowKey={(r) => r.session.id}
-        pagination={{ nextCursor: list.hasNextPage ? (list.data?.pages.at(-1)?.next_cursor ?? null) : null, onLoadMore: () => void list.fetchNextPage(), loading: list.isFetchingNextPage }}
+        pagination={cursorPagination(list)}
         empty={list.isError ? <ApiErrorNotice error={list.error} onRetry={() => void list.refetch()} title="Không tải được chuyên cần." /> : <EmptyState title="Chưa có buổi nào được ghi điểm danh" />}
       />
     </Section>

@@ -51,3 +51,13 @@ export function useCursorList<T extends object>(
 
   return { ...q, items, limit };
 }
+
+type Pages = { data?: { pages: { next_cursor: string | null }[] }; hasNextPage: boolean; isFetchingNextPage: boolean; isFetchNextPageError: boolean; fetchNextPage: () => unknown };
+
+/** Danh sách con trỏ → `pagination` của `DataTable`: một chỗ cho mọi bảng. */
+export const cursorPagination = (q: Pages) => ({
+  nextCursor: q.hasNextPage ? (q.data?.pages.at(-1)?.next_cursor ?? null) : null,
+  onLoadMore: () => void q.fetchNextPage(),
+  loading: q.isFetchingNextPage,
+  error: q.isFetchNextPageError ? "Chưa tải được trang kế." : undefined,
+});

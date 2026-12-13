@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowRight, Upload } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { ApiError, ApiErrorNotice, newIdempotencyKey, useJob, useSSE } from "@/shared/data";
+import { ApiError, ApiErrorNotice, cursorPagination, newIdempotencyKey, useJob, useSSE } from "@/shared/data";
 import { checkSubmissionBundle, uploadSubmissionBundle } from "@/shared/data/uploadFile";
 import { Button, type Column, type HeaderAction, ConfirmIrreversible, DataTable, EmptyState, Field, FilterChips, InlineNotice, PageState, Panel, Select, Skeleton, StatusText, Toolbar } from "@/shared/ui";
 import { useAssignments, vi } from "@/features/assignments/assignmentApi";
@@ -542,7 +542,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
           </div>
         )}
     <PageState
-      query={{ isPending: list.isPending, isError: list.isError, error: list.error, data: rows, refetch: list.refetch }}
+      query={{ isPending: list.isPending, isError: list.isError, isFetchNextPageError: list.isFetchNextPageError, error: list.error, data: rows, refetch: list.refetch }}
       isEmpty={(d) => (d as QueueRow[]).length === 0}
       loading={<Skeleton lines={10} />}
       empty={
@@ -590,10 +590,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
               <span className={s.mOpen}>Duyệt <ArrowRight aria-hidden /></span>
             </div>
           )}
-          pagination={{
-            nextCursor: list.data?.pages[list.data.pages.length - 1]?.next_cursor ?? null,
-            loading: list.isFetchingNextPage,
-            onLoadMore: () => void list.fetchNextPage() }}
+          pagination={cursorPagination(list)}
         />
       </>
     </PageState>

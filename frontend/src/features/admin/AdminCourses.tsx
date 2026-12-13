@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { Plus } from "lucide-react";
 import { useState } from "react";
-import { ApiError, apiClient, useCursorList } from "@/shared/data";
+import { ApiError, apiClient, cursorPagination, useCursorList } from "@/shared/data";
 import { type Column, ConfirmIrreversible, DataTable, EmptyState, InlineNotice, OverflowMenu, Page, PageHeader, PageState, Panel, StatusText, UndoLine } from "@/shared/ui";
 import s from "./admin.module.css";
 import { CoursePanel, type PanelMode } from "./courses/CoursePanel";
@@ -81,7 +81,7 @@ export function AdminCourses() {
     <Page kind="work">
       <PageHeader
         title="Lớp học"
-        meta={[list.isPending ? undefined : <span key="m0">{running} lớp đang chạy</span>]}
+        meta={[list.isPending || list.hasNextPage ? undefined : <span key="m0">{running} lớp đang chạy</span>]}
         primary={panel ? undefined : { label: "Mở lớp", icon: <Plus aria-hidden />, onClick: () => { setLine(null); setPanel({ kind: "open" }); } }}
       />
 
@@ -98,9 +98,9 @@ export function AdminCourses() {
         />
       )}
       {line && <UndoLine key={line} message={line} onDone={() => setLine(null)} />}
-      {list.isError && list.items.length > 0 && <InlineNotice tone="danger" compact>Chưa làm mới được danh sách lớp.</InlineNotice>}
+      {list.isError && !list.isFetchNextPageError && list.items.length > 0 && <InlineNotice tone="danger" compact>Chưa làm mới được danh sách lớp.</InlineNotice>}
 
-      <PageState query={{ isPending: list.isPending, isError: list.isError, error: list.error, data: list.items, refetch: list.refetch }} showTechnical>
+      <PageState query={{ isPending: list.isPending, isError: list.isError, isFetchNextPageError: list.isFetchNextPageError, error: list.error, data: list.items, refetch: list.refetch }} showTechnical>
         <Panel>
           <DataTable
             caption="Danh sách lớp học"
@@ -110,7 +110,7 @@ export function AdminCourses() {
             empty={
               <EmptyState title="Chưa có lớp nào" />
             }
-            pagination={{ nextCursor: list.hasNextPage ? "next" : null, onLoadMore: () => void list.fetchNextPage(), loading: list.isFetchingNextPage }}
+            pagination={cursorPagination(list)}
           />
         </Panel>
       </PageState>

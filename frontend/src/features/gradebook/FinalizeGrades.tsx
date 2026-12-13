@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
-import { ApiError, newIdempotencyKey } from "@/shared/data";
+import { ApiError, cursorPagination, newIdempotencyKey } from "@/shared/data";
 import { Button, ConfirmIrreversible, DataTable, Drawer, EmptyState, Field, Skeleton, Textarea } from "@/shared/ui";
 import s from "./FinalizeGrades.module.css";
 import { finalizeGradebook, gradebookKey, schemeStatusKey, snapshotsKey, unlockGradebook, usePreviewSummary, useSnapshotRows, useSnapshots, type Incomplete } from "./gradeApi";
@@ -125,7 +125,7 @@ export function SnapshotHistory({ course, onClose }: { course: string; onClose: 
                 { key: "l", header: "Chữ", align: "center", width: "64px", render: (r) => r.letter },
                 { key: "f", header: "Ghi chú", render: (r) => (r.failed_reason ? "Liệt" : "") },
               ]}
-              pagination={{ nextCursor: rows.hasNextPage ? (rows.data?.pages.at(-1)?.next_cursor ?? null) : null, onLoadMore: () => void rows.fetchNextPage(), loading: rows.isFetchingNextPage }}
+              pagination={cursorPagination(rows)}
             />
           )}
         </div>

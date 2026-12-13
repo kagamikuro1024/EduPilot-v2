@@ -46,7 +46,7 @@ export function PageState({
   unsaved?: boolean;
   state?: RouteState | null;
   /** truy vấn thật (TanStack Query): isPending → khung xương; isError → lỗi chuẩn từ ApiError + Thử lại gọi refetch; rỗng → `empty` */
-  query?: { isPending: boolean; isError: boolean; error: unknown; data: unknown; refetch: () => unknown; isRefetching?: boolean };
+  query?: { isPending: boolean; isError: boolean; error: unknown; data: unknown; refetch: () => unknown; isRefetching?: boolean; /** hỏng ở trang kế: danh sách đã tải vẫn dùng được, bảng tự báo ở nút «Tải thêm» */ isFetchNextPageError?: boolean };
   isEmpty?: (data: unknown) => boolean;
   /** TA / GV / Admin: hiện "Chi tiết kỹ thuật" (trace_id) trong lỗi */
   showTechnical?: boolean;
@@ -56,7 +56,7 @@ export function PageState({
   const pathname = usePathname();
   if (query) {
     if (query.isPending) return <>{loading ?? <Skeleton lines={5} />}</>;
-    if (query.isError) {
+    if (query.isError && !query.isFetchNextPageError) {
       return <>{header}<ApiErrorNotice error={query.error} showTechnical={showTechnical} onRetry={() => void query.refetch()} /></>;
     }
     if (isEmpty?.(query.data)) return <>{empty ?? <EmptyState title="Chưa có dữ liệu" />}</>;
