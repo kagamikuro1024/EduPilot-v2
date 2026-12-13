@@ -127,6 +127,8 @@ type Service struct {
 	onChange func(context.Context)
 	// allowReal: LLM_DECISION_ALLOW_REAL; tắt thì không cho lưu mô hình decision thật (D60 (6)).
 	allowReal bool
+	// decisionBase: LLM_DECISION_BASE_URL (xem keyDest).
+	decisionBase string
 }
 
 // Option tuỳ chỉnh Service.
@@ -585,6 +587,9 @@ func (s *Service) UpdateProvider(ctx context.Context, id uuid.UUID, in ProviderI
 		}
 		if before.Version != in.Version {
 			return &ErrVersionConflict{Current: before.Version}
+		}
+		if err := s.CheckKeyDest(before, in); err != nil {
+			return err
 		}
 		enabled := before.Enabled
 		if in.Enabled != nil {

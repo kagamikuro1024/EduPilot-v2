@@ -79,15 +79,21 @@ const JevBaseURL = "https://api.typesafe.ai/v1"
 // endpoint chọn địa chỉ và giao thức của một lời gọi. System One (`POST {base}/systemone`, Bearer, trường `state`, usage.input_tokens) dùng cho mô hình `jev-*`
 // và cho OpenCode Go; còn lại là `POST {base}/decisions` của Google. Lỗi 529 rơi vào nhánh 5xx → SERVER.
 func (d *decision) endpoint(model string) (base string, systemOne bool) {
-	jev := strings.HasPrefix(model, "jev-")
-	base = d.base
-	if base == "" {
-		base = DecisionBaseURL
-		if jev {
-			base = JevBaseURL
-		}
+	return DecisionBaseFor(model, d.base, ""), strings.HasPrefix(model, "jev-") || d.ocgo
+}
+
+// DecisionBaseFor là địa chỉ thực tế của một mô hình quyết định: địa chỉ riêng của bản ghi; trống thì geminiBase (LLM_DECISION_BASE_URL, chỉ cho `gemini-*`);
+// vẫn trống thì địa chỉ chính thức theo mô hình.
+func DecisionBaseFor(model, base, geminiBase string) string {
+	switch {
+	case strings.TrimSpace(base) != "":
+		return strings.TrimSpace(base)
+	case strings.HasPrefix(model, "jev-"):
+		return JevBaseURL
+	case strings.HasPrefix(model, "gemini-") && geminiBase != "":
+		return geminiBase
 	}
-	return base, jev || d.ocgo
+	return DecisionBaseURL
 }
 
 // NewDecision dựng provider `decision`: `POST {base}/decisions` bằng net/http (cấm SDK, D60 (1)), khoá ở header `x-goog-api-key` (không ở URL).

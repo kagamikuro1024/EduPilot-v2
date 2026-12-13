@@ -159,6 +159,19 @@ test("sửa phiên bản và trần; đổi khoá giữ nguyên các giới hạ
   expect(await put(1)).toMatchObject({ api_key: "khoa-moi", rpm_limit: 120, daily_call_limit: 3000, enabled: false });
 });
 
+test("đổi địa chỉ mà không nhập khoá: lỗi ngay ô khoá, giữ chữ đã gõ", async ({ page }) => {
+  const message = "Đổi địa chỉ thì nhập lại khoá.";
+  await open(page, { ...list([decisionProvider(), jev()]), [`PUT ${P}/providers/${JEV}`]: [{ status: 422, body: { code: "VALIDATION_FAILED", message: "m", trace_id: "c".repeat(32), details: [{ field: "api_key", code: "REQUIRED", message }] } }] });
+  const row = block(page).locator("[data-part=decision-provider]").filter({ hasText: "Jev" });
+  await row.getByRole("button", { name: "Thêm hành động cho Jev" }).click();
+  await page.getByRole("menuitem", { name: "Sửa" }).click();
+  await row.getByRole("button", { name: "Cài đặt nâng cao" }).click();
+  await row.getByLabel("Địa chỉ máy chủ (tuỳ chọn)").fill("https://khac.example/v1");
+  await row.getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect(row.getByLabel("Khoá API")).toHaveAccessibleDescription(new RegExp(message));
+  await expect(row.getByLabel("Địa chỉ máy chủ (tuỳ chọn)")).toHaveValue("https://khac.example/v1");
+});
+
 test("bật khi đang có bản khác bật: báo tại dòng", async ({ page }) => {
   const message = "Đang có mô hình quyết định khác được bật. Tắt nó trước.";
   await open(page, { ...list([decisionProvider(), jev()]), [`PUT ${P}/providers/${JEV}`]: [{ status: 422, body: { code: "VALIDATION_FAILED", message: "m", trace_id: "c".repeat(32), details: [{ field: "enabled", code: "DECISION_ALREADY_ENABLED", message }] } }] });
