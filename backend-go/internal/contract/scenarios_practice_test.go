@@ -54,8 +54,10 @@ func (r *runner) practiceScenarios(x examRig) {
 	if err := db.QueryRow(ctx, `insert into users (email, full_name, role, status, password_hash, email_verified_at) values ($1, 'Người Luyện Đề', 'STUDENT', 'ACTIVE', 'x', now()) returning id`, "ct-pr-"+uuid.NewString()[:8]+"@example.test").Scan(&svID); err != nil {
 		r.t.Fatal(err)
 	}
-	if _, err := db.Exec(ctx, `insert into enrollments (course_id, user_id, role_in_course, status, joined_via) values ($1, $2, 'STUDENT', 'ACTIVE', 'ADMIN')`, x.cid, svID); err != nil {
-		r.t.Fatal(err)
+	for _, c := range []string{x.cid, x.arch} { // lớp lưu trữ: cho ca COURSE_ARCHIVED
+		if _, err := db.Exec(ctx, `insert into enrollments (course_id, user_id, role_in_course, status, joined_via) values ($1, $2, 'STUDENT', 'ACTIVE', 'ADMIN')`, c, svID); err != nil {
+			r.t.Fatal(err)
+		}
 	}
 	x.sv = r.rig.token(r.t, svID.String(), auth.RoleStudent)
 
