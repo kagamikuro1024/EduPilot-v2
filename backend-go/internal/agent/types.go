@@ -18,6 +18,8 @@ const (
 	IntentAttendance    Intent = "PERSONAL_ATTENDANCE"
 	IntentParticipation Intent = "PERSONAL_PARTICIPATION"
 	IntentGrade         Intent = "PERSONAL_GRADE"
+	IntentExamScore     Intent = "PERSONAL_EXAM_SCORE"
+	IntentAssignment    Intent = "PERSONAL_ASSIGNMENT"
 	IntentExamSchedule  Intent = "EXAM_SCHEDULE"
 	IntentUpcoming      Intent = "UPCOMING_EVENTS"
 	IntentLibrary       Intent = "LIBRARY_SEARCH"
@@ -41,7 +43,7 @@ func (i Intent) direct() bool {
 // Personal cho biết intent đọc dữ liệu cá nhân (không cache, không đi kênh công khai).
 func (i Intent) Personal() bool {
 	switch i {
-	case IntentAttendance, IntentParticipation, IntentGrade, IntentWhatIf, IntentGradeFormula, IntentExamSchedule, IntentUpcoming, IntentProfile, IntentOtherPerson, IntentCrisis:
+	case IntentAttendance, IntentParticipation, IntentGrade, IntentExamScore, IntentAssignment, IntentWhatIf, IntentGradeFormula, IntentExamSchedule, IntentUpcoming, IntentProfile, IntentOtherPerson, IntentCrisis:
 		return true
 	}
 	return false

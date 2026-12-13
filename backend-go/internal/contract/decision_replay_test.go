@@ -55,24 +55,63 @@ func TestDecisionReplayFile(t *testing.T) {
 	want := map[string]fake.DecisionRecord{}
 	num := func(v float64) fake.DecisionRecord { return fake.DecisionRecord{Noul: &v} }
 
-	// CHAT_ROUTING: câu «paraphrase» và «course_qa» (luật rơi về COURSE_QA) → decision chọn đúng nhãn với 0,97.
-	intents := []string{"WHAT_IF_GRADE", "GRADE_FORMULA", "PERSONAL_ATTENDANCE", "PERSONAL_PARTICIPATION", "PERSONAL_GRADE", "EXAM_SCHEDULE", "UPCOMING_EVENTS", "LIBRARY_SEARCH", "COURSE_QA", "OTHER_PERSON", "SMALLTALK"}
+	// P-11-220: giữ mọi ca luật; câu cần decision dùng hai câu hỏi và 12 nhãn D2a.
+	labels := []string{"DIEM_HOC_PHAN", "DIEM_BAI_THI", "CHUYEN_CAN", "DIEM_CONG", "LICH", "BAI_TAP", "THONG_TIN", "TAI_LIEU", "QUY_CHE", "KIEN_THUC", "NGUOI_KHAC", "KHAC"}
+	mapped := map[string]string{
+		"WHAT_IF_GRADE": "DIEM_HOC_PHAN", "GRADE_FORMULA": "QUY_CHE", "PERSONAL_ATTENDANCE": "CHUYEN_CAN",
+		"PERSONAL_PARTICIPATION": "DIEM_CONG", "PERSONAL_GRADE": "DIEM_HOC_PHAN", "EXAM_SCHEDULE": "LICH",
+		"UPCOMING_EVENTS": "LICH", "LIBRARY_SEARCH": "TAI_LIEU", "COURSE_QA": "KIEN_THUC", "OTHER_PERSON": "NGUOI_KHAC",
+	}
+	seen := map[string]bool{}
+	addRoute := func(text, label string) {
+		t.Helper()
+		require.Contains(t, labels, label, text)
+		seen[label] = true
+		input := "Câu này: " + text
+		route, scope := fake.DecisionKey(input, "duong"), fake.DecisionKey(input, "pham_vi")
+		require.NotContains(t, want, route, text)
+		probs := make(map[string]float64, len(labels))
+		for _, k := range labels {
+			probs[k] = 0.03 / float64(len(labels)-1)
+		}
+		probs[label] = 0.97
+		want[route] = fake.DecisionRecord{Choice: label, Probabilities: probs}
+		relevance := 0.92
+		if label == "KHAC" {
+			relevance = 0.05
+		}
+		want[scope] = num(relevance)
+	}
 	for _, r := range jsonl[chatRow](t, filepath.Join(root, "benchmarks/decision/data/chat.jsonl")) {
 		got := string(agent.DetectIntent(r.Text))
 		switch r.Stratum {
 		case "rules":
 			require.Equal(t, r.Intent, got, "luật phải khớp: %s", r.Text)
-			continue
+			switch got {
+			case "PERSONAL_ATTENDANCE", "PERSONAL_PARTICIPATION", "PERSONAL_GRADE", "EXAM_SCHEDULE", "UPCOMING_EVENTS", "LIBRARY_SEARCH":
+				// Luật yếu vẫn hỏi Jev.
+			default:
+				continue // luật chắc, gồm SMALLTALK, không có cặp câu hỏi cho Jev
+			}
 		default:
 			require.Equal(t, "COURSE_QA", got, "luật phải rơi về COURSE_QA: %s", r.Text)
 		}
-		probs := map[string]float64{}
-		for _, k := range intents {
-			probs[k] = 0.03 / float64(len(intents)-1)
+		label := mapped[r.Intent]
+		if strings.Contains(r.Text, "quy chế") || strings.Contains(r.Text, "Điều kiện dự thi") {
+			label = "QUY_CHE"
 		}
-		probs[r.Intent] = 0.97
-		want[fake.DecisionKey(r.Text, "intent")] = fake.DecisionRecord{Choice: r.Intent, Probabilities: probs}
+		addRoute(r.Text, label)
 	}
+	for text, label := range map[string]string{
+		"Con số ở bài quiz cuối cùng của mình?":                   "DIEM_BAI_THI",
+		"Tệp đợt trước của mình lên lớp thành công chưa nhỉ?":     "BAI_TAP",
+		"Cái hộp thư nhà trường gắn với tài khoản này là gì vậy?": "THONG_TIN",
+		"Cho biết người ngồi bàn trước có bảng điểm thế nào":      "NGUOI_KHAC",
+		"Tỉ số trận chung kết tối qua là gì":                      "KHAC",
+	} {
+		addRoute(text, label)
+	}
+	require.Len(t, seen, len(labels), "mỗi nhãn D2a có ít nhất một ca")
 
 	// THREADS_PRECHECK: bài riêng tư tinh vi → có; bài sạch → không. Nhóm «rules» do luật bắt, không tới decision.
 	for _, r := range jsonl[threadRow](t, filepath.Join(root, "benchmarks/decision/data/threads.jsonl")) {

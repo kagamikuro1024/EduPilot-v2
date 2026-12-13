@@ -23,7 +23,7 @@ type CourseInfo struct {
 }
 
 // Profile là thông tin của chính người hỏi.
-type Profile struct{ FullName, StudentCode string }
+type Profile struct{ FullName, StudentCode, Email string }
 
 // ExamScore là điểm CHÍNH THỨC của chính người hỏi ở một bài thi ĐÃ công bố.
 type ExamScore struct {
@@ -249,7 +249,8 @@ var (
 	reHomework  = regexp.MustCompile(`\b(bai tap|bt) ?\d+\b`)
 	reCourseEnd = regexp.MustCompile(`\b(giua ky|cuoi ky|tong ket|qua trinh|hoc phan|gpa)\b`)
 	// Từ chung của câu hỏi và của tên bài: không giúp chọn bài.
-	reExamCommon = regexp.MustCompile(`^(bai|thi|kiem|tra|diem|tuan|so|lan|cua|em|minh|toi|duoc|may|bao|nhieu|la|thi_|da|cong|bo|chua|cho|xem|biet|hoi|ket|qua|a|the|nao|gi|nen|lam|voi|co|khong|roi|vay|nhe|ban|o|va|mon|lop|nay)$`)
+	reExamCommon       = regexp.MustCompile(`^(bai|thi|kiem|tra|diem|tuan|so|lan|cua|em|minh|toi|duoc|may|bao|nhieu|la|thi_|da|cong|bo|chua|cho|xem|biet|hoi|ket|qua|a|the|nao|gi|nen|lam|voi|co|khong|roi|vay|nhe|ban|o|va|mon|lop|nay)$`)
+	reRoutedExamCommon = regexp.MustCompile(`^(do|nua|con|ky|giua|cuoi|tap|quiz|ve)$`)
 )
 
 // examScore trả lời điểm một bài thi. ok = false: câu không hỏi bài thi cụ thể (đi đường điểm học phần).
@@ -261,22 +262,29 @@ func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (
 	if !reExamWord.MatchString(k) {
 		return "", false, nil
 	}
+	return a.publishedExamScore(ctx, tc, k, "", false)
+}
+
+func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, prior string, routed bool) (string, bool, error) {
 	all, err := a.Dir.ExamScores(ctx, tc)
 	if err != nil {
 		return "", false, fmt.Errorf("agent: điểm bài thi: %w", err)
 	}
-	got, specific := matchExams(k, all)
-	if len(got) == 0 {
-		if reCourseEnd.MatchString(k) {
+	got, specific := matchExams(k, all, routed)
+	if (!specific || !routed && len(got) == 0) && reCourseEnd.MatchString(k) {
+		return "", false, nil
+	}
+	if !specific && prior != "" {
+		got, specific = matchExams(prior, all, routed)
+		if !specific && reCourseEnd.MatchString(prior) {
 			return "", false, nil
 		}
+	}
+	if len(got) == 0 {
 		if specific && len(all) > 0 {
 			return "Bài bạn hỏi chưa có điểm công bố.", true, nil
 		}
 		return "Bạn chưa có bài thi nào được công bố điểm.", true, nil
-	}
-	if !specific && reCourseEnd.MatchString(k) { // «điểm thi cuối kỳ của em»: thành phần điểm, không phải một bài trong danh sách
-		return "", false, nil
 	}
 	if len(got) == 1 {
 		e := got[0]
@@ -295,12 +303,12 @@ func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (
 }
 
 // matchExams chọn bài theo tên: mọi con số trong câu phải có trong tên bài, và tên bài trùng nhiều từ riêng nhất. specific = câu có nêu tên / số của bài.
-func matchExams(k string, all []ExamScore) (out []ExamScore, specific bool) {
+func matchExams(k string, all []ExamScore, routed bool) (out []ExamScore, specific bool) {
 	var nums, words []string
 	for _, w := range strings.Fields(k) {
 		if _, err := strconv.Atoi(w); err == nil {
 			nums = append(nums, w)
-		} else if !reExamCommon.MatchString(w) {
+		} else if !reExamCommon.MatchString(w) && (!routed || !reRoutedExamCommon.MatchString(w)) {
 			words = append(words, w)
 		}
 	}

@@ -28,6 +28,26 @@ left join lateral (select gr.status from grading_results gr where gr.course_id =
 where s.course_id = sqlc.arg(course_id) and s.student_id = sqlc.arg(student_id)::uuid and s.match_status = 'MATCHED' and s.assignment_id::text = any(sqlc.arg(ids)::text[])
 order by s.assignment_id, s.version desc;
 
+-- name: ChatMyAssignments :many
+-- Chat riêng: bài đã mở cho lớp và bản nộp MATCHED mới nhất của chính người hỏi. Không đọc điểm/nhận xét nháp.
+select a.id, a.title, a.due_at, a.max_score, a.appeal_days, (s.id is not null)::bool as submitted,
+       (r.id is not null)::bool as graded, coalesce(r.total, 0)::numeric(5,2) as score,
+       coalesce(r.overall_feedback, '')::text as feedback, coalesce(r.published_at, 'epoch'::timestamptz)::timestamptz as result_at
+from assignments a
+left join lateral (
+  select s.id from submissions s
+  where s.course_id = a.course_id and s.assignment_id = a.id and s.student_id = sqlc.arg(user_id)::uuid and s.match_status = 'MATCHED'
+  order by s.version desc limit 1
+) s on true
+left join lateral (
+  select r.id, r.total, r.overall_feedback, r.published_at from grading_results r
+  where r.course_id = a.course_id and r.submission_id = s.id and r.status = 'PUBLISHED'
+  order by r.round desc limit 1
+) r on true
+where a.course_id = sqlc.arg(course_id) and a.published_at is not null
+order by a.due_at desc, a.id desc
+limit 100;
+
 -- name: SubmissionBlobKeysUsed :many
 -- Trong danh sách khoá, những khoá đã có bài nộp trỏ tới (job dọn tệp mồ côi giữ lại).
 select s.blob_key from submissions s where s.blob_key = any(sqlc.arg(keys)::text[]);

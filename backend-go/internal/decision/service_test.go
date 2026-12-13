@@ -82,8 +82,10 @@ func TestDecisionOverviewAndGateUpdate(t *testing.T) {
 		require.Equal(t, field, inv.Field)
 	}
 	// khoảng riêng từng cổng
-	_, err = e.svc.PutGate(e.admin, "CHAT_ROUTING", decision.GateIn{Threshold: ptr(decimal.RequireFromString("0.60"))}, 1)
+	_, err = e.svc.PutGate(e.admin, "CHAT_ROUTING", decision.GateIn{Threshold: ptr(decimal.RequireFromString("0.299"))}, 1)
 	require.Error(t, err)
+	_, err = e.svc.PutGate(e.admin, "CHAT_ROUTING", decision.GateIn{Threshold: ptr(decimal.RequireFromString("0.30"))}, 1)
+	require.NoError(t, err)
 	_, err = e.svc.PutGate(e.admin, "INJECTION_FLAG", decision.GateIn{Threshold: ptr(decimal.RequireFromString("0.90"))}, 1)
 	require.NoError(t, err)
 	_, err = e.svc.PutGate(e.admin, "NOPE", decision.GateIn{}, 1)

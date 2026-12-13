@@ -140,7 +140,7 @@ func (m *Masker) Mask(ctx context.Context, courseID uuid.UUID, s Session, texts 
 	// Roster: nạp (có thể một truy vấn DB khi trượt cache) với hạn riêng, rồi mới đếm hạn MaskTimeout cho phần che.
 	var idx *rosterIndex
 	if m.Detector != nil && m.Detector.Roster != nil && courseID != uuid.Nil {
-		lctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), rosterLoadCap)
+		lctx, cancel := context.WithTimeout(ctx, rosterLoadCap)
 		var ierr error
 		idx, ierr = m.Detector.Roster.index(lctx, courseID)
 		cancel()

@@ -142,7 +142,7 @@ func newRig(t *testing.T, withData bool, axis int) *rig {
 
 func (r *rig) respond(t *testing.T, text string) Outcome {
 	t.Helper()
-	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text})
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: r.a.An.RoutingEnabled(t.Context(), r.tc)})
 	require.NoError(t, err)
 	return out
 }

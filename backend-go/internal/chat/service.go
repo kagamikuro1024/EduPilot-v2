@@ -81,6 +81,8 @@ type Service struct {
 	Agent   Responder
 	Lock    Locker
 	Members auth.CourseResolver
+	// RoutingEnabled cho biết có dùng quy tắc lịch sử CHAT_ROUTING ở lớp này không.
+	RoutingEnabled func(context.Context, agent.TrustedContext) bool
 	// PII (tuỳ chọn) đếm số lần che theo loại ở tin của người dùng để ghi pii_events; nil = không ghi.
 	PII *privacy.Detector
 	// Tickets (tuỳ chọn): tự mở ticket "Nhờ giảng viên" trong CHÍNH giao dịch ghi câu trả lời (SRS escalation 4.2.3); nil = không tự mở.

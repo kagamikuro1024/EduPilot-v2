@@ -55,7 +55,7 @@ func (s StoreDirectory) Profile(ctx context.Context, tc TrustedContext) (Profile
 	if err != nil {
 		return Profile{}, fmt.Errorf("agent: đọc hồ sơ: %w", err)
 	}
-	p := Profile{FullName: r.FullName}
+	p := Profile{FullName: r.FullName, Email: r.Email}
 	if r.StudentCodeSnapshot != nil {
 		p.StudentCode = *r.StudentCodeSnapshot
 	}
@@ -75,6 +75,20 @@ func (s StoreDirectory) ExamScores(ctx context.Context, tc TrustedContext) ([]Ex
 			e.PublishedAt = *r.PublishedAt
 		}
 		out = append(out, e)
+	}
+	return out, nil
+}
+
+// Assignments lấy đúng bài và điểm đã công bố của chính người đang chat.
+func (s StoreDirectory) Assignments(ctx context.Context, tc TrustedContext) ([]AssignmentFact, error) {
+	rows, err := store.New(s.Pool).ChatMyAssignments(ctx, store.ChatMyAssignmentsParams{CourseID: tc.CourseID, UserID: tc.UserID})
+	if err != nil {
+		return nil, fmt.Errorf("agent: đọc bài tập: %w", err)
+	}
+	out := make([]AssignmentFact, 0, len(rows))
+	for _, r := range rows {
+		out = append(out, AssignmentFact{ID: r.ID, Title: r.Title, DueAt: r.DueAt, Submitted: r.Submitted, Graded: r.Graded,
+			Score: r.Score, Max: r.MaxScore, Feedback: r.Feedback, PublishedAt: r.ResultAt, AppealDays: int(r.AppealDays)})
 	}
 	return out, nil
 }

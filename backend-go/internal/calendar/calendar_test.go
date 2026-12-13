@@ -12,7 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/edupilot/backend-go/internal/auth"
+	"github.com/edupilot/backend-go/internal/calendar"
+	"github.com/edupilot/backend-go/internal/platform/clock"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
+	"github.com/edupilot/backend-go/internal/testutil"
 	"github.com/edupilot/backend-go/internal/today"
 )
 
@@ -384,6 +387,31 @@ func TestChangeReflectedInCalendarAndTool(t *testing.T) {
 	require.NotEqual(t, before, after)
 	require.Contains(t, fmt.Sprint(after), "14:00")
 	require.Contains(t, fmt.Sprint(after), "20/12")
+}
+
+func TestD2aScheduleLooksBeyondEmptyWindow(t *testing.T) {
+	t.Parallel()
+	testutil.RequireContainers(t)
+	f := &fx{t: t, pool: testutil.RuntimePool(t), clk: clock.NewFake(time.Now())}
+	f.svc = &calendar.Service{Pool: f.pool, Clock: f.clk}
+	f.teacher = f.user("GV", "TEACHER", "ACTIVE")
+	f.sv = f.user("SV", "STUDENT", "ACTIVE")
+	f.course = f.newCourse("ACTIVE")
+	f.enroll(f.course, f.sv, "STUDENT", "ACTIVE")
+	f.session(f.course, 1, 17*24*time.Hour, "Buổi gần nhất")
+	f.session(f.course, 2, 21*24*time.Hour, "Buổi xa hơn")
+	f.session(f.newCourse("ACTIVE"), 1, 24*time.Hour, "Không thuộc lớp đang chat")
+	tc := tcOf(f)
+	got, ok, err := f.svc.RoutedUpcoming(t.Context(), tc, 14, false)
+	require.NoError(t, err)
+	require.True(t, ok)
+	rows := got["events"].([]map[string]any)
+	require.Len(t, rows, 1)
+	require.Equal(t, "Buổi 1 · Buổi gần nhất", rows[0]["title"])
+	require.Equal(t, "P.301", rows[0]["location"])
+	_, ok, err = f.svc.RoutedUpcoming(t.Context(), tc, 14, true)
+	require.NoError(t, err)
+	require.False(t, ok, "hỏi lịch thi không trả lịch buổi học")
 }
 
 // TestCalendarChangedInvalidatesToday — AC6: outbox calendar.changed → Invalidator xoá cache "Hôm nay" của thành viên lớp.
