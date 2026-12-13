@@ -103,4 +103,4 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 
 ## 7. Chưa kiểm
 
-Đặc tả dựa trên đọc mã `origin/main` @ `2b3287e9` và PR #34. Chưa chạy thử DDL, chưa đo hiệu năng, chưa dựng hình các sơ đồ mermaid. Ước lượng cỡ story là của BA, dev chưa xác nhận.
+Đặc tả dựa trên đọc mã `origin/main` @ `2b3287e9` và PR #34. Chưa chạy thử DDL, chưa đo hiệu năng. Ước lượng cỡ story là của BA, dev chưa xác nhận.

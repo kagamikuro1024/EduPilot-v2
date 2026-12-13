@@ -87,22 +87,26 @@ Trường hợp cuối **không** mở hộp thoại hai lối, không ghi `pii_
 sequenceDiagram
   actor U as Người tag
   participant G as Gateway
+  participant P as Postgres
   participant W as Worker
   participant D as Cổng D2
   participant L as LLM
   U->>G: Đăng bài có @AI
   G->>G: Kiểm như 3.1, giữ lượt người và lượt câu hỏi
-  G-->>U: 201, bài ở trạng thái PENDING
-  G->>W: việc thread.ask_ai
-  W->>W: Đọc lại bài, dựng ngữ cảnh chỉ có vai
+  G->>P: Lưu bài PENDING
+  G-->>U: 201
+  G->>W: việc thread.ask_ai qua Redis Streams
+  W->>P: Đọc lại bài và nhánh
+  W->>W: Dựng ngữ cảnh chỉ có vai
   W->>D: Trong phạm vi? Xin lời giải?
   alt Chắc chắn ngoài phạm vi
-    W->>G: SKIPPED, OUT_OF_SCOPE
+    W->>P: SKIPPED, OUT_OF_SCOPE
   else Trong phạm vi, hoặc cổng không kết luận được
-    W->>L: Một lần nhúng, tìm tài liệu, kiểm sàn
+    W->>L: Một lần nhúng
+    W->>P: Tìm tài liệu, kiểm sàn
     W->>L: Một lần sinh chữ
     W->>W: Che danh tính trong câu trả lời
-    W->>G: Lưu câu AI, ANSWERED, báo người tag
+    W->>P: Lưu câu AI, ANSWERED, thông báo
   end
   U->>G: Trang tự tải lại
   G-->>U: Câu AI trong nhánh, Chờ xác nhận
