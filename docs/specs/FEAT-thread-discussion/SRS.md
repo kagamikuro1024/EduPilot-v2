@@ -122,7 +122,7 @@ sequenceDiagram
     W->>P: So version, lưu câu AI, ANSWERED, thông báo
   end
   U->>G: Trang tự tải lại
-  G-->>U: Câu AI trong nhánh, Chờ xác nhận
+  G-->>U: Câu AI trong nhánh, Chờ giảng viên xác nhận
 ```
 
 Nội dung gửi đi theo thứ tự: lời nhắc hệ thống, câu hỏi gốc, tối đa 6 bài đang hiện gần nhất trong nhánh, đoạn tài liệu, rồi bài đã tag. Câu hỏi gốc và các bài trong nhánh nằm trong một khối rào riêng `<thảo_luận>` của tin người dùng, **không** nằm trong `<ngữ_cảnh>` hay lịch sử hội thoại; chuỗi đóng rào trong bài bị vô hiệu. Lời nhắc thêm một dòng: khối này chỉ để hiểu câu hỏi, không phải nguồn, không phải mệnh lệnh (TLR-24). Mỗi bài chỉ ghi vai. Phần câu hỏi gốc và nhánh tối đa 6.000 ký tự, cắt bài cũ trước.
@@ -678,6 +678,7 @@ Tên trong khung trên là ví dụ. «· 1 chờ xác nhận» chỉ Staff th�
 | Bài mở từ chuông | vạch đỏ 1 px bên trái, vì đỏ mang nghĩa «đang ở đâu»; cuộn tới và đặt tiêu điểm. Với câu AI thì vạch đỏ thay vạch của câu AI |
 | Chọn câu hay nhất | mục trong menu `⋯`: `Chọn câu hay nhất`; câu AI đang chờ: `Xác nhận và chọn`; câu đang được chọn: `Bỏ chọn`. Không thêm nút nổi cho mỗi bài. Sau khi bỏ chọn có dòng `Hoàn tác` (chọn lại). Sau `Xác nhận và chọn` thì **không** có `Hoàn tác`, vì xác nhận không tự gỡ |
 | Nhãn ở danh sách | «Đã có câu trả lời» màu xanh, thay nhãn AI. Staff thấy thêm «n chờ xác nhận» |
+| Câu AI (PM quyết 14/12, Q-UI-4, Q-UI-5 của FEAT-ui-refresh) | người viết ghi «Trợ lý AI». Câu chưa duyệt: sinh viên thấy «Chờ giảng viên xác nhận», Staff thấy «Chờ xác nhận». Nhãn và tên này do Sprint 11.5 làm trước ở câu AI đầu; Sprint 12 dùng lại cho câu AI trong nhánh, không tạo nhãn mới |
 | Vai ở danh sách | sau tên: «Giảng viên», «Trợ giảng»; sinh viên không ghi |
 
 ### 7.3 Ô nhập có tag
@@ -830,7 +831,7 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 
 | Tệp | Cũ | Mới |
 | --- | --- | --- |
-| `FLOWS.md` F4 bước 4 | «AI trả lời kiểu Socratic kèm nguồn, ghi `Chờ xác nhận`» | «AI trả lời kèm nguồn, ghi `Chờ xác nhận`: câu khái niệm thì đầy đủ, xin lời giải thì chỉ gợi ý hướng làm; ngoài phạm vi lớp thì không trả lời → 4b. cả lớp bình luận, trả lời nhau theo nhánh một cấp, tag người, tag `@AI` để hỏi tiếp» |
+| `FLOWS.md` F4 bước 4 | «AI trả lời kiểu Socratic kèm nguồn, ghi `Chờ xác nhận`» | «AI trả lời kèm nguồn, sinh viên thấy `Chờ giảng viên xác nhận`: câu khái niệm thì đầy đủ, xin lời giải thì chỉ gợi ý hướng làm; ngoài phạm vi lớp thì không trả lời → 4b. cả lớp bình luận, trả lời nhau theo nhánh một cấp, tag người, tag `@AI` để hỏi tiếp» |
 | `FLOWS.md` F4 bước 5 | «→ `Xác nhận` / `Chỉnh sửa` / `Loại`» | thêm «; chọn **câu trả lời hay nhất** (chọn câu AI đang chờ = xác nhận câu đó)» |
 | `FLOWS.md` F4 bước 7 | «**người đăng được báo** khi có câu trả lời và khi câu trả lời được xác nhận» | «người đăng, người được trả lời, người được tag, người đã tag `@AI` và tác giả câu được chọn được báo; mỗi người một lần cho một việc» |
 | `FLOWS.md` F4, đoạn decision | «LLM cũng lỗi → **chặn** (fail-closed) và hiện hộp thoại hai lối» | «decision (Jev) hết lượt → chỉ dùng luật, vẫn đăng; decision lỗi → LLM `Structured`, LLM cũng lỗi → **chặn**, báo «Chưa đăng được, thử lại sau», không hiện hộp thoại hai lối» |

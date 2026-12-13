@@ -212,7 +212,7 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 ### Tiêu chí nghiệm thu
 
 **Đường chính**
-- AC1 (gọi AI). Given bình luận hoặc trả lời có `@AI` When đăng Then bài hiện ngay, dưới bài có «AI đang trả lời»; khi xong, câu AI nằm **trong cùng nhánh**, ghi «Trả lời {họ tên}», có nguồn mở tại chỗ và nhãn `Chờ xác nhận`. Trang của người đã tag tự hiện câu trả lời trong 5 giây sau khi lưu, không phải tải lại.
+- AC1 (gọi AI). Given bình luận hoặc trả lời có `@AI` When đăng Then bài hiện ngay, dưới bài có «AI đang trả lời»; khi xong, câu AI nằm **trong cùng nhánh**, người viết ghi «Trợ lý AI», có dòng «Trả lời {họ tên}», nguồn mở tại chỗ và nhãn: sinh viên thấy «Chờ giảng viên xác nhận», Staff thấy «Chờ xác nhận». Trang của người đã tag tự hiện câu trả lời trong 5 giây sau khi lưu, không phải tải lại.
 - AC2 (chỉ khi được gọi). Given bình luận không có `@AI` Then không có lời gọi AI nào. Câu hỏi mới vẫn được AI trả lời một lần như hiện nay; câu hỏi mới **có** `@AI` cũng chỉ một câu.
 - AC3 (một tag, một câu). Given việc nền bị giao lại, chạy song song, hoặc tag `@AI` hai lần trong một bài Then đúng **một** câu AI chưa bị loại cho mỗi bài được trả lời; câu AI đầu vẫn duy nhất mỗi câu hỏi.
 - AC4 (hai người cùng tag). Given hai người tag `@AI` cùng lúc trong một nhánh Then mỗi người có một câu riêng, mỗi người bị trừ đúng một lượt.
