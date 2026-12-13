@@ -415,8 +415,16 @@ func TestWhatIfDoesNotClarifyOrdinaryQuestionsWithScoreUnits(t *testing.T) {
 
 func TestWhatIfClarifiesMixOfOrdinalAndAssumedScore(t *testing.T) {
 	t.Parallel()
+	for _, q := range []string{
+		"Cuối kỳ 9 và em bỏ qua bài tập 2 thì tổng kết mấy?",
+		"Em bỏ bài tập 1, cuối kỳ được 8 thì điểm học phần bao nhiêu?",
+	} {
+		r, src, _ := scoreRig(t)
+		require.Equal(t, replyWhatIfClarify, r.respond(t, q).Canned, q)
+		require.Empty(t, src.assumed, q)
+	}
 	for _, typ := range []string{"bài tập", "hằng tuần", "hàng tuần"} {
-		for _, verb := range []string{"chưa nộp", "không làm", "nghỉ"} {
+		for _, verb := range []string{"chưa nộp", "không làm", "nghỉ", "bỏ", "bỏ qua", "quên", "thiếu", "trễ", "hoãn", "xem lại"} {
 			for _, pattern := range []string{"Nếu em %s %s 2, cuối kỳ 9 thì tổng kết mấy?", "Nếu cuối kỳ 9 và em %s %s 2 thì tổng kết mấy?"} {
 				q := fmt.Sprintf(pattern, verb, typ)
 				for _, on := range []bool{false, true} {

@@ -137,16 +137,6 @@ func scoreEnd(ws []string, i int) bool {
 	return false
 }
 
-func numberedAction(ws []string) bool {
-	for _, w := range ws[max(0, len(ws)-3):] {
-		switch w {
-		case "nop", "lam", "nghi", "chua", "khong", "wscore0":
-			return true
-		}
-	}
-	return false
-}
-
 // Không đi xuyên qua một từ không nằm trong danh sách cho phép để ghép một điểm với thành phần.
 func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Decimal, invalid, ambiguous, brokenUnit bool) {
 	got = map[string]decimal.Decimal{}
@@ -172,6 +162,7 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 			end++
 		}
 		hasPart := false
+		prefix := 0
 		for i := 0; i < len(ws); i++ {
 			part := whatIfPart(ws, i)
 			if part == "" {
@@ -189,6 +180,7 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 					}
 					// Một số khác sau cột đã có điểm là giá trị chưa được giải quyết.
 					ambiguous = ambiguous || (next < len(ws) && whatIfPart(ws, next) == "" && reScoreCandidate.MatchString(ws[next]))
+					prefix = next
 					i++
 					continue
 				}
@@ -203,13 +195,16 @@ func assumedScores(s string) (got map[string]decimal.Decimal, bare []decimal.Dec
 			j, cue := scoreBridge(ws, next)
 			if value, after, ok := scoreAt(ws, j, cue); ok {
 				if scoreEnd(ws, after) {
-					switch {
-					case !numberedScorePart(part) || scoreAnchor(ws, next, j, after):
+					if !numberedScorePart(part) || scoreAnchor(ws, next, j, after) {
 						add(part, value)
-					case numberedAction(ws[:i]):
-						ordinal = true
-					default:
+					} else if bridged, _ := scoreBridge(ws[:i], prefix); bridged == i {
 						pending = append(pending, scorePair{part, value})
+					} else {
+						ordinal = true
+					}
+					prefix = after
+					if prefix < len(ws) && ws[prefix] == "diem" {
+						prefix++
 					}
 					i = after - 1
 					continue
