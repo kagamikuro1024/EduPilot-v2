@@ -38,7 +38,8 @@ type Classification struct {
 	// HasPII: tin nhắn có PII (khác mẫu câu cá nhân) — bị che quanh LLM nên KHÔNG bao giờ vào cache câu trả lời.
 	HasPII bool
 	// Extra: ý định cá nhân còn lại của câu ghép (xem extraPersonal); rỗng với câu một ý.
-	Extra []Intent
+	Extra   []Intent
+	routing routing // khác rỗng khi đã nhận đường của Jev
 }
 
 // Analyzer chạy phân loại kênh (luật + embedding) và quyết intent. Chạy đúng một lần mỗi tin nhắn.
@@ -51,32 +52,62 @@ type Analyzer struct {
 	Log   *slog.Logger
 	// Decider: cổng CHAT_ROUTING (D60); nil = chỉ luật.
 	Decider Decider
+	// RoutingScope trả tên môn và mục lục ngắn của tài liệu sinh viên được xem.
+	RoutingScope func(context.Context, TrustedContext) (course, docs string, err error)
 }
 
 var rePersonalInfo = regexp.MustCompile(`\b(thong tin ca nhan|mssv|msv|ma so sinh vien|ma sinh vien|so dien thoai|email)\b`)
 
 // Analyze phân loại tin nhắn. Không gọi LLM sinh chữ.
 func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) (Classification, error) {
-	return a.analyze(ctx, tc, text, false)
+	return a.analyze(ctx, tc, Input{Text: text}, false)
 }
 
 // analyze: followUp = câu nối tiếp của câu trước; không nhúng câu đứng riêng vì truy xuất sẽ dùng câu ghép.
-func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, text string, followUp bool) (Classification, error) {
+func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, followUp bool) (Classification, error) {
+	text := in.Text
 	intent := DetectIntent(text)
-	// CHAT_ROUTING: chỉ khi luật rơi về COURSE_QA (ý định cụ thể và khủng hoảng không bao giờ tới decision). Chạy SONG SONG với lần nhúng duy nhất:
-	// khởi động đúng lúc Classify gọi nhúng (tức luật PII / mẫu câu chưa quyết); luật đã quyết (hỏi hộ, mẫu cá nhân) thì không gọi.
-	var routed chan Intent
+	var routed chan routing
 	var dctx context.Context
-	gateOn := a.Decider != nil && intent == IntentCourseQA
+	var cancel context.CancelFunc
+	defer func() {
+		if cancel != nil {
+			cancel()
+		}
+	}()
+	gateOn := a.Decider != nil && (intent == IntentCourseQA || weakRoute(intent))
 	if gateOn {
 		dctx = llm.WithIdentity(ctx, llm.Identity{UserID: &tc.UserID, CourseID: &tc.CourseID})
 		gateOn = a.Decider.GateEffective(dctx, llm.GateRouting)
 	}
-	launch := func() {
-		if gateOn && routed == nil {
-			routed = make(chan Intent, 1)
-			go func(ch chan Intent) { ch <- a.routeDecision(dctx, text) }(routed)
+	needsSelf := intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text))
+	var checked, namedOther bool
+	var nameErr error
+	checkName := func() (bool, error) {
+		if !checked {
+			checked = true
+			self, err := a.Self.Self(ctx, tc)
+			if err != nil {
+				nameErr = fmt.Errorf("agent: danh tính người hỏi: %w", err)
+			} else {
+				namedOther = namesOther(text, self)
+			}
 		}
+		return namedOther, nameErr
+	}
+	launch := func() {
+		if !gateOn || routed != nil {
+			return
+		}
+		if needsSelf {
+			other, err := checkName()
+			if other || err != nil {
+				return
+			}
+		}
+		dctx, cancel = context.WithCancel(dctx)
+		routed = make(chan routing, 1)
+		go func(ch chan routing) { ch <- a.routeDecision(dctx, tc, in) }(routed)
 	}
 	var embed func(context.Context) ([]float32, error)
 	if a.Embed != nil && !intent.direct() && !followUp { // câu trả lời dựng thẳng và tìm theo từ khoá không cần vectơ
@@ -110,12 +141,12 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, text string, 
 			return out, nil
 		}
 	}
-	if out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text)) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
-		self, err := a.Self.Self(ctx, tc)
+	if needsSelf { // tên một âm tiết («bạn Nam») không có trong từ điển roster
+		other, err := checkName()
 		if err != nil {
-			return Classification{}, fmt.Errorf("agent: danh tính người hỏi: %w", err)
+			return Classification{}, err
 		}
-		if namesOther(text, self) {
+		if other {
 			out.OtherPerson, out.Intent = true, IntentOtherPerson
 			return out, nil
 		}
@@ -126,20 +157,26 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, text string, 
 			out.Intent = pi
 		}
 	}
-	if out.Intent == IntentCourseQA && !res.Personal {
-		launch() // chưa nhúng (chưa có mẫu cá nhân / tin quá ngắn): hỏi tại đây
-	}
-	if routed != nil && out.Intent == IntentCourseQA { // luật vẫn không có ý định cụ thể → nhận nhãn decision nếu đủ chắc
+	out.Extra = extraPersonal(text, out.Intent)
+	launch() // không nhúng (mẫu cá nhân / câu ngắn / nối tiếp) vẫn có thể cần decision
+	if routed != nil {
 		select {
-		case label := <-routed:
-			if label != "" && label != IntentCourseQA {
-				out.Intent = label
-				out.OtherPerson = label == IntentOtherPerson // đi cùng đường như khi luật cho nhãn đó: từ chối + log; công cụ cá nhân lấy danh tính từ TrustedContext
+		case got := <-routed:
+			switch {
+			case got.intent == IntentOtherPerson:
+				out.Intent, out.OtherPerson = got.intent, true
+				out.Extra = nil
+			case got.intent == "":
+				// Lỗi hoặc nhãn dưới ngưỡng: không thay luật hay sàn truy xuất.
+			case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
+				// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
+			default:
+				out.Intent, out.routing = got.intent, got
+				out.Extra = extraPersonal(text, out.Intent)
 			}
 		case <-ctx.Done():
 		}
 	}
-	out.Extra = extraPersonal(text, out.Intent)
 	return out, nil
 }
 

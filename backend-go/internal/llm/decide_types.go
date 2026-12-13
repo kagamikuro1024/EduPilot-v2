@@ -92,6 +92,9 @@ type DecideRequest struct {
 	Gate      DecideGate
 	Input     string
 	Questions []Question
+	// CHAT_ROUTING: tối đa một tin trước. Che cùng lượt với Input, rồi mới bỏ số cá nhân.
+	Previous         string
+	PreviousPersonal bool
 }
 
 // DecideResponse mang câu trả lời theo THỨ TỰ câu hỏi.

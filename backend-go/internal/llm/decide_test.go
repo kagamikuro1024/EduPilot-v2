@@ -152,6 +152,33 @@ func TestDecideMasked(t *testing.T) {
 	}
 }
 
+// D2a: che mã/email có chữ số trước khi bỏ số trong tin cá nhân; tên và heading trong chỉ thị cũng phải được che.
+func TestDecideMaskedRoutingContext(t *testing.T) {
+	t.Parallel()
+	d := &dstub{}
+	g, _, _ := decideGW(t, d, llm.FakeDecisionModel, func(o *llm.Options) { o.NoMask = false; o.Masker = realMasker(newDiscardLog()) })
+	ctx := llm.WithIdentity(t.Context(), llm.Identity{CourseID: &maskCourse})
+	q := llm.NoulQ{ID: "q", Text: "Đề cương của Nguyễn Văn An, mục ZZ99887766 và an123@example.test"}
+	r := req(llm.GateRouting, []llm.Question{q})
+	r.Input = "Câu này: Còn bài số 7?"
+	r.Previous = "Nguyễn Văn An (ZZ99887766), an123@example.test hỏi điểm 8,75"
+	r.PreviousPersonal = true
+	if _, err := g.Decide(ctx, r); err != nil {
+		t.Fatal(err)
+	}
+	o := d.seen[0]
+	if !strings.Contains(o.Input, "Câu trước: ") || !strings.Contains(o.Input, "Câu này: Còn bài số 7?") {
+		t.Fatalf("tin hiện tại hoặc tin trước mất: %q", o.Input)
+	}
+	if prev, _, _ := strings.Cut(o.Input, "\n"); strings.ContainsAny(prev, "0123456789") || strings.Contains(prev, "Nguyễn Văn An") || strings.Contains(prev, "example.test") || strings.Contains(prev, "ZZ") {
+		t.Fatalf("tin trước chưa che: %q", prev)
+	}
+	meta := o.Questions["q"].Instructions
+	if strings.Contains(meta, "Nguyễn Văn An") || strings.Contains(meta, "ZZ99887766") || strings.Contains(meta, "an123@example.test") {
+		t.Fatalf("mục lục chưa che: %q", meta)
+	}
+}
+
 // TestDecideErrorMap: lỗi nhà cung cấp → error_kind trên dòng audit; KHÔNG thử lại (đúng một lời gọi); SAFETY_BLOCK không tính vào mạch ngắt.
 func TestDecideErrorMap(t *testing.T) {
 	t.Parallel()

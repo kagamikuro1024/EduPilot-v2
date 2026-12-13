@@ -124,3 +124,10 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | P-11-242 | SMTP không có biểu mẫu; từng khối và vai có lối thử khác nhau. | Chỉ IMAP/Teams có «Bật» và «Lưu» khi được sửa. Giữ nguyên quyền, mọi lối thử/đồng bộ và trạng thái khoá hiện có. | PR-12, S12-10, US-UIR-12 AC3. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-243 | Thu gọn tóm tắt có thể mất lối sửa dự phòng; ngưỡng màu chưa rõ ở trên 100% và không có hạn mức. | Giữ lối thêm, đổi thứ tự, bỏ dự phòng; Jev không vào chuỗi chat. Màu theo tỷ lệ chưa làm tròn; thanh tối đa 100%, không có hạn mức thì không vẽ. | PR-14, S14-2/S14-6, US-UIR-14 AC3/AC4. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-244 | Bước kiểm PR-13 chưa bao quát các câu trả thẳng và câu nối tiếp sau D2a. | Kiểm đọc câu dài ở màn hẹp, giữ nội dung/khối/nguồn sau tải lại, câu nối tiếp đúng ý và không hiện dữ liệu định tuyến. Không đổi hợp đồng Chat hay điều kiện K5. | PR-13, S13-7, US-UIR-13 AC4, plan. | **CHẤP NHẬN** 14/12/2026 |
+
+## Định tuyến chat D2a
+
+| # | Vấn đề | Chốt | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-220 | US-DM-08 AC4, D2a-03: fixture `CHAT_ROUTING` dùng `intent` và nhãn cũ. | Phát lại `duong`/`pham_vi`, ánh xạ mọi nhãn cũ, thêm ca cho nhãn thiếu và không giảm số ca; `Threads` và `Injection` giữ nguyên từng byte. | D2a; kiểm đúng hợp đồng mà cổng gửi. | **CHẤP NHẬN** PM 14/12/2026 |
+| P-11-221 | P-11-182, D2a-03: sàn 0,60 nếu Jev khác luật khớp yếu; cosine 0,36–0,50, `pham_vi` 0,30. | Bỏ sàn 0,60; nhận nhãn từ `max(0,50, CHAT_ROUTING)`, luật chắc chạy trước, `NGUOI_KHAC` giữ sàn 0,70. Chặn dưới cosine 0,36; trong 0,36–0,52 chặn nếu `pham_vi` dưới 0,25; trên 0,52 cho qua. | D2a. Hạn chế: yêu cầu giải tích phân qua bước trả lời theo tài liệu khi Jev dưới mốc; hỏi bài tập tay vào nhánh Go liệt kê bài của lớp, không sinh chữ. Không thêm luật riêng cho hai ca. | **CHẤP NHẬN** PM 14/12/2026 |

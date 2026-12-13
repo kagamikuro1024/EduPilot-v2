@@ -27,7 +27,7 @@ import (
 var thresholdRange = map[llm.DecideGate][2]string{ //nolint:gochecknoglobals // bảng bất biến
 	llm.GateThreads:   {"0.01", "0.20"},
 	llm.GateInjection: {"0.30", "0.90"},
-	llm.GateRouting:   {"0.70", "0.99"},
+	llm.GateRouting:   {"0.30", "0.99"},
 }
 
 const (
