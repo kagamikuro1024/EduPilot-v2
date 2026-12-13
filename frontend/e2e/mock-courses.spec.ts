@@ -43,6 +43,7 @@ const STUDENT_ROUTES = [
   ["/calendar", "Lịch", "calendar"],
   ["/chat", "Chat riêng", "chat/sessions"],
   ["/library", "Thư viện", "library"],
+  ["/assignments", "Bài tập", "assignments"],
 ] as const;
 
 /** Không chữ nào của dữ liệu mô phỏng trên trang. */
@@ -123,6 +124,7 @@ for (const [role, routes] of [["TEACHER", STAFF_ROUTES], ["STUDENT", STUDENT_ROU
       }
       await expect(main.getByRole("button", { name: "Thử lại" })).toBeVisible({ timeout: 20_000 });
       await expect(titleHeading).toBeVisible();
+      await expect(page.getByRole("button", { name: "Chọn lớp", exact: true })).toBeVisible();
       await expect(empty).toHaveCount(0);
       await noMock(page, route);
       expect(calls).toEqual([]);
@@ -131,6 +133,7 @@ for (const [role, routes] of [["TEACHER", STAFF_ROUTES], ["STUDENT", STUDENT_ROU
       await expect(page.getByRole("button", { name: /^Chọn lớp, đang xem KC106/ })).toBeVisible();
       await expect.poll(() => calls).not.toHaveLength(0);
       expect(new Set(calls)).toEqual(new Set([KC.id]));
+      if (endpoint === "assignments") await expect(main.getByText("Chưa có bài tập", { exact: true })).toBeVisible();
     });
   }
 }
