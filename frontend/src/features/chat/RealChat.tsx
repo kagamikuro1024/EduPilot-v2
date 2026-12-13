@@ -131,6 +131,9 @@ export function RealChat({ courseId }: { courseId: string }) {
       lastStaff.add(list[i].id);
     }
   }
+  // lượt đang chạy có thể đã nằm trong lịch sử (phiên mới vừa tải lần đầu, quay lại cửa sổ…): câu hỏi của nó chỉ vẽ một lần
+  const lastUser = list.map((m) => m.role).lastIndexOf("USER");
+  const userSaved = !!live?.userText && list[lastUser]?.content === live.userText && list.slice(lastUser + 1).every((m) => m.id === live.mid || m.stream_status === "STREAMING");
   // mở lại giữa lúc đang sinh: nối lại luồng của tin STREAMING (không mất, không lặp)
   const streamingRow = list.find((m) => m.role === "ASSISTANT" && m.stream_status === "STREAMING");
   useEffect(() => {
@@ -255,7 +258,7 @@ export function RealChat({ courseId }: { courseId: string }) {
           </button>)}
             <div className={`${s.inner} ${showEmpty && !live ? r.empty : ""}`} data-part="chat-inner">
               <PageState
-                query={sid ? messages : undefined}
+                query={sid && !(busy && messages.isPending) ? messages : undefined}
                 loading={
                   <div className={s.thread} data-part="chat-thread">
                     <Skeleton lines={2} />
@@ -269,11 +272,11 @@ export function RealChat({ courseId }: { courseId: string }) {
                   ) : (
                     <>
                       {list.map((m) => (live?.mid === m.id ? null : <Row key={m.id} m={m} fb={fb[m.id] ?? m.feedback} onVote={(v) => void vote.run({ mid: m.id, value: v, prev: fb[m.id] ?? m.feedback })} onRetry={() => void retry(m.id)} disabled={busy || locked} openTickets={openTickets} userId={identity?.sub} lastStaff={lastStaff.has(m.id)} onTicket={() => void qc.invalidateQueries({ queryKey: messagesKey(sid ?? "") })} />))}
-                      {live && <LiveRow live={live} onRetry={live.mid ? () => void retry(live.mid!) : undefined} />}
+                      {live && <LiveRow live={userSaved ? { ...live, userText: null } : live} onRetry={live.mid ? () => void retry(live.mid!) : undefined} />}
                     </>
                   )}
                   {vote.node}
-                  <div ref={endRef} />
+                  <div ref={endRef} className={s.end} />
                 </div>
               </PageState>
 

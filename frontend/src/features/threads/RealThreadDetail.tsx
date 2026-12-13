@@ -58,7 +58,7 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
                 </div>
                 {th?.hidden && <HiddenNotice hidden={th.hidden} staff={staff} />}
                 {editing && th ? (
-                  <EditForm courseId={courseId} target={{ kind: "thread", id, version: th.version ?? 1 }} title={th.title} body={th.body} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+                  <EditForm courseId={courseId} target={{ kind: "thread", id, version: th.version ?? 1 }} title={th.title} tags={th.tags} weekNo={th.week_no} body={th.body} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
                 ) : (
                   <Markdown source={q.data.thread.body} />
                 )}

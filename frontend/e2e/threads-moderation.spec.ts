@@ -48,7 +48,7 @@ test("owner edit delete: sửa gửi version, PII → hai lối, xoá hỏi hậ
   await asDemo(context, "student", { person: "sv-2" });
   const calls = await threadApi(page, {
     [`GET ${T}`]: json({ pinned: [], items: [], next_cursor: null }),
-    [`GET ${T}/${TID}`]: json(withThread({ author: me }, [human()])),
+    [`GET ${T}/${TID}`]: json(withThread({ author: me, tags: ["quy chế", "tuần 5"], week_no: 5 }, [human()])),
     [`GET ${T}/${TID}/similar`]: json({ items: [] }),
     [`POST ${T}/precheck`]: json(precheckOk),
     [`PUT ${T}/${TID}`]: (r) => {
@@ -67,7 +67,7 @@ test("owner edit delete: sửa gửi version, PII → hai lối, xoá hỏi hậ
   await dialog.getByRole("button", { name: "Ẩn thông tin rồi lưu" }).click();
   await expect.poll(() => calls.filter((c) => c.method === "PUT").length).toBe(2);
   const last = JSON.parse(calls.filter((c) => c.method === "PUT").at(-1)!.body);
-  expect(last).toMatchObject({ version: 1, redact: true });
+  expect(last).toMatchObject({ version: 1, redact: true, tags: ["quy chế", "tuần 5"], week_no: 5 }); // PUT thay cả bài: thẻ và tuần phải còn
   await page.getByRole("button", { name: "Tuỳ chọn bài" }).first().click();
   await page.getByRole("menuitem", { name: "Xoá" }).click();
   await expect(page.getByRole("dialog")).toContainText("Câu hỏi và 1 bình luận sẽ bị xoá");

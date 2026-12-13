@@ -462,6 +462,8 @@ Chat/thread composer is a distinct working surface.
 - One primary send action.
 - Attach/source controls remain secondary.
 - PII state appears inline above composer when triggered.
+- The field is always a bordered, rounded box (1 px `--ep-rule`, `--ep-radius-lg`). Typing focus draws it as a 2 px `--ep-ink` line (border + inset); no red ring, because red around a text field reads as an error (P-11-157).
+- In private chat the composer sits at the bottom of the frame, messages scroll above it, and both share one 820 px column.
 
 ### 10.13 Skeleton
 
@@ -476,7 +478,7 @@ Use shape-matched skeletons, not centered spinners.
 - `PanelSection` (`title?` → `h3`, `action?`, `tone`): groups inside a panel. Two adjacent sections are separated by one 1 px `--ep-rule` plus `--ep-space-6` of whitespace; no border, shadow or radius of its own.
 - `tone="strong"` is an emphasis cell (`--ep-surface-strong`, `--ep-radius-md`, no border, no shadow): only for key numbers or states, at most 3 per panel, never containing a `Panel` or `PanelSection`. 4+ side by side is a KPI wall.
 - No `Panel` inside `Panel`, and none inside `Dialog` / `Drawer` / `Popover` (use `PanelSection`). Enforced by `ui-antipatterns.sh` check 22 (same file) and the DOM assertion `[data-ep-panel] [data-ep-panel]` = 0 in `e2e/panels.spec.ts` (across components).
-- Inside a panel the roots of `DataTable`, `ActionList`, `Tabs` and `DefinitionList` have no border-top, shadow or radius (rows are separated by rules; the table header uses `--ep-surface-subtle`); `Composer` is separated by a 1 px rule above and drops `--ep-shadow-composer`; `InlineNotice` keeps its light border (a warning, not a region frame).
+- Inside a panel the roots of `DataTable`, `ActionList`, `Tabs` and `DefinitionList` have no border-top, shadow or radius (rows are separated by rules; the table header uses `--ep-surface-subtle`); `Composer` keeps its border and radius and only drops `--ep-shadow-composer` (P-11-157); `InlineNotice` keeps its light border (a warning, not a region frame).
 - Mobile (< 720 px): the page padding is 12 px (`--ep-space-3`); the panel has no margin and 16 px padding.
 - Dark mode is not built (D59); every colour goes through the tokens so it can be added later.
 
