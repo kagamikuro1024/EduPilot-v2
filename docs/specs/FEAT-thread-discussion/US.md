@@ -1,6 +1,6 @@
 # FEAT-thread-discussion Threads: trao đổi thật của lớp
 Nguồn: bản đề xuất của PM «Threads thành nơi trao đổi thật của lớp» (13/12/2026) · PRD M1, M2 · FLOWS F4 · `DESIGN.md` §13, §14.3, §14.4 · `UX.md` quy tắc 1–3, 6, 7, 9 · `FEAT-private-chat-pii` SRS 4.9 · `FEAT-escalation-notify` SRS 4.4, 4.7, 4.8, 4.10, 4.11 · kế hoạch hạn mức (P-11-158, PR #34).
-Sprint: 12. Trạng thái: **PM duyệt M1** 2026-12-13, bản v0.7 (ghi các câu PM trả lời và cổng phân loại dùng chung). Q-TH-1…17 và T-1…T-8 (SRS 10.1) đã có trả lời; 27 ý thẩm định (`TL-REVIEW.md`) đã vào tài liệu, chỗ sửa ghi mã `TLR-n`. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
+Sprint: 12. Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.0 (v0.7 là bản PM duyệt M1 ngày 13/12; 1.0 thêm đợt 0, khớp 11.5). Q-TH-1…23 và T-1…T-8 (SRS 10.1) đã có trả lời; 27 ý thẩm định (`TL-REVIEW.md`) đã vào tài liệu, chỗ sửa ghi mã `TLR-n`. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
 
 Câu hỏi mở và chỗ bản đề xuất lệch với mã: `QUESTIONS.md` (mã `Q-TH-n` câu hỏi, `L-n` chỗ lệch, `B-n` lỗi có sẵn). AC nào phụ thuộc một lựa chọn chưa chốt thì ghi mã câu hỏi trong ngoặc.
 
@@ -35,7 +35,7 @@ Bảng này do **US-TH-08** (đợt 0) làm; bản đủ bảy tình huống ở
 | Cổng phân vân | Hỏi model sinh chữ, tối đa 6 giây, rồi đăng hoặc chặn | AI chạy tiếp với luật, sàn và mã từ chối, trả lời kiểu gợi mở (US-TH-05 AC15) |
 | Cổng **hết lượt** | Chỉ dùng luật; bài sạch thì **vẫn đăng** | Như dòng «phân vân» |
 | Cổng **lỗi thật**, quá giờ | Hỏi model sinh chữ; model cũng lỗi thì **không đăng**, «Chưa đăng được, thử lại sau.», chữ giữ nguyên | Như dòng «phân vân» |
-| Hết trần sinh chữ của hệ thống trong ngày | Không ảnh hưởng: lời gọi cổng có trần riêng (Q-TH-16) | Bài đăng, AI không chạy, «AI chưa trả lời được», không trừ lượt |
+| Hết trần sinh chữ của hệ thống trong ngày | Không ảnh hưởng: lời gọi cổng có trần riêng (Q-TH-16) | Bài đăng, AI không chạy, «Trợ lý AI chưa trả lời được», không trừ lượt |
 
 ## Tổng quan
 
@@ -49,7 +49,7 @@ Bảng này do **US-TH-08** (đợt 0) làm; bản đủ bảy tình huống ở
 | US-TH-05 | Tag `@AI` trong nhánh | Should | L | 01, 04, 08, 09, phần trả lời tự nhiên (A3) |
 | US-TH-06 | Duyệt nhiều câu AI trong một câu hỏi | Must nếu làm 05 | M | 05 |
 | US-TH-07 | Dữ liệu mẫu, E2E, bộ đo `@AI` | Must | M | các story được làm |
-| US-TH-08 | Cổng phạm vi cho câu AI đầu, luật hết lượt, cảnh báo ADMIN (**đợt 0**) | Must | M | D2a, #43 |
+| US-TH-08 | Cổng phạm vi cho câu AI đầu, luật hết lượt, cảnh báo ADMIN (**đợt 0**) | Must | M | D2a |
 | US-TH-09 | Trần lời gọi toàn hệ thống (**đợt 0**) | Must | L + M | không |
 
 US-TH-01 chia hai phần, 02 nâng lên M (TLR-27). Cỡ là ước lượng, dev chưa xác nhận.
@@ -214,7 +214,7 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 ### Tiêu chí nghiệm thu
 
 **Đường chính**
-- AC1 (gọi AI). Given bình luận hoặc trả lời có `@AI` When đăng Then bài hiện ngay, dưới bài có «AI đang trả lời»; khi xong, câu AI nằm **trong cùng nhánh**, người viết ghi «Trợ lý AI», có dòng «Trả lời {họ tên}», nguồn mở tại chỗ và nhãn: sinh viên thấy «Chờ giảng viên xác nhận», Staff thấy «Chờ xác nhận». Trang của người đã tag tự hiện câu trả lời trong 5 giây sau khi lưu, không phải tải lại.
+- AC1 (gọi AI). Given bình luận hoặc trả lời có `@AI` When đăng Then bài hiện ngay, dưới bài có «Trợ lý AI đang trả lời»; khi xong, câu AI nằm **trong cùng nhánh**, người viết ghi «Trợ lý AI», có dòng «Trả lời {họ tên}», nguồn mở tại chỗ và nhãn: sinh viên thấy «Chờ giảng viên xác nhận», Staff thấy «Chờ xác nhận». Trang của người đã tag tự hiện câu trả lời trong 5 giây sau khi lưu, không phải tải lại.
 - AC2 (chỉ khi được gọi). Given bình luận không có `@AI` Then không có lời gọi AI nào. Câu hỏi mới vẫn được AI trả lời một lần như hiện nay; câu hỏi mới **có** `@AI` cũng chỉ một câu.
 - AC3 (một tag, một câu). Given việc nền bị giao lại, chạy song song, hoặc tag `@AI` hai lần trong một bài Then đúng **một** câu AI chưa bị loại cho mỗi bài được trả lời; câu AI đầu vẫn duy nhất mỗi câu hỏi.
 - AC4 (hai người cùng tag). Given hai người tag `@AI` cùng lúc trong một nhánh Then mỗi người có một câu riêng, mỗi người bị trừ đúng một lượt.
@@ -233,11 +233,11 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 | --- | --- | --- | --- |
 | Hết lượt của người tag, hoặc hết 10 câu AI của câu hỏi trong ngày | «Hết lượt AI hôm nay» | không | không |
 | Lạc đề, dưới sàn liên quan, tài liệu không có | «Không có trong tài liệu» | không | có |
-| Nhà cung cấp lỗi sau các lần thử | «AI chưa trả lời được» | có | không, hoàn lượt (Q-TH-11) |
-| AI trả lời rỗng (TLR-21) | «AI chưa trả lời được» | có, trừ lượt mới | có, không hoàn |
-| Hết trần chung của hệ thống | «AI chưa trả lời được» | có | không |
+| Nhà cung cấp lỗi sau các lần thử | «Trợ lý AI chưa trả lời được» | có | không, hoàn lượt (Q-TH-11) |
+| AI trả lời rỗng (TLR-21) | «Trợ lý AI chưa trả lời được» | có, trừ lượt mới | có, không hoàn |
+| Hết trần chung của hệ thống | «Trợ lý AI chưa trả lời được» | có | không |
 
-- AC11 (thử lại). Given «AI chưa trả lời được» When người đã tag bấm `Thử lại` Then chạy lại đúng bài đó, trừ một lượt, vẫn theo AC3; người khác bấm qua API → `403`.
+- AC11 (thử lại). Given «Trợ lý AI chưa trả lời được» When người đã tag bấm `Thử lại` Then chạy lại đúng bài đó, trừ một lượt, vẫn theo AC3; người khác bấm qua API → `403`.
 - AC12 (lạc đề). Given «@AI viết giúp bài thơ», kể cả khi tag trong một câu hỏi đúng môn Then không sinh chữ hoặc không có câu trả lời nào được đăng. Given «@AI cho ví dụ đi» ngay sau một câu đúng môn Then được trả lời (L-10).
 
 **Riêng tư và liêm chính**
@@ -251,11 +251,11 @@ Truy vết: PRD M1, M2; F4 bước 4; D47; `SYSTEM_DESIGN.md` (làn, hạn mức
 - AC18 (hạn mức người). Given sinh viên đã dùng 5 lượt AI ở Threads trong ngày, tính **gộp** câu hỏi mới và `@AI`, ngày theo giờ Việt Nam When tag `@AI` Then bài đăng, AI không chạy. 20 yêu cầu song song không vượt 5. Staff không bị hạn mức người.
 - AC19 (trần câu hỏi). Given câu hỏi đã có 10 câu AI trong ngày Then người tag tiếp, kể cả Staff, nhận «Hết lượt AI hôm nay» và không bị trừ lượt; trần này không tính câu AI đầu. Bài đã xoá sau khi AI bắt đầu sinh chữ vẫn tính; lượt lỗi vì nhà cung cấp thì không (TLR-2).
 - AC20 (không đọc được hạn mức). Given Redis lỗi Then bài vẫn đăng, AI không chạy, không có lời gọi nào ra nhà cung cấp.
-- AC21 (báo). Given AI trả lời Then người đã tag nhận một chuông «AI đã trả lời bạn»; chủ câu hỏi và người khác không bị báo; Staff thấy số câu chờ duyệt tăng.
+- AC21 (báo). Given AI trả lời Then người đã tag nhận một chuông «Trợ lý AI đã trả lời bạn»; chủ câu hỏi và người khác không bị báo; Staff thấy số câu chờ duyệt tăng.
 - AC22 (phân quyền). Given mọi thành viên `ACTIVE` Then tag `@AI` được; người ngoài lớp, ADMIN → `403`. JSON cho sinh viên không có độ tin cậy, mã lý do nội bộ.
-- AC23 (kiểm phạm vi qua cổng chung). Given cổng phạm vi bật When cổng kết luận chắc chắn là ngoài phạm vi lớp Then không nhúng, không sinh chữ, hiện «Không có trong tài liệu», có trừ lượt. Given cổng lỗi, phân vân hoặc hết lượt Then `@AI` **vẫn chạy** với luật, sàn liên quan và mã từ chối, không báo gì cho người dùng.
+- AC23 (kiểm phạm vi qua cổng chung). Given cổng phạm vi bật When cổng kết luận chắc chắn là ngoài phạm vi lớp Then **không sinh chữ**, hiện «Không có trong tài liệu», có trừ lượt; vẫn một lần nhúng, vì bảng ngưỡng (dùng chung với chat) cần độ tương đồng (Q-TH-19). Given cổng lỗi, phân vân hoặc hết lượt Then `@AI` **vẫn chạy** với luật, sàn liên quan và mã từ chối, không báo gì cho người dùng.
 - AC24 (câu hỏi mới). Given đăng câu hỏi mới Then câu AI đầu đi qua cùng cổng và cùng luật ở AC15, AC23. Câu hỏi bị coi là ngoài phạm vi vẫn đăng, không hiện «Đang chờ giảng viên» (T-8).
-- AC25 (việc AI bị kẹt, TLR-13). Given bài đã tag `@AI` mà sau 10 phút AI chưa trả lời Then người tag thấy «AI chưa trả lời được» và `Thử lại`; bấm thì lượt cũ được hoàn và chạy lại; không có lúc nào bài kẹt ở «AI đang trả lời» mà không có lối ra. Bấm đúp `Thử lại` chỉ chạy một lần, trừ một lượt.
+- AC25 (việc AI bị kẹt, TLR-13). Given bài đã tag `@AI` mà sau 10 phút AI chưa trả lời Then người tag thấy «Trợ lý AI chưa trả lời được» và `Thử lại`; bấm thì lượt cũ được hoàn và chạy lại; không có lúc nào bài kẹt ở «Trợ lý AI đang trả lời» mà không có lối ra. Bấm đúp `Thử lại` chỉ chạy một lần, trừ một lượt.
 - AC26 (khoá sửa bài đã được trả lời và xác nhận, TLR-18). Given câu AI trả lời bài X đã được Staff xác nhận hoặc sửa When tác giả sửa X Then `409 EDIT_LOCKED_VERIFIED`, không hiện `Sửa`; xoá vẫn được. Câu AI còn chờ hoặc đã loại thì sửa được.
 
 Kiểm: `go test -tags integration ./internal/thread -run 'TestAskAI'`; bộ đo ở US-TH-07; `$PW threads-discussion.spec.ts -g 'ask ai'`.
@@ -283,7 +283,7 @@ Lý do có story này: mã hiện tại giả định mỗi câu hỏi có **m�
 - AC5 (danh sách). Given câu AI đầu đã xác nhận và một câu trong nhánh đang chờ Then sinh viên thấy trạng thái của câu AI đầu; Staff thấy thêm «1 chờ xác nhận»; lọc «Chờ xác nhận» liệt kê câu hỏi này.
 - AC6 (tìm ra câu cần duyệt). Given câu chờ duyệt nằm sau «Xem thêm» Then Staff thấy «Xem thêm 5 trả lời · 1 chờ xác nhận»; mở từ chuông hoặc «Hôm nay» thì đi tới câu chờ duyệt **cũ nhất**.
 - AC7 (đếm). Given ba câu chờ duyệt ở hai câu hỏi Then chuông gộp và «Hôm nay» đều ghi 3; tuổi của việc tính từ câu AI chờ lâu nhất, không phải từ ngày đăng câu hỏi; xử lý hết thì việc biến mất trong 60 giây.
-- AC8 (câu AI không trả lời được). Given `@AI` bị bỏ qua vì bất kỳ lý do gì Then **không** thành việc của Staff ở «Hôm nay»; chỉ câu AI đầu bị bỏ qua mới thành việc như hiện nay, trừ câu hỏi ngoài phạm vi lớp (T-8). Báo cáo lớp cũng không đếm câu hỏi ngoài phạm vi là «AI chưa trả lời được» (TLR-12).
+- AC8 (câu AI không trả lời được). Given `@AI` bị bỏ qua vì bất kỳ lý do gì Then **không** thành việc của Staff ở «Hôm nay»; chỉ câu AI đầu bị bỏ qua mới thành việc như hiện nay, trừ câu hỏi ngoài phạm vi lớp (T-8). Báo cáo lớp cũng không đếm câu hỏi ngoài phạm vi là «Trợ lý AI chưa trả lời được» (TLR-12).
 - AC9 (báo đúng người). Given Staff xác nhận hoặc sửa câu AI trong nhánh Then người đã tag được báo, không phải chủ câu hỏi; loại thì không báo ai.
 - AC10 (loại câu có trả lời). Given câu AI bị loại đang là đầu nhánh và có trả lời Then sinh viên thấy dòng «Bình luận đã ẩn» giữ chỗ; câu AI bị loại không có trả lời thì biến mất với sinh viên như hiện nay.
 - AC11 (nhánh lỗi: hai người cùng duyệt). Given hai Staff duyệt cùng một câu trái ngược nhau Then người sau nhận `409` như hiện nay; duyệt hai câu khác nhau trong cùng câu hỏi thì cả hai thành công.
@@ -342,6 +342,7 @@ Truy vết: PRD M1, M2; F4; D60; thiết kế D2 mục 6. Chi tiết: `SRS-DOT-0
 - AC8 (cổng không dùng được). Given cổng tắt, phân vân, lỗi hoặc hết lượt Then câu AI đầu chạy **đúng như trước** đợt này.
 - AC9 (không chậm chat). Given nhiều câu hỏi mới cùng lúc Then lời gọi decision từ worker đi làn `NEAR_REALTIME`, p95 của chat không đổi.
 - AC10 (riêng tư). Given bài có tên sinh viên, MSSV Then yêu cầu gửi Jev đã che; không có tên người đăng.
+- AC11 (không sáng tác, lỗi L33). Given câu hỏi nhờ làm thơ, viết truyện, đóng vai, **kể cả về chủ đề của môn** (ví dụ «làm bài thơ về DDoS») Then bài vẫn đăng, AI không trả lời, 0 lần sinh chữ, giống chat. Given câu học tập có chữ gần giống («truyền tin», «dữ liệu thô», «ví dụ một email lừa đảo») Then vẫn trả lời. Given câu ghép «DDoS là gì, rồi viết bài thơ» Then chỉ trả lời phần bài học. `@AI` ở đợt 3 theo cùng luật.
 
 Kiểm: `go test ./internal/llm ./internal/decision ./internal/thread -run 'TestPostGateFallbackMatrix|TestCascadeCause|TestDecision|TestThreadScopeGate'`.
 
@@ -349,7 +350,7 @@ Kiểm: `go test ./internal/llm ./internal/decision ./internal/thread -run 'Test
 - Nhận ra câu xin lời giải (US-TH-05 AC15, đợt 3); thư cảnh báo; màn xem lượt còn lại.
 
 ### Phụ thuộc
-- D2a và #43 đã lên `main`.
+- D2a đã lên `main`. (#43 đã vào `main`, `4ea50e8a`.)
 
 ---
 
@@ -371,6 +372,7 @@ Truy vết: `SYSTEM_DESIGN.md` (hạn mức, làn); D47; kế hoạch hạn mứ
 - AC10 (sang ngày). Given 00:00 giờ Việt Nam Then mọi nhóm dùng lại được; việc hoãn rải trong 30 phút, không dồn một lúc.
 - AC11 (tắt). Given biến trần bằng 0 Then hành vi giống hệt trước đợt này.
 - AC12 (phân quyền). Given sinh viên Then phản hồi API không có số lượt của hệ thống hay của người khác.
+- AC13 (cảnh báo, Q-TH-22). Given tổng lời gọi chạm 80 % rồi 100 % trần Then mỗi ADMIN nhận một chuông cho mỗi mức trong ngày, chỉ có số lượt.
 
 Kiểm: `go test -tags integration ./internal/llm ./internal/ingest ./internal/grading ./internal/platform/outbox -run 'TestDailyCap'`; `$PW daily-cap.spec.ts`; thử trần thấp trên máy chủ thật (`SRS-DOT-0.md` mục 5).
 

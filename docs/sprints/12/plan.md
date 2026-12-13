@@ -1,8 +1,8 @@
-# Sprint 12: Threads, trao đổi thật của lớp (BẢN NHÁP)
+# Sprint 12: Threads, trao đổi thật của lớp
 
-BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **Chỉ làm tài liệu; code khi chủ dự án cho bắt đầu.**
+BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
 Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `SRS-DOT-0.md`, `QUESTIONS.md`).
-Mã đối chiếu: đợt 0 theo `main` @ `49333eca` và PR #43; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
+Mã đối chiếu: đợt 0 theo `main` @ `4ea50e8a`; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
 
 **Mục tiêu:** F4 đi trọn từ đăng câu hỏi, lớp trả lời nhau, tag người, hỏi tiếp `@AI`, tới khi giảng viên chọn câu hay nhất.
 
@@ -11,17 +11,16 @@ Mã đối chiếu: đợt 0 theo `main` @ `49333eca` và PR #43; phần còn l�
 | # | Điều kiện | Chặn |
 | --- | --- | --- |
 | K1 | Chủ dự án cho bắt đầu | cả sprint |
-| K2 | PM duyệt SRS sau thẩm định | cả sprint |
+| K2 | PM duyệt SRS sau thẩm định: **xong** 14/12 | – |
 | K3 | Thẩm định SRS: **xong**, 27 ý đã vào tài liệu (`TL-REVIEW.md`) | đợt 1 |
 | K4 | Sửa B-1, B-2 đã lên `main` (cùng chạm `thread/edit.go`) | đợt 1 |
 | K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |
 | K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
-| K7 | Jev chạy trên máy chủ thật có trần riêng (#43); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
+| K7 | Jev chạy trên máy chủ thật có trần riêng (#43, đã vào `main`); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
-| K9 | #43 và D2a đã lên `main` | đợt 0, PR 0a |
+| K9 | D2a và #47 đã lên `main` (#43 đã có) | đợt 0, PR 0a |
 | K10 | Sprint 11.5 PR-04 đã lên `main` | phần giao diện của đợt 1a trở đi |
-| K11 | PM trả lời Q-TH-18, 20, 21, 22 | đợt 0 |
-| K12 | PM trả lời Q-TH-19, 23 | đợt 3 |
+| K11 | PM trả lời Q-TH-18…23: **xong** 14/12 | – |
 
 Đợt 1 và 2 không chờ K7, K8. Đợt 0 không có màn mới nên **không chờ Sprint 11.5**; PR 0b, 0c có vài dòng chữ ở Chat, Tài liệu, Chấm bài: trùng lúc với PR-10, PR-13 của 11.5 thì PR sau gộp lại. Hết đợt 2 mà K8 chưa xong thì **đợt 3 thành sprint sau** (TLR-27).
 
@@ -29,7 +28,7 @@ Mã đối chiếu: đợt 0 theo `main` @ `49333eca` và PR #43; phần còn l�
 
 | Đợt | Story | Cỡ | Nội dung | Giao được gì |
 | --- | --- | --- | --- | --- |
-| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt, cảnh báo ADMIN, câu AI đầu qua cổng phạm vi | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
+| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt, cảnh báo ADMIN, câu AI đầu qua cổng phạm vi, không sáng tác (L33) | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
 | **0b** | US-TH-09 (C) | L | bộ đếm, ba nhóm, câu báo hết lượt | trần cứng, giảng viên vẫn dùng được |
 | **0c** | US-TH-09 (C), AC4, AC9, AC10 | M | hoãn việc nền ở bốn hàng | hết lượt không làm hỏng việc chấm, nạp tài liệu |
 | 1a | US-TH-01a | L | migration cho **cả** sprint, thứ tự khoá (TLR-1), đọc theo nhánh; sửa B-3, B-4 | đọc được theo nhánh, dữ liệu cũ nguyên vẹn |
@@ -92,6 +91,7 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | --- | --- | --- |
 | Hết lượt Jev | bảy dòng của `SRS-DOT-0.md` 2.3 × đăng, sửa, bình luận; `429` lẻ và `429` kéo dài; hồi phục; hai mức cảnh báo, không trùng trong ngày | 0 |
 | Phạm vi câu AI đầu | lạc đề, đúng bài không dấu, câu nhét từ khoá môn; cổng tắt thì như cũ | 0 |
+| Sáng tác trên Threads (L33) | thơ, truyện, đóng vai về chủ đề của môn; câu học tập gần giống; câu ghép; so kết quả với chat | 0 |
 | Trần hệ thống | ba nhóm ở sát mốc; song song; thử lại tính lượt; khủng hoảng khi hết lượt; Redis hỏng; sang ngày; tắt bằng 0 | 0 |
 | Hoãn việc nền | nạp PDF, chấm bài, sinh câu hỏi, rút lưu ý lúc hết lượt; worker chết giữa chừng; hôm sau vẫn hết | 0 |
 | Nhánh | trả lời bình luận; trả lời câu trong nhánh; trả lời câu AI; nhánh 8 trả lời; 200 bình luận; có người đăng thêm khi đang xem tiếp | 1 |

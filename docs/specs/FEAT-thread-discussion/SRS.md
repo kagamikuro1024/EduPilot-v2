@@ -1,5 +1,5 @@
 # SRS FEAT-thread-discussion Threads: trao đổi thật của lớp
-Phiên bản 0.4 · 2026-12-14 · Trạng thái: **DRAFT**. Bản 0.4 thêm đợt 0 (`SRS-DOT-0.md`) và khớp với Sprint 11.5 (mục 7.8). PM đã đọc đủ 11 mục 2026-12-13; Tech Lead đã thẩm định, PM quyết đủ 27 ý. Chỗ sửa theo thẩm định ghi mã `TLR-n` (`TL-REVIEW.md`).
+Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.0 thêm đợt 0 (`SRS-DOT-0.md`) và khớp với Sprint 11.5 (mục 7.8). PM đã đọc đủ 11 mục 2026-12-13; Tech Lead đã thẩm định, PM quyết đủ 27 ý. Chỗ sửa theo thẩm định ghi mã `TLR-n` (`TL-REVIEW.md`).
 
 Yêu cầu: `US.md` (US-TH-01…07; US-TH-08, 09 đặc tả ở `SRS-DOT-0.md`). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
 
@@ -69,7 +69,7 @@ flowchart TD
 
 Decision model là **Jev**, một nhà duy nhất, không có nhà dự phòng (chủ dự án chốt 2026-12-13). Lời gọi decision có **trần riêng**, không tính vào trần sinh chữ của hệ thống. Hết trần là giới hạn do ta tự đặt nên không được làm lớp ngừng thảo luận; lỗi thật thì vẫn chặn như D60.
 
-**Phân việc.** Từ 14/12 phần này thuộc **đợt 0** của sprint (US-TH-08). `SRS-DOT-0.md` mục 2 là bản thi công; chỗ nào khác bảng dưới thì theo tệp đó. Phần `503` do nhánh `fix/dang-bai-khi-cong-loi` làm trước sprint; đợt 1 chỉ kiểm lại (TLR-4).
+**Phân việc.** Từ 14/12 phần này thuộc **đợt 0** của sprint (US-TH-08). `SRS-DOT-0.md` mục 2 là bản thi công; chỗ nào khác bảng dưới thì theo tệp đó. Phần `503` đã xong mã ở **PR #47** (P-11-166), chờ vào `main`, cho đăng và sửa câu hỏi, bình luận; đợt 1 áp tiếp cho trả lời trong nhánh (TLR-4).
 
 | Tình huống | Xử lý | Kết quả |
 | --- | --- | --- |
@@ -110,12 +110,16 @@ sequenceDiagram
   G->>W: việc thread.ask_ai qua ep:thread_ai
   W->>P: Đọc lại bài và nhánh
   W->>W: Dựng ngữ cảnh chỉ có vai
-  W->>D: Trong phạm vi? Xin lời giải?
-  alt Chắc chắn ngoài phạm vi
-    W->>P: SKIPPED, OUT_OF_SCOPE
-  else Trong phạm vi, hoặc cổng không kết luận được
+  W->>W: Luật nhờ làm hộ, sáng tác
+  par song song
+    W->>D: Trong phạm vi? Xin lời giải?
+  and
     W->>L: Một lần nhúng
-    W->>P: Tìm tài liệu, kiểm sàn
+  end
+  W->>P: Tìm tài liệu, lấy độ tương đồng
+  alt Chắc chắn ngoài phạm vi theo bảng ngưỡng, hoặc dưới sàn
+    W->>P: SKIPPED, lý do theo 5.5
+  else Trong phạm vi, hoặc cổng không kết luận được
     W->>P: Ghi ai_started_at
     W->>L: Một lần sinh chữ
     W->>W: Che danh tính trong câu trả lời
@@ -147,7 +151,7 @@ stateDiagram-v2
   PENDING --> PENDING: kẹt quá 10 phút, Thử lại
 ```
 
-**Kẹt ở `PENDING` (TLR-13).** Bài `PENDING` quá 10 phút tính từ `ask_at` được đọc ra như `SKIPPED` với lý do `LLM_UNAVAILABLE`, nên người tag thấy «AI chưa trả lời được» và `Thử lại`. Không có việc quét riêng.
+**Kẹt ở `PENDING` (TLR-13).** Bài `PENDING` quá 10 phút tính từ `ask_at` được đọc ra như `SKIPPED` với lý do `LLM_UNAVAILABLE`, nên người tag thấy «Trợ lý AI chưa trả lời được» và `Thử lại`. Không có việc quét riêng.
 
 **Sửa bài khi AI đang chạy (TLR-18).** Worker nhớ `version` lúc đọc và so lại lúc lưu. Khác thì đọc lại và sinh lại **tối đa một lần**, không trừ thêm lượt; lần hai vẫn khác thì lưu câu trả lời của lần đó. Áp cho cả câu AI đầu.
 
@@ -185,7 +189,7 @@ flowchart TD
 | E11 | Tìm người lỗi hoặc quá 30 lần mỗi phút | `5xx`, `429` | «Không tải được» trong gợi ý; vẫn đăng được |
 | E12 | Hết lượt AI của người, hoặc của câu hỏi | bài đăng, `SKIPPED` | «Hết lượt AI hôm nay» |
 | E13 | Ngoài phạm vi, dưới sàn, không có tài liệu | bài đăng, `SKIPPED` | «Không có trong tài liệu» |
-| E14 | Nhà cung cấp lỗi, hết trần hệ thống, Redis lỗi | bài đăng, `SKIPPED`, hoàn lượt nếu đã giữ | «AI chưa trả lời được», `Thử lại` |
+| E14 | Nhà cung cấp lỗi, hết trần hệ thống, Redis lỗi | bài đăng, `SKIPPED`, hoàn lượt nếu đã giữ | «Trợ lý AI chưa trả lời được», `Thử lại` |
 | E15 | Xoá bài trước khi AI bắt đầu sinh chữ (`ai_started_at` rỗng) | việc dừng, hoàn lượt | bài biến mất |
 | E16 | Xoá bài trong lúc AI đang sinh chữ | trước khi lưu kiểm lại bài; đã mất thì bỏ câu trả lời, **không** hoàn lượt (T-7) | bài biến mất |
 | E17 | Worker chết giữa chừng | giao lại; chỉ mục duy nhất giữ một câu | không thấy gì |
@@ -194,10 +198,10 @@ flowchart TD
 | E20 | Mở chuông tới bài không còn | `focus: null` | câu hỏi mở bình thường |
 | E21 | Mở chuông tới câu hỏi không còn | `404` | «Câu hỏi này không còn nữa.» |
 | E22 | Mất mạng khi chọn câu hay nhất | – | nhãn quay về như cũ, lỗi tại chỗ, `Thử lại` |
-| E23 | Việc AI thất lạc, bài `PENDING` quá 10 phút (TLR-13) | đọc ra như `LLM_UNAVAILABLE`; `Thử lại` hoàn lượt cũ rồi giữ lượt mới | «AI chưa trả lời được», `Thử lại` |
+| E23 | Việc AI thất lạc, bài `PENDING` quá 10 phút (TLR-13) | đọc ra như `LLM_UNAVAILABLE`; `Thử lại` hoàn lượt cũ rồi giữ lượt mới | «Trợ lý AI chưa trả lời được», `Thử lại` |
 | E24 | Sửa bài lúc AI đang sinh chữ (TLR-18) | sinh lại tối đa một lần, không trừ thêm lượt | câu trả lời khớp chữ mới |
 | E25 | Ghi thông báo lỗi (TLR-16) | chỉ bỏ phần thông báo, bài vẫn lưu | bài đăng bình thường |
-| E26 | AI trả lời rỗng (TLR-21) | `SKIPPED`, `LLM_UNAVAILABLE`, không tự sinh lại, không hoàn lượt | «AI chưa trả lời được», `Thử lại` |
+| E26 | AI trả lời rỗng (TLR-21) | `SKIPPED`, `LLM_UNAVAILABLE`, không tự sinh lại, không hoàn lượt | «Trợ lý AI chưa trả lời được», `Thử lại` |
 
 ## 4. Yêu cầu chức năng
 
@@ -222,7 +226,7 @@ flowchart TD
 | FR-17 | chỉ báo người **mới** được thêm khi sửa bài; mỗi người một thông báo cho một bài kể cả qua nhiều lần sửa | 04: 15 |
 | FR-18 | chạy AI đúng một lần cho mỗi bài có `@AI`, trả lời trong cùng nhánh; bài kẹt thì thử lại được | 05: 1–5, 25 |
 | FR-19 | gửi nhà cung cấp chỉ vai và nội dung đã che; che danh tính trong câu AI trước khi lưu | 05: 6–9 |
-| FR-20 | hỏi cổng D2 trước khi nhúng, cho cả câu AI đầu lẫn `@AI`; không chắc có phải xin lời giải thì trả lời gợi mở | 05: 12, 15, 23, 24 |
+| FR-20 | hỏi cổng D2 song song với **một** lần nhúng, dùng chung bảng ngưỡng với chat, cho cả câu AI đầu lẫn `@AI`; chắc chắn ngoài phạm vi thì không sinh chữ (Q-TH-19); luật nhờ làm hộ, sáng tác chạy trước, không gọi gì; không chắc có phải xin lời giải thì trả lời gợi mở | 05: 12, 15, 23, 24 |
 | FR-21 | giữ, hoàn lượt và áp trần câu hỏi theo 5.5, 5.11 | 05: 10, 11, 17–20 |
 | FR-22 | tắt được `@AI` bằng cấu hình mà không ảnh hưởng phần còn lại | 07: 7 |
 | FR-23 | duyệt, nạp tri thức, đếm việc theo **từng** câu AI; câu hỏi tương tự xét câu AI **đầu** (TLR-11) | 06: 1–9, 11–13 |
@@ -305,9 +309,9 @@ Hệ quả cần nhớ: **câu AI đầu = câu AI có `parent_id IS NULL`**; kh
 | `THREAD_CAP` | câu hỏi đủ 10 câu AI trong ngày | «Hết lượt AI hôm nay» | không | không giữ |
 | `OUT_OF_SCOPE` | cổng D2 chắc chắn ngoài phạm vi, luật nhờ làm hộ, hoặc model trả mã ngoài phạm vi | «Không có trong tài liệu» | không | không |
 | `NO_CONTEXT`, `LOW_SCORE` | tài liệu không có, hoặc dưới sàn. | «Không có trong tài liệu» | không | không |
-| `LLM_UNAVAILABLE` | nhà cung cấp lỗi sau lần thử cuối; không đọc được hạn mức; `PENDING` quá 10 phút (TLR-13, chỉ khi đọc ra) | «AI chưa trả lời được» | có | có, nếu đã giữ |
-| `LLM_UNAVAILABLE` | AI trả lời **rỗng**: lỗi phía AI, kết thúc ngay, không tự sinh lại (TLR-21) | «AI chưa trả lời được» | có, trừ lượt mới | **không** |
-| `SYSTEM_CAP` | hết trần hệ thống | «AI chưa trả lời được» | có | có |
+| `LLM_UNAVAILABLE` | nhà cung cấp lỗi sau lần thử cuối; không đọc được hạn mức; `PENDING` quá 10 phút (TLR-13, chỉ khi đọc ra) | «Trợ lý AI chưa trả lời được» | có | có, nếu đã giữ |
+| `LLM_UNAVAILABLE` | AI trả lời **rỗng**: lỗi phía AI, kết thúc ngay, không tự sinh lại (TLR-21) | «Trợ lý AI chưa trả lời được» | có, trừ lượt mới | **không** |
+| `SYSTEM_CAP` | hết trần hệ thống | «Trợ lý AI chưa trả lời được» | có | có |
 
 Không đọc được hạn mức (Redis lỗi) ghi `LLM_UNAVAILABLE`, không ghi `QUOTA`, để người dùng thử lại được.
 
@@ -601,7 +605,7 @@ Khi nào có dòng giữ chỗ: bài cấp đầu đã xoá, đang ẩn với ng
 
 **Đường 7.** Chạy khi `SKIPPED` với lý do cho thử lại, hoặc `PENDING` quá 10 phút (TLR-13; hoàn lượt cũ trước). `PENDING` chưa quá 10 phút thì trả `202` như đã nhận, để bấm đúp không lỗi. Đổi trạng thái bằng cập nhật có điều kiện: đặt lại `ask_at`, xoá rỗng `ai_started_at`; 0 hàng đổi nghĩa là yêu cầu khác đã làm, hoàn ngay lượt vừa giữ và trả `202` (TLR-21). Hết lượt thì `429`, trạng thái bài không đổi. Trừ giới hạn phút như một bình luận.
 
-**Đường 9.** Mỗi hàng thêm `has_best_answer`, `awaiting_staff` và, chỉ cho Staff, `ai_pending_count`. `awaiting_staff` đúng khi câu AI đầu bị bỏ qua vì lý do khác `OUT_OF_SCOPE`; giao diện dùng nó cho nhãn «Đang chờ giảng viên». Câu hỏi `OUT_OF_SCOPE` cũng không được đếm ở «Hôm nay» (`TodayStaffPending`) và ở mục «AI chưa trả lời được» của báo cáo lớp (`InsightThreadQuestions`) (T-8, TLR-12).
+**Đường 9.** Mỗi hàng thêm `has_best_answer`, `awaiting_staff` và, chỉ cho Staff, `ai_pending_count`. `awaiting_staff` đúng khi câu AI đầu bị bỏ qua vì lý do khác `OUT_OF_SCOPE`; giao diện dùng nó cho nhãn «Đang chờ giảng viên». Câu hỏi `OUT_OF_SCOPE` cũng không được đếm ở «Hôm nay» (`TodayStaffPending`) và ở mục «Trợ lý AI chưa trả lời được» của báo cáo lớp (`InsightThreadQuestions`) (T-8, TLR-12).
 
 | Trường hoặc lọc | Đổi thành |
 | --- | --- |
@@ -658,7 +662,7 @@ Trả lời
 
     Lê Chi · 10:40                                       ⋯
     @AI cho mình một ví dụ với SHA-256
-    AI đang trả lời
+    Trợ lý AI đang trả lời
     Trả lời
 
     Xem thêm 5 trả lời · 1 chờ xác nhận
@@ -711,7 +715,7 @@ Dùng chung cho câu hỏi, bình luận, trả lời, sửa bài. Là primitive
 | Chưa có bình luận | chỉ có ô `Bình luận`, không câu trống |
 | Đang kiểm khi đăng | nút `Đăng` khoá; quá 800 ms thì ghi «Đang kiểm tra» |
 | Đang thi | mọi ô khoá với một câu ở ô `Bình luận`; nút `Trả lời`, `Sửa` ẩn |
-| AI đang trả lời | «AI đang trả lời», không vòng xoay |
+| AI đang trả lời | «Trợ lý AI đang trả lời», không vòng xoay |
 | AI không trả lời | một trong ba câu ở 5.5, kèm `Thử lại` khi được |
 | Mất mạng | dải mất mạng chung; nháp giữ |
 | Lớp lưu trữ | chỉ đọc, không ô nhập, không menu ghi |
@@ -721,7 +725,7 @@ Khung ngang ở 375 px, sau Sprint 11.5: lề trang 16 px, không khung, lùi nh
 
 ### 7.5 Cập nhật
 
-- Có bài của **mình** đang `PENDING`: tải lại mỗi 3 giây, dừng khi xong hoặc sau 2 phút. Quá 10 phút thì máy chủ trả «AI chưa trả lời được», hiện ở lần tải sau. Tab ẩn thì ngừng.
+- Có bài của **mình** đang `PENDING`: tải lại mỗi 3 giây, dừng khi xong hoặc sau 2 phút. Quá 10 phút thì máy chủ trả «Trợ lý AI chưa trả lời được», hiện ở lần tải sau. Tab ẩn thì ngừng.
 - Không cập nhật trực tiếp khi người khác đăng (ngoài phạm vi); tải lại khi tab lấy lại tiêu điểm như hiện nay.
 - Đăng trả lời hiện ngay và có thể quay lại; máy chủ từ chối thì ô mở lại với đủ chữ.
 
@@ -731,7 +735,7 @@ Khung ngang ở 375 px, sau Sprint 11.5: lề trang 16 px, không khung, lùi nh
 | --- | --- |
 | Nút | `Trả lời`, `Đăng`, `Huỷ`, `Thử lại`, `Tải thêm` (tải trang sau, theo 11.5), `Xem thêm n trả lời` (mở nhánh), `Xem trong thảo luận` |
 | Menu của Staff | `Chọn câu hay nhất`, `Xác nhận và chọn`, `Bỏ chọn` |
-| Chuông | «Có người trả lời bình luận của bạn» · «Bạn được nhắc tới trong một câu hỏi» · «AI đã trả lời bạn» · «Câu trả lời của bạn được chọn là hay nhất» |
+| Chuông | «Có người trả lời bình luận của bạn» · «Bạn được nhắc tới trong một câu hỏi» · «Trợ lý AI đã trả lời bạn» · «Câu trả lời của bạn được chọn là hay nhất» |
 
 Không câu mô tả, không tooltip mới. Nút `⋯` giữ tên cho trình đọc màn hình.
 

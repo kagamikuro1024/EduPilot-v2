@@ -1,24 +1,24 @@
 # SRS đợt 0: cổng phạm vi cho Threads, luật hết lượt, trần toàn hệ thống
-Phiên bản 0.1 · 2026-12-14 · Trạng thái: **DRAFT**, chờ PM duyệt. Chỉ làm tài liệu; code để hôm khác (chủ dự án chốt 14/12).
+Phiên bản 1.0 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
 
 Chủ dự án dời hai việc vào Sprint 12 ngày 14/12: **D2b** và **C**. Làm trước mọi đợt khác vì `@AI` phụ thuộc.
 Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2 của dev (PM duyệt 14/12), kế hoạch hạn mức (b), SRS 3.2.
-**Mã đối chiếu:** `main` @ `49333eca` và PR #43 @ `9ca59cab`. Chưa chạy gì, chỉ đọc mã.
+**Mã đối chiếu:** `main` @ `4ea50e8a` (đã có #43). Chưa chạy gì, chỉ đọc mã.
 
 ## 1. Đã có gì, thiếu gì
 
 | Phần | Hiện trạng | Thiếu |
 | --- | --- | --- |
 | Cổng `Cascade` (`llm/cascade.go`) | trả kết luận và đường đi | **không** trả nguyên nhân, nên hết lượt và lỗi thật đi chung một đường |
-| Trần decision | đếm ở Redis `ep:decision:real:{yyyymmdd}`; trần đặt trên web (`daily_call_limit`, PR #43), trống thì 300 | cảnh báo |
+| Trần decision | đếm ở Redis `ep:decision:real:{yyyymmdd}`; trần đặt trên web (`daily_call_limit`, #43, đã vào `main`), trống thì 300 | cảnh báo |
 | Làn của decision | `decide()` ép mọi làn khác `BATCH` về `INTERACTIVE` | `NEAR_REALTIME` cho worker |
 | Cảnh báo ADMIN | `decision.Alerter` chạy ở worker, 5 phút một lần, chỉ có `DECISION_FAIL_CLOSED` | hai mức 80 % và hết |
 | Câu AI đầu ở Threads (`thread/answer.go`) | nhúng → tìm tài liệu → sàn → sinh chữ | cổng phạm vi |
-| `503 POST_CHECK_UNAVAILABLE` | dev đang làm ở nhánh `fix/dang-bai-khi-cong-loi`, lên `main` trước sprint | chỉ kiểm lại |
+| `503 POST_CHECK_UNAVAILABLE` | xong mã ở **PR #47** (P-11-166), chờ vào `main`: đăng, sửa câu hỏi và bình luận | kiểm lại |
 | Hạn mức người | 30 câu chat, 5 lượt AI Threads mỗi ngày (PR #34) | – |
 | Trần hệ thống | chưa có. Nhánh `feat/llm-guardrail` (`8d0d36e5`) có bản dở **chưa biên dịch**, dùng tham khảo được | toàn bộ |
 
-**Cần có trước:** D2a trên `main` (hàm hỏi nhiều câu trong một lời gọi, câu hỏi `pham_vi`, ngưỡng đã chỉnh), #43 (Jev, migration 00032).
+**Cần có trước:** D2a trên `main` (hàm hỏi nhiều câu trong một lời gọi, câu hỏi `pham_vi`, ngưỡng đã chỉnh); #47. (#43 và migration 00032 đã có.)
 **Không migration, không thư viện mới** ở cả đợt 0.
 
 ## 2. D2b
@@ -49,7 +49,7 @@ Hàm dự phòng của người gọi nhận thêm `Cause`, và `Cascade` trả 
 
 ### 2.3 Đăng bài ở Threads: bảy tình huống
 
-Bảng này thay bảng ở SRS 3.2. Dòng 5 khác bản PM duyệt 13/12 (Q-TH-18).
+Bảng này thay bảng ở SRS 3.2. Dòng 5 khác bản 13/12, PM đồng ý 14/12 (Q-TH-18).
 
 | # | Tình huống | Xử lý | Kết quả |
 | --- | --- | --- | --- |
@@ -80,7 +80,7 @@ Bảng này thay bảng ở SRS 3.2. Dòng 5 khác bản PM duyệt 13/12 (Q-TH-
 
 ```mermaid
 flowchart TD
-  A[Câu hỏi mới] --> B{Luật nhờ làm hộ?}
+  A[Câu hỏi mới] --> B{Luật nhờ làm hộ, sáng tác?}
   B -- có --> X[SKIPPED]
   B -- không --> C[Nhúng và hỏi Jev pham_vi, song song]
   C --> D{Bảng ngưỡng của chat}
@@ -92,18 +92,20 @@ flowchart TD
 
 | Điểm | Luật |
 | --- | --- |
+| Nhờ làm hộ, sáng tác (L33) | dùng **nguyên** luật của chat (`agent.DetectIntent` = `OFF_TOPIC`, hàm `asksChore`), chạy trước khi nhúng và trước khi hỏi Jev. Hiện `thread/answer.go` không gọi luật này nên AI làm thơ về bài học. Luật đã có thơ, truyện, văn, lời bài hát, kể cả khi chủ đề là của môn; **chưa có «đóng vai»**: thêm vào hàm dùng chung, kèm câu kiểm hai chiều, nên chat cũng được sửa theo |
+| Câu ghép (hỏi bài, rồi nhờ sáng tác) | luật không bắt. Lời nhắc của Threads ghi như chat sau A3: chỉ trả lời phần bài học |
 | Câu hỏi gửi Jev | **một** câu `pham_vi`, dùng nguyên chữ và ngữ cảnh môn học của D2a. Không gửi câu `duong` (12 nhãn): kênh công khai không có công cụ dữ liệu cá nhân nào |
 | Đầu vào | tiêu đề + nội dung, đã che tên, MSSV, email; không có tên người đăng |
 | Ngưỡng | hằng của D2a, **dùng chung một chỗ** với chat: cosine < 0,36 chặn; 0,36–0,50 chặn khi `pham_vi` < 0,30; > 0,50 cho qua. Số cuối theo lần chỉnh của D2a |
 | Cổng và công tắc | dùng công tắc `CHAT_ROUTING` của hệ thống và của lớp. Không thêm cổng thứ tư: tên cổng bị ràng buộc trong DB, thêm là phải migration. `TestDecideCallersAllowlist` thêm một dòng `thread.…`, kèm proposal sửa D60 |
 | Làn | `NEAR_REALTIME`, chờ giấy phép trong hạn 800 ms; không tranh làn với chat |
 | Cổng tắt, phân vân, lỗi, hết lượt | chạy đúng như hiện nay: luật và sàn. Không báo gì cho người dùng |
-| Câu hỏi tương tự | vẫn cần vectơ, nên luôn nhúng, kể cả khi bị chặn phạm vi |
+| Câu hỏi tương tự | cần vectơ, nên vẫn nhúng khi bị Jev chặn phạm vi. Bị luật nhờ làm hộ chặn thì không nhúng và không có câu tương tự |
 | Lý do ghi khi bị chặn | đợt 0: `LOW_SCORE`. Từ đợt 1a (migration cho phép): `OUT_OF_SCOPE`, và câu hỏi đó không thành việc của Staff (T-8) |
 | Trừ lượt | có, như dưới sàn |
 | Câu hỏi thứ hai «xin lời giải?» | để đợt 3 (US-TH-05 AC15). Hàm của D2a nhận thêm câu mà không phải sửa |
 
-Không có lời gọi sinh chữ nào thêm. Số lời gọi mỗi câu hỏi mới: 1 nhúng, 1 decision, tối đa 1 sinh chữ.
+Không có lời gọi sinh chữ nào thêm. Số lời gọi mỗi câu hỏi mới: 1 nhúng, 1 decision, tối đa 1 sinh chữ; nhờ làm hộ, sáng tác: 0.
 
 ### 2.6 Tệp
 
@@ -130,7 +132,7 @@ Ngày tính theo giờ Việt Nam. Một chỗ đếm: ngay trước `CountCall`
 | **Việc nền** | nạp tài liệu, nạp tri thức, chấm bài, rút lưu ý chấm, gom chủ đề, trích và sinh câu hỏi, trích công thức | tổng < **1.350** |
 | **Giảng viên, trợ giảng, quản trị** | chat, gợi ý rubric, tóm tắt sinh viên, sửa đoạn tài liệu, `Test kết nối`, Threads của chính họ | tổng < **1.500** |
 
-**Vì sao cần số 1.350.** Chỉ có 1.200 và 1.500 thì chưa giữ được phần cho giảng viên: sinh viên dùng 1.200 và việc nền dùng 300 là hết sạch. Giữ riêng **150 lượt cuối** cho giảng viên thì lúc nào họ cũng còn lượt. Đây cũng là mốc «gần hết» để hoãn việc nền. Con số chờ PM (Q-TH-20).
+**Vì sao cần số 1.350.** Chỉ có 1.200 và 1.500 thì chưa giữ được phần cho giảng viên: sinh viên dùng 1.200 và việc nền dùng 300 là hết sạch. Giữ riêng **150 lượt cuối** cho giảng viên thì lúc nào họ cũng còn lượt. Đây cũng là mốc «gần hết» để hoãn việc nền. PM chốt 14/12 (Q-TH-20); là biến cấu hình.
 
 **Nhóm lấy từ đâu:** yêu cầu HTTP thì theo vai trong JWT và lớp; worker thì mặc định là «việc nền», riêng AI ở Threads ghi rõ theo vai người đăng hoặc người tag. Quên khai thì rơi vào «việc nền», không bao giờ rơi vào nhóm giảng viên.
 
@@ -208,6 +210,8 @@ Không màn mới. Ba chỗ đổi:
 | `TestDecisionQuotaAlert` | 79 %, 80 %, 100 %, nhảy thẳng, chạy lại, sang ngày, đổi trần giữa ngày |
 | `TestDecideLaneNearRealtime` | làn ghi ở `llm_audit`; chat không phải chờ |
 | `TestThreadScopeGate` | bảng ngưỡng; cổng tắt thì **giống hệt** hiện nay; bị chặn thì 0 lần sinh chữ; không tên người trong yêu cầu gửi đi |
+| `TestThreadNoCreative` | L33: thơ, truyện, đóng vai về DDoS và về chuyện ngoài lớp, có dấu và không dấu; câu học tập gần giống vẫn qua; câu ghép; cùng kết quả với chat |
+| `TestSystemCapAlert` | 80 %, 100 %, không trùng trong ngày |
 | `TestDailyCapConcurrent` | 50 lời gọi song song; ba nhóm; phần giữ cho giảng viên |
 | `TestDailyCapCounts` | thử lại, dự phòng, từng lô nhúng, `Test kết nối` đều đếm; decision không đếm |
 | `TestDailyCapRedisDown` | không gọi ra ngoài; không báo là hết lượt |
