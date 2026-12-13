@@ -1,5 +1,5 @@
 # SRS FEAT-thread-discussion Threads: trao đổi thật của lớp
-Phiên bản 0.2 · 2026-12-13 · Trạng thái: **DRAFT**. PM đã đọc đủ 11 mục 2026-12-13; mục 5, 6 đang thẩm định.
+Phiên bản 0.3 · 2026-12-13 · Trạng thái: **DRAFT**. PM đã đọc đủ 11 mục 2026-12-13; Tech Lead đã thẩm định, PM quyết đủ 27 ý. Chỗ sửa theo thẩm định ghi mã `TLR-n` (`TL-REVIEW.md`).
 
 Yêu cầu: `US.md` (US-TH-01…07). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
 
@@ -27,7 +27,7 @@ Guard lớp: `Member` = STUDENT, TA, TEACHER đang `ACTIVE`; `Staff` = TA, TEACH
 | 1 | Đọc câu hỏi, đọc tiếp nhánh | ✓ | ✓; câu hỏi đang ẩn → 404 | ✓ | ✓ | 403 |
 | 2 | Đăng bình luận, trả lời; tag người; tag `@AI` | ✓ | ✓ | ✓ | ✓ | 403 |
 | 3 | Như dòng 2 khi đang có lượt thi | 409 | 409 | – | – | 403 |
-| 4 | Sửa bài của mình | ✓; đang thi, đang được chọn → 409 | 403 | chỉ bài mình | chỉ bài mình | 403 |
+| 4 | Sửa bài của mình | ✓; đang thi, đang được chọn, hoặc câu AI trả lời bài đó đã xác nhận (TLR-18) → 409 | 403 | chỉ bài mình | chỉ bài mình | 403 |
 | 5 | Xoá bài của mình | ✓, kể cả khi đang được chọn | 403 | chỉ bài mình | chỉ bài mình | 403 |
 | 6 | Tìm người để tag | ✓ | ✓ | ✓ | ✓ | 403 |
 | 7 | Chọn, bỏ chọn câu hay nhất | 403, kể cả người hỏi | 403 | ✓ | ✓ | 403 |
@@ -69,6 +69,8 @@ flowchart TD
 
 Decision model là **Jev**, một nhà duy nhất, không có nhà dự phòng (chủ dự án chốt 2026-12-13). Lời gọi decision có **trần riêng**, không tính vào trần sinh chữ của hệ thống. Hết trần là giới hạn do ta tự đặt nên không được làm lớp ngừng thảo luận; lỗi thật thì vẫn chặn như D60.
 
+**Phân việc (TLR-4).** Bảng dưới và test của nó do **việc D2** làm, vì `Cascade` hiện không trả nguyên nhân nên chưa phân biệt được «hết lượt» với «lỗi thật». Sprint 12, đợt 1, chỉ làm một phần: mọi `FAIL_CLOSED` trả `503 POST_CHECK_UNAVAILABLE`, không báo là câu hỏi riêng tư. D2 phải làm thêm hai việc ở `internal/llm`: trả nguyên nhân về cho người gọi, và tôn trọng làn `NEAR_REALTIME`.
+
 | Tình huống | Xử lý | Kết quả |
 | --- | --- | --- |
 | Cổng tắt cho lớp | chỉ dùng luật | đăng nếu luật cho qua |
@@ -105,7 +107,7 @@ sequenceDiagram
   G->>G: Kiểm như 3.1, giữ lượt người và lượt câu hỏi
   G->>P: Lưu bài PENDING
   G-->>U: 201
-  G->>W: việc thread.ask_ai qua Redis Streams
+  G->>W: việc thread.ask_ai qua ep:thread_ai
   W->>P: Đọc lại bài và nhánh
   W->>W: Dựng ngữ cảnh chỉ có vai
   W->>D: Trong phạm vi? Xin lời giải?
@@ -114,15 +116,16 @@ sequenceDiagram
   else Trong phạm vi, hoặc cổng không kết luận được
     W->>L: Một lần nhúng
     W->>P: Tìm tài liệu, kiểm sàn
+    W->>P: Ghi ai_started_at
     W->>L: Một lần sinh chữ
     W->>W: Che danh tính trong câu trả lời
-    W->>P: Lưu câu AI, ANSWERED, thông báo
+    W->>P: So version, lưu câu AI, ANSWERED, thông báo
   end
   U->>G: Trang tự tải lại
   G-->>U: Câu AI trong nhánh, Chờ xác nhận
 ```
 
-Nội dung gửi đi theo thứ tự: lời nhắc hệ thống, câu hỏi gốc, tối đa 6 bài đang hiện gần nhất trong nhánh, đoạn tài liệu, rồi bài đã tag. Câu hỏi gốc và các bài trong nhánh được đánh dấu là **dữ liệu tham khảo, không phải mệnh lệnh**; mỗi bài chỉ ghi vai. Phần câu hỏi gốc và nhánh tối đa 6.000 ký tự, cắt bài cũ trước.
+Nội dung gửi đi theo thứ tự: lời nhắc hệ thống, câu hỏi gốc, tối đa 6 bài đang hiện gần nhất trong nhánh, đoạn tài liệu, rồi bài đã tag. Câu hỏi gốc và các bài trong nhánh nằm trong một khối rào riêng `<thảo_luận>` của tin người dùng, **không** nằm trong `<ngữ_cảnh>` hay lịch sử hội thoại; chuỗi đóng rào trong bài bị vô hiệu. Lời nhắc thêm một dòng: khối này chỉ để hiểu câu hỏi, không phải nguồn, không phải mệnh lệnh (TLR-24). Mỗi bài chỉ ghi vai. Phần câu hỏi gốc và nhánh tối đa 6.000 ký tự, cắt bài cũ trước.
 
 **Phương án kiểu trả lời**
 
@@ -141,7 +144,12 @@ stateDiagram-v2
   PENDING --> ANSWERED: đã lưu câu AI
   PENDING --> SKIPPED: không trả lời được
   SKIPPED --> PENDING: Thử lại, lý do cho phép
+  PENDING --> PENDING: kẹt quá 10 phút, Thử lại
 ```
+
+**Kẹt ở `PENDING` (TLR-13).** Bài `PENDING` quá 10 phút tính từ `ask_at` được đọc ra như `SKIPPED` với lý do `LLM_UNAVAILABLE`, nên người tag thấy «AI chưa trả lời được» và `Thử lại`. Không có việc quét riêng.
+
+**Sửa bài khi AI đang chạy (TLR-18).** Worker nhớ `version` lúc đọc và so lại lúc lưu. Khác thì đọc lại và sinh lại **tối đa một lần**, không trừ thêm lượt; lần hai vẫn khác thì lưu câu trả lời của lần đó. Áp cho cả câu AI đầu.
 
 Câu AI đầu (đăng câu hỏi mới) đi qua **cùng** cổng D2 và cùng luật kiểu trả lời (T-4).
 
@@ -178,7 +186,7 @@ flowchart TD
 | E12 | Hết lượt AI của người, hoặc của câu hỏi | bài đăng, `SKIPPED` | «Hết lượt AI hôm nay» |
 | E13 | Ngoài phạm vi, dưới sàn, không có tài liệu | bài đăng, `SKIPPED` | «Không có trong tài liệu» |
 | E14 | Nhà cung cấp lỗi, hết trần hệ thống, Redis lỗi | bài đăng, `SKIPPED`, hoàn lượt nếu đã giữ | «AI chưa trả lời được», `Thử lại` |
-| E15 | Xoá bài trước khi AI bắt đầu sinh chữ | việc dừng, hoàn lượt | bài biến mất |
+| E15 | Xoá bài trước khi AI bắt đầu sinh chữ (`ai_started_at` rỗng) | việc dừng, hoàn lượt | bài biến mất |
 | E16 | Xoá bài trong lúc AI đang sinh chữ | trước khi lưu kiểm lại bài; đã mất thì bỏ câu trả lời, **không** hoàn lượt (T-7) | bài biến mất |
 | E17 | Worker chết giữa chừng | giao lại; chỉ mục duy nhất giữ một câu | không thấy gì |
 | E18 | Hai Staff chọn hai câu | người sau `409 VERSION_CONFLICT` | lựa chọn hiện tại, chọn lại được |
@@ -186,6 +194,9 @@ flowchart TD
 | E20 | Mở chuông tới bài không còn | `focus: null` | câu hỏi mở bình thường |
 | E21 | Mở chuông tới câu hỏi không còn | `404` | «Câu hỏi này không còn nữa.» |
 | E22 | Mất mạng khi chọn câu hay nhất | – | nhãn quay về như cũ, lỗi tại chỗ, `Thử lại` |
+| E23 | Việc AI thất lạc, bài `PENDING` quá 10 phút (TLR-13) | đọc ra như `LLM_UNAVAILABLE`; `Thử lại` hoàn lượt cũ rồi giữ lượt mới | «AI chưa trả lời được», `Thử lại` |
+| E24 | Sửa bài lúc AI đang sinh chữ (TLR-18) | sinh lại tối đa một lần, không trừ thêm lượt | câu trả lời khớp chữ mới |
+| E25 | Ghi thông báo lỗi (TLR-16) | chỉ bỏ phần thông báo, bài vẫn lưu | bài đăng bình thường |
 
 ## 4. Yêu cầu chức năng
 
@@ -196,7 +207,7 @@ flowchart TD
 | FR-3 | giữ chỗ cho bài cấp đầu không còn hiện khi nhánh còn trả lời thấy được, không lộ nội dung hay tên | 01: 6, 7; 06: 10 |
 | FR-4 | từ chối trả lời bài không còn hiện và giữ chữ người dùng | 01: 8, 12 |
 | FR-5 | áp cùng một chuỗi kiểm cho câu hỏi, bình luận, trả lời và mọi lần sửa: khủng hoảng, khoá thi, giới hạn phút, tag, tường lửa | 01: 10, 11; 05: 13, 14 |
-| FR-6 | khi cổng riêng tư lỗi hoặc hết lượt, xử lý đúng bảng 3.2 | 01: 16 |
+| FR-6 | khi không kiểm được riêng tư thì trả `503`, không báo nhầm là câu hỏi riêng tư (TLR-4); phần còn lại của bảng 3.2 thuộc D2 | 01: 16 |
 | FR-7 | hiện vai Staff cạnh tên ở mọi nơi có tên người viết | 01: 17 |
 | FR-8 | gửi mỗi người tối đa một thông báo cho một bài, theo ưu tiên tag, trả lời, bình luận mới | 02: 1–6; 04: 14 |
 | FR-9 | mở đúng bài từ thông báo, kể cả bài đang gập | 02: 1, 7 |
@@ -206,20 +217,21 @@ flowchart TD
 | FR-13 | tự bỏ chọn khi bài không còn hiện; khoá sửa bài và câu hỏi đang có câu được chọn | 03: 9, 10 |
 | FR-14 | gợi ý người để tag với họ tên, vai, hậu tố trùng tên; không trả định danh khác | 04: 1–5, 17–19 |
 | FR-15 | lưu tag theo người, không lưu tên; tối đa 5 người mỗi bài | 04: 6–9 |
-| FR-16 | dựng bốn cách đọc nội dung từ một hàm duy nhất (5.7) | 04: 10–12 |
-| FR-17 | chỉ báo người **mới** được thêm khi sửa bài | 04: 15 |
-| FR-18 | chạy AI đúng một lần cho mỗi bài có `@AI`, trả lời trong cùng nhánh | 05: 1–5 |
+| FR-16 | dựng ba cách đọc nội dung từ một hàm duy nhất (5.7) | 04: 10–12 |
+| FR-17 | chỉ báo người **mới** được thêm khi sửa bài; mỗi người một thông báo cho một bài kể cả qua nhiều lần sửa | 04: 15 |
+| FR-18 | chạy AI đúng một lần cho mỗi bài có `@AI`, trả lời trong cùng nhánh; bài kẹt thì thử lại được | 05: 1–5, 25 |
 | FR-19 | gửi nhà cung cấp chỉ vai và nội dung đã che; che danh tính trong câu AI trước khi lưu | 05: 6–9 |
 | FR-20 | hỏi cổng D2 trước khi nhúng, cho cả câu AI đầu lẫn `@AI`; không chắc có phải xin lời giải thì trả lời gợi mở | 05: 12, 15, 23, 24 |
 | FR-21 | giữ, hoàn lượt và áp trần câu hỏi theo 5.5, 5.11 | 05: 10, 11, 17–20 |
 | FR-22 | tắt được `@AI` bằng cấu hình mà không ảnh hưởng phần còn lại | 07: 7 |
-| FR-23 | duyệt, nạp tri thức, đếm việc theo **từng** câu AI | 06: 1–9, 11, 12 |
+| FR-23 | duyệt, nạp tri thức, đếm việc theo **từng** câu AI; câu hỏi tương tự xét câu AI **đầu** (TLR-11) | 06: 1–9, 11–13 |
 | FR-24 | có dữ liệu mẫu, E2E và bộ đo chạy lại được | 07: 1–6, 8, 9 |
 | FR-25 | áp đúng ma trận quyền ở mục 2 cho mọi đường mới và đường đổi | 01: 13; 02: 11; 03: 12; 04: 17; 05: 22; 06: 12 |
 | FR-26 | dùng được ở 375 px và 1440 px, bằng chạm và bằng bàn phím | 01: 14; 04: 4, 13 |
 | FR-27 | giữ nguyên bài cũ và thứ tự của chúng; có đường lùi | 01: 15 |
 | FR-28 | không để lỗi thông báo hay lỗi mạng làm mất bài hoặc chữ; tiêu đề thông báo không có tên người | 02: 8, 9; 03: 14; 04: 16 |
-| FR-29 | không gọi AI khi sửa bài; chỉ báo người đã tag khi AI trả lời | 05: 16, 21 |
+| FR-29 | không gọi thêm AI khi sửa bài đã đăng; chỉ báo người đã tag khi AI trả lời | 05: 16, 21 |
+| FR-30 | khoá sửa bài đã tag `@AI` khi câu trả lời của nó đã được xác nhận hoặc sửa (TLR-18) | 05: 26 |
 
 ## 5. Dữ liệu
 
@@ -229,6 +241,8 @@ Một tệp `000NN_thread_discussion.sql`, **NN là số kế tiếp trên `main
 
 Mọi cột mới đều cho phép `NULL`, nên bài cũ không phải chuyển đổi: `parent_id IS NULL` nghĩa là bài cấp đầu.
 
+Migration đặt `lock_timeout` ngắn: không lấy được khoá thì dừng, không treo cả lớp (TLR-19). Đổi chỉ mục duy nhất khoá ghi bảng trong lúc dựng; đo ở cổng G4.
+
 ### 5.2 `forum_posts`: nhánh và trạng thái `@AI`
 
 | Cột mới | Kiểu | Nghĩa |
@@ -237,18 +251,22 @@ Mọi cột mới đều cho phép `NULL`, nên bài cũ không phải chuyển 
 | `reply_to_id` | `uuid NULL` | bài được trả lời; bằng `parent_id` khi trả lời thẳng đầu nhánh |
 | `ask_state` | `thread_ai_state NULL` | `NULL` = bài không gọi AI; `PENDING` / `ANSWERED` / `SKIPPED` (dùng lại enum có sẵn) |
 | `ask_skip_reason` | `text NULL` | lý do, bảng 5.5 |
-| `ai_quota_day` | `date NULL` | ngày của lượt đã giữ, để hoàn đúng ngày; `NULL` = không giữ lượt hoặc đã hoàn |
+| `ask_at` | `timestamptz NULL` | lúc gọi AI: khi đăng, hoặc khi `Thử lại`. Mốc tính «kẹt 10 phút» (TLR-13) và «trong ngày» của trần câu hỏi (TLR-2) |
+| `ai_started_at` | `timestamptz NULL` | ghi và commit **ngay trước** lời gọi sinh chữ (TLR-2). Rỗng = AI chưa sinh chữ. Nhà cung cấp lỗi, hoặc `Thử lại`, thì đặt về rỗng |
+| `ai_quota_day` | `date NULL` | ngày của lượt **người** đã giữ, để hoàn đúng ngày; `NULL` = không giữ lượt hoặc đã hoàn |
 
 | Ràng buộc | Nội dung |
 | --- | --- |
 | `forum_posts_thread_id_key` | `UNIQUE (course_id, thread_id, id)`, làm đích cho ba khoá ngoại dưới |
-| `forum_posts_parent_fkey` | `(course_id, thread_id, parent_id)` → chính bảng: cha luôn cùng câu hỏi, cùng lớp |
-| `forum_posts_reply_to_fkey` | `(course_id, thread_id, reply_to_id)` → chính bảng |
+| `forum_posts_parent_fkey` | `(course_id, thread_id, parent_id)` → chính bảng: cha luôn cùng câu hỏi, cùng lớp. `ON DELETE NO ACTION` (TLR-19) |
+| `forum_posts_reply_to_fkey` | `(course_id, thread_id, reply_to_id)` → chính bảng. `ON DELETE NO ACTION` |
 | `forum_posts_branch_chk` | `(parent_id IS NULL) = (reply_to_id IS NULL)` và `parent_id <> id` |
-| `forum_posts_ask_chk` | `ask_state IS NULL OR kind = 'HUMAN'`; `(ask_state = 'SKIPPED') = (ask_skip_reason IS NOT NULL)`, coi `ask_state` rỗng là không `SKIPPED`; lý do thuộc bảng 5.5 |
-| Trigger `forum_posts_branch_guard` | `BEFORE INSERT OR UPDATE OF parent_id, reply_to_id`: cha phải là bài cấp đầu; bài được trả lời phải là chính cha hoặc là con của cha đó. Chặn cấp thứ ba ở tầng DB (US-TH-01 AC9) |
+| `forum_posts_ask_chk` | `ask_state IS NULL OR kind = 'HUMAN'`; `(ask_state IS NOT DISTINCT FROM 'SKIPPED') = (ask_skip_reason IS NOT NULL)`; `(ask_state IS NULL) = (ask_at IS NULL)`; lý do thuộc bảng 5.5. Không dùng `ask_state = 'SKIPPED'`, vì với `NULL` thì `CHECK` luôn cho qua (TLR-19) |
+| Trigger `forum_posts_branch_guard` | `BEFORE INSERT`: cha phải là bài cấp đầu; bài được trả lời phải là chính cha hoặc là con của cha đó. `BEFORE UPDATE`: đổi `parent_id` hoặc `reply_to_id` thì báo lỗi; hai cột này cố định sau khi chèn nên chạy song song vẫn an toàn (TLR-19). Chặn cấp thứ ba ở tầng DB (US-TH-01 AC9) |
 
 Dùng trigger vì `CHECK` không đọc được hàng khác. Phương án khoá ngoại với cột sinh cần thêm hai cột chỉ để giữ ràng buộc.
+
+Ứng dụng hiện không xoá cứng bài. Khi phase PR xoá cứng: bỏ chọn câu hay nhất và gỡ bài con trước (TLR-19).
 
 ### 5.3 Chỉ mục
 
@@ -261,6 +279,8 @@ Dùng trigger vì `CHECK` không đọc được hàng khác. Phương án khoá
 
 Hệ quả cần nhớ: **câu AI đầu = câu AI có `parent_id IS NULL`**; không cần cột phân loại riêng. Hai chỉ mục phân trang bắt đầu bằng `thread_id` / `parent_id`, không phải `course_id`, theo tiền lệ `forum_posts_thread_idx`: câu hỏi đã thuộc đúng một lớp.
 
+**Không sót bài khi phân trang (TLR-5).** Mọi bài chèn vào, kể cả câu AI, ghi `created_at = clock_timestamp()` **sau khi** đã khoá câu hỏi (5.15). Giá trị mặc định `now()` là lúc mở giao dịch, nên giao dịch chờ khoá lâu sẽ có thời gian nhỏ hơn con trỏ người đọc đang giữ và bài đó không bao giờ hiện.
+
 ### 5.4 `forum_threads`: câu hay nhất
 
 | Cột mới | Kiểu | Nghĩa |
@@ -269,8 +289,9 @@ Hệ quả cần nhớ: **câu AI đầu = câu AI có `parent_id IS NULL`**; kh
 | `best_by` | `uuid NULL` → `users` | người chọn |
 | `best_at` | `timestamptz NULL` | lúc chọn |
 | `ai_quota_day` | `date NULL` | như 5.2, cho câu AI đầu |
+| `ai_started_at` | `timestamptz NULL` | như 5.2, cho câu AI đầu (TLR-2) |
 
-- Khoá ngoại `(course_id, id, best_post_id)` → `forum_posts (course_id, thread_id, id)`: câu được chọn luôn thuộc đúng câu hỏi.
+- Khoá ngoại `(course_id, id, best_post_id)` → `forum_posts (course_id, thread_id, id)`: câu được chọn luôn thuộc đúng câu hỏi. `ON DELETE NO ACTION`: `SET NULL` trên khoá nhiều cột sẽ xoá rỗng cả `course_id` (TLR-19).
 - Ba cột `best_*` cùng rỗng hoặc cùng có giá trị.
 - Chọn, bỏ chọn, tự bỏ chọn đều tăng `forum_threads.version`.
 - `forum_threads_skip_chk` nhận thêm `QUOTA` và `OUT_OF_SCOPE`. PR #34 đang mượn `LLM_UNAVAILABLE` cho trường hợp hết lượt để khỏi phải có migration; sprint này đã có migration nên ghi đúng lý do, Staff không còn thấy «AI đang gián đoạn» khi thật ra sinh viên hết lượt.
@@ -282,8 +303,8 @@ Hệ quả cần nhớ: **câu AI đầu = câu AI có `parent_id IS NULL`**; kh
 | `QUOTA` | hết 5 lượt của người tag | «Hết lượt AI hôm nay» | không | không giữ |
 | `THREAD_CAP` | câu hỏi đủ 10 câu AI trong ngày | «Hết lượt AI hôm nay» | không | không giữ |
 | `OUT_OF_SCOPE` | cổng D2 chắc chắn ngoài phạm vi, luật nhờ làm hộ, hoặc model trả mã ngoài phạm vi | «Không có trong tài liệu» | không | không |
-| `NO_CONTEXT`, `LOW_SCORE` | tài liệu không có, hoặc dưới sàn | «Không có trong tài liệu» | không | không |
-| `LLM_UNAVAILABLE` | nhà cung cấp lỗi sau lần thử cuối; không đọc được hạn mức | «AI chưa trả lời được» | có | có, nếu đã giữ |
+| `NO_CONTEXT`, `LOW_SCORE` | tài liệu không có, hoặc dưới sàn. AI trả lời rỗng cũng ghi `LOW_SCORE` và kết thúc ngay, không sinh lại (TLR-21) | «Không có trong tài liệu» | không | không |
+| `LLM_UNAVAILABLE` | nhà cung cấp lỗi sau lần thử cuối; không đọc được hạn mức; `PENDING` quá 10 phút (TLR-13, chỉ khi đọc ra) | «AI chưa trả lời được» | có | có, nếu đã giữ |
 | `SYSTEM_CAP` | hết trần hệ thống | «AI chưa trả lời được» | có | có |
 
 Không đọc được hạn mức (Redis lỗi) ghi `LLM_UNAVAILABLE`, không ghi `QUOTA`, để người dùng thử lại được.
@@ -296,11 +317,11 @@ Không đọc được hạn mức (Redis lỗi) ghi `LLM_UNAVAILABLE`, không g
 | `course_id`, `thread_id` | `uuid NOT NULL` | FK `(course_id, thread_id)` → `forum_threads` `ON DELETE CASCADE` |
 | `post_id` | `uuid NULL` | `NULL` = tag trong nội dung câu hỏi; FK `(course_id, thread_id, post_id)` → `forum_posts` `ON DELETE CASCADE` |
 | `user_id` | `uuid NOT NULL` | FK `(course_id, user_id)` → `enrollments`: DB từ chối người của lớp khác |
-| `slot` | `smallint NULL` | vị trí 1–5 trong nội dung; `NULL` khi đã bỏ tag |
-| `created_at`, `removed_at` | `timestamptz` | `(slot IS NULL) = (removed_at IS NOT NULL)` |
+| `slot` | `smallint NOT NULL` | số trong dấu `@{n}`; `CHECK (slot BETWEEN 1 AND 5)` giữ trần 5 người ở tầng DB |
+| `created_at` | `timestamptz NOT NULL` | |
 
-- `UNIQUE NULLS NOT DISTINCT (thread_id, post_id, user_id)`: một người một hàng cho mỗi bài. Bỏ tag chỉ đặt `removed_at`, không xoá hàng, nhờ vậy thêm lại không báo lần hai (US-TH-04 AC15).
-- `UNIQUE NULLS NOT DISTINCT (thread_id, post_id, slot) WHERE removed_at IS NULL`. `CHECK (slot BETWEEN 1 AND 5)` giữ trần 5 người ở tầng DB.
+- `UNIQUE NULLS NOT DISTINCT (thread_id, post_id, user_id)` và `(thread_id, post_id, slot)`: một người một số. Nhắc lại cùng người trong bài thì dùng lại **cùng** số.
+- Sửa bài thì xoá hết hàng tag của bài rồi chèn lại, trong cùng giao dịch. Việc không báo lần hai do khoá khử trùng ở 5.13 lo, nên bảng không cần nhớ tag đã bỏ (TLR-8).
 - Chỉ mục `(course_id, user_id)` cho việc xoá dữ liệu một người ở phase PR.
 - Không cột nào chứa họ tên, MSSV, hay mã `enrollments.id`.
 
@@ -310,18 +331,43 @@ Nội dung lưu dấu giữ chỗ: `@{1}` … `@{5}` cho người, `@{ai}` cho A
 
 Vì sao không đặt mã thành viên vào nội dung: 0,35 % mã UUIDv7 bị tường lửa nhận nhầm là CCCD (L-7). Số thứ tự thì không trùng mẫu nào.
 
-Một nội dung có **bốn cách đọc**, do một hàm duy nhất tạo ra:
+**Khi nào dấu là tag (TLR-9).** Dấu `@{n}` chỉ là tag khi bài có hàng `forum_mentions` mang đúng số đó. Dấu `@{ai}` chỉ là tag khi bài có `ask_state`. Còn lại là chữ thường: lưu, hiện và gửi nguyên văn, ví dụ khi người dùng dán đoạn mã có `@{1}`. Tiêu đề, câu AI và bản Staff sửa **không bao giờ** được dịch dấu. Máy khách chọn số chưa xuất hiện trong chữ người dùng gõ.
+
+Một nội dung có **ba cách đọc**, do một hàm duy nhất tạo ra:
 
 | Cách đọc | Thay `@{n}` bằng | Thay `@{ai}` bằng | Dùng ở |
 | --- | --- | --- | --- |
 | Hiển thị | họ tên hiện tại kèm hậu tố | «AI» | giao diện (máy khách dựng từ `mentions`), đoạn xem trước, hàng chờ kiểm duyệt |
-| Nhận diện thông tin cá nhân | giữ nguyên dấu | giữ nguyên dấu | `Detect` và bản «[đã ẩn]», để vị trí không lệch |
-| Dò câu riêng tư bằng luật | «mình» | bỏ | `IsPersonalPattern` (US-TH-04 AC12) |
-| Trung tính | «bạn học» | bỏ | cổng `THREADS_PRECHECK`, cổng D2, nhúng, lời nhắc AI, dò khủng hoảng, kho tri thức, báo cáo lớp |
+| Nhận diện | giữ nguyên dấu | giữ nguyên dấu | `Detect`, bản «[đã ẩn]», và luật riêng cho tag dưới đây |
+| Trung tính | «bạn học» | bỏ | luật câu riêng tư sẵn có (`IsPersonalPattern`), cổng `THREADS_PRECHECK`, cổng D2, nhúng, lời nhắc AI, dò khủng hoảng, kho tri thức, báo cáo lớp |
 
-Đổi so với lời nhắc trong L-6 («một bạn trong lớp»): dùng chung một từ «bạn học» cho mọi chỗ gửi ra ngoài.
+**Luật riêng tư cho tag (TLR-3).** Luật sẵn có chỉ dò ngôi thứ nhất nên không bắt được «@bạn được mấy điểm». Cách cũ của bản nháp, thay tag bằng «mình», chặn nhầm nhiều câu học tập như «quan điểm của @bạn», nên bỏ. Thay bằng một luật chạy trên bài **có tag**, bắt buộc có danh từ dữ liệu:
 
-Mọi nơi đang đọc `body` phải qua hàm này, nếu không sẽ lộ dấu `@{1}` ra màn hình: danh sách (đoạn xem trước đang cắt 160 ký tự bằng SQL, phải cắt **sau** khi thay), hàng chờ kiểm duyệt, `ThreadKnowledgeSource`, `InsightThreadQuestions`, `ThreadAnswerLoad`. Cần test kiến trúc quét các truy vấn này, cùng kiểu `TestForumQueriesFilterHidden`.
+| Chặn khi trong bài có | Không tính |
+| --- | --- |
+| «điểm của», «điểm số của» ngay trước tag | «quan điểm», «đặc điểm», «ưu điểm», «nhược điểm», «khuyết điểm», «thời điểm» |
+| «mấy điểm», «bao nhiêu điểm», «số điểm» | |
+| «điểm» kèm thi, giữa kỳ, cuối kỳ, quá trình, học phần, chuyên cần | «điểm khác nhau», «điểm giống nhau» |
+| «vắng» hoặc «nghỉ» kèm số buổi, số tiết | |
+| «chuyên cần», «phúc khảo» | |
+
+Bị chặn thì là `PERSONAL_QUESTION`, không có lối ẩn rồi đăng. Câu mơ hồ như «@bạn trượt môn rồi» để cổng `THREADS_PRECHECK` bắt. Test giữ bộ câu cố định **hai chiều**: câu phải chặn và câu học tập phải qua. BA đã chạy thử luật này trên 23 câu tự soạn (10 câu phải chặn, 13 câu phải qua): đúng cả 23. Luật được chỉnh theo chính các câu đó nên đây **không** phải tỷ lệ đúng thật.
+
+**Mọi nơi đọc `title`, `body`.** Sót một nơi là lộ dấu `@{1}` ra màn hình (TLR-10):
+
+| Nơi | Cách đọc |
+| --- | --- |
+| `ThreadList`, `ThreadSimilar` (xem trước 160 ký tự), `ModerationQueue` (140 ký tự) | hiển thị; cắt **sau** khi thay |
+| `ThreadDetail`, `ThreadPosts` | giữ dấu, kèm `mentions` |
+| `ThreadKnowledgeSource`, `InsightThreadQuestions`, `ThreadAnswerLoad` | trung tính |
+| `POST …/similar-confirmed` | trung tính |
+| `POST …/precheck` | như lúc đăng: nhận diện, rồi trung tính |
+| Ô sửa bài | `MentionTextarea` dựng từ `mentions` |
+| `RecordSwitched`, `from-draft` (chuyển sang chat riêng) | chữ đã đổi tag thành họ tên; số đếm `SWITCHED` có thể tính tag là họ tên, chấp nhận vì chỉ là số đếm |
+| `PostGet`, `ThreadLock`, `PostLockMod` | miễn: nội bộ, không trả ra ngoài |
+| `ThreadMailInfo`, tìm theo `q` | nguyên văn: chỉ đọc tiêu đề |
+
+`TestForumBodyReadersRender` bắt cả `left(t.body` lẫn `p.body`, có danh sách miễn kèm lý do, cùng kiểu `hidden-ok` của `TestForumQueriesFilterHidden`.
 
 ### 5.8 Hậu tố trùng tên
 
@@ -337,55 +383,98 @@ Không đổi bảng. `knowledge_items` vốn đã khoá theo `(source_type, sou
 | --- | --- |
 | `ThreadKnowledgeSource` trả **một** câu AI mới nhất của câu hỏi | trả **mọi** câu AI của câu hỏi, kể cả đã loại, ẩn, xoá, kèm cờ còn dùng được |
 | `syncKnowledge` nạp hoặc gỡ một mục | duyệt từng câu: đủ điều kiện thì nạp, không thì gỡ |
+| Câu hỏi tương tự (`ThreadSimilar`) bỏ một câu hỏi khi câu AI **mới nhất** bị loại hoặc ẩn | chỉ xét câu AI **đầu** (`parent_id IS NULL`), ở cả hai chỗ đọc bài (TLR-11) |
 | Phần «Câu hỏi» luôn là tiêu đề + nội dung câu hỏi | câu AI đầu giữ như cũ; câu trong nhánh là tiêu đề + bài đã tag, bản «trung tính». Bài đã tag bị xoá hoặc ẩn thì chỉ còn tiêu đề |
 
-Nạp chỉ chạy khi nội dung thật sự đổi, để ẩn một bình luận không làm nhúng lại mọi câu đã xác nhận của câu hỏi đó.
+Thao tác trên **một** câu AI (xác nhận, sửa, loại, ẩn, bỏ ẩn) chỉ đồng bộ câu đó, qua `syncPost(post_id)`. Chỉ ẩn, bỏ ẩn, xoá **câu hỏi** mới duyệt mọi câu. Nhờ vậy không cần so nội dung cũ và mới (TLR-23).
 
 ### 5.10 Đếm và số liệu cũ
 
-- `reply_count` = số bài chưa xoá, chưa ẩn, không phải câu AI đã loại, tính cả trong nhánh. Giảm khi xoá, ẩn, loại; tăng lại khi bỏ ẩn (sửa B-3). Migration tính lại một lần cho dữ liệu cũ.
+- `reply_count` = số bài chưa xoá, chưa ẩn, không phải câu AI đã loại, tính cả trong nhánh. **Đếm lại** bằng một truy vấn duy nhất ở mọi đường ghi (đăng, xoá, ẩn, bỏ ẩn, loại, câu AI mới, sửa câu hỏi làm loại câu AI đang chờ), dưới khoá câu hỏi (5.15). Không cộng trừ từng bước: ẩn rồi xoá cùng một bài sẽ trừ hai lần, xuống âm thì thao tác xoá lỗi (TLR-6). Bỏ `+ 1` ở `BumpForumThread` và `ThreadMarkAnswered`. Sửa luôn B-3.
+- Migration tính lại `reply_count` một lần cho dữ liệu cũ.
 - Bài trong nhánh được tính là hoạt động của sinh viên ở hồ sơ 360 như bình luận hiện nay (`CrmRiskActivity`), không đổi truy vấn.
 
-### 5.11 Redis
+### 5.11 Hạn mức và Redis
 
 | Khoá | Nghĩa | TTL |
 | --- | --- | --- |
 | `ep:quota:thread_ai:{yyyymmdd}:{user}` (PR #34) | lượt AI của một người, gộp câu hỏi mới và `@AI` | 36 giờ |
-| `ep:quota:thread_ask:{yyyymmdd}:{thread}` (mới) | số câu `@AI` của một câu hỏi; trần `THREAD_ASK_AI_PER_THREAD_DAILY` = 10 | 36 giờ |
 | `ep:thread:ans:{id}` (đã có) | số lần thử của việc nền; với `@AI` thì `id` là bài đã tag; **xoá khi `Thử lại`** | 1 giờ |
 | `ep:rl:mention:{user}:{phút}` (mới) | 30 lần tìm mỗi phút | 70 giây |
 
-Giữ lượt theo thứ tự: người trước, câu hỏi sau. Câu hỏi hết trần thì hoàn lượt người ngay. Hoàn lượt: đặt `ai_quota_day = NULL` trong cùng giao dịch ghi `SKIPPED`, sau đó mới trừ ở Redis. Cách này hoàn **nhiều nhất một lần**; worker chết đúng giữa hai bước thì người dùng mất một lượt, chấp nhận được.
+**Trần câu hỏi đếm trong DB, không ở Redis (TLR-2).** `THREAD_ASK_AI_PER_THREAD_DAILY` = 10. Đếm dưới khoá câu hỏi (5.15) nên đúng tuyệt đối và không có gì phải hoàn. Một bài được đếm khi `ask_at` nằm trong hôm nay (giờ Việt Nam) và có một trong ba điều kiện:
+
+| Bài | Vì sao đếm |
+| --- | --- |
+| `ANSWERED`, kể cả đã xoá | AI đã trả lời |
+| `PENDING`, chưa xoá, chưa quá 10 phút | đang chạy |
+| đã xoá và `ai_started_at` có giá trị | AI đã bắt đầu sinh chữ; không đếm thì tag rồi xoá lách được trần |
+
+`SKIPPED` không đếm, nên nhà cung cấp lỗi không làm câu hỏi hết lượt.
+
+**Thứ tự giữ lượt.** Giữ lượt người ở Redis trước giao dịch; trong giao dịch, sau khi khoá câu hỏi, mới đếm trần câu hỏi. Hết trần thì ghi `SKIPPED`, `THREAD_CAP` và hoàn lượt người ngay. Staff không giữ lượt người nhưng vẫn chịu trần câu hỏi.
+
+**Hoàn lượt người:**
+
+| Tình huống | Hoàn |
+| --- | --- |
+| Không lưu được bài; hết trần câu hỏi | có |
+| Nhà cung cấp lỗi sau lần thử cuối; hết trần hệ thống | có |
+| Xoá bài khi `ai_started_at` rỗng | có |
+| Xoá bài khi `ai_started_at` đã có (T-7) | không |
+| `PENDING` quá 10 phút | có, kể cả khi `ai_started_at` đã có (TLR-13). Hoàn lúc bấm `Thử lại`, trước khi giữ lượt mới |
+| Ngoài phạm vi, dưới sàn, không có tài liệu, câu trả lời rỗng | không |
+
+Cách hoàn: đặt `ai_quota_day = NULL` trong cùng giao dịch đổi trạng thái, lấy giá trị **cũ** rồi mới trừ ở Redis. Cách này hoàn **nhiều nhất một lần**; worker chết đúng giữa hai bước thì người dùng mất một lượt, chấp nhận được. sqlc 1.31.1 không hiểu `RETURNING old.…`, nên dùng `WITH cur AS (SELECT … FOR UPDATE) UPDATE … RETURNING cur.ai_quota_day`, kèm điều kiện `ask_state = 'PENDING'` (TLR-20).
+
+`COMMIT` của giao dịch đăng bài chạy bằng `context.WithoutCancel`: người dùng ngắt kết nối đúng lúc đó không làm máy chủ hoàn lượt của bài đã lưu (TLR-21).
 
 ### 5.12 Việc nền và sự kiện
 
 | Tên | Payload | Ghi chú |
 | --- | --- | --- |
-| việc `thread.ask_ai` (mới) | `{post_id, course_id}` | cùng hàng `ep:ingest` và cách đăng ký như `thread.answer`. Đọc lại bài lúc chạy: đã xoá hoặc ẩn thì dừng và hoàn lượt. Hết trần hệ thống thì kết thúc `SYSTEM_CAP`, **không** hoãn sang hôm sau như việc nền khác của PR C, vì câu trả lời tới trễ một ngày không còn ích |
+| việc `thread.ask_ai` (mới) | `{post_id, course_id}` | hàng `ep:thread_ai`. Đọc lại bài lúc chạy: đã xoá hoặc ẩn thì dừng; hoàn lượt theo 5.11. Hết trần hệ thống thì kết thúc `SYSTEM_CAP`, **không** hoãn sang hôm sau như việc nền khác của PR C, vì câu trả lời tới trễ một ngày không còn ích |
 | `thread.ai_answered` (đã có) | thêm `post_id` | đếm lại số câu chờ duyệt |
 | `thread.post_decided` (đã có) | không đổi | |
-| `thread.best_changed` (mới) | `{thread_id, course_id, post_id}` | làm mới «Hôm nay»; không gửi thông báo, vì thông báo ghi trong giao dịch |
+
+**Hàng riêng `ep:thread_ai` (TLR-14).** Dùng cho cả `thread.answer` và `thread.ask_ai`, 2 consumer, tái dùng `ingest.Queue` với tên hàng truyền vào. Hàng `ep:ingest` hiện chỉ có một worker, nên một tệp PDF lớn làm mọi câu hỏi AI đứng chờ. Không tăng `INGEST_WORKERS`: nhiều PDF cùng lúc dễ hết RAM máy chủ. Worker mới vẫn xử lý tin `thread.answer` còn sót ở `ep:ingest`.
+
+Chọn câu hay nhất không phát sự kiện riêng: nó không đổi gì ở «Hôm nay», và chọn câu AI đang chờ đã phát `thread.post_decided` (TLR-22).
 
 ### 5.13 Thông báo (loại và khoá khử trùng)
 
 | Loại | Người nhận | Khoá |
 | --- | --- | --- |
-| `THREAD_MENTIONED` (mới) | người được tag | lúc đăng: `thread_post:{post}`; lúc sửa: `mention:{post}` |
+| `THREAD_MENTIONED` (mới) | người được tag, lúc đăng và lúc sửa | `thread_post:{post}`; tag trong nội dung câu hỏi: `thread_new:{thread}` |
 | `THREAD_COMMENT_REPLIED` (mới) | người được trả lời | `thread_post:{post}` |
 | `THREAD_REPLY` (đã có) | chủ câu hỏi | đổi `reply:{post}` → `thread_post:{post}` |
 | `THREAD_ASK_ANSWERED` (mới) | người đã tag `@AI` | `ask:{post AI}` |
 | `THREAD_BEST` (mới) | tác giả câu được chọn | `best:{post}` |
 
-Ba loại đầu dùng **chung một khoá** cho mỗi bài, nên chỉ mục duy nhất `(user_id, dedupe_key)` sẵn có bảo đảm một sự kiện một thông báo, kể cả khi mã tính sai. Tag trong nội dung câu hỏi dùng `thread_new:{thread}` và `mention:{thread}`.
+Ba loại đầu dùng **chung một khoá** cho mỗi bài, nên chỉ mục duy nhất `(user_id, dedupe_key)` sẵn có bảo đảm một sự kiện một thông báo, kể cả khi mã tính sai.
+
+Đăng và sửa dùng **cùng** khoá (TLR-8). Nhờ vậy bỏ tag rồi thêm lại không báo lần hai, và người đã được báo vì được trả lời không nhận thêm thông báo khi được tag ở lần sửa sau.
+
+**Thông báo không được làm mất bài (TLR-16).** Phần ghi thông báo nằm trong một savepoint của giao dịch. Lỗi ở đó chỉ lùi savepoint, bài vẫn lưu. Hiện mã nuốt lỗi nhưng Postgres đã đánh dấu cả giao dịch hỏng, nên bài mất theo.
 
 ### 5.14 Đường lùi
 
 | Cách lùi | Khi nào |
 | --- | --- |
-| Lùi ảnh gateway, worker; **giữ** migration | Cách chính. Mã cũ chạy được trên lược đồ mới: bài trong nhánh hiện thành danh sách phẳng, dấu `@{1}` hiện nguyên văn |
-| `goose down` | Chỉ khi chưa có bài trong nhánh, tag hay câu hay nhất. Có dữ liệu thì `Down` dừng với lỗi rõ ràng, không xoá âm thầm |
+| Lùi ảnh gateway, worker; **giữ** migration | Cách chính. Mã cũ chạy được trên lược đồ mới: bài trong nhánh hiện thành danh sách phẳng, dấu `@{1}` hiện nguyên văn. Đợi hàng `ep:thread_ai` cạn rồi mới lùi worker, vì bản cũ không đọc hàng này |
+| `goose down` | Chỉ khi chưa có bài trong nhánh, tag, câu hay nhất hay bài có `ask_state`. Có dữ liệu thì `Down` dừng với lỗi rõ ràng, không xoá âm thầm |
 
-Trước khi áp trên máy chủ thật: sao lưu, chạy `up` → `down` → `up` trên bản sao, đo thời gian khoá bảng.
+Trước khi dựng lại ràng buộc cũ của `forum_threads`, `Down` đổi `QUOTA` → `LLM_UNAVAILABLE` và `OUT_OF_SCOPE` → `LOW_SCORE`, vì ràng buộc cũ không nhận hai lý do này (TLR-15).
+
+Trước khi áp trên máy chủ thật: sao lưu, chạy `up` → `down` → `up` trên bản sao **có sẵn hai lý do trên**, đo thời gian khoá bảng.
+
+### 5.15 Thứ tự khoá (TLR-1)
+
+**Mọi đường ghi khoá hàng `forum_threads` trước, rồi tới các hàng `forum_posts` theo `id` tăng dần.** Đường chỉ nhận `post_id` thì đọc `thread_id` không khoá trước, rồi khoá theo thứ tự trên và kiểm lại bài.
+
+Áp cho: đăng, sửa, xoá, ẩn, bỏ ẩn, báo cáo, xác nhận, sửa, loại câu AI, chọn và bỏ chọn câu hay nhất, `Thử lại`, và lúc worker lưu.
+
+Lý do: hiện xoá, ẩn, loại khoá bài trước, còn sửa câu hỏi khoá câu hỏi trước. Sprint này bắt cả hai cập nhật câu hỏi lẫn bài, nên giữ nguyên thì hai chiều gặp nhau, Postgres huỷ một bên và người dùng nhận lỗi 500. Test chạy song song từng cặp đường ghi (`TestThreadLockOrder`).
 
 ## 6. API
 
@@ -397,12 +486,13 @@ Tiền tố `/api/v1/courses/{id}`. Guard `Member` = STUDENT, TA, TEACHER đang 
 | --- | --- | --- | --- | --- |
 | 1 | `POST /threads/{tid}/posts` (đổi) | `Member` | `201` `ThreadPost` | `404`; `409 REPLY_TARGET_GONE`, `EXAM_IN_PROGRESS`; `422 PII_DETECTED`, `CRISIS_SUPPORT`, `MENTION_INVALID`; `429 RATE_LIMITED`; `503 POST_CHECK_UNAVAILABLE` |
 | 2 | `GET /threads/{tid}` (đổi) | `Member` | `200` `ThreadView` theo nhánh | `404`; `422 INVALID_CURSOR` |
-| 3 | `GET /posts/{pid}/replies?cursor=&limit=` (mới) | `Member` | `200 {items, next_cursor}` | `404` khi `pid` không phải bài cấp đầu hoặc không thấy được |
+| 3 | `GET /posts/{pid}/replies?cursor=&limit=` (mới) | `Member` | `200 {items, next_cursor}` | `404` khi câu hỏi không thấy được, `pid` không phải bài cấp đầu, hoặc nhánh không còn trả lời nào người đọc thấy được. Đầu nhánh đã xoá hoặc ẩn **vẫn** đọc tiếp được (TLR-7) |
 | 4 | `PUT /threads/{tid}/best-answer` (mới) | `Staff` | `200 {best_answer, version}` | `404`; `409 VERSION_CONFLICT`, `POST_STATE_CONFLICT` |
 | 5 | `DELETE /threads/{tid}/best-answer?version=` (mới) | `Staff` | `204` | `404`; `409 VERSION_CONFLICT` |
 | 6 | `POST /threads/mentionable` (mới) | `Member` | `200 {items, ai}` | `404`; `422`; `429 RATE_LIMITED` |
 | 7 | `POST /posts/{pid}/ask-ai/retry` (mới) | `Member`, chỉ người đã tag | `202` `ThreadPost` | `403`; `404`; `409 POST_STATE_CONFLICT`, `EXAM_IN_PROGRESS`; `429 DAILY_LIMIT_REACHED`, `RATE_LIMITED` |
-| 8 | `POST /threads`, `PUT /threads/{tid}`, `PUT /posts/{pid}` (đổi) | như hiện nay | như hiện nay | thêm `422 MENTION_INVALID`, `503 POST_CHECK_UNAVAILABLE`; hai đường `PUT` thêm `409 EXAM_IN_PROGRESS`, `EDIT_LOCKED_BEST` |
+| 8 | `POST /threads`, `PUT /threads/{tid}`, `PUT /posts/{pid}` (đổi) | như hiện nay | như hiện nay | thêm `422 MENTION_INVALID`, `503 POST_CHECK_UNAVAILABLE`; hai đường `PUT` thêm `409 EXAM_IN_PROGRESS`, `EDIT_LOCKED_BEST`; `PUT /posts/{pid}` thêm `409 EDIT_LOCKED_VERIFIED` (TLR-18) |
+| 8a | `POST /threads/precheck`, `POST /threads/similar-confirmed` (đổi) | như hiện nay | như hiện nay | nhận thêm `mentions` để đọc đúng dấu (TLR-10) |
 | 9 | `GET /threads` (đổi) | `Member` | thêm trường, 6.6 | |
 
 Đường 1 và 8 (`POST`) bắt buộc `Idempotency-Key` như hiện nay. Đường 4, 5, 7 an toàn khi gửi lại nên không cần khoá.
@@ -413,12 +503,13 @@ Tiền tố `/api/v1/courses/{id}`. Guard `Member` = STUDENT, TA, TEACHER đang 
 { "body": "@{1} xem giúp mình, @{ai} cho ví dụ đi",
   "reply_to_id": "…",
   "mentions": [ { "slot": 1, "member_id": "…" } ],
+  "ask_ai": true,
   "redact": false }
 ```
 
 - `reply_to_id` bỏ trống = bình luận cấp đầu. Máy khách **không** gửi đầu nhánh; máy chủ tự suy ra.
 - `member_id` là `enrollments.id`, lấy từ đường 6. Không nhận `user_id`.
-- Gọi AI hay không chỉ do dấu `@{ai}` trong nội dung quyết định.
+- Gọi AI hay không do trường `ask_ai` quyết định, không do chữ trong nội dung (TLR-9). Đường `POST /threads` và đường sửa không nhận `ask_ai`: câu hỏi mới vốn được AI trả lời một lần, nên máy khách ghi `@AI` ở đó thành chữ thường.
 
 Thứ tự xử lý:
 
@@ -429,10 +520,10 @@ Thứ tự xử lý:
 | 3 | Khủng hoảng | `422 CRISIS_SUPPORT` |
 | 4 | Khoá giờ thi | `409 EXAM_IN_PROGRESS` |
 | 5 | Giới hạn phút | `429` |
-| 6 | Tag: mỗi dấu có đúng một mục và ngược lại; `slot` 1–5; người `ACTIVE` của lớp | `422 MENTION_INVALID` |
+| 6 | Tag: mỗi mục trong `mentions` phải có dấu `@{slot}` trong nội dung; dấu không có mục là chữ thường (TLR-9); `slot` 1–5; mỗi người một số; người `ACTIVE` của lớp, hoặc đã được tag sẵn trong bài đang sửa | `422 MENTION_INVALID` |
 | 7 | Tường lửa: luật, rồi cổng `THREADS_PRECHECK` (3.2) | `422 PII_DETECTED`, `503 POST_CHECK_UNAVAILABLE` |
-| 8 | Giữ lượt AI nếu có `@{ai}` | không dừng; hết lượt thì ghi `SKIPPED` |
-| 9 | Một giao dịch: khoá bài đích và đầu nhánh, lưu bài, tag, thông báo, việc nền, outbox | `409 REPLY_TARGET_GONE` |
+| 8 | Giữ lượt AI của người nếu có `ask_ai` | không dừng; hết lượt thì ghi `SKIPPED` |
+| 9 | Một giao dịch: khoá câu hỏi, rồi đầu nhánh và bài đích (5.15); đếm trần câu hỏi; lưu bài, tag, việc nền, outbox; thông báo trong savepoint | `409 REPLY_TARGET_GONE` |
 | 10 | Giao dịch hỏng thì hoàn lượt | |
 
 Khủng hoảng đứng **trước** khoá giờ thi để người cần giúp luôn nhận được lời hỗ trợ, cùng thứ tự với chat riêng. Đường đăng câu hỏi hiện làm ngược lại, nên đổi theo thứ tự này (T-3). Mọi đường sửa cũng theo bảng này.
@@ -458,10 +549,10 @@ Khủng hoảng đứng **trước** khoá giờ thi để người cần giúp 
 | `posts` | chỉ còn bài cấp đầu, theo thời gian tăng dần. **Đổi hợp đồng**: trước đây là danh sách phẳng. Giao diện và API lên cùng lượt |
 | `replies_cursor` | truyền cho đường 3; `null` khi đã hết |
 | `pending_rest` | chỉ Staff: số câu AI chờ duyệt nằm ngoài 3 trả lời đầu |
-| `focus` | có khi gửi `focus={post_id}` (mở từ thông báo): trả nhánh chứa bài đó, gồm mọi trả lời tới bài đó, tối đa 100. Bài không còn thấy được → `null`, vẫn `200` |
+| `focus` | có khi gửi `focus={post_id}` (mở từ thông báo): trả nhánh chứa bài đó, gồm các trả lời từ đầu nhánh tới bài đó, **tối đa 100**. Giới hạn đã biết: bài đích nằm sau vị trí 100 thì trang mở câu hỏi và mở nhánh, không cuộn tới bài (TLR-7). Bài không còn thấy được → `null`, vẫn `200` |
 | `best_answer` | `null` khi chưa chọn; vẫn xuất hiện ở vị trí gốc trong `posts` |
 
-Số câu truy vấn cố định, không theo số nhánh: câu hỏi, bài cấp đầu, 3 trả lời đầu của mọi nhánh trong trang (cửa sổ `row_number`), tag, hậu tố trùng tên, câu hay nhất; thêm một câu nếu có `focus`.
+Số câu truy vấn cố định, không theo số nhánh: câu hỏi, bài cấp đầu, 3 trả lời đầu của mọi nhánh trong trang (cửa sổ `row_number`), tag, hậu tố trùng tên, câu hay nhất; thêm một câu nếu có `focus`. Dòng giữ chỗ, `reply_total` và `pending_rest` tính bằng **cùng** điều kiện thấy được của người đọc.
 
 ### 6.4 `ThreadPost`: trường thêm
 
@@ -470,7 +561,7 @@ Số câu truy vấn cố định, không theo số nhánh: câu hỏi, bài c�
 | `root_id` | `uuid` hoặc `null` | đầu nhánh |
 | `reply_to` | `{id, kind, full_name, suffix, gone}` hoặc `null` | bài đích đã mất thì `full_name` là `null`, `gone` là `true` |
 | `gone` | `"DELETED"`, `"HIDDEN"` hoặc `null` | dòng giữ chỗ: `author` `null`, `body` rỗng, `citations` rỗng, không `hidden`, không `version` dùng được |
-| `mentions` | `[{slot, full_name, suffix, role, is_me}]` | `member_id` chỉ có khi bài là của người đọc, để sửa lại được |
+| `mentions` | `[{slot, full_name, suffix, role, is_me}]` | `member_id` chỉ có khi bài là của người đọc, để sửa lại được. Phản hồi `201` của đường 1 và `POST /threads` **không** có `full_name`, `suffix` trong `mentions`, vì lớp idempotency lưu nguyên phản hồi; máy khách vừa gửi nên đã biết tên (TLR-17) |
 | `ask` | `{state, notice, can_retry}` hoặc `null` | `PENDING`, `ANSWERED`: mọi người thấy. `SKIPPED`: chỉ người đã tag và Staff, người khác nhận `null`. `notice` là `OUT_OF_TURNS`, `NOT_FOUND`, `UNAVAILABLE`. Staff có thêm `skip_reason` |
 | `is_best` | `bool` | |
 | `author.suffix` | `"A"`, `"B"`… hoặc `null` | |
@@ -505,9 +596,9 @@ Khi nào có dòng giữ chỗ: bài cấp đầu đã xoá, đang ẩn với ng
 - `ai: false` khi `@AI` chưa bật; giao diện khi đó không gợi ý `@AI`.
 - Tìm trên mọi thành viên `ACTIVE` của lớp, với mọi vai (Q-TH-7, chủ dự án chốt).
 
-**Đường 7.** Chỉ chạy khi `ask_state = SKIPPED` và lý do cho thử lại. Đang `PENDING` thì trả `202` như đã nhận, để bấm đúp không lỗi. Giữ một lượt mới; hết lượt thì `429`, trạng thái bài không đổi. Trừ giới hạn phút như một bình luận.
+**Đường 7.** Chạy khi `SKIPPED` với lý do cho thử lại, hoặc `PENDING` quá 10 phút (TLR-13; hoàn lượt cũ trước). `PENDING` chưa quá 10 phút thì trả `202` như đã nhận, để bấm đúp không lỗi. Đổi trạng thái bằng cập nhật có điều kiện: đặt lại `ask_at`, xoá rỗng `ai_started_at`; 0 hàng đổi nghĩa là yêu cầu khác đã làm, hoàn ngay lượt vừa giữ và trả `202` (TLR-21). Hết lượt thì `429`, trạng thái bài không đổi. Trừ giới hạn phút như một bình luận.
 
-**Đường 9.** Mỗi hàng thêm `has_best_answer`, `awaiting_staff` và, chỉ cho Staff, `ai_pending_count`. `awaiting_staff` đúng khi câu AI đầu bị bỏ qua vì lý do khác `OUT_OF_SCOPE`; giao diện dùng nó cho nhãn «Đang chờ giảng viên». «Hôm nay» cũng không đếm câu hỏi `OUT_OF_SCOPE` (T-8).
+**Đường 9.** Mỗi hàng thêm `has_best_answer`, `awaiting_staff` và, chỉ cho Staff, `ai_pending_count`. `awaiting_staff` đúng khi câu AI đầu bị bỏ qua vì lý do khác `OUT_OF_SCOPE`; giao diện dùng nó cho nhãn «Đang chờ giảng viên». Câu hỏi `OUT_OF_SCOPE` cũng không được đếm ở «Hôm nay» (`TodayStaffPending`) và ở mục «AI chưa trả lời được» của báo cáo lớp (`InsightThreadQuestions`) (T-8, TLR-12).
 
 | Trường hoặc lọc | Đổi thành |
 | --- | --- |
@@ -533,8 +624,8 @@ Câu hỏi gốc đã có câu hay nhất: `PUT /threads/{tid}` trả `EDIT_LOCK
 
 | Biến | Mặc định | Nghĩa |
 | --- | --- | --- |
-| `THREAD_ASK_AI_ENABLED` | `false` | công tắc `@AI` (Q-TH-12). Tắt: dấu `@{ai}` bị từ chối `422 MENTION_INVALID` |
-| `THREAD_ASK_AI_PER_THREAD_DAILY` | `10` | trần câu `@AI` mỗi câu hỏi mỗi ngày; `0` = không trần |
+| `THREAD_ASK_AI_ENABLED` | `false` | công tắc `@AI` (Q-TH-12). Tắt: `ask_ai: true` bị từ chối `422 MENTION_INVALID`; chữ `@{ai}` gõ tay vẫn là chữ thường |
+| `THREAD_ASK_AI_PER_THREAD_DAILY` | `10` | trần câu `@AI` mỗi câu hỏi mỗi ngày, đếm trong DB (5.11); `0` = không trần |
 
 Trần 5 người, 3 trả lời đầu, 8 gợi ý, 30 lần tìm mỗi phút là hằng trong mã, không thành biến.
 
@@ -592,7 +683,7 @@ Dùng chung cho câu hỏi, bình luận, trả lời, sửa bài. Là primitive
 
 | Việc | Luật |
 | --- | --- |
-| Chữ trong ô | hiện «@Họ Tên» như chữ thường; thành phần nhớ khoảng nào là tag. Khi gửi và khi kiểm lúc gõ thì đổi thành `@{n}` |
+| Chữ trong ô | hiện «@Họ Tên» như chữ thường; thành phần nhớ khoảng nào là tag. Khi gửi và khi kiểm lúc gõ thì đổi thành `@{n}`, với số chưa có trong chữ người dùng gõ |
 | Sửa vào giữa một tag | tag trở lại chữ thường, và được kiểm như tên gõ tay |
 | Xoá lùi ở cuối tag | xoá cả tag |
 | Nháp | lưu dạng `@{n}` kèm bảng tên và `member_id`, nên tải lại trang vẫn còn tag |
@@ -603,6 +694,7 @@ Dùng chung cho câu hỏi, bình luận, trả lời, sửa bài. Là primitive
 | Bàn phím | `combobox` và `listbox` như `CommandPalette`; mũi tên, `Enter`, `Tab` chọn, `Esc` đóng. `Enter` không gửi bài khi gợi ý đang mở |
 | Thời điểm tìm | 200 ms sau phím cuối; huỷ yêu cầu cũ |
 | `@AI` trong ô sửa | không gợi ý |
+| `@AI` trong ô câu hỏi mới | chữ thường, vì AI vốn trả lời câu hỏi mới |
 
 ### 7.4 Trạng thái
 
@@ -625,7 +717,7 @@ Khung ngang ở 375 px: lề trang 12 px, lề `Panel` 16 px, lùi nhánh 16 px,
 
 ### 7.5 Cập nhật
 
-- Có bài của **mình** đang `PENDING`: tải lại mỗi 3 giây, dừng khi xong hoặc sau 2 phút. Tab ẩn thì ngừng.
+- Có bài của **mình** đang `PENDING`: tải lại mỗi 3 giây, dừng khi xong hoặc sau 2 phút. Quá 10 phút thì máy chủ trả «AI chưa trả lời được», hiện ở lần tải sau. Tab ẩn thì ngừng.
 - Không cập nhật trực tiếp khi người khác đăng (ngoài phạm vi); tải lại khi tab lấy lại tiêu điểm như hiện nay.
 - Đăng trả lời hiện ngay và có thể quay lại; máy chủ từ chối thì ô mở lại với đủ chữ.
 
@@ -648,7 +740,7 @@ Loại và khoá ở 5.13. Liên kết: `/threads/{id}?post={post}`; trang đọ
 | Bình luận cấp đầu mới | người được tag; rồi chủ câu hỏi | ✓ | chỉ chủ câu hỏi, theo cài đặt sẵn có |
 | Trả lời mới | người được tag; rồi người được trả lời; rồi chủ câu hỏi | ✓ | không |
 | Câu hỏi mới có tag | người được tag | ✓ | không |
-| Sửa bài, thêm người | người mới được thêm | ✓ | không |
+| Sửa bài, thêm người | người mới được thêm và chưa từng được báo về bài đó (TLR-8) | ✓ | không |
 | AI trả lời trong nhánh | người đã tag; Staff theo thông báo gộp sẵn có | ✓ | không |
 | Staff xác nhận, sửa câu AI trong nhánh | người đã tag | ✓ | không |
 | Câu được chọn | tác giả | ✓ | không |
@@ -663,12 +755,14 @@ Mỗi người một thông báo cho một bài; không ai được báo về vi
 | Ghi | p95 ≤ 500 ms, **không kể** thời gian của cổng riêng tư (Jev tối đa 800 ms; model sinh chữ tối đa 6 giây) | k6, cổng tắt |
 | Gợi ý | p95 ≤ 300 ms với lớp 1.000 người | k6 |
 | Chuông | ≤ 5 giây | test tích hợp |
-| AI | câu trả lời hiện trong 5 giây sau khi lưu | E2E |
-| Lời gọi mỗi lượt `@AI` | 1 decision, 1 nhúng, 1 sinh chữ; thử lại khi lỗi tối đa 3 lần | đếm ở nhà cung cấp giả |
-| Làn | mọi lời gọi của `@AI` ở `NEAR_REALTIME`, kể cả decision (T-2) | đọc `llm_audit` |
+| AI | câu trả lời hiện trong 5 giây sau khi lưu; không chờ việc trích PDF (TLR-14) | E2E; test chạy cùng lúc với một việc nạp tệp |
+| Lời gọi mỗi lượt `@AI` | 1 decision, 1 nhúng, 1 sinh chữ; thử lại khi lỗi tối đa 3 lần; bài bị sửa giữa chừng thì sinh lại tối đa một lần (TLR-18) | đếm ở nhà cung cấp giả |
+| Làn | mọi lời gọi của `@AI` ở `NEAR_REALTIME`, kể cả decision (T-2; D2 làm phần decision, TLR-4) | đọc `llm_audit` |
 | Chi phí | không tăng trần: 55 sinh viên × 5 lượt = 275 lượt sinh chữ mỗi ngày | tính |
 | Trần decision | riêng; mức cụ thể lấy từ số đo D1 (Q-TH-17); cảnh báo ADMIN ở 80 % và khi hết (3.2) | test của việc D2 |
-| Riêng tư | không họ tên, MSSV, `member_id` trong lời gọi ra ngoài, trong log, trong URL | test chặn yêu cầu, quét log |
+| Riêng tư | không họ tên **sinh viên**, MSSV, email, `member_id` trong lời gọi ra ngoài, trong log, trong URL. Giới hạn đã biết: tên Staff do người dùng gõ tay không được che (L-5, TLR-26) | test chặn yêu cầu, quét log |
+| Lưu tên | không bảng nào **của Threads** (`forum_*`) lưu họ tên người được tag (TLR-17) | quét các bảng `forum_*` |
+| Đồng thời | một thứ tự khoá cho mọi đường ghi (5.15) | `TestThreadLockOrder` |
 | Idempotent | đăng bài theo `Idempotency-Key`; việc AI theo chỉ mục duy nhất | chạy song song |
 | Phân trang | con trỏ ở cả hai tầng; không `OFFSET` | |
 | Không trạng thái | hạn mức, giới hạn phút ở Redis | |
@@ -683,14 +777,20 @@ Số đo phải ghi cỡ mẫu và cấu hình. Chưa có số thì ghi «chưa 
 
 | Tầng | Tên | Phủ |
 | --- | --- | --- |
-| Migration | `up` → `down` → `up` trên bản sao; `down` từ chối khi có dữ liệu | 5.1, 5.14 |
-| DB | `TestReplyBranchGuard`: cấp ba, cha khác câu hỏi, cha khác lớp | 01: 2, 9 |
+| Migration | `up` → `down` → `up` trên bản sao; `down` từ chối khi có dữ liệu; chạy được khi có `QUOTA`, `OUT_OF_SCOPE` (TLR-15) | 5.1, 5.14 |
+| DB | `TestReplyBranchGuard`: cấp ba, cha khác câu hỏi, cha khác lớp, đổi cha sau khi chèn | 01: 2, 9 |
+| Tích hợp | `TestThreadLockOrder`: chạy song song từng cặp đường ghi, không lỗi `40P01` (TLR-1) | 5.15 |
+| Tích hợp | `TestThreadPagingNoGap`: giao dịch chờ khoá không làm sót bài (TLR-5) | 01: 3 |
+| Tích hợp | `TestReplyCountRecount`: ẩn rồi xoá, loại rồi ẩn, bỏ ẩn (TLR-6) | 5.10 |
+| Tích hợp | `TestNotifyFailureKeepsPost`: tiêm lỗi ở lệnh chèn thông báo (TLR-16) | 02: 8 |
 | Tích hợp | `TestReply*`, `TestReplyNotify`, `TestOneEventOneNotification` | 01, 02 |
 | Tích hợp | `TestBestAnswer*`, gồm lỗi tiêm giữa hai phần của giao dịch | 03 |
-| Tích hợp | `TestMention*`, gồm mã có đuôi 12 chữ số | 04 |
-| Tích hợp | `TestAskAI*`, gồm giao lại, song song, hoàn lượt, Redis lỗi | 05 |
-| Tích hợp | `TestManyAI*`: tri thức, đếm, sửa câu hỏi | 06 |
-| Bảng | `TestPostGateFallbackMatrix`: sáu dòng của bảng 3.2 | 01: 16 |
+| Tích hợp | `TestMention*`, gồm mã có đuôi 12 chữ số; đổi chỗ hai tag khi sửa; dấu gõ tay (TLR-8, TLR-9) | 04 |
+| Đơn vị | `TestMentionPersonalRule`: bộ câu hai chiều (TLR-3) | 04: 10, 12 |
+| Tích hợp | `TestAskAI*`, gồm giao lại, song song, hoàn lượt, Redis lỗi, xoá trước và sau `ai_started_at`, trần câu hỏi tính cả bài đã xoá, kẹt 10 phút, sửa giữa chừng (TLR-2, 13, 18, 21) | 05 |
+| Tích hợp | `TestManyAI*`: tri thức, đếm, sửa câu hỏi, câu hỏi tương tự (TLR-11) | 06 |
+| Tích hợp | `TestPostCheckUnavailable`: `FAIL_CLOSED` trả `503`, không `pii_events`, không báo riêng tư (TLR-4) | 01: 16 |
+| Bảng, **việc D2** | `TestPostGateFallbackMatrix`: sáu dòng của bảng 3.2 | 3.2 |
 | Kiến trúc | `TestForumBodyReadersRender`: mọi truy vấn đọc `body` đi qua hàm 5.7 | 5.7 |
 | Kiến trúc, đã có | `TestAllWritePathsUseFirewall`, `TestNotificationsOnlyViaNotify`, `TestForumQueriesFilterHidden`, `TestDecideCallersAllowlist` | phải còn xanh |
 | Quyền | `TestThreadDiscussionRBAC`: từng đường mới × sáu loại người | 07: 8 |
@@ -704,7 +804,7 @@ Theo US-TH-07 AC4–AC9. Nhãn phải ghi nguyên văn: «nhãn do agent gán, P
 
 ### 9.3 Dữ liệu mẫu
 
-Theo US-TH-07 AC1, ở lớp demo, qua `scripts/seed.mjs`. Mọi tên là tên mô phỏng (D44).
+Theo US-TH-07 AC1, ở lớp demo, qua `scripts/seed.mjs`. Mọi tên là tên mô phỏng (D44). `seedtool` dời cả câu hỏi và mọi bài của nó **cùng một khoảng** thời gian; hiện nó rải từng bài, nên trả lời có thể có trước bài cha (TLR-25).
 
 ## 10. Câu hỏi mở, quyết định, và sửa tài liệu nền
 
@@ -735,13 +835,14 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 | `FLOWS.md` F4 E2E | «`threads.spec.ts`» | «`threads.spec.ts`, `threads-discussion.spec.ts`» |
 | `PRD.md` M2 dòng 1 | «Giữ luồng Project III (AI Socratic + citation, …)» | «Giữ luồng Project III (AI + citation, …). AI trả lời đầy đủ câu khái niệm, chỉ gợi ý hướng làm khi được xin lời giải» |
 | `PRD.md` M2 | – | thêm: «Trao đổi: trả lời theo nhánh một cấp; tag người trong lớp; tag `@AI` trong nhánh (gộp hạn mức với câu hỏi mới); Staff chọn một câu trả lời hay nhất. Không lượt thích, không điểm, không xếp hạng.» |
-| `PRD.md` M2 AC | «câu trả lời bị Reject không hiện…» | thêm: «một việc báo mỗi người tối đa một lần; không bảng nào lưu họ tên người được tag; nội dung gửi AI chỉ có vai» |
+| `PRD.md` M2 AC | «câu trả lời bị Reject không hiện…» | thêm: «một việc báo mỗi người tối đa một lần; không bảng nào của Threads lưu họ tên người được tag; nội dung gửi AI chỉ có vai» |
 | `PRD.md` mục 2, bảng quyền | «Threads: Verify / Correct / Reject» | «Threads: Verify / Correct / Reject, chọn câu hay nhất» |
 | `ARCHITECTURE.md` §4 | – | thêm dòng `000NN thread_discussion`: cột nhánh và `@AI` ở `forum_posts`, câu hay nhất ở `forum_threads`, bảng `forum_mentions`, thay `forum_posts_one_ai_key`. Ngoại lệ `ALTER` có chủ ý |
 | `ARCHITECTURE.md` §5, dòng «Threads (P3)» | sáu đường hiện có | thêm `GET …/posts/{pid}/replies`, `PUT/DELETE …/threads/{tid}/best-answer`, `POST …/threads/mentionable`, `POST …/posts/{pid}/ask-ai/retry`; `GET …/threads/{tid}` trả theo nhánh |
 | `ARCHITECTURE.md` §6, dòng `THREADS_PRECHECK` | «**chặn** bài (không lưu), cảnh báo `DECISION_FAIL_CLOSED`» | «Jev hết lượt: chỉ dùng luật; Jev và LLM `Structured` đều lỗi: **chặn**, `503 POST_CHECK_UNAVAILABLE`, cảnh báo `DECISION_FAIL_CLOSED`» |
+| `ARCHITECTURE.md`, `SYSTEM_DESIGN.md`, hàng Redis Streams | việc AI của Threads đi chung `ep:ingest` | hàng riêng `ep:thread_ai`, 2 consumer, cho `thread.answer` và `thread.ask_ai` |
 | `ARCHITECTURE.md` env | – | thêm `THREAD_ASK_AI_ENABLED`, `THREAD_ASK_AI_PER_THREAD_DAILY` |
-| `DECISIONS.md` D60 | «đúng ba cổng»; lỗi cả hai thì chặn | sửa cùng việc 8b và D2: provider là Jev thay `gemini-decision-1`, không nhà dự phòng; cổng D2; trần riêng, cảnh báo ADMIN ở 80 % và khi hết; phân biệt hết lượt với lỗi thật |
+| `DECISIONS.md` D60 | «đúng ba cổng»; lỗi cả hai thì chặn | sửa cùng việc 8b và D2: provider là Jev thay `gemini-decision-1`, không nhà dự phòng; cổng D2; trần riêng, cảnh báo ADMIN ở 80 % và khi hết; `Cascade` trả nguyên nhân; tôn trọng `NEAR_REALTIME` (TLR-4); phân biệt hết lượt với lỗi thật |
 | `DESIGN.md` §14.3 | – | thêm: «Row shows the author role for staff. A chosen answer replaces the AI status with `Đã có câu trả lời`.» |
 | `DESIGN.md` §14.4 | «Primary job: understand one discussion and its verified answer.» | «Primary job: understand one discussion, its best answer, and who replies to whom.» |
 | `DESIGN.md` §14.4 | «Thread content first.» | «Thread content first, then the chosen answer, then the discussion. Replies indent exactly one level; three show by default. One reply box open at a time.» |
@@ -754,10 +855,11 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 
 | PRD | FLOWS | Story | FR | Test chính |
 | --- | --- | --- | --- | --- |
-| M2 | F4 bước 3, kiểm duyệt | US-TH-01 | FR-1…FR-7 | `TestReply*`, `TestPostGateFallbackMatrix`, `-g 'reply'` |
-| M2 | F4 bước 7 | US-TH-02 | FR-8…FR-10 | `TestReplyNotify`, `TestOneEventOneNotification` |
+| M2 | F4 bước 3, kiểm duyệt | US-TH-01a, US-TH-01b | FR-1…FR-7, FR-27 | `TestReply*`, `TestThreadLockOrder`, `TestThreadPagingNoGap`, `TestPostCheckUnavailable`, `-g 'reply'` |
+| M2 | F4 bước 7 | US-TH-02 | FR-8…FR-10, FR-28 | `TestReplyNotify`, `TestOneEventOneNotification`, `TestNotifyFailureKeepsPost` |
 | M2 | F4 bước 5–7 | US-TH-03 | FR-11…FR-13 | `TestBestAnswer*`, `-g 'best answer'` |
-| M1, M2 | F4 bước 1–2 | US-TH-04 | FR-14…FR-17 | `TestMention*`, `-g 'mention'` |
-| M1, M2 | F4 bước 4 | US-TH-05 | FR-18…FR-22 | `TestAskAI*`, `-g 'ask ai'`, bộ đo |
+| M1, M2 | F4 bước 1–2 | US-TH-04 | FR-14…FR-17 | `TestMention*`, `TestForumBodyReadersRender`, `-g 'mention'` |
+| M1, M2 | F4 bước 4 | US-TH-05 | FR-18…FR-22, FR-29, FR-30 | `TestAskAI*`, `-g 'ask ai'`, bộ đo |
 | M2, M14 | F4 bước 5–6, F14 | US-TH-06 | FR-23 | `TestManyAI*`, `-g 'staff review'` |
 | M2 | F4 E2E | US-TH-07 | FR-24 | `threads-discussion.spec.ts`, báo cáo đo |
+| M1, M2 | F4 | mọi story | FR-25, FR-26 | `TestThreadDiscussionRBAC`, E2E ở 1440 px và 375 px |
