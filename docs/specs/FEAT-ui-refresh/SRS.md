@@ -1,8 +1,10 @@
 # FEAT-ui-refresh: Đặc tả sửa giao diện (Sprint 11.5)
 
-Phiên bản 1.1 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chủ dự án cho code 14/12.** Mã gốc `49333eca`; bản [soát trước khi code](../../sprints/11.5/plan.md#2-soát-mã-trước-khi-code) dùng `main` @ `7973e9a8`. Đọc `US.md` trước (quyết định D1–D6, câu hỏi Q-UI-*).
+Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chủ dự án cho code 14/12.** Mã gốc `49333eca`; bản [soát trước khi code](../../sprints/11.5/plan.md#2-soát-mã-trước-khi-code) dùng `main` @ `7973e9a8`. Đọc `US.md` trước (quyết định D1–D6, câu hỏi Q-UI-*).
 
 v1.1: P-11-180 sửa ví dụ mã lớp; P-11-183 bỏ nút nộp bài quá hạn trong danh sách. Phạm vi L28 cập nhật theo AC được PM duyệt.
+
+v1.2: P-11-245 bổ sung vào §7.5 các kỳ vọng giờ của bài tập được đổi ở PR-02; xem [sổ quyết định](../../sprints/11.5/proposals.md) cho các điều chỉnh đã duyệt.
 
 | Mục | Nội dung | Mốc |
 | --- | --- | --- |
@@ -1210,6 +1212,7 @@ Luật: chỉ đổi **giá trị** theo bảng này, ghi mã mục SRS trong co
 | `support/frame.ts` W5 | cột = `innerWidth − 24` | `− 32` | 02 |
 | `support/frame.ts` P1 | đệm 16 khi hẹp | 0 khi hẹp; thêm: viền 0 | 02 |
 | `support/frame.ts` E1, E2 | không `<p>` thứ hai; căn giữa | cho đúng **một** `[data-ep-empty-hint]`; mép trái trùng mép nội dung | 02 |
+| `assignment-lifecycle.spec.ts`: 277, 314, 337, 354, 371, 387, 428 | Sáu câu «Đã nhận bài lúc 08:10 Thứ Sáu, 23/10» (một câu có nhãn nộp muộn); một câu «Đã nộp Thứ Sáu, 23/10 · 08:10 · Nộp muộn 1 ngày» | Chỉ đổi phần ngày giờ theo `formatWhen` ở §4.2. Giữ «Đã nhận bài lúc», «Đã nộp», nhãn nộp muộn, dữ liệu thử và mọi kiểm khác. Dòng 671 về cuộn vẫn thuộc PR-03. | 02 (P-11-245) |
 | `support/frame.ts` H6 | dock và nút đầu trang không cùng hiện | giữ; áp cả khi rộng | 05 |
 | `frame.spec.ts`, `frame-stability.spec.ts` 127 | khung cũ của `/chat`, màn rỗng | theo 6.1, 6.11 | 02, 13 |
 | `dev-ui.spec.ts` 37–89 | hover, focus | giữ; thêm thành phần mới vào `registry.ts` | 02 |
