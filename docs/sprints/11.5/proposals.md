@@ -19,7 +19,7 @@ Số đánh tiếp dãy `P-11-*` (sổ Sprint 11 dừng ở P-11-166). Mã mới
 | P-11-177 | FEAT-docs-calendar, story lịch, AC14 | nút chính «Thêm sự kiện»; «Thêm vào lịch» là tiện ích phụ | chính «Tạo lịch buổi học», phụ «Thêm sự kiện», «Thêm vào lịch» trong «⋯» | F-63; mã đang chạy đã có nút chính mới | 10b | **CHẤP NHẬN** 14/12/2026 |
 | P-11-178 | FEAT-llm-gateway (nhà cung cấp) AC2, AC10; US-DM-06 AC2; FEAT-assignments (tích hợp) AC2, AC9 | «Test kết nối» | «Kiểm tra kết nối» | bảng từ, SRS 4.1 | 12, 14 | **CHẤP NHẬN** 14/12/2026 |
 | P-11-179 | FEAT-account-security US-P2-04 AC9 | hiện mọi phiên | 4 phiên gần nhất + «Xem tất cả (N)» | S11 | 11 | **CHẤP NHẬN** 14/12/2026 |
-| P-11-222 | US-P10-04 AC15/17 | fixture báo cáo dùng lại có `schema:2` | fixture dùng `schema:3`, giữ mọi nhánh và mã trạng thái; API không phục vụ báo cáo cũ | Khớp hợp đồng phiên bản báo cáo theo FR-29 | L41 | **CHẤP NHẬN** PM 14/12/2026 |
+| P-11-222 | US-P10-04 AC8, AC15, AC17; SRS FR-29 | Báo cáo cần cùng quy tắc phiên bản và nhãn ở mọi hạng (L41). | Dùng `schema:3`; không phục vụ hoặc dùng lại bản thiếu phiên bản hay `< 3`. Nhóm có 0 câu mẫu đạt ngưỡng dùng «Chủ đề {hạng}», không trả từ khoá, ở mọi hạng kể cả khi không có LLM. Fixture dùng lại báo cáo đổi sang `schema:3`; giữ các nhánh và mã trạng thái. | Đồng bộ hợp đồng với [#65](https://github.com/kagamikuro1024/EduPilot-v2/pull/65); giữ hàng cũ trong DB. | L41 | **CHẤP NHẬN** PM 14/12/2026 |
 
 ## Soát 14/12: PM đã quyết
 
