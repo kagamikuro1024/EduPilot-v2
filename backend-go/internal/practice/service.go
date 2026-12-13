@@ -57,10 +57,14 @@ type Service struct {
 	Log   *slog.Logger
 	// Grace: dung sai ghi ngoại tuyến và độ trễ đóng lượt hết giờ (Q-P9-5; 0 = 60 s).
 	Grace time.Duration
-	LLM   LLMClient        // nil = không giải thích / nhận xét được (503 ở hai đường đó; phần còn lại của luyện đề không cần LLM)
-	Exam  *exam.Service    // duyệt hàng loạt dùng lại Review của PE (nil = bulk không dùng được)
-	Jobs  *jobs.Service    // xếp việc trích / sinh câu hỏi (nil = các đường đó không dùng được)
-	Blob  BlobReader       // đọc lại tệp Forms đã tải lên (nil = nhập Forms không dùng được)
+	LLM   LLMClient     // nil = không giải thích / nhận xét được (503 ở hai đường đó; phần còn lại của luyện đề không cần LLM)
+	Exam  *exam.Service // duyệt hàng loạt dùng lại Review của PE (nil = bulk không dùng được)
+	Jobs  *jobs.Service // xếp việc trích / sinh câu hỏi (nil = các đường đó không dùng được)
+	Blob  BlobReader    // đọc lại tệp Forms đã tải lên (nil = nhập Forms không dùng được)
+	// Lock: khoá trong giờ thi (DB là nguồn sự thật); chặn «Giải thích thêm» khi sinh viên đang có lượt thi mở. nil = không khoá (job nền, test).
+	Lock interface {
+		IsLocked(ctx context.Context, userID uuid.UUID) (exam.Lock, bool, error)
+	}
 	Redis *appredis.Client // cache giải thích + hạn mức nhận xét; nil = không cache, không giới hạn
 }
 

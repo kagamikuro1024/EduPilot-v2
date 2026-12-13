@@ -52,8 +52,26 @@ type ExplainJob struct {
 	ctx    context.Context
 }
 
+// guardExam: đang có lượt thi mở → 409 EXAM_IN_PROGRESS kèm hạn; không đọc được trạng thái khoá → 503 (không đoán là không thi).
+func (s *Service) guardExam(ctx context.Context, userID uuid.UUID) error {
+	if s.Lock == nil {
+		return nil
+	}
+	lk, locked, err := s.Lock.IsLocked(ctx, userID)
+	if err != nil {
+		return apierr.New(http.StatusServiceUnavailable, apierr.ServiceUnavailable)
+	}
+	if locked {
+		return apierr.New(http.StatusConflict, apierr.ExamInProgress).WithDetails(map[string]any{"until": lk.Until.UTC().Format(time.RFC3339)})
+	}
+	return nil
+}
+
 // PrepareExplain kiểm điều kiện (FR-9) rồi dựng việc: câu đã trả lời (409 NOT_ANSWERED); lượt MOCK phải đã nộp (409 NOT_SUBMITTED); chỉ câu có đáp án đúng (ESSAY → 422 INVALID_QUESTION).
 func (s *Service) PrepareExplain(ctx context.Context, userID, courseID, attemptID, itemID uuid.UUID) (*ExplainJob, error) {
+	if err := s.guardExam(ctx, userID); err != nil { // trước cả cache: lời giải đã lưu cũng không phát trong giờ thi
+		return nil, err
+	}
 	q := store.New(s.Pool)
 	att, err := owned(ctx, q, userID, courseID, attemptID, false)
 	if err != nil {

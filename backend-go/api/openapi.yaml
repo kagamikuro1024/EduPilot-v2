@@ -11286,7 +11286,7 @@ paths:
     post:
       operationId: explainPracticeAnswer
       tags: [practice]
-      summary: "Giải thích thêm một câu đã trả lời (SSE; một lời gọi LLM làn INTERACTIVE, cache 24 giờ; ≤ 30 lượt cần LLM / giờ / sinh viên, quá → 429 RATE_LIMITED + Retry-After trước khi mở luồng, câu đã cache không tính). 409 NOT_ANSWERED | NOT_SUBMITTED (trả JSON trước khi mở luồng); 422 INVALID_QUESTION (tự luận)"
+      summary: "Giải thích thêm một câu đã trả lời (SSE; một lời gọi LLM làn INTERACTIVE, cache 24 giờ; ≤ 30 lượt cần LLM / giờ / sinh viên, quá → 429 RATE_LIMITED + Retry-After trước khi mở luồng, câu đã cache không tính). 409 NOT_ANSWERED | NOT_SUBMITTED | EXAM_IN_PROGRESS (đang có lượt thi mở; trả JSON trước khi mở luồng); 422 INVALID_QUESTION (tự luận)"
       description: |
         `text/event-stream`: `ready` → `token`* → `done` | `error` (`EXPLAIN_FAILED`: chỉ phần giải thích lỗi, phản hồi đúng / sai còn nguyên).
       parameters:

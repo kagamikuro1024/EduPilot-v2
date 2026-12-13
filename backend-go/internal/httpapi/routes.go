@@ -301,7 +301,7 @@ func calendarService(d Deps) *calendar.Service {
 
 // practiceService dựng practice.Service; LLM nil (không cấu hình) → giải thích / nhận xét trả 503, phần còn lại của luyện đề chạy bình thường.
 func practiceService(d Deps) *practice.Service {
-	s := &practice.Service{Pool: d.DB, Clock: d.Clock, Log: d.Log, Redis: d.Redis, Jobs: d.Jobs, Exam: &exam.Service{Pool: d.DB, Clock: d.Clock}}
+	s := &practice.Service{Pool: d.DB, Clock: d.Clock, Log: d.Log, Redis: d.Redis, Jobs: d.Jobs, Exam: &exam.Service{Pool: d.DB, Clock: d.Clock}, Lock: (*aiStack)(nil).locker(d)}
 	if d.LLM != nil {
 		s.LLM = d.LLM.Gateway
 	}

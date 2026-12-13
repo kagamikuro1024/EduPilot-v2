@@ -22,6 +22,19 @@ test("home: lượt đang dở, khuyến nghị, chủ đề, chủ đề ít c�
   await expect(page.getByRole("button", { name: "Bắt đầu thi thử" })).toBeDisabled();
 });
 
+test("giải thích thêm khi đang thi: báo tạm khóa, không có nút thử lại, phản hồi đúng / sai còn nguyên", async ({ page }) => {
+  await practiceApi(page, { "POST explain": (route) => route.fulfill(err(409, "EXAM_IN_PROGRESS", { until: "2026-12-20T03:00:00Z" })) });
+  await page.goto("/practice");
+  await page.getByRole("listitem").filter({ hasText: "Hàm băm" }).getByRole("button").click();
+  await page.waitForURL(/\/practice\/att-1/);
+  await page.getByRole("button", { name: /^Phương án A của câu 1/ }).click();
+  await page.getByRole("button", { name: "Kiểm tra" }).click();
+  await page.getByRole("button", { name: "Giải thích thêm" }).click();
+  await expect(page.getByText("Tạm khóa trong lúc bạn làm bài thi.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thử lại" })).toHaveCount(0);
+  await expect(page.getByText("Chưa đúng")).toBeVisible();
+});
+
 test("topic run: chấm ngay, khoá câu đã trả lời, giải thích thêm, kết quả đúng/tổng; start gửi Idempotency-Key + X-Practice-Tab", async ({ page }) => {
   const api = await practiceApi(page);
   await page.goto("/practice");
