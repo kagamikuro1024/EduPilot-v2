@@ -3,10 +3,11 @@
 :root { --ep-bottom-h: calc(56px + env(safe-area-inset-bottom, 0px)); } /* DEF-R10.8-07: AppShell đo chiều cao THẬT của thanh điều hướng đáy và ghi đè; mặc định khớp thanh 56 px */
 :root { --ep-topbar-safe: calc(var(--ep-topbar) + env(safe-area-inset-top, 0px)); } /* chiều cao thanh trên + vùng an toàn trên (tai thỏ); --ep-topbar giữ 56px như kit, nơi dùng cộng inset (US-AS-15 AC3) */
 html { color-scheme: light; -webkit-text-size-adjust: 100%; text-rendering: optimizeLegibility; -webkit-font-smoothing: antialiased; }
-body { min-height: 100dvh; caret-color: var(--ep-red); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); } /* ngang: lề lớn hơn tai thỏ (US-AS-15 AC3) */
+body { min-height: 100dvh; caret-color: var(--ep-ink); padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px); } /* ngang: lề lớn hơn tai thỏ (US-AS-15 AC3) */
 
 h1, h2, h3, h4, p { margin: 0; }
 h1, h2, h3 { text-wrap: balance; }
+b, strong { font-weight: 600; }
 p { text-wrap: pretty; }
 ul, ol { margin: 0; padding: 0; list-style: none; }
 img, svg { display: block; }
@@ -27,16 +28,16 @@ a.ep-link, .ep-link {
   text-underline-offset: 3px;
   transition: text-decoration-color var(--ep-fast) var(--ep-ease-standard);
 }
-@media (hover: hover) and (pointer: fine) { a.ep-link:hover, .ep-link:hover { text-decoration-color: var(--ep-red); } }
+@media (hover: hover) and (pointer: fine) { a.ep-link:hover, .ep-link:hover { text-decoration-color: var(--ep-ink); } }
 
 /* Vai chữ cố định (DESIGN.md §5) */
-.ep-page-title { font-size: var(--ep-text-page); font-weight: 680; line-height: 1.25; letter-spacing: -0.02em; }
-.ep-section-title { font-size: var(--ep-text-section); font-weight: 600; line-height: 1.35; letter-spacing: -0.01em; }
-.ep-item-title { font-size: var(--ep-text-item); font-weight: 600; line-height: 1.4; }
+.ep-page-title { font-size: var(--ep-text-page); font-weight: 600; line-height: 1.25; letter-spacing: -0.01em; }
+.ep-section-title { font-size: var(--ep-text-section); font-weight: 600; line-height: 1.35; }
+.ep-item-title { font-size: var(--ep-text-item); font-weight: 500; line-height: 1.4; }
 .ep-body { font-size: var(--ep-text-body); line-height: 1.6; }
 .ep-label { font-size: var(--ep-text-label); font-weight: 500; line-height: 1.4; }
-.ep-meta { font-size: var(--ep-text-meta); font-weight: 500; line-height: 1.45; color: var(--ep-ink-3); }
-.ep-data { font-size: 1.5rem; font-weight: 650; line-height: 1.15; font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
+.ep-meta { font-size: var(--ep-text-meta); font-weight: 400; line-height: 1.45; color: var(--ep-ink-3); }
+.ep-data { font-size: 1.5rem; font-weight: 600; line-height: 1.15; font-variant-numeric: tabular-nums; }
 .ep-muted { color: var(--ep-ink-2); }
 .ep-num { font-variant-numeric: tabular-nums; }
 .ep-measure { max-width: 68ch; }

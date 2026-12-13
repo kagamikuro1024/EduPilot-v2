@@ -4,9 +4,8 @@
 .week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 1px; background: var(--ep-rule); border: 1px solid var(--ep-rule); }
 /* Lưới tuần cao theo nội dung, không đặt chiều cao cố định (01-AC25). */
 .day { display: grid; gap: var(--ep-space-2); align-content: start; padding: var(--ep-space-3); background: var(--ep-surface); }
-.today { background: var(--ep-red-soft); }
 .dayHead { display: grid; gap: var(--ep-space-0_5); margin: 0; }
-.dayName { font-size: var(--ep-text-meta); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--ep-ink-3); }
+.dayName { font-size: var(--ep-text-meta); font-weight: 500; text-transform: uppercase; color: var(--ep-ink-3); }
 .dayNum { font-size: var(--ep-text-label); font-weight: 600; }
 .dayEmpty { margin: 0; color: var(--ep-ink-3); }
 
@@ -36,6 +35,7 @@
 .otherMonth { background: var(--ep-surface-subtle); }
 .otherMonth .cellNum { color: var(--ep-ink-3); }
 .cellNum { font-size: var(--ep-text-meta); font-weight: 600; }
+.today :is(.dayNum, .cellNum) { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--ep-radius-pill); background: var(--ep-ink); color: var(--ep-surface); }
 .chip { font-size: var(--ep-text-meta); line-height: 1.3; padding-left: var(--ep-space-2); border-left: 2px solid var(--ep-ink-3); overflow-wrap: anywhere; } /* tối đa hai dòng thật sự cần, không cắt bằng … (01-6) */
 .chip.deadline { border-left-color: var(--ep-amber); }
 .chip.exam { border-left-color: var(--ep-red); }

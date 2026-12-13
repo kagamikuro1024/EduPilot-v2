@@ -4,14 +4,14 @@
   border: 1px dashed var(--ep-rule); border-radius: var(--ep-radius-md);
   background: var(--ep-surface-subtle);
 }
-.over { border-color: var(--ep-red); }
+.over { border-color: var(--ep-ink); }
 .picker { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .pick { font-size: var(--ep-text-label); color: var(--ep-ink-2); overflow-wrap: anywhere; }
 .error { font-size: var(--ep-text-label); color: var(--ep-red); }
 .actions { display: flex; }
 .status { font-size: var(--ep-text-label); color: var(--ep-ink-2); }
 
-.total { font-size: var(--ep-text-section); font-weight: 680; font-variant-numeric: tabular-nums; line-height: 1.1; margin-bottom: var(--ep-space-4); }
+.total { font-size: var(--ep-text-section); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; margin-bottom: var(--ep-space-4); }
 .crit { display: grid; gap: var(--ep-space-2); padding: var(--ep-space-3) 0; border-top: 1px solid var(--ep-rule); }
 .critHead { display: flex; justify-content: space-between; gap: var(--ep-space-4); font-weight: 600; }
 .critScore { font-variant-numeric: tabular-nums; flex: none; }

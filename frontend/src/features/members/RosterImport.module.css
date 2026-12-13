@@ -1,6 +1,6 @@
 .stack { display: grid; gap: var(--ep-space-5); }
 .drop { display: grid; gap: var(--ep-space-3); justify-items: start; padding: var(--ep-space-6); border: 1px dashed var(--ep-rule); border-radius: var(--ep-radius-md); background: var(--ep-surface-subtle); }
-.drop[data-over="true"] { border-color: var(--ep-red); background: var(--ep-surface); }
+.drop[data-over="true"] { border-color: var(--ep-ink); }
 .drop[data-invalid="true"] { border-color: var(--ep-red); }
 .hint { margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-meta); line-height: 1.5; }
 .file { margin: 0; font-weight: 500; overflow-wrap: anywhere; }

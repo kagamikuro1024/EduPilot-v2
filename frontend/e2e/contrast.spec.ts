@@ -6,7 +6,7 @@ import { settleGoto } from "./support/hydrate";
 // Tính từ màu đã giải ở /dev/ui (bản build có /dev/*). Bảng số in ra bằng test.info().attach để dán vào handoff.
 test.beforeEach(({ page }) => settleGoto(page));
 
-const TEXTS = ["--ep-ink", "--ep-ink-2", "--ep-ink-3", "--ep-red", "--ep-green", "--ep-blue"];
+const TEXTS = ["--ep-ink", "--ep-ink-2", "--ep-ink-3", "--ep-red", "--ep-green", "--ep-blue", "--ep-amber-text"];
 const GROUNDS = ["--ep-canvas", "--ep-surface", "--ep-surface-strong", "--ep-surface-subtle", "--ep-red-soft"]; // sidebar / thanh trên = --ep-surface
 
 test("ma trận chữ × nền ≥ 4,5 : 1; amber ≥ 3 : 1 trên panel", async ({ page }, info) => {
@@ -22,6 +22,20 @@ test("ma trận chữ × nền ≥ 4,5 : 1; amber ≥ 3 : 1 trên panel", async 
   console.log(table.join("\n"));
   expect(m.pairs.filter((p) => p.ratio < 4.5), "ô chữ dưới 4,5 : 1").toEqual([]);
   expect(m.amber, "amber ≥ 3 : 1 trên panel").toBeGreaterThanOrEqual(3);
+});
+
+test("nút chính ≥ 4,5 : 1; viền điều khiển ≥ 3 : 1 trên ba nền", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo token một lần");
+  await page.goto("/dev/ui");
+  const ratios = await page.evaluate(`(() => {
+    const t = ${COLOR_TOOLS};
+    const primary = t.ratio(t.token("--ep-on-primary"), t.token("--ep-primary"));
+    const control = ["--ep-surface", "--ep-surface-subtle", "--ep-surface-strong"]
+      .map((g) => t.ratio(t.token("--ep-control-border"), t.token(g)));
+    t.done(); return { primary, control };
+  })()`) as { primary: number; control: number[] };
+  expect(ratios.primary).toBeGreaterThanOrEqual(4.5);
+  expect(Math.min(...ratios.control)).toBeGreaterThanOrEqual(3);
 });
 
 // P-107-8: vàng ĐHBK chỉ làm nền / chấm / vạch — chữ `--ep-ink` trên vàng đạt AAA; vàng đứng một mình trên trắng KHÔNG đạt (nên cấm chữ vàng, ui-antipatterns 31).

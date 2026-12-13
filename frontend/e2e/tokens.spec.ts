@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
+import type { Locator } from "@playwright/test";
 import { gradebookApi } from "./support/gradebook-fixtures";
 import { settleGoto } from "./support/hydrate";
 import { asDemo } from "./support/session";
@@ -7,27 +8,27 @@ import { asDemo } from "./support/session";
 // US-PU-01 (token, font, chuẩn hoá nền). Chạy trên bản build: `pnpm -C frontend build && pnpm -C frontend exec playwright test tokens.spec.ts`.
 
 test.describe("font", () => {
-  test("Be Vietnam Pro tự lưu, 4 độ đậm, không gọi Google", async ({ page }) => {
+  test("Be Vietnam Pro tự lưu ba độ đậm, không gọi Google", async ({ page }) => {
     const external: string[] = [];
     page.on("request", (r) => {
       if (/fonts\.(googleapis|gstatic)\.com/.test(r.url())) external.push(r.url());
     });
     await page.goto("/login");
-    for (const w of [400, 500, 600, 700]) {
-      await page.evaluate((weight) => document.fonts.load(`${weight} 16px "Be Vietnam Pro"`, "Ặ Ế Ộ Ử Ữ Ầ"), w);
-      expect(await page.evaluate((weight) => document.fonts.check(`${weight} 16px "Be Vietnam Pro"`), w)).toBe(true);
+    for (const w of [400, 500, 600]) {
+      const weights = await page.evaluate(async (weight) =>
+        (await document.fonts.load(`${weight} 16px "Be Vietnam Pro"`, "Ặ Ế Ộ Ử Ữ Ầ")).map((face) => face.weight), w);
+      expect(weights).toContain(String(w));
     }
     expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^"?Be Vietnam Pro"?,/);
     expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue("--ep-font"))).toMatch(/^"Be Vietnam Pro", "Noto Sans", ui-sans-serif, system-ui,/);
     expect(external).toEqual([]);
   });
 
-  // Góp ý #26 (PM ACCEPTED): bỏ độ đậm 500 để giảm byte phông (LCP); còn 400 / 600 / 700.
-  test("layout.tsx chỉ khai báo 3 độ đậm 400/600/700", () => {
+  test("layout.tsx chỉ khai báo độ đậm 400/500/600", () => {
     const src = readFileSync("src/app/layout.tsx", "utf8");
     const lines = src.split("\n").filter((l) => l.includes("weight: ["));
     expect(lines).toHaveLength(1);
-    expect(lines[0].match(/"(\d+)"/g)).toEqual(['"400"', '"600"', '"700"']);
+    expect(lines[0].match(/"(\d+)"/g)).toEqual(['"400"', '"500"', '"600"']);
     expect(src).toMatch(/display:\s*"block"/); // đề xuất #14 (US-PU-06): đổi từ swap để chữ máy chủ không bị ứng viên LCP muộn thay
     expect(src).toMatch(/subsets:\s*\[[^\]]*"vietnamese"/);
   });
@@ -105,6 +106,28 @@ test("focus: vòng --ep-focus khi Tab, không hiện khi bấm chuột", async (
   expect(await btn.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(r.ring);
 });
 
+test("đổi token chính chỉ đổi nút chính, nút Gửi và nút đăng nhập trên trang giới thiệu", async ({ page }) => {
+  async function check(target: Locator, control: Locator) {
+    const old = await target.evaluate((e) => getComputedStyle(e).backgroundColor);
+    const neutral = await control.evaluate((e) => getComputedStyle(e).backgroundColor);
+    const ink = await page.evaluate(() => getComputedStyle(document.body).color);
+    expect(old).not.toBe(ink);
+    await page.evaluate(() => document.documentElement.style.setProperty("--ep-primary", "var(--ep-ink)"));
+    await expect(target).toHaveCSS("background-color", ink);
+    await expect(control).toHaveCSS("background-color", neutral);
+    await page.evaluate(() => document.documentElement.style.removeProperty("--ep-primary"));
+  }
+
+  await page.goto("/dev/ui");
+  const send = page.getByRole("button", { name: "Gửi", exact: true }).first();
+  await expect(send).toBeEnabled();
+  await check(page.locator('button[data-variant="primary"]:enabled:not([type="submit"])').first(), page.locator('button[data-variant="secondary"]:enabled').first());
+  await check(send, page.getByRole("button", { name: "Đính kèm", exact: true }).first());
+
+  await page.goto("/");
+  await check(page.getByRole("main").getByRole("link", { name: "Đăng nhập", exact: true }).first(), page.getByRole("button", { name: "Xem video" }));
+});
+
 test("reduced: giảm chuyển động → transition ≤ 1 ms", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/login");
@@ -125,11 +148,11 @@ test("selection + color-scheme", async ({ page }) => {
     };
     return {
       sel: getComputedStyle(document.body, "::selection").backgroundColor,
-      soft: probe("background-color", "var(--ep-red-soft)"),
+      selection: probe("background-color", "var(--ep-selection)"),
       scheme: getComputedStyle(document.documentElement).colorScheme,
     };
   });
-  expect(r.sel).toBe(r.soft);
+  expect(r.sel).toBe(r.selection);
   expect(r.scheme).toBe("light");
 });
 

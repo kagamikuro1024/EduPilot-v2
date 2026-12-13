@@ -10,7 +10,7 @@
   background: var(--ep-surface);
   margin-bottom: var(--ep-space-6);
 }
-.dropOver { border-color: var(--ep-red); background: var(--ep-red-soft); }
+.dropOver { border-color: var(--ep-ink); background: var(--ep-surface-subtle); }
 .dropText { display: grid; gap: var(--ep-space-1); }
 .dropTitle { font-weight: 600; }
 .dropHint { font-size: var(--ep-text-label); color: var(--ep-ink-2); }
@@ -20,12 +20,12 @@
 .uploads { display: grid; gap: var(--ep-space-3); margin-bottom: var(--ep-space-6); }
 .upload { display: grid; gap: var(--ep-space-2); padding-bottom: var(--ep-space-3); border-bottom: 1px solid var(--ep-rule); }
 .uploadHead { display: flex; align-items: baseline; justify-content: space-between; gap: var(--ep-space-3); }
-.uploadName { font-weight: 550; }
+.uploadName { font-weight: 500; }
 .bar { height: 4px; border-radius: var(--ep-radius-pill); background: var(--ep-rule); overflow: hidden; }
-.barFill { display: block; height: 100%; background: var(--ep-red); width: 100%; transform: scaleX(var(--p, 0)); transform-origin: left center; transition: transform var(--ep-fast) var(--ep-ease-out); }
+.barFill { display: block; height: 100%; background: var(--ep-ink); width: 100%; transform: scaleX(var(--p, 0)); transform-origin: left center; transition: transform var(--ep-fast) var(--ep-ease-out); }
 
 /* Tên dài xuống dòng theo từ, không ngắt giữa từ (03-AC8). */
-.name { display: block; min-width: 220px; font-weight: 550; line-height: 1.4; overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.name { display: block; min-width: 220px; font-weight: 500; line-height: 1.4; overflow-wrap: break-word; word-break: normal; hyphens: none; }
 .meta { font-size: var(--ep-text-meta); color: var(--ep-ink-3); line-height: 1.4; }
 .flagCell { display: flex; align-items: center; gap: var(--ep-space-2); }
 .locked { font-size: var(--ep-text-meta); color: var(--ep-ink-3); line-height: 1.4; }

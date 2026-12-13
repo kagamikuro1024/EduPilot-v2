@@ -17,7 +17,7 @@
 
 .docTitle {
   font-size: var(--ep-text-section);
-  font-weight: 650;
+  font-weight: 600;
   line-height: 1.35;
   margin: 0;
 }
@@ -30,7 +30,7 @@
 }
 
 .para[data-active="true"] {
-  background: var(--ep-red-soft);
+  background: var(--ep-yellow-soft);
   border-radius: var(--ep-radius-sm);
   box-decoration-break: clone;
   padding: var(--ep-space-2) var(--ep-space-3);
@@ -61,7 +61,7 @@
 
 .totalValue {
   font-size: var(--ep-text-page);
-  font-weight: 680;
+  font-weight: 600;
   font-variant-numeric: tabular-nums;
   line-height: 1.1;
 }
@@ -116,7 +116,7 @@
   min-width: 68px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  font-weight: 650;
+  font-weight: 600;
 }
 
 .stepMax {
@@ -145,9 +145,9 @@
 
 @media (hover: hover) and (pointer: fine) {
   .evidence:hover {
-    border-left-color: var(--ep-red);
+    border-left-color: transparent;
     color: var(--ep-ink);
-    background: var(--ep-surface);
+    background: var(--ep-surface-strong);
   }
 }
 
@@ -195,13 +195,13 @@
 
 /* US-P7-08: câu nghi chèn lệnh (đỏ nhạt, vẫn nằm trong bài) và đoạn bằng chứng đang xem */
 .injected { background: var(--ep-red-soft); color: inherit; }
-.evidenceMark { background: var(--ep-red-soft); color: inherit; }
+.evidenceMark { background: var(--ep-yellow-soft); color: inherit; }
 .evidenceMark[data-fading] { background: transparent; transition: background-color 200ms var(--ep-ease-out); } /* giữ ≈ 1 s rồi mờ 200 ms (US-UX91-15 AC2) */
 .lateRow { display: grid; gap: var(--ep-space-2); }
 .scoreBox { display: inline-flex; align-items: baseline; gap: var(--ep-space-2); }
 .scoreInput { width: 5rem; text-align: right; font-variant-numeric: tabular-nums; }
 .critScore { flex: none; }
-.crit[data-active="true"] { border-left: 2px solid var(--ep-red); padding-left: var(--ep-space-3); }
+.crit[data-active="true"] { background: var(--ep-surface-strong); padding-left: var(--ep-space-3); }
 
 /* US-P7-10: khối phúc khảo ở đầu cột phải */
 .appeal { display: grid; gap: var(--ep-space-3); padding-bottom: var(--ep-space-5); border-bottom: 1px solid var(--ep-rule); }
@@ -215,7 +215,7 @@
 @media (max-width: 719px) {
   .tabs { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ep-space-1); }
   .tabs button { min-height: 44px; border: 1px solid var(--ep-rule); border-radius: var(--ep-radius-sm); background: var(--ep-surface); color: var(--ep-ink-2); font-size: var(--ep-text-label); font-weight: 500; }
-  .tabs button[aria-selected="true"] { border-color: var(--ep-ink); background: var(--ep-ink); color: var(--ep-surface); font-weight: 650; }
+  .tabs button[aria-selected="true"] { border-color: var(--ep-ink); background: var(--ep-ink); color: var(--ep-surface); font-weight: 600; }
   .foot { position: fixed; inset: auto 0 var(--ep-bottom-h) 0; z-index: var(--ep-z-topbar); margin: 0; padding: var(--ep-space-2) var(--ep-space-4); }
   .footText { max-width: none; }
   .panel { padding-bottom: calc(88px + 56px); }

@@ -17,7 +17,7 @@
 }
 .history li:first-child .historyItem { border-top: 0; }
 @media (hover: hover) and (pointer: fine) { .historyItem:hover { background: var(--ep-surface-subtle); } }
-.historyOn { background: var(--ep-surface-subtle); box-shadow: inset 2px 0 0 var(--ep-red); } /* ui-allow: vạch chọn 2px bằng token, không phải bóng */
+.historyOn { background: var(--ep-surface-strong); }
 .historyTitle { font-size: var(--ep-text-label); font-weight: 500; color: var(--ep-ink); line-height: 1.35; overflow-wrap: anywhere; }
 .historyMeta { font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
 
@@ -40,7 +40,7 @@
   border-radius: var(--ep-radius-md);
   max-width: 54ch;
 }
-.caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--ep-red); vertical-align: -2px; animation: blink 1s steps(2, start) infinite; }
+.caret { display: inline-block; width: 2px; height: 1em; margin-left: 2px; background: var(--ep-ink); vertical-align: -2px; animation: blink 1s steps(2, start) infinite; }
 @keyframes blink { to { opacity: 0; } }
 
 .privacy { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ep-space-2); margin: 0; font-size: var(--ep-text-meta); color: var(--ep-ink-2); }
@@ -65,7 +65,7 @@
 }
 @media (hover: hover) and (pointer: fine) { .sourceBtn:hover, .linkBtn:hover { color: var(--ep-ink); } }
 .linkBtn svg { width: 15px; height: 15px; }
-.linkBtn[aria-pressed="true"] { color: var(--ep-red); text-decoration: none; }
+.linkBtn[aria-pressed="true"] { color: var(--ep-ink); text-decoration: none; }
 .sources { list-style: none; margin: 0; padding: 0; display: grid; }
 .sources li { display: grid; gap: var(--ep-space-0_5); padding: var(--ep-space-2) 0; border-top: 1px solid var(--ep-rule); }
 .sources li:last-child { border-bottom: 1px solid var(--ep-rule); }

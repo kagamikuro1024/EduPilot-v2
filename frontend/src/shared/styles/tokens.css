@@ -4,26 +4,32 @@
   --ep-mask-clear: rgb(0 0 0 / 0);
   color-scheme: light;
 
-  --ep-canvas: #FFFFFF; /* nền trang trắng (chủ dự án 14/11, P-107-10): panel tách khỏi nền bằng viền 1 px + bóng tĩnh, không bằng ΔL */
+  --ep-canvas: #FFFFFF;
   --ep-surface: oklch(100% 0 0);
-  --ep-surface-subtle: oklch(97% 0.008 25);
-  --ep-surface-strong: oklch(96% 0.012 25); /* ô nhấn trong panel: 1–3 số liệu / trạng thái */
+  --ep-surface-subtle: #F5F5F5;
+  --ep-surface-strong: #EFEFEF;
   --ep-ink: #231F20; /* đen quy chuẩn ĐHBK (sổ tay 2026, tr. 4) */
-  --ep-ink-2: oklch(40% 0.018 25);
-  --ep-ink-3: oklch(53% 0.014 25); /* hạ từ 58 % xuống 53 % để đạt AA 4,5 : 1; DESIGN.md đã cập nhật (góp ý #25) */
-  --ep-rule: oklch(89% 0.012 25);
+  --ep-ink-2: #4D4D4D;
+  --ep-ink-3: #666666;
+  --ep-rule: #DEDEDE;
+  --ep-control-border: #858585;
   --ep-panel-border: var(--ep-rule);
+  --ep-selection: #DADADA;
 
   --ep-red: #CE1628; /* đỏ quy chuẩn ĐHBK (sổ tay 2026, tr. 4) */
   --ep-red-hover: #A81220;
   --ep-red-soft: #FDEEF0;
+  --ep-primary: var(--ep-red);
+  --ep-primary-hover: var(--ep-red-hover);
+  --ep-on-primary: #FFFFFF;
   --ep-yellow: #F3C108; /* vàng quy chuẩn ĐHBK: điểm nhấn hiếm (chấm, vạch), KHÔNG làm chữ / viền / icon (ui-antipatterns 31) */
   --ep-yellow-soft: #FDF4CF; /* nền nhãn «cần chú ý», chữ --ep-ink */
   --ep-green: oklch(49% 0.13 145);
   --ep-amber: oklch(63% 0.14 75);
+  --ep-amber-text: #8A5A00;
   --ep-blue: #003366; /* xanh đậm thứ cấp ĐHBK (tr. 6) */
 
-  --ep-focus: 0 0 0 2px var(--ep-surface), 0 0 0 4px var(--ep-red);
+  --ep-focus: 0 0 0 2px var(--ep-surface), 0 0 0 4px var(--ep-ink);
 
   --ep-font: "Be Vietnam Pro", "Noto Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
 
@@ -31,9 +37,9 @@
   --ep-text-page: 1.75rem;
   --ep-text-section: 1.25rem;
   --ep-text-item: 1rem;
-  --ep-text-body: .9375rem;
+  --ep-text-body: 1rem;
   --ep-text-label: .875rem;
-  --ep-text-meta: .75rem;
+  --ep-text-meta: .8125rem;
   /* Chữ màn chiếu điểm danh (DESIGN §14.8.1, P-108-8): CHỈ features/attendance/display/ được dùng (ui-antipatterns 32). Theo cạnh ngắn của màn để đọc được từ cuối giảng đường. */
   --ep-text-projector-code: 14vmin;
   --ep-text-projector-count: 8vmin;
@@ -56,7 +62,6 @@
   --ep-radius-sm: 6px;
   --ep-radius-md: 8px;
   --ep-radius-lg: 12px;
-  --ep-radius-panel: 14px; /* chỉ dùng ở shared/ui/Panel.module.css (phép 21 của ui-antipatterns) */
   --ep-radius-pill: 999px;
 
   --ep-sidebar: 216px;
@@ -74,9 +79,7 @@
   --ep-normal: 200ms;
   --ep-slow: 200ms; /* ≤ 200 ms: luật chuyển động của ứng dụng (FEAT-uiux-91 US-04) */
 
-  --ep-shadow-popover: 0 10px 30px rgba(71, 32, 37, .12);
-  --ep-elevation-1: 0 1px 2px rgb(71 32 37 / .05), 0 6px 18px rgb(71 32 37 / .07); /* bóng tĩnh của Panel — chỉ ở Panel.module.css (phép 20) */
-  --ep-shadow-composer: 0 6px 20px rgba(71, 32, 37, .06);
+  --ep-shadow-popover: 0 4px 16px rgb(0 0 0 / .10);
 
   --ep-z-sidebar: 20;
   --ep-z-topbar: 30;
@@ -87,6 +90,6 @@
 * { box-sizing: border-box; }
 html { font-family: var(--ep-font); background: var(--ep-canvas); color: var(--ep-ink); }
 body { margin: 0; background: var(--ep-canvas); font-size: var(--ep-text-body); line-height: 1.6; }
-::selection { background: var(--ep-red-soft); color: var(--ep-ink); }
+::selection { background: var(--ep-selection); color: var(--ep-ink); }
 :focus-visible { outline: none; box-shadow: var(--ep-focus); } /* ui-allow: vòng focus là token, không phải bóng trang trí */
 button, input, select, textarea { font: inherit; }

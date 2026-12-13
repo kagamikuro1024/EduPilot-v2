@@ -16,7 +16,7 @@
 }
 @media (hover: hover) and (pointer: fine) { .row:hover { background: var(--ep-surface-subtle); } }
 .row svg { flex: none; width: 18px; height: 18px; color: var(--ep-ink-3); }
-@media (hover: hover) and (pointer: fine) { .row:hover svg { color: var(--ep-red); } }
+@media (hover: hover) and (pointer: fine) { .row:hover svg { color: var(--ep-ink); } }
 .text { display: grid; gap: var(--ep-space-1); min-width: 0; }
 .who { font-size: var(--ep-text-label); color: var(--ep-ink-2); overflow-wrap: anywhere; }
 .sees { font-size: var(--ep-text-label); color: var(--ep-ink-3); }

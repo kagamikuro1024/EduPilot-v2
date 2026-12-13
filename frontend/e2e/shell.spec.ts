@@ -74,25 +74,15 @@ test("metrics: thanh dưới không che nút cuối nội dung (375)", async ({ 
   expect(r.pad).toBeGreaterThanOrEqual(56);
 });
 
-test("active indicator: vạch đỏ 2px, nền không đỏ, khung vỏ nền đặc", async ({ page, context }) => {
+test("mục đang chọn có nền xám, không vạch; khung vỏ nền đặc", async ({ page, context }) => {
   mockOnly();
   await asDemo(context, "teacher");
   await page.goto("/attendance");
   const cur = page.locator("[data-part=sidebar] a[aria-current=page]");
   await expect(cur).toHaveCount(1);
-  const st = await cur.evaluate((e) => {
-    const b = getComputedStyle(e, "::before");
-    const red = getComputedStyle(document.documentElement).getPropertyValue("--ep-red").trim();
-    const probe = document.createElement("i");
-    probe.style.color = red;
-    document.body.append(probe);
-    const redRgb = getComputedStyle(probe).color;
-    probe.remove();
-    return { width: b.width, bg: b.backgroundColor, redRgb, itemBg: getComputedStyle(e).backgroundColor };
-  });
-  expect(st.width).toBe("2px");
-  expect(st.bg).toBe(st.redRgb);
-  expect(st.itemBg).not.toBe(st.redRgb);
+  const st = await cur.evaluate((e) => ({ bar: getComputedStyle(e, "::before").content, bg: getComputedStyle(e).backgroundColor }));
+  expect(st.bar).toBe("none");
+  expect(await rgbOf(page, st.bg)).toBe(await rgbOf(page, "var(--ep-surface-strong)"));
   const info = await page.evaluate(() => {
     const redProbe = document.createElement("i");
     redProbe.style.color = getComputedStyle(document.documentElement).getPropertyValue("--ep-red");
@@ -540,7 +530,7 @@ test("frame layers: body = canvas; sidebar và thanh trên = surface (đặc) + 
   expect([css.side.filter, css.top.filter].every((f) => f === "none" || f === undefined || f === ""), "không backdrop-filter").toBe(true);
 });
 
-test("nav states: hover / đang chọn = surface-subtle; vạch đỏ 2 px; focus-visible thấy rõ; nhãn nhóm ≥ 4,5 : 1", async ({ page, context }) => {
+test("nav states: hover và đang chọn phân biệt; vòng mực và nhãn nhóm đủ tương phản", async ({ page, context }) => {
   mockOnly();
   await asDemo(context, "teacher");
   await size(page, 1440);
@@ -548,21 +538,20 @@ test("nav states: hover / đang chọn = surface-subtle; vạch đỏ 2 px; focu
   await page.locator("[data-part=sidebar]").waitFor();
   const subtle = await rgbOf(page, "var(--ep-surface-subtle)");
   const cur = page.locator('[data-part=sidebar] a[aria-current="page"]').first();
-  const curCss = await cur.evaluate((e) => { const s = getComputedStyle(e); const b = getComputedStyle(e, "::before"); return { bg: s.backgroundColor, bar: b.width, barBg: b.backgroundColor }; });
-  expect(await rgbOf(page, curCss.bg)).toBe(subtle);
-  expect(curCss.bar).toBe("2px");
-  expect(await rgbOf(page, curCss.barBg)).toBe(await rgbOf(page, "var(--ep-red)"));
+  const curCss = await cur.evaluate((e) => ({ bg: getComputedStyle(e).backgroundColor, bar: getComputedStyle(e, "::before").content }));
+  expect(await rgbOf(page, curCss.bg)).toBe(await rgbOf(page, "var(--ep-surface-strong)"));
+  expect(curCss.bar).toBe("none");
   const other = page.locator('[data-part=sidebar] nav a:not([aria-current="page"])').first();
   await other.hover();
   await page.waitForTimeout(250);
   expect(await rgbOf(page, await other.evaluate((e) => getComputedStyle(e).backgroundColor))).toBe(subtle);
-  // focus bàn phím: vòng có bóng --ep-focus; vòng đỏ ≥ 3 : 1 trên sidebar (surface) và trên canvas
+  // Vòng mực có tương phản ít nhất 3 : 1 trên sidebar và canvas.
   await page.locator("body").click({ position: { x: 700, y: 400 } });
   await page.keyboard.press("Tab");
   for (let i = 0; i < 6 && !(await page.evaluate(() => !!document.activeElement?.closest("[data-part=sidebar]"))); i++) await page.keyboard.press("Tab");
   const ring = await page.evaluate(() => getComputedStyle(document.activeElement!).boxShadow);
   expect(ring, "có vòng focus").not.toBe("none");
-  const tools = await page.evaluate(`(() => { const t = ${COLOR_TOOLS}; const r = { onSurface: t.ratio(t.token("--ep-red"), t.token("--ep-surface")), onCanvas: t.ratio(t.token("--ep-red"), t.token("--ep-canvas")) }; t.done(); return r; })()`) as { onSurface: number; onCanvas: number };
+  const tools = await page.evaluate(`(() => { const t = ${COLOR_TOOLS}; const r = { onSurface: t.ratio(t.token("--ep-ink"), t.token("--ep-surface")), onCanvas: t.ratio(t.token("--ep-ink"), t.token("--ep-canvas")) }; t.done(); return r; })()`) as { onSurface: number; onCanvas: number };
   expect(tools.onSurface).toBeGreaterThanOrEqual(3);
   expect(tools.onCanvas).toBeGreaterThanOrEqual(3);
   const label = await page.evaluate(`(() => { const t = ${COLOR_TOOLS}; const el = document.querySelector("[data-part=sidebar] nav [class*=groupLabel]"); const fg = t.rgb(getComputedStyle(el).color); const bg = t.rgb(getComputedStyle(document.querySelector("[data-part=sidebar]")).backgroundColor); const r = t.ratio(fg, bg); t.done(); return r; })()`) as number;

@@ -6,7 +6,7 @@
   transition: background-color var(--ep-fast) var(--ep-ease-standard);
 }
 @media (hover: hover) and (pointer: fine) { .row:has(a:hover, button.main:hover) { background: var(--ep-surface-subtle); } }
-.selected { background: var(--ep-red-soft); box-shadow: inset 2px 0 0 var(--ep-red); } /* ui-allow: chỉ báo "đang chọn" 2px của DESIGN §2, không phải bóng */
+.selected { background: var(--ep-surface-strong); }
 
 .main {
   flex: 1;
@@ -30,12 +30,13 @@
 .neutral { background: var(--ep-ink-3); }
 
 .text { display: grid; gap: var(--ep-space-1); min-width: 0; }
-.title { font-size: var(--ep-text-item); font-weight: 600; line-height: 1.4; color: var(--ep-ink); }
+.title { font-size: var(--ep-text-item); font-weight: 500; line-height: 1.4; color: var(--ep-ink); }
 .context { font-size: var(--ep-text-label); line-height: 1.5; color: var(--ep-ink-2); }
 .meta { font-size: var(--ep-text-meta); font-weight: 500; color: var(--ep-ink-3); font-variant-numeric: tabular-nums; }
 
 @media (max-width: 719px) {
   .row { flex-wrap: wrap; gap: 0; }
+  .compact > .row .main { padding-block: var(--ep-space-3); }
   .action { width: 100%; padding: 0 var(--ep-space-2) var(--ep-space-4) calc(7px + var(--ep-space-6)); }
   .row.inline { flex-wrap: nowrap; gap: var(--ep-space-2); }
   .row.inline .action { width: auto; padding: 0 var(--ep-space-2) 0 0; }
