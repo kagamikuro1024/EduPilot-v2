@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { BASE_URL } from "./support/env";
 import { asJwt } from "./support/session";
+import { view as threadView } from "./support/thread-fixtures";
 
 const cors = { "Access-Control-Allow-Origin": BASE_URL, "Access-Control-Allow-Credentials": "true", Vary: "Origin" };
 const json = (body: unknown) => ({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
@@ -30,8 +31,20 @@ for (const [name, cs] of [["ngoài mô phỏng", [KC, MOCKED]], ["761987", [MOCK
     await expect(page.locator("[data-ep-header-meta]")).toHaveCount(0);
   });
 
-const STAFF_ROUTES = [["/threads", "Hỏi đáp công khai"], ["/threads/th-1", "Hỏi đáp công khai"], ["/documents", "Tài liệu"], ["/calendar", "Lịch"], ["/analytics", "Số liệu lớp học"]] as const;
-const STUDENT_ROUTES = [["/threads", "Hỏi đáp công khai"], ["/calendar", "Lịch"], ["/chat", "Chat riêng"], ["/library", "Thư viện"], ["/assignments", "Bài tập"]] as const;
+const STAFF_ROUTES = [
+  ["/threads", "Hỏi đáp công khai", "threads"],
+  ["/threads/th-1", "Hỏi đáp công khai", "threads/th-1", threadView()],
+  ["/documents", "Tài liệu", "documents"],
+  ["/calendar", "Lịch", "calendar"],
+  ["/analytics", "Số liệu lớp học", "analytics/exams/overview", { items: [], exams: [], submissions: 0, pass_rate: null, mean: null, median: null, distribution: null }],
+] as const;
+const STUDENT_ROUTES = [
+  ["/threads", "Hỏi đáp công khai", "threads"],
+  ["/calendar", "Lịch", "calendar"],
+  ["/chat", "Chat riêng", "chat/sessions"],
+  ["/library", "Thư viện", "library"],
+  ["/assignments", "Bài tập", "assignments"],
+] as const;
 
 /** Không chữ nào của dữ liệu mô phỏng trên trang. */
 async function noMock(page: Page, route: string) {
@@ -73,30 +86,57 @@ test("Bài tập của sinh viên chưa vào lớp vẫn dẫn tới Tham gia l�
   expect(assignmentRequests).toEqual([]);
 });
 
-for (const [role, routes] of [["TEACHER", STAFF_ROUTES], ["STUDENT", STUDENT_ROUTES]] as const)
-  test(`/me/courses lỗi 503 (${role}): báo lỗi có «Thử lại», không dữ liệu mô phỏng; thử lại được thì vào màn thật`, async ({ page }) => {
-    let down = true;
-    await asJwt(page, role);
-    await page.route("**/api/v1/me/courses**", (r) => down
-      ? r.fulfill({ status: 503, contentType: "application/json", headers: cors, body: JSON.stringify({ code: "NOT_READY", message: "m", trace_id: "a".repeat(32) }) })
-      : r.fulfill(json({ items: [{ course: KC, role_in_course: role, enrollment_status: "ACTIVE" }], next_cursor: null })));
-    await page.route("**/api/v1/notifications**", (r) => r.fulfill(json({ items: [], next_cursor: null, unread_count: 0 })));
-    if (role === "STUDENT") {
-      await page.route("**/api/v1/courses/*/assignments**", (r) => r.fulfill(json({ items: [], next_cursor: null })));
-    }
-    for (const [route, title] of routes) {
-      down = true;
+for (const [role, routes] of [["TEACHER", STAFF_ROUTES], ["STUDENT", STUDENT_ROUTES]] as const) {
+  for (const [route, title, endpoint, response] of routes) {
+    test(`${route} (${role}): chờ lớp, thử lại 503 rồi gọi API đúng lớp`, async ({ page }, info) => {
+      await page.setViewportSize({ width: info.project.name === "mobile" ? 375 : 1440, height: 900 });
+      let down = true;
+      const first = Promise.withResolvers<void>();
+      const started = Promise.withResolvers<void>();
+      await asJwt(page, role);
+      await page.route("**/api/v1/me/courses**", async (r) => {
+        started.resolve();
+        await first.promise;
+        return down
+          ? r.fulfill({ ...json({ code: "NOT_READY", message: "m", trace_id: "a".repeat(32) }), status: 503 })
+          : r.fulfill(json({ items: [{ course: KC, role_in_course: role, enrollment_status: "ACTIVE" }], next_cursor: null }));
+      });
+      await page.route("**/api/v1/notifications**", (r) => r.fulfill(json({ items: [], next_cursor: null, unread_count: 0 })));
+      const calls: Array<string | null> = [];
+      await page.route((u) => u.pathname.startsWith("/api/v1/") && u.pathname.endsWith(`/${endpoint}`), (r) => {
+        const u = new URL(r.request().url());
+        const course = endpoint === "chat/sessions" ? u.searchParams.get("course_id") : u.pathname.split("/")[4];
+        calls.push(course);
+        return r.fulfill(course === KC.id ? json(response ?? { items: [], next_cursor: null }) : { ...json({ code: "NOT_FOUND" }), status: 404 });
+      });
       await page.goto(route);
-      await expect(page.getByRole("button", { name: "Thử lại" }), route).toBeVisible({ timeout: 20_000 });
-      await expect(page.getByRole("heading", { name: title, level: 1 }), route).toBeVisible();
-      await expect(page.getByRole("button", { name: "Chọn lớp", exact: true }), route).toBeVisible();
+      await started.promise;
+      const main = page.getByRole("main");
+      const titleHeading = main.getByRole("heading", { name: title, level: 1 });
+      const empty = main.getByText(/^(Bạn chưa vào lớp nào|Chưa có lớp nào|Chọn một lớp để xem)$/);
+      try {
+        await expect(titleHeading).toBeVisible();
+        await expect(main.getByRole("group", { name: "Đang tải danh sách lớp" })).toBeVisible();
+        await expect(empty).toHaveCount(0);
+        expect(calls).toEqual([]);
+      } finally {
+        first.resolve();
+      }
+      await expect(main.getByRole("button", { name: "Thử lại" })).toBeVisible({ timeout: 20_000 });
+      await expect(titleHeading).toBeVisible();
+      await expect(page.getByRole("button", { name: "Chọn lớp", exact: true })).toBeVisible();
+      await expect(empty).toHaveCount(0);
       await noMock(page, route);
-    }
-    down = false;
-    await page.getByRole("button", { name: "Thử lại" }).click();
-    await expect(page.getByRole("button", { name: /^Chọn lớp, đang xem KC106/ })).toBeVisible();
-    if (role === "STUDENT") await expect(page.getByText("Chưa có bài tập")).toBeVisible();
-  });
+      expect(calls).toEqual([]);
+      down = false;
+      await main.getByRole("button", { name: "Thử lại" }).click();
+      await expect(page.getByRole("button", { name: /^Chọn lớp, đang xem KC106/ })).toBeVisible();
+      await expect.poll(() => calls).not.toHaveLength(0);
+      expect(new Set(calls)).toEqual(new Set([KC.id]));
+      if (endpoint === "assignments") await expect(main.getByText("Chưa có bài tập", { exact: true })).toBeVisible();
+    });
+  }
+}
 
 test("quản trị: thanh trên chỉ ghi «Toàn hệ thống»", async ({ page }) => {
   await asJwt(page, "ADMIN");
