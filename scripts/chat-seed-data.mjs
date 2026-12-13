@@ -121,7 +121,7 @@ export function chatQuestionsLop2() {
  * Thread lớp 1: `want` là quyết định của Staff mong muốn trên bài AI (pending = để chờ; skip = câu ngoài tài liệu, AI không trả lời được).
  * Vì sao thread "có tài liệu" lấy chữ từ đoạn tài liệu (`doc`): ở `LLM_PROVIDER=fake` vectơ nhúng là băm của chuỗi (không có ngữ nghĩa), nên câu hỏi
  * tự nhiên LUÔN cho cosine < RAG_SIM_FLOOR (0,25) → AI bỏ qua. Thread có `title\nbody` đúng bằng chữ của một đoạn thì cosine = 1 → AI trả lời (xác định, tái lập được).
- * Seed chọn lần lượt các đoạn chưa dùng (theo thứ tự) có ≥ 2 dòng và qua tường lửa PII; tiêu đề = dòng đầu, nội dung = phần còn lại.
+ * Seed chọn lần lượt các đoạn chưa dùng (theo thứ tự) mà chữ làm sạch vẫn trùng nguyên văn đoạn gốc và qua tường lửa PII (`threadCandidate`); hết đoạn thì lấy từ "Quy chế học vụ".
  */
 export const THREADS_1 = [
   { k: "sv.gioi", doc: "Network Security Threats", week: 3, want: "pending" },
@@ -138,7 +138,7 @@ export const THREADS_1 = [
   { k: "sv13", title: "Lịch thi đấu giải bóng đá cuối tuần này", body: "Ai biết lịch thi đấu thì chia sẻ giúp em.", week: null, want: "skip" },
 ];
 
-/** Thread lớp 2 (ba thread, không ép trạng thái; tài liệu dùng chung từ lớp 1). */
+/** Thread lớp 2 (ba thread AI đều trả lời, không ép quyết định của Staff; tài liệu dùng chung từ lớp 1). */
 export const THREADS_2 = [
   { k: "sv31", doc: "Network Security Threats", week: 3 },
   { k: "sv32", doc: "Network Security Threats", week: 3 },

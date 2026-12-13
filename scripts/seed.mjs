@@ -7,7 +7,7 @@
 // Biến: API_URL (https://localhost/api/v1), MAILPIT_URL (http://localhost:8025), SEED_DEFAULT_PASSWORD, SEED_RNG (20261029),
 //       SEED_BASE_DATE (hôm nay, YYYY-MM-DD), SEED_ADMIN_CMD (mặc định: docker compose exec gateway /gateway admin create; bước 15–16 dùng cùng tiền tố, bỏ `create`).
 // Idempotent: mỗi bước kiểm trạng thái trước khi làm; chạy lại không tạo bản ghi / thư mới.
-import { cleanThreadBody, cleanThreadTitle, stripDoclingComments } from "./seed-chunk-text.mjs";
+import { threadCandidate } from "./seed-chunk-text.mjs";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
@@ -1008,26 +1008,23 @@ async function waitThreadAI(course, tid, token) {
   }
 }
 
-/** Chọn đoạn tài liệu làm thread (xem THREADS_1): đoạn kế tiếp chưa dùng có ≥ 2 dòng, dòng đầu 15–180 ký tự, tổng ≤ 3000, không có chuỗi 8 chữ số, qua precheck PII của chính tác giả. */
+/** Tài liệu dự phòng khi tài liệu trong kế hoạch hết đoạn dùng được (chữ OCR khác nhau giữa các máy). */
+const THREAD_FALLBACK_DOC = "Quy chế học vụ";
+
+/** Chọn đoạn tài liệu làm thread (xem THREADS_1): đoạn đầu tiên có tiêu đề chưa dùng, trùng nguyên văn chuỗi đã nhúng (`threadCandidate`) và qua precheck PII của chính tác giả. */
 async function threadFromChunk(course, docTitle, week, authorToken, token, taken) {
   const docs = await listAll(`/courses/${course}/documents`, token);
-  const doc = docs.find((d) => d.title === docTitle);
-  if (!doc) throw new Error(`Không thấy tài liệu "${docTitle}" ở lớp ${course}`);
-  const ok = [];
-  // Chuỗi nhúng của đoạn là `heading + "\n" + text` (ingest.EmbedInput) và của thread là `title + "\n" + body` ⇒ title = heading, body = text (đoạn không có tiêu đề: dòng đầu / phần còn lại).
-  for (const c of await listAll(`/courses/${course}/documents/${doc.id}/chunks`, token)) {
-    let title, body;
-    const heading = c.heading ? stripDoclingComments(c.heading) : "", text = stripDoclingComments(c.text); // chú thích docling (formula-not-decoded…) không vào bài mẫu
-    if (heading && /\p{L}{3}/u.test(heading)) [title, body] = [heading, text];
-    else [title, ...body] = text.split("\n"), (body = body.join("\n"));
-    title = cleanThreadTitle(title ?? ""), body = cleanThreadBody(body ?? ""); // «· Phreaker», «– ý»: ký tự đầu dòng dán từ PDF không vào bài mẫu
-    if (!body || title.length < 8 || title.length > 180 || body.length < 40 || body.length > 3000 || /\d{8}/.test(`${title}${body}`) || taken.has(title)) continue;
-    const pre = await call("POST", `/courses/${course}/threads/precheck`, { token: authorToken, json: { title, body }, ok: [200, 422] });
-    if (pre.status === 200 && pre.body.allowed) ok.push({ title, body, week });
-    if (ok.length > 0) break;
+  for (const wanted of new Set([docTitle, THREAD_FALLBACK_DOC])) {
+    const doc = docs.find((d) => d.title === wanted);
+    if (!doc) throw new Error(`Không thấy tài liệu "${wanted}" ở lớp ${course}`);
+    for (const c of await listAll(`/courses/${course}/documents/${doc.id}/chunks`, token)) {
+      const th = threadCandidate(c);
+      if (!th || taken.has(th.title)) continue;
+      const pre = await call("POST", `/courses/${course}/threads/precheck`, { token: authorToken, json: th, ok: [200, 422] });
+      if (pre.status === 200 && pre.body.allowed) return { ...th, week };
+    }
   }
-  if (ok.length === 0) throw new Error(`Tài liệu "${docTitle}" hết đoạn hợp lệ làm thread (≥ 2 dòng, qua tường lửa PII, chưa dùng)`);
-  return ok[0];
+  throw new Error(`Tài liệu "${docTitle}" và "${THREAD_FALLBACK_DOC}" hết đoạn hợp lệ làm thread (trùng nguyên văn đoạn gốc, qua tường lửa PII, chưa dùng)`);
 }
 
 async function seedThreads(course, plan, token) {
@@ -1056,21 +1053,24 @@ async function step13Threads() {
   step(13, "Thread lớp 761987 (12) và 761988 (3), đủ trạng thái bài AI…");
   const t = ctx.tokens.teacher;
   const c1 = ctx.ids["761987"], c2 = ctx.ids["761988"];
-  const made1 = await seedThreads(c1, THREADS_1, t);
-  await seedThreads(c2, THREADS_2, t);
+  const made = [
+    ...(await seedThreads(c1, THREADS_1, t)).map((m) => ({ ...m, code: "761987", course: c1 })),
+    ...(await seedThreads(c2, THREADS_2, t)).map((m) => ({ ...m, code: "761988", course: c2 })),
+  ];
   const warn = [];
-  for (const { th, id } of made1) {
-    const { thread, ai } = await waitThreadAI(c1, id, t);
+  for (const { th, id, code, course } of made) {
+    const { thread, ai } = await waitThreadAI(course, id, t);
     if (th.want === "skip") {
-      if (thread.ai_state !== "SKIPPED") warn.push(`"${th.title}" đáng lẽ AI bỏ qua nhưng đã trả lời`);
+      if (thread.ai_state === "SKIPPED") console.log(`   Lớp ${code}, "${th.title}": cố ý để AI bỏ qua (câu ngoài tài liệu)`);
+      else warn.push(`lớp ${code}, "${th.title}" đáng lẽ AI bỏ qua nhưng đã trả lời`);
       continue;
     }
     if (!ai) {
-      warn.push(`"${th.title}": AI bỏ qua (${thread.ai_state}) — không áp được quyết định ${th.want}`);
+      warn.push(`lớp ${code}, "${th.title}": AI bỏ qua NGOÀI Ý ĐỒ (${thread.ai_state})${th.want ? `, không áp được quyết định ${th.want}` : ""}`);
       continue;
     }
-    if (ai.verification_state !== "PENDING" || th.want === "pending") continue; // đã quyết ở lần chạy trước, hoặc để chờ
-    const base = `/courses/${c1}/posts/${ai.id}`;
+    if (ai.verification_state !== "PENDING" || !th.want || th.want === "pending") continue; // đã quyết ở lần chạy trước, hoặc để chờ
+    const base = `/courses/${course}/posts/${ai.id}`;
     if (th.want === "verify") await call("POST", `${base}/verify`, { token: t });
     if (th.want === "correct") await call("PUT", `${base}/correct`, { token: t, json: { body: `${ai.body}\n\nBổ sung của giảng viên: xem lại tài liệu tuần ${th.week}.`, version: ai.version } });
     if (th.want === "reject") await call("POST", `${base}/reject`, { token: t });
