@@ -13,9 +13,10 @@ import (
 
 // Giới hạn của một lời gọi Decide (ta tự giới hạn; Google cho nhiều hơn).
 const (
-	maxQuestions = 10
-	maxOptions   = 20
-	maxTextRunes = 600 // chỉ thị / mô tả nhãn: chữ tĩnh trong mã
+	maxQuestions        = 10
+	maxOptions          = 20
+	maxInstructionRunes = 1500 // chỉ thị có thể kèm tên môn và danh mục tài liệu
+	maxOptionRunes      = 600
 )
 
 var idRe = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
@@ -81,16 +82,16 @@ func validDecide(r DecideRequest) error {
 		seen[id] = true
 		switch v := q.(type) {
 		case NoulQ:
-			if strings.TrimSpace(v.Text) == "" || utf8.RuneCountInString(v.Text) > maxTextRunes {
+			if strings.TrimSpace(v.Text) == "" || utf8.RuneCountInString(v.Text) > maxInstructionRunes {
 				return ErrBadRequest
 			}
 		case ChoiceQ:
-			if strings.TrimSpace(v.Text) == "" || utf8.RuneCountInString(v.Text) > maxTextRunes || len(v.Options) < 2 || len(v.Options) > maxOptions {
+			if strings.TrimSpace(v.Text) == "" || utf8.RuneCountInString(v.Text) > maxInstructionRunes || len(v.Options) < 2 || len(v.Options) > maxOptions {
 				return ErrBadRequest
 			}
 			keys := map[string]bool{}
 			for _, o := range v.Options {
-				if !optionKeyRe.MatchString(o.Key) || keys[o.Key] || utf8.RuneCountInString(o.Text) > maxTextRunes {
+				if !optionKeyRe.MatchString(o.Key) || keys[o.Key] || utf8.RuneCountInString(o.Text) > maxOptionRunes {
 					return ErrBadRequest
 				}
 				keys[o.Key] = true

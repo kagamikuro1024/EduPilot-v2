@@ -2,7 +2,11 @@ package llm_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -11,6 +15,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/shopspring/decimal"
+	"github.com/stretchr/testify/require"
 
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/llm/provider"
@@ -264,6 +269,59 @@ func TestDecideValidate(t *testing.T) {
 	if d.calls.Load() != 0 {
 		t.Fatal("không được gọi provider")
 	}
+}
+
+func TestDecideBatchesJevQuestions(t *testing.T) {
+	t.Parallel()
+	type request struct {
+		State     string `json:"state"`
+		Questions map[string]struct {
+			Type         string            `json:"type"`
+			Instructions string            `json:"instructions"`
+			Criteria     map[string]string `json:"criteria"`
+		} `json:"questions"`
+	}
+	wire := make(chan request, 4)
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var req request
+		if r.Method != http.MethodPost || r.URL.Path != "/systemone" || json.NewDecoder(r.Body).Decode(&req) != nil {
+			http.Error(w, "request", http.StatusBadRequest)
+			return
+		}
+		wire <- req
+		_, _ = io.WriteString(w, `{"answers":{"third":{"type":"noul","noul":0.1},"pham_vi":{"type":"noul","noul":0.8},"duong":{"type":"choice","choice":"LICH","probabilities":{"LICH":0.9,"KHAC":0.1},"confidence":0.9}},"usage":{"input_tokens":57}}`)
+	}))
+	t.Cleanup(srv.Close)
+	const model = "jev-1.14.0"
+	g, cap, ctx := decideGW(t, nil, "", func(o *llm.Options) {
+		o.Registry.SetDecide(&llm.Target{ProviderID: "dec", Type: "decision", Model: model, RPM: 150, TPM: 100000,
+			P: provider.NewDecision(provider.DecisionConfig{BaseURL: srv.URL, HTTP: srv.Client()})})
+	})
+	text := strings.Repeat("ạ", 1500)
+	r := req(llm.GateRouting, []llm.Question{
+		llm.NoulQ{ID: "pham_vi", Text: text},
+		llm.ChoiceQ{ID: "duong", Text: "Tra ở đâu?", Options: []llm.Option{{Key: "LICH", Text: "Lịch"}, {Key: "KHAC", Text: "Khác"}}},
+		llm.NoulQ{ID: "third", Text: "Câu hỏi thứ ba"},
+	})
+	got, err := g.Decide(ctx, r)
+	require.NoError(t, err)
+	require.Equal(t, []llm.Answer{
+		llm.NoulA{ID: "pham_vi", Noul: 0.8, Confidence: 0.8},
+		llm.ChoiceA{ID: "duong", Choice: "LICH", Probabilities: map[string]float64{"LICH": 0.9, "KHAC": 0.1}, Confidence: 0.9},
+		llm.NoulA{ID: "third", Noul: 0.1, Confidence: 0.9},
+	}, got.Answers)
+	require.Equal(t, 57, got.Usage.TokensIn)
+	require.Len(t, decRows(t, g, cap), 1)
+	require.Len(t, wire, 1)
+	body := <-wire
+	require.Equal(t, r.Input, body.State)
+	require.Len(t, body.Questions, 3)
+	require.Equal(t, text, body.Questions["pham_vi"].Instructions)
+	require.Equal(t, "Lịch", body.Questions["duong"].Criteria["LICH"])
+	r.Questions[0] = llm.NoulQ{ID: "pham_vi", Text: text + "ạ"}
+	_, err = g.Decide(ctx, r)
+	require.ErrorIs(t, err, llm.ErrBadRequest)
+	require.Empty(t, wire)
 }
 
 // TestDecideInputCeiling: đầu vào bị cắt theo trần cổng sau khi che (Threads 4.000 ký tự).
