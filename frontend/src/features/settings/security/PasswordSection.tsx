@@ -45,7 +45,7 @@ export function PasswordSection() {
 
   return (
     <Section title="Mật khẩu">
-      <form onSubmit={submit} className={s.form} noValidate>
+      <form method="post" onSubmit={submit} className={s.form} noValidate>
         {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
         <Field label="Mật khẩu hiện tại" error={errors.cur}>
           {(id, d) => <PasswordInput id={id} name="current_password" aria-describedby={d} invalid={!!errors.cur} autoComplete="current-password" required value={cur} onChange={(e) => setCur(e.target.value)} />}

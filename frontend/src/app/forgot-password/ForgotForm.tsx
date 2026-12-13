@@ -56,7 +56,7 @@ export function ForgotForm() {
         <p>Nhập email đã đăng ký. Chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu.</p>
       )}
       {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
-      <form onSubmit={submit} className={s.form} noValidate>
+      <form method="post" onSubmit={submit} className={s.form} noValidate>
         <Field label="Email" error={error}>
           {(id, d) => (
             <Input id={id} name="email" aria-describedby={d} invalid={!!error} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />

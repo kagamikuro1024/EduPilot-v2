@@ -210,6 +210,28 @@ test("sau đăng nhập: tải trang THẬT tới đích (trình quản lý mậ
   }
 });
 
+test("gửi form khi JavaScript tắt / chưa chạy: mật khẩu và email không lên URL", async ({ browser }) => {
+  // /login chỉ dựng form sau khi JS chạy (không có form trong HTML máy chủ) ⇒ bật JS rồi gửi form gốc bằng `submit()`, vốn không qua React
+  for (const { path, js } of [{ path: "/login", js: true }, { path: "/register", js: false }, { path: "/forgot-password", js: false }]) {
+    const ctx = await browser.newContext({ javaScriptEnabled: js, baseURL: BASE_URL });
+    const page = await ctx.newPage();
+    await page.route("**/api/v1/auth/refresh", (r) => json(r, 401, err("UNAUTHENTICATED")));
+    await page.goto(path);
+    const form = page.locator("form");
+    await expect(form).toHaveCount(1);
+    await form.locator('input[name="email"]').fill("sv.gioi@edupilot.local");
+    if (path !== "/forgot-password") await form.locator('input[name="password"]').fill("mat-khau-bi-mat-1");
+    const sent = page.waitForRequest((r) => r.isNavigationRequest());
+    await form.evaluate((f) => (f as HTMLFormElement).submit()); // bỏ qua nút đang khoá: không dựa vào nút để giữ kín mật khẩu
+    const req = await sent;
+    expect(req.method(), path).toBe("POST");
+    expect(req.url(), path).toBe(`${BASE_URL}${path}`);
+    await page.waitForLoadState();
+    expect(page.url(), path).not.toContain("?");
+    await ctx.close();
+  }
+});
+
 test("no token in storage: không có JWT / refresh ở storage, cookie; tải lại ⇒ đúng một refresh, không nháy /login", async ({ page }) => {
   const m = await mockAuth(page, { role: "STUDENT", email: "sv.gioi@edupilot.local", refreshDelay: 150 });
   const visited: string[] = [];
@@ -480,6 +502,7 @@ test("reset page: kiểm liên kết khi mở, token rời URL, form hai ô, l�
   const a = page.getByLabel("Mật khẩu mới", { exact: true });
   const b = page.getByLabel("Nhập lại mật khẩu", { exact: true });
   await expect(a).toHaveAttribute("autocomplete", "new-password");
+  await expect(page.locator("form").filter({ has: a })).toHaveAttribute("method", "post");
   await expect(a).toHaveAttribute("type", "password");
   await expect(b).toHaveAttribute("type", "password");
   await expect(page.getByText("Ít nhất 10 ký tự, không phải mật khẩu phổ biến.")).toBeVisible();
@@ -583,6 +606,7 @@ test("settings security: đổi mật khẩu (3 ô, 1 nút primary, lỗi tại 
 
   // đổi mật khẩu
   const cur = page.getByLabel("Mật khẩu hiện tại", { exact: true });
+  await expect(page.locator("form").filter({ has: cur })).toHaveAttribute("method", "post");
   const nw = page.getByLabel("Mật khẩu mới", { exact: true });
   const again = page.getByLabel("Nhập lại mật khẩu mới", { exact: true });
   for (const f of [cur, nw, again]) await expect(f).toHaveAttribute("type", "password");
@@ -877,6 +901,7 @@ test("invite page: xem trước, token rời URL, hai ô mật khẩu, thành c�
   const a = page.getByLabel("Mật khẩu", { exact: true });
   const b = page.getByLabel("Nhập lại mật khẩu", { exact: true });
   await expect(a).toHaveAttribute("autocomplete", "new-password");
+  await expect(page.locator("form").filter({ has: a })).toHaveAttribute("method", "post");
   await expect(a).toHaveAttribute("type", "password");
   await expect(page.getByText("Ít nhất 10 ký tự, không phải mật khẩu phổ biến.")).toBeVisible();
   const submit = page.getByRole("button", { name: "Đặt mật khẩu và vào" });

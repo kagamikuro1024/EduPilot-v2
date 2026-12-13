@@ -80,7 +80,7 @@ export function RegisterForm() {
   return (
     <AuthPanel title="Tạo tài khoản EduPilot">
       {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
-      <form onSubmit={submit} className={s.form} noValidate>
+      <form method="post" onSubmit={submit} className={s.form} noValidate>
         <Field label="Họ và tên" error={errors.full_name}>
           {(id, d) => <Input id={id} name="full_name" aria-describedby={d} invalid={!!errors.full_name} autoComplete="name" required value={fullName} onChange={(e) => setFullName(e.target.value)} />}
         </Field>

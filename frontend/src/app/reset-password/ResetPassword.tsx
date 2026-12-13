@@ -91,7 +91,7 @@ export function ResetPassword() {
   return (
     <AuthPanel title="Đặt mật khẩu mới">
       {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
-      <form onSubmit={submit} className={s.form} noValidate>
+      <form method="post" onSubmit={submit} className={s.form} noValidate>
         <Field label="Mật khẩu mới" helper="Ít nhất 10 ký tự, không phải mật khẩu phổ biến." error={errors.password}>
           {(id, d) => <PasswordInput id={id} name="new_password" aria-describedby={d} invalid={!!errors.password} autoComplete="new-password" required value={pw} onChange={(e) => setPw(e.target.value)} />}
         </Field>
