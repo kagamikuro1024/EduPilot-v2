@@ -91,3 +91,9 @@
 		reverse_proxy frontend:3000
 	}
 }
+
+# Tên phụ (www): chứng chỉ riêng, chuyển hướng vĩnh viễn về tên chính, giữ đường dẫn và query. Không ghi log truy cập (query có thể mang token).
+{$EP_WWW_HOST} {
+	header Strict-Transport-Security "max-age=31536000"
+	redir https://{$EP_HOST}{uri} 301
+}
