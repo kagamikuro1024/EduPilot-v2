@@ -4,8 +4,9 @@ import { Check, ChevronDown, KeyRound, LogOut, Menu as MenuIcon, PanelLeftClose,
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
-import { ROLE_LABEL, SUBJECT, type Role } from "@/mock/core";
+import { ROLE_LABEL, type Role } from "@/mock/core";
 import { ALL_COURSES } from "@/shared/session/cookies";
+import { useDemoMode } from "@/shared/session/CourseGate";
 import { useSession } from "@/shared/session/session";
 import { useEnsureClock, useSimNow } from "@/shared/state/clock";
 import { unsavedCount } from "@/shared/lib/unsavedWork";
@@ -160,8 +161,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const mobileMore = flat.filter((i) => !MOBILE_PRIMARY[role].includes(i.href));
   // Phiên thật: bộ chọn liệt kê lớp THẬT (`/me/courses`); phiên mô phỏng giữ danh sách mô phỏng.
   const realPicked = realCourses?.find((c) => c.id === realCourseId);
-  const courseTitle = !hasCourse ? "Chưa có lớp" : isAll ? "Tất cả lớp của tôi" : realPicked ? `${realPicked.class_code} · ${realPicked.name}` : `${course.code} · ${course.name}`;
-  const canAll = realCourses ? role !== "student" && realCourses.length > 1 : role === "teacher";
+  const courseTitle = !hasCourse ? "Chưa có lớp" : isAll ? "Tất cả lớp của tôi" : realPicked ? `${realPicked.class_code} · ${realPicked.name}` : identity ? null : `${course.code} · ${course.name}`; // null: phiên thật chưa biết lớp
+  const canAll = realCourses ? role !== "student" && realCourses.length > 1 : !identity && role === "teacher";
   const personName = displayName(role, user.name, user.title);
   const scope = useMemo(() => (isAll ? courses.map((c) => c.id) : hasCourse ? [course.id] : []), [isAll, courses, hasCourse, course.id]);
 
@@ -172,9 +173,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // N9: badge tính từ dữ liệu, giảm ngay khi hành động xảy ra; không bao giờ ghi số ở nav.ts.
   // Phiên thật không có vé / bài chấm mô phỏng nên badge luôn 0; chỉ phiên mô phỏng nạp gói tính badge.
   // Không dựng ở lần vẽ phía máy chủ (chưa có phiên ⇒ `realCourseId` null ⇒ trông như mô phỏng): HTML sẽ tham chiếu gói lười và mọi phiên thật tải nó.
-  // Đang tải /me/courses cũng chưa phải mô phỏng.
   const mounted = useSyncExternalStore(subscribeNever, () => true, () => false);
-  const demo = mounted && !realPending && !realCourses && role !== "admin"; // `realCourses` = [] (phiên thật, 0 lớp) KHÔNG phải mô phỏng (DEF-MOB-14); chỉ null (chưa có phiên / tải lớp lỗi) mới là bản mô phỏng
+  const demo = useDemoMode() && mounted;
   const [badges, setBadges] = useState({ inbox: 0, grading: 0 });
 
   // Chuông đọc GET /notifications (làm mới 30 s / khi tab lấy lại focus).
@@ -196,7 +196,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         </Link>
 
         {role === "admin" ? (
-          <p className={s.scope}>Toàn hệ thống · {SUBJECT.code}</p>
+          <p className={s.scope}>Toàn hệ thống</p>
         ) : (
           <Popover
             align="start"
@@ -209,20 +209,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 onClick={p.toggle}
                 aria-expanded={p["aria-expanded"]}
                 aria-haspopup="true"
-                aria-label={realPending ? "Chọn lớp" : `Chọn lớp, đang xem ${courseTitle}`}
-                title={realPending ? undefined : courseTitle}
+                aria-label={realPending || !courseTitle ? "Chọn lớp" : `Chọn lớp, đang xem ${courseTitle}`}
+                title={realPending ? undefined : (courseTitle ?? undefined)}
               >
                 {realPending ? (
                   <span className={s.courseWait} aria-hidden="true" /> // lớp thật chưa tải: không hiện tên lớp mô phỏng rồi đổi (QC L2.10)
-                ) : role === "student" && !hasCourse ? (
-                  <span className={s.courseCode} title="Chưa có lớp">Chưa có lớp</span>
+                ) : !hasCourse || !courseTitle ? (
+                  <span className={s.courseCode}>{courseTitle ?? "Chọn lớp"}</span>
                 ) : isAll ? (
                   <span className={s.courseCode} title="Tất cả lớp của tôi">Tất cả lớp của tôi</span>
                 ) : (
                   <>
                     <span className={`${s.courseCode} ${s.courseId}`} title={realPicked?.class_code ?? course.code}>{realPicked?.class_code ?? course.code}</span>
                     {" "}
-                    <span className={s.courseName} title={courseTitle}>
+                    <span className={s.courseName} title={courseTitle ?? undefined}>
                       · {realPicked?.name ?? course.name}
                     </span>
                   </>
@@ -233,7 +233,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
           >
             {(close) => (
               <div className={s.coursePanel}>
-                {narrow && <p className={s.courseCurrent}>{role === "student" && !hasCourse ? "Chưa có lớp" : isAll ? "Tất cả lớp của tôi" : courseTitle}</p>}
+                {narrow && courseTitle && <p className={s.courseCurrent}>{courseTitle}</p>}
                 <p className={s.panelLabel}>{role === "student" ? "Lớp của bạn" : "Lớp bạn phụ trách"}</p>
                 <MenuList
                   onPicked={close}

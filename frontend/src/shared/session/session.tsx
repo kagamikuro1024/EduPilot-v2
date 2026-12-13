@@ -25,10 +25,13 @@ type Session = {
   isAll: boolean;
   /** false với SV chưa vào lớp nào (D) */
   hasCourse: boolean;
-  /** lớp THẬT (`GET /me/courses`, chỉ ACTIVE) của phiên `jwt`; null khi phiên mô phỏng hoặc chưa tải được — khi đó dùng `courses` mô phỏng */
+  /** lớp THẬT (`GET /me/courses`, chỉ ACTIVE) của phiên `jwt`; null khi phiên mô phỏng hoặc chưa tải được */
   realCourses: RealCourse[] | null;
-  /** phiên thật đang tải `GET /me/courses` (chưa lỗi): màn có hai bản (thật / mô phỏng) chưa dựng bản nào — không nháy dữ liệu mô phỏng, không nạp cả hai bản (ngân sách JS mỗi route). Lỗi tải → false → bản mô phỏng như đã mô tả ở `realCourses` */
+  /** phiên thật đang tải `GET /me/courses` (chưa lỗi): màn có hai bản (thật / mô phỏng) chưa dựng bản nào — không nháy dữ liệu mô phỏng, không nạp cả hai bản (ngân sách JS mỗi route). Lỗi tải → false, xem `coursesError` */
   realPending: boolean;
+  /** lỗi của `GET /me/courses` khi chưa có dữ liệu nào; `reloadCourses` = «Thử lại» */
+  coursesError: unknown;
+  reloadCourses: () => void;
   /** id lớp thật đang chọn, hoặc "all"; null khi `realCourses` là null */
   realCourseId: string | null;
   setCourse: (id: string) => void;
@@ -66,6 +69,7 @@ export function SessionProvider({
   const [pickedCourseId, setJwtCourseId] = useState<string | null>(null); // id lớp thật hoặc "all"; null = chưa chọn trong phiên này → localStorage, rồi lớp đầu
   const wantedCourse = useSearchParams().get("course"); // ?course= thắng ngay lần vẽ đầu (QC L2.10); useCourseDeepLink ghi nhớ rồi bỏ tham số sau
   const mine = useMyCourses(!!identity);
+  const reload = mine.refetch;
   const real = useMemo(() => (identity && mine.data ? mine.data.filter((c) => c.enrollment_status === "ACTIVE") : null), [identity, mine.data]);
   // lớp ARCHIVED còn trong danh sách nhưng không được nhớ / làm lớp mặc định (US-UX91-06 AC3, P-91-9)
   const live = useMemo(() => (real ? real.filter((c) => c.status === "ACTIVE") : null), [real]);
@@ -100,6 +104,7 @@ export function SessionProvider({
     let course: Course;
     let isAll: boolean;
     let realCourseId: string | null = null;
+    const unknown = !!identity && !real && role !== "admin"; // đang tải / lỗi: chưa biết có lớp nào, không mượn lớp mô phỏng
     if (identity && real && role !== "admin") {
       const stored = readStoredCourse(); // chỉ chạy ở client sau khi có phiên thật (identity ≠ null)
       const jwtCourseId = pickedCourseId ?? (wantedCourse && real.some((c) => c.id === wantedCourse) ? wantedCourse : null) ?? (stored === ALL_COURSES || live?.some((c) => c.id === stored) ? stored : null);
@@ -110,6 +115,10 @@ export function SessionProvider({
       isAll = pick === ALL_COURSES;
       const chosen = real.find((c) => c.id === pick);
       course = chosen ? mockCourseFor(chosen) : (courses[0] ?? COURSES[0]);
+    } else if (unknown) {
+      courses = [];
+      isAll = false;
+      course = COURSES[0]; // chỉ để đủ kiểu: phiên thật không hiện `course`
     } else {
       // TA chỉ phụ trách lớp 1 (SRS 4.1); GV phụ trách cả hai; Admin thấy tất cả.
       const courseId = COURSE_1;
@@ -119,10 +128,11 @@ export function SessionProvider({
       course = courses.find((c) => c.id === courseId) ?? courses[0] ?? COURSES[0];
     }
     return {
-      role, user, studentId: role === "student" ? student.id : undefined, course, courses, isAll, hasCourse: courses.length > 0, realCourses: identity ? real : null, realPending: !!identity && role !== "admin" && (mine.isPending || (needFirst && first.isPending)), realCourseId,
+      role, user, studentId: role === "student" ? student.id : undefined, course, courses, isAll, hasCourse: unknown || courses.length > 0, realCourses: identity ? real : null, realPending: !!identity && role !== "admin" && (mine.isPending || (needFirst && first.isPending)), realCourseId,
+      coursesError: unknown && mine.isError ? mine.error : null, reloadCourses: () => void reload(),
       setCourse, identity, logout,
     };
-  }, [identity, fullName, pickedCourseId, wantedCourse, real, live, mine.isPending, needFirst, first.isPending, firstId, members, setCourse, logout]);
+  }, [identity, fullName, pickedCourseId, wantedCourse, real, live, mine.isPending, mine.isError, mine.error, reload, needFirst, first.isPending, firstId, members, setCourse, logout]);
 
   // lớp đã nhớ không còn trong danh sách lớp của tôi (id lạ, bị xoá lớp): bỏ giá trị, dùng lớp mặc định (US-UX91-06 AC3)
   useEffect(() => {
