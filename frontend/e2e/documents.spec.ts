@@ -324,6 +324,76 @@ test("patch: lạc quan trên đúng ID; Hoàn tác dùng version trong ACK kể
   ]);
 });
 
+for (const mode of ["visibility", "answer-key", "newer-get"] as const) {
+  test(`Undo 500 ${mode}: giữ ACK chưa có trong GET; GET mới hơn không bị kéo lùi`, async ({ page, context }) => {
+    const typeChange = mode === "answer-key";
+    const newer = mode === "newer-get";
+    const after = doc({ ...(typeChange ? { type: "ANSWER_KEY" as const } : {}), version: 2, visible_to_students: false });
+    const v3 = doc({ type: "EXAM_PAPER", version: 3, visible_to_students: false });
+    let forward = false;
+    let undoAttempts = 0;
+    let releaseRead!: () => void;
+    const holdRead = new Promise<void>((ok) => { releaseRead = ok; });
+    let finishUndo!: () => void;
+    const holdUndo = new Promise<void>((ok) => { finishUndo = ok; });
+    const calls = await open(page, context, {
+      [`GET ${D}`]: async (r) => {
+        if (forward) await holdRead;
+        return r.fulfill(list([forward && newer ? v3 : doc()]));
+      },
+      [`PATCH ${D}/${DID}`]: async (r) => {
+        const body = r.request().postDataJSON() as { version: number };
+        if (body.version === 1) {
+          forward = true;
+          return r.fulfill(json(after));
+        }
+        if (++undoAttempts === 1) {
+          if (newer) await holdUndo;
+          return r.fulfill(err(500, "INTERNAL"));
+        }
+        return r.fulfill(json(doc({ version: 3 })));
+      },
+    });
+    const cells = docRow(page, DID).getByRole("cell");
+    await docMenu(page, DID).click();
+    if (typeChange) {
+      await menuItem(page, "Đổi loại").press("ArrowRight");
+      await page.getByRole("menuitemradio", { name: "Đáp án", exact: true }).press("Enter");
+      await expect(cells.nth(1)).toHaveText("Đáp án");
+    } else {
+      await menuItem(page, "Ẩn với sinh viên").click();
+    }
+    await expect(cells.nth(4)).toHaveText("Ẩn");
+    await page.getByRole("button", { name: "Hoàn tác", exact: true }).click();
+    if (newer) {
+      await expect(cells.nth(4)).toHaveText("Hiện");
+      releaseRead();
+      await expect(cells.nth(1)).toHaveText("Đề tham khảo");
+      await expect(cells.nth(4)).toHaveText("Ẩn");
+      finishUndo();
+    }
+    await expect(page.getByText("Chưa lưu được.", { exact: true })).toBeVisible();
+    await expect(cells.nth(4)).toHaveText("Ẩn");
+    if (typeChange) await expect(cells.nth(1)).toHaveText("Đáp án");
+    if (newer) await expect(cells.nth(1)).toHaveText("Đề tham khảo");
+
+    const reverse = { ...(typeChange ? { type: "LECTURE" } : {}), visible_to_students: true, version: 2 };
+    const sent = () => calls.filter(c => c.method === "PATCH").map(c => [c.path, JSON.parse(c.body)]);
+    expect(sent()).toEqual([
+      [`${D}/${DID}`, typeChange ? { type: "ANSWER_KEY", version: 1 } : { visible_to_students: false, version: 1 }],
+      [`${D}/${DID}`, reverse],
+    ]);
+    if (!newer) {
+      await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+      await expect(cells.nth(4)).toHaveText("Hiện");
+      await expect(cells.nth(1)).toHaveText("Bài giảng");
+      await expect(page.getByText("Chưa lưu được.", { exact: true })).toHaveCount(0);
+      expect(sent().slice(1)).toEqual([[`${D}/${DID}`, reverse], [`${D}/${DID}`, reverse]]);
+      releaseRead();
+    }
+  });
+}
+
 test("patch 500: hoàn nguyên đúng hàng; Thử lại gửi đúng thay đổi/version", async ({ page, context }) => {
   let attempts = 0;
   const calls = await open(page, context, {

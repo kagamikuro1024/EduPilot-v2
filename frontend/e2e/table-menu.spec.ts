@@ -4,7 +4,7 @@ import { asDemo } from "./support/session";
 import { mockAdminApi } from "./support/staffMock";
 
 const routes = [
-  { path: "/documents", role: "teacher", trigger: "Thao tác với Quy chế học vụ", items: ["Lập chỉ mục lại", "Xoá"], confirm: "Xoá Quy chế học vụ?" },
+  { path: "/documents", role: "teacher", trigger: "Thao tác với Quy chế học vụ", items: ["Đổi loại", "Ngừng dùng cho Trợ lý AI", "Ẩn với sinh viên", "Lập chỉ mục lại", "Xoá"], confirm: "Xoá Quy chế học vụ?" },
   { path: "/admin/users", role: "admin", trigger: "Thao tác cho Lê Thu Hà", items: ["Khoá tài khoản"] },
   { path: "/admin/courses", role: "admin", trigger: "Hành động cho lớp 761987", items: ["Sửa", "Gán lại", "Lưu trữ lớp"], confirm: "Lưu trữ lớp 761987?" },
 ] as const;

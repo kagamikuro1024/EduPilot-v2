@@ -103,19 +103,22 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
     if (saving.current.has(d.id)) return;
     saving.current.add(d.id);
     const applied = change.type === "ANSWER_KEY" ? { ...change, visible_to_students: false } : change;
-    const before = Object.fromEntries(Object.keys(applied).map((k) => [k, d[k as keyof DocChange]])) as DocChange;
-    const previous = patched[d.id];
+    const { type, use_for_rag, visible_to_students, updated_at, version } = d;
+    const snapshot = { value: { type, use_for_rag, visible_to_students, updated_at }, version };
     setFailed(null);
     if (undoable) undo.clear();
-    setPatched((p) => ({ ...p, [d.id]: { value: { ...(previous?.version === d.version ? previous.value : {}), ...applied }, version: d.version, pending: true } }));
+    setPatched((p) => ({ ...p, [d.id]: { ...snapshot, value: { ...snapshot.value, ...applied }, pending: true } }));
     try {
       const { data } = await apiClient.patch<DocRow>(`/courses/${courseId}/documents/${d.id}`, { ...change, version: d.version });
       const { type, use_for_rag, visible_to_students, updated_at, version } = data;
       setPatched((p) => ({ ...p, [d.id]: { value: { type, use_for_rag, visible_to_students, updated_at }, version } }));
-      if (undoable) undo.push(`Đã đổi ${label}`, () => void patch({ ...d, ...data }, before, label, false));
+      if (undoable) {
+        const before = Object.fromEntries(Object.keys(applied).map((k) => [k, d[k as keyof DocChange]])) as DocChange;
+        undo.push(`Đã đổi ${label}`, () => void patch({ ...d, ...data }, before, label, false));
+      }
       refresh();
     } catch (e) {
-      setPatched((p) => ({ ...p, [d.id]: previous }));
+      setPatched((p) => ({ ...p, [d.id]: snapshot }));
       setFailed(e instanceof ApiError && e.code === "VERSION_CONFLICT" ? { text: "Có người vừa đổi tài liệu này. Tải lại để xem bản mới." } : { text: "Chưa lưu được.", retry: () => void patch(d, change, label, undoable) });
     } finally {
       saving.current.delete(d.id);
