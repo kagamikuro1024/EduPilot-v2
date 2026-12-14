@@ -15,52 +15,155 @@ async function open(page: Page, handler: Parameters<Page["route"]>[1]) {
   await page.goto("/admin/audit");
 }
 
-test("bảng nhật ký: cột, người / hệ thống, khoá đổi, mục «Nhật ký» ở menu, không dòng giải thích (AC10)", async ({ page }, info) => {
+test("nhật ký: cột, người / hệ thống, mục đã đổi, «Nhật ký» ở menu, không dòng giải thích (AC10)", async ({ page }, info) => {
   await open(page, (r) => r.fulfill(json(200, { items: [row(1), row(2, { actor_id: null, actor_name: null, actor_role: null, entity: "mail_outbox", action: "DEAD", changed_fields: [] })], next_cursor: null })));
   await expect(page.getByRole("heading", { name: "Nhật ký", level: 1 })).toBeVisible();
-  const table = page.getByRole("table", { name: /Nhật ký kiểm toán/ });
-  for (const h of ["Thời điểm", "Người", "Thực thể", "Hành động", "Khoá đổi"]) await expect(table.getByRole("columnheader", { name: h })).toBeVisible();
-  await expect(table.getByText("Quản Trị Viên · Quản trị")).toBeVisible();
-  await expect(table.getByText("Hệ thống")).toBeVisible();
-  await expect(table.getByText("reason")).toBeVisible();
-  if (info.project.name === "desktop") await expect(page.locator("[data-part=sidebar]").getByRole("link", { name: "Nhật ký" })).toBeVisible();
+  const desktop = info.project.name === "desktop";
+  const audit = page.getByRole(desktop ? "table" : "list", { name: /Nhật ký kiểm toán/ });
+  if (desktop) {
+    for (const h of ["Thời điểm", "Người", "Đối tượng", "Việc", "Mục đã đổi"]) await expect(audit.getByRole("columnheader", { name: h })).toBeVisible();
+    await expect(page.locator("[data-part=sidebar]").getByRole("link", { name: "Nhật ký" })).toBeVisible();
+  }
+  await expect(audit.getByText("Quản Trị Viên · Quản trị")).toBeVisible();
+  await expect(audit.getByText("Hệ thống")).toBeVisible();
+  await expect(audit.getByText("lý do")).toBeVisible();
+  await expect(audit.getByText("Yêu cầu AI")).toBeVisible();
+  await expect(audit.getByText("Xem", { exact: desktop })).toBeVisible();
+  await expect(audit.locator("code").filter({ hasText: "mail_outbox" })).toBeVisible();
+  await expect(audit.locator("code").filter({ hasText: "DEAD" })).toBeVisible();
+  await expect(audit.getByRole("button", { name: "Thêm hành động cho Hệ thống" })).toHaveCount(0);
 });
 
-test("lọc gửi đúng tham số; entity sai mẫu báo tại ô và không gọi API (AC1, AC10)", async ({ page }) => {
-  const urls: string[] = [];
+test("lọc gửi đúng một entity và đúng actor_id, không gõ mã (AC1, AC10)", async ({ page }, info) => {
+  const urls: URLSearchParams[] = [];
   await open(page, (r) => {
-    urls.push(r.request().url());
+    urls.push(new URL(r.request().url()).searchParams);
     return r.fulfill(json(200, { items: [row(1)], next_cursor: null }));
   });
-  await expect(page.getByRole("table")).toBeVisible();
-  await page.getByLabel("Thực thể").fill("llm_request");
-  await expect.poll(() => urls.some((u) => u.includes("entity=llm_request"))).toBe(true);
-  const n = urls.length;
-  await page.getByLabel("Thực thể").fill("Bad-Entity");
-  await expect(page.getByText("Chữ thường, số, gạch dưới")).toBeVisible();
-  await page.waitForTimeout(700);
-  expect(urls.length).toBe(n);
-  await page.getByLabel("Thực thể").fill("");
-  // lọc theo người: bấm tên ở một dòng (không bắt gõ mã); chip «Người: …» + nút bỏ lọc (TC-14-82)
+  const audit = page.getByRole(info.project.name === "desktop" ? "table" : "list", { name: /Nhật ký kiểm toán/ });
+  await expect(audit).toBeVisible();
+  const entity = page.getByLabel("Đối tượng", { exact: true });
+  await expect(entity.locator("optgroup")).toHaveCount(11);
+  await expect(entity.locator("option").first()).toHaveText("Mọi đối tượng");
+  await expect(entity.locator('optgroup[label="Lớp học"] option[value="calendar_event"]')).toHaveText("Sự kiện lịch");
+  await expect(entity.locator('optgroup[label="AI"] option[value="grading_regression_cases"]')).toHaveText("Ca kiểm thử hồi quy");
+  await entity.selectOption({ label: "Yêu cầu AI" });
+  await expect.poll(() => urls.at(-1)?.getAll("entity")).toEqual(["llm_request"]);
+  await entity.selectOption({ label: "Bài nộp" });
+  await expect.poll(() => urls.at(-1)?.getAll("entity")).toEqual(["submissions"]);
+  await entity.selectOption("");
   await expect(page.getByLabel("Người", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: /^Lọc theo Quản Trị Viên/ }).first().click();
-  await expect.poll(() => urls.some((u) => u.includes("actor_id=00000000-0000-7000-8000-0000000000aa"))).toBe(true);
-  await expect(page.getByRole("button", { name: "Bỏ lọc người" })).toContainText("Quản Trị Viên");
+  const menu = audit.getByRole("button", { name: /^Thêm hành động cho Quản Trị Viên/ });
+  const bounds = await menu.boundingBox();
+  const minSide = info.project.name === "desktop" ? 32 : 44;
+  expect(Math.min(bounds?.width ?? 0, bounds?.height ?? 0)).toBeGreaterThanOrEqual(minSide);
+  await menu.click();
+  await page.getByRole("menuitem", { name: "Chỉ xem người này" }).click();
+  await expect.poll(() => urls.at(-1)?.get("actor_id")).toBe("00000000-0000-7000-8000-0000000000aa");
+  await expect(page.getByRole("button", { name: "Bỏ lọc người" })).toContainText("Người: Quản Trị Viên");
   await page.getByRole("button", { name: "Bỏ lọc người" }).click();
   await expect(page.getByRole("button", { name: "Bỏ lọc người" })).toHaveCount(0);
-  expect(urls.every((u) => /[?&]from=/.test(u))).toBe(true);
+  expect(urls.every((u) => u.has("from"))).toBe(true);
 });
 
-test("Tải thêm theo con trỏ; rỗng / lỗi có chữ riêng (AC10)", async ({ page }) => {
-  let calls = 0;
+test("Tải thêm theo con trỏ, giữ mốc và chỉ một nút; lỗi trang sau thử lại (AC10)", async ({ page }) => {
+  const requests: URLSearchParams[] = [];
   await open(page, (r) => {
-    calls += 1;
-    const cursor = new URL(r.request().url()).searchParams.get("cursor");
-    return r.fulfill(json(200, cursor ? { items: [row(3, { action: "SECOND_PAGE" })], next_cursor: null } : { items: [row(1), row(2)], next_cursor: "c1" }));
+    const query = new URL(r.request().url()).searchParams;
+    requests.push(query);
+    if (!query.has("cursor")) return r.fulfill(json(200, { items: [row(1), row(2)], next_cursor: "c1" }));
+    if (requests.length === 2) return r.fulfill(json(500, { code: "INTERNAL", message: "Lỗi", trace_id: "t" }));
+    return r.fulfill(json(200, { items: [row(3, { action: "SECOND_PAGE" })], next_cursor: null }));
   });
-  await page.getByRole("button", { name: /Tải thêm|Xem thêm/ }).click();
-  await expect(page.getByText("SECOND_PAGE")).toBeVisible();
-  expect(calls).toBe(2);
+  const more = page.getByRole("button", { name: "Tải thêm", exact: true });
+  await expect(more).toHaveCount(1);
+  await more.click();
+  await expect(page.getByText("Chưa tải được", { exact: true })).toBeVisible();
+  await expect(page.getByText("lý do").filter({ visible: true })).toHaveCount(2);
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByText("SECOND_PAGE").filter({ visible: true })).toBeVisible();
+  expect(requests).toHaveLength(3);
+  expect(requests.slice(1).map((q) => [q.get("cursor"), q.get("from")])).toEqual(Array(2).fill(["c1", requests[0].get("from")]));
+});
+
+test("S08-7: mỗi bộ lọc A → B → A dùng lại trang cũ cả sát mốc 60 giây", async ({ page }) => {
+  const start = Date.parse("2026-12-14T02:00:00Z");
+  await page.clock.setFixedTime(start);
+  const requests: URLSearchParams[] = [];
+  await open(page, (r) => {
+    requests.push(new URL(r.request().url()).searchParams);
+    return r.fulfill(json(200, { items: [row(1, { action: `S08_fixture_${requests.length}` })], next_cursor: null }));
+  });
+  const show = (n: number) => expect(page.getByText(`S08_fixture_${n}`, { exact: true }).filter({ visible: true })).toBeVisible();
+  await show(1);
+  const entity = page.getByLabel("Đối tượng", { exact: true });
+  // Đổi đồng hồ qua ranh giới một phút, nhưng tuổi dữ liệu vẫn dưới 60 giây.
+  await page.clock.setFixedTime(start + 59_999);
+  await page.getByRole("radio", { name: "24 giờ" }).click();
+  await show(2);
+  await page.getByRole("radio", { name: "7 ngày" }).click();
+  await show(1);
+  await entity.selectOption("submissions");
+  await show(3);
+  await entity.selectOption("");
+  await show(1);
+  await page.getByRole("button", { name: /^Thêm hành động cho Quản Trị Viên/ }).click();
+  await page.getByRole("menuitem", { name: "Chỉ xem người này" }).click();
+  await show(4);
+  await page.getByRole("button", { name: "Bỏ lọc người" }).click();
+  await show(1);
+  expect(requests.map((r) => [r.get("entity"), r.get("actor_id")])).toEqual([
+    [null, null], [null, null], ["submissions", null], [null, "00000000-0000-7000-8000-0000000000aa"],
+  ]);
+  expect(requests[1].get("from")).toBe(new Date(start + 59_999 - 86_400_000).toISOString());
+  await page.clock.setFixedTime(start + 60_001);
+  await page.getByRole("radio", { name: "24 giờ" }).click();
+  await show(2);
+  await page.getByRole("radio", { name: "7 ngày" }).click();
+  await show(5);
+  expect(requests).toHaveLength(5);
+  expect(requests[4].get("from")).toBe(new Date(start + 60_001 - 7 * 86_400_000).toISOString());
+});
+
+test("S08-1: mã đầy đủ thắng hậu tố; giữ mã lạ, bỏ version và hiện tối đa bốn mục", async ({ page }, info) => {
+  await open(page, (r) => r.fulfill(json(200, { items: [
+    row(1, { action: "grading_guidance.edit_approve", entity: "grading_guidance_items", changed_fields: ["title", "version", "status", "unknown_field", "role", "due_at", "closes_at"] }),
+    row(2, { action: "other.CREATED", entity: "forum_post", changed_fields: ["version"] }),
+    row(3, { action: "x_y", entity: "x_y", changed_fields: [] }),
+  ], next_cursor: null })));
+  await expect(page.getByText("Sửa rồi duyệt").filter({ visible: true })).toBeVisible();
+  await expect(page.getByText(/tiêu đề, trạng thái, unknown_field, vai trò \+2/).filter({ visible: true })).toBeVisible();
+  await expect(page.getByText("hạn nộp", { exact: true }).filter({ visible: true })).toHaveCount(0);
+  const audit = page.getByRole(info.project.name === "desktop" ? "table" : "list", { name: /Nhật ký kiểm toán/ });
+  await expect(audit.getByText(/^Thêm(?: · Bài trả lời)?$/)).toBeVisible();
+  await expect(page.locator("code").filter({ hasText: "x_y", visible: true })).toHaveCount(2);
+});
+
+test("S08-3: Tab hoặc chạm 390 mở đủ giờ Việt Nam, không mở lọc hay GET", async ({ browser }, info) => {
+  test.skip(info.project.name !== "desktop", "hai ngữ cảnh tự đặt viewport");
+  for (const touch of [false, true]) {
+    const context = await browser.newContext({ baseURL: BASE_URL, viewport: { width: touch ? 390 : 1440, height: 900 }, timezoneId: "America/Los_Angeles", hasTouch: touch });
+    const page = await context.newPage();
+    let calls = 0;
+    await open(page, (r) => {
+      calls++;
+      return r.fulfill(json(200, { items: [row(1, { at: "2026-09-20T18:20:07Z" })], next_cursor: null }));
+    });
+    const exact = "21/09/2026 · 01:20:07";
+    const button = page.getByRole("button", { name: exact });
+    await expect(button.getByText(/01:20$/, { exact: false })).toBeVisible();
+    await expect(button.getByText(exact)).toBeHidden();
+    if (touch) await button.tap();
+    else {
+      await page.getByLabel("Đối tượng", { exact: true }).focus();
+      await page.keyboard.press("Tab");
+      await expect(button).toBeFocused();
+    }
+    await expect(button.getByText(exact)).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Chỉ xem người này" })).toHaveCount(0);
+    expect(calls).toBe(1);
+    await context.close();
+  }
 });
 
 test("khoảng không có dòng → EmptyState một dòng", async ({ page }) => {
@@ -89,6 +192,9 @@ test("TEACHER mở thẳng URL → trang chặn chung, không gọi API (AC10)",
 test("375 px: không tràn ngang (AC10)", async ({ page }, info) => {
   test.skip(info.project.name !== "mobile", "chỉ bề rộng di động");
   await open(page, (r) => r.fulfill(json(200, { items: [row(1), row(2)], next_cursor: null })));
-  await expect(page.getByRole("table")).toBeVisible();
+  const list = page.getByRole("list", { name: /Nhật ký kiểm toán/ });
+  await expect(list).toBeVisible();
+  await expect(list.getByRole("listitem")).toHaveCount(2);
+  await expect(page.getByRole("table")).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });

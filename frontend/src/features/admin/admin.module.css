@@ -25,3 +25,13 @@
 .fieldError { font-size: var(--ep-text-meta); color: var(--ep-red); }
 
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--ep-text-meta); }
+.auditTime.auditTime { padding-inline: 0; text-align: start; font-variant-numeric: tabular-nums; }
+.auditExact, .auditTime:focus .auditShort { display: none; }
+.auditTime:focus .auditExact { display: inline; }
+
+.auditMobile { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--ep-space-2); align-items: start; overflow-wrap: anywhere; }
+.auditMain { font-size: var(--ep-text-item); font-weight: 500; }
+.auditMeta, .auditFields { font-size: var(--ep-text-label); color: var(--ep-ink-2); }
+.auditMoment { display: inline-block; }
+.auditMoment .auditTime { vertical-align: baseline; }
+.auditFields { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
