@@ -181,11 +181,47 @@ test.describe("S13 ở 375 px, chữ 200% và bàn phím", () => {
     await expect(retry).toBeInViewport({ ratio: 1 });
     await notCovered();
     await expect(input).toHaveValue(draft);
+    const error = dock.getByText("Chat chưa dùng được lúc này. Thử lại sau ít phút.", { exact: true });
+    await expect(error).toBeVisible();
+    const glyphs = await error.evaluate((e) => {
+      const composer = e.closest("[data-part=chat-composer]")!;
+      const host = e.getBoundingClientRect();
+      const form = composer.querySelector("form")!.getBoundingClientRect();
+      const input = composer.querySelector("textarea")!.getBoundingClientRect();
+      const retry = e.parentElement!.querySelector("button")!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const fullyRead = new Set<number>();
+      let overlaps = 0;
+      const fits = (line: DOMRect) => line.top >= host.top - 1 && line.bottom <= host.bottom + 1 && line.left >= host.left && line.right <= host.right;
+      const lines = () => [...range.getClientRects()].filter((r) => r.width > 0);
+      const count = lines().length;
+      const step = parseFloat(getComputedStyle(e).lineHeight);
+      for (let y = 0; y <= e.scrollHeight; y += step) {
+        e.scrollTop = y;
+        lines().forEach((r, i) => {
+          if (!fits(r)) return;
+          fullyRead.add(i);
+          if (r.bottom > form.top || (r.right > retry.left && r.bottom > retry.top && r.top < retry.bottom)) overlaps++;
+        });
+      }
+      e.scrollTop = 0;
+      return { count, fullyRead: fullyRead.size, overlaps, inputInsideForm: input.top >= form.top && input.bottom <= form.bottom + 1 };
+    });
+    expect(glyphs.count).toBeGreaterThan(1);
+    expect(glyphs).toMatchObject({ fullyRead: glyphs.count, overlaps: 0, inputInsideForm: true });
     const before = (await dock.boundingBox())!.height;
     const banner = (await page.getByRole("banner").boundingBox())!;
     expect((await dock.boundingBox())!.y - banner.y - banner.height).toBeGreaterThanOrEqual(64);
     expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await info.attach("503 ở 375×420, chữ 200%", { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    await info.attach("503 · đầu thông báo", { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    if (browserName === "webkit") await error.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    else {
+      await error.hover();
+      await page.mouse.wheel(0, 1000);
+    }
+    await expect.poll(() => error.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBeLessThanOrEqual(1);
+    await info.attach("503 · cuối thông báo sau khi cuộn", { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
     await retry.tap();
     await expect(thread(page).getByText(answer, { exact: true })).toBeVisible();
     await expect(input).toHaveValue("");

@@ -148,7 +148,8 @@
     --chat-nav-space: var(--ep-bottom-h);
     position: fixed; inset: auto 0 calc(var(--chat-covered-bottom, 0px) + var(--chat-nav-space)) 0; z-index: var(--ep-z-topbar);
     display: flex; flex-direction: column;
-    --chat-available: max(0px, calc(var(--chat-visible-space, 100dvh) - var(--ep-topbar-safe) - var(--chat-nav-space) - max(var(--ep-space-12), 2lh)));
+    --chat-reading-space: max(var(--ep-space-12), 2lh);
+    --chat-available: max(0px, calc(var(--chat-visible-space, 100dvh) - var(--ep-topbar-safe) - var(--chat-nav-space) - var(--chat-reading-space)));
     max-height: var(--chat-available); /* ui-allow: giữ một dải đọc tin phía trên dock */
     padding: var(--ep-space-2) calc(var(--chat-composer-inset) + env(safe-area-inset-right, 0px)) var(--ep-space-2) calc(var(--chat-composer-inset) + env(safe-area-inset-left, 0px));
     border-top: 1px solid var(--ep-rule);
@@ -166,18 +167,26 @@
 @media (max-width: 719px) {
   /* Dành một hàng cho ô nhập + Gửi, một hàng cho lỗi + Gửi lại. Không để chip lấy chỗ các nút. */
   .composer[data-short] { gap: var(--ep-space-1); padding-block: var(--ep-space-1); }
+  .composer[data-short]:has([role="alert"]) { --chat-reading-space: max(64px, var(--ep-space-8)); }
   .composer[data-short] form {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
     grid-template-rows: minmax(0, 1fr);
-    align-items: end;
+    align-items: start;
+    min-height: calc(max(44px, 1lh + 2 * var(--ep-space-1)) + 2 * var(--ep-space-1) + 2px);
     padding: var(--ep-space-1);
   }
   .composer[data-short] textarea { max-height: min(100%, 220px); }
   .composer[data-short] textarea:placeholder-shown { max-height: calc(1lh + 2 * var(--ep-space-1)); }
   .composer[data-short] > :has(> form) { flex-shrink: 0; max-height: calc(var(--chat-available) - 2 * var(--ep-space-1)); }
-  .composer[data-short] [role="alert"] { flex-wrap: nowrap; gap: var(--ep-space-1); padding: 0 0 0 var(--ep-space-1); }
-  .composer[data-short] [role="alert"] span { min-width: 0; max-height: clamp(1lh, var(--chat-available) / 2 - var(--ep-space-1), 2lh); overflow-y: auto; }
+  .composer[data-short] [role="alert"] { flex-wrap: nowrap; gap: var(--ep-space-1); padding: 0 0 0 var(--ep-space-1); line-height: 1.3; }
+  .composer[data-short] [role="alert"] > span {
+    min-width: 0;
+    max-height: 2lh;
+    overflow-y: auto;
+    overflow-wrap: anywhere;
+    overscroll-behavior-y: contain;
+  }
   .composer[data-short] [role="alert"] button { flex: none; white-space: nowrap; }
   .composer[data-short] .suggest { flex: 0 1 auto; }
 }
