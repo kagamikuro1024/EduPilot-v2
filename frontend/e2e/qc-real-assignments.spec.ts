@@ -4,14 +4,13 @@ import { needReal, noOverflow, shot, sql, uiLogin } from "./qc-real-lib";
 // QC sprint 11 — P-11-14: /assignments (STUDENT) trên ep-qc thật.
 needReal();
 
-test("@real ASG-1 SV: nhóm, liên kết theo ID, CTA toàn trang, khớp DB, nav (TC-A1…A3; P-11-326)", async ({ page }) => {
+test("@real ASG-1 SV: nhóm, liên kết theo ID, CTA toàn trang, khớp DB, nav (TC-A1…A3; P-11-326/342)", async ({ page }) => {
   await uiLogin(page, "sv.kha");
   const now = new Date();
   await page.clock.setFixedTime(now);
   await page.goto("/assignments");
   await expect(page.getByRole("heading", { name: "Bài tập", level: 1 })).toBeVisible();
   await expect(page.getByText("Cần nộp", { exact: true })).toBeVisible();
-  await shot(page, "asg-1440");
   const nav = (await page.locator("[data-part=sidebar]").innerText()).split("\n").map((s) => s.trim()).filter(Boolean);
   const i = nav.indexOf("Bài tập");
   expect(nav[i - 1], "«Bài tập» sau «Hỏi đáp công khai»").toBe("Hỏi đáp công khai");
@@ -20,7 +19,7 @@ test("@real ASG-1 SV: nhóm, liên kết theo ID, CTA toàn trang, khớp DB, na
   const rows = main.locator('[data-part="assignment-row"]');
   const db = sql(`
     select a.id, a.course_id, a.title,
-           (date_trunc('milliseconds', a.due_at) >= '${now.toISOString()}'::timestamptz
+           (c.status = 'ACTIVE' and date_trunc('milliseconds', a.due_at) >= '${now.toISOString()}'::timestamptz
             and not exists (
               select 1 from submissions s join users u on u.id = s.student_id
               where s.course_id = a.course_id and s.assignment_id = a.id
@@ -30,6 +29,15 @@ test("@real ASG-1 SV: nhóm, liên kết theo ID, CTA toàn trang, khớp DB, na
     where c.class_code = '761987' and a.published_at is not null
     order by date_trunc('milliseconds', a.due_at), a.created_at desc, a.id desc
   `);
+  await expect(rows.first()).toBeVisible();
+  const more = main.getByRole("button", { name: "Tải thêm", exact: true });
+  while (await more.isVisible()) {
+    const loaded = await rows.count();
+    expect(loaded, "không còn trang nếu đã mở đủ số hàng trong DB").toBeLessThan(db.length);
+    await more.click();
+    await expect.poll(() => rows.count(), { message: "mỗi lần tải thêm phải mở thêm hàng" }).toBeGreaterThan(loaded);
+  }
+  await shot(page, "asg-1440");
   const detail = 'a[href^="/assignments/"]:not([data-variant="primary"])';
   const hrefOf = (id: string, courseId: string) => `/assignments/${id}?course=${courseId}`;
   const rowFor = (href: string) => rows.filter({ has: page.locator(`${detail}[href="${href}"]`) });
