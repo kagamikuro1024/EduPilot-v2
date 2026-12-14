@@ -66,13 +66,10 @@ export function RealStudents({ courseId, classCode }: { courseId: string; classC
       ),
     },
     { key: "att", header: "Chuyên cần", render: (r) => (r.attendance.recorded === 0 ? "—" : `Vắng ${r.attendance.absent}/${r.attendance.recorded}`) },
-    { key: "speak", header: "Phát biểu", align: "end", render: (r) => `${r.participation.speak_count} · ${signedPoints(r.participation.points_total)}` },
-    {
-      key: "act",
-      header: <span title="Phút: 7 ngày gần nhất. Câu hỏi và bài đăng: tuần trước (T2–CN).">Hoạt động học</span>,
-      align: "end",
-      render: (r) => `${r.study.tracked ? `${r.study.minutes_7d} phút` : "—"} · ${r.activity.asks_last_week} câu hỏi${r.activity.posts_last_week > 0 ? ` · ${r.activity.posts_last_week} bài` : ""}`,
-    },
+    { key: "speak", header: "Phát biểu", align: "end", render: (r) => r.participation.speak_count },
+    { key: "bonus", header: "Điểm cộng", align: "end", render: (r) => Number(r.participation.points_total) === 0 ? "0" : signedPoints(r.participation.points_total) },
+    { key: "study", header: <span title="7 ngày gần nhất">Phút học</span>, align: "end", render: (r) => r.study.tracked ? r.study.minutes_7d : "—" },
+    { key: "asks", header: <span title="Tuần trước">Câu hỏi</span>, align: "end", render: (r) => r.activity.asks_last_week },
     {
       key: "risk",
       header: "Rủi ro",
@@ -84,12 +81,15 @@ export function RealStudents({ courseId, classCode }: { courseId: string; classC
     <Page kind="work">
       <PageHeader title="Sinh viên" meta={[total === null ? undefined : `${total} sinh viên`]} />
       <Panel fault={list.isError && list.items.length === 0 ? <ApiErrorNotice error={list.error} showTechnical onRetry={() => void list.refetch()} /> : null}>
-        <Toolbar end={<FilterChips label="Lọc nhanh" value={chips} onChange={(next) => setUrl({ chips: next })} options={FILTERS} />}>
-          <label className={s.search}>
-            <Search aria-hidden />
-            <span className="ep-sr-only">Tìm theo tên hoặc mã số sinh viên</span>
-            <Input type="search" value={text} placeholder="Tìm theo tên hoặc MSSV" onChange={(e) => setText(e.target.value)} />
-          </label>
+        <Toolbar>
+          <div className={s.filters}>
+            <label className={s.search}>
+              <Search aria-hidden />
+              <span className="ep-sr-only">Tìm theo tên hoặc mã số sinh viên</span>
+              <Input type="search" value={text} placeholder="Tìm theo tên hoặc MSSV" onChange={(e) => setText(e.target.value)} />
+            </label>
+            <FilterChips label="Lọc nhanh" value={chips} onChange={(next) => setUrl({ chips: next })} options={FILTERS} />
+          </div>
         </Toolbar>
         {list.isError && list.items.length === 0 ? (
           <ApiErrorNotice error={list.error} showTechnical onRetry={() => void list.refetch()} title="Không tải được danh sách sinh viên." />

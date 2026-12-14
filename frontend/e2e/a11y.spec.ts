@@ -176,7 +176,7 @@ test("axe: bảng ảo hoá > cửa sổ (kết quả bài thi 1.000 dòng): kh�
   await page.route(/\/api\/v1\/courses\/[^/]+\/exams\/[^/]+\/results(\?|$)/, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ progress: { not_started: 0, in_progress: 0, grading: 0, graded: 1000, absent: 0 }, items: many, next_cursor: null }) }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`/exams/${STAFF_EXAM}/results`);
-  const table = page.locator("[data-part=virtual-scroll] table");
+  const table = page.locator("[data-part=virtual-page] table");
   await table.waitFor();
   expect(await table.locator("tbody tr[data-index]").count(), "chỉ dựng dòng trong cửa sổ ảo").toBeLessThan(120);
   const problems = async (label: string) => {
@@ -190,7 +190,7 @@ test("axe: bảng ảo hoá > cửa sổ (kết quả bài thi 1.000 dòng): kh�
   await expect(table.locator('tr[aria-current="true"]')).toHaveAttribute("data-index", "2");
   expect(await table.getAttribute("aria-activedescendant"), "dòng đang chọn đang render ⇒ có activedescendant").toMatch(/^vt-/);
   bad.push(...(await problems("dòng chọn trong cửa sổ")));
-  await page.locator("[data-part=virtual-scroll]").evaluate((e) => { e.scrollTop = e.scrollHeight; }); // dòng chọn bị đẩy ra ngoài cửa sổ ảo
+  await page.locator("[data-part=virtual-page]").evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" })); // dòng chọn bị đẩy ra ngoài cửa sổ ảo (P-11-324)
   await expect(table.locator('tbody tr[data-index="999"]')).toBeVisible();
   expect(await table.locator('tr[aria-current="true"]').count()).toBe(0);
   expect(await table.getAttribute("aria-activedescendant"), "dòng chọn ngoài cửa sổ ⇒ không đặt activedescendant").toBeNull();

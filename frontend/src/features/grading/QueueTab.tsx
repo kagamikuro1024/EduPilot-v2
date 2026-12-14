@@ -24,7 +24,7 @@ const STATUS_OPTIONS: Array<{ value: QueueStatus; label: string }> = [
   { value: "NONE", label: "Chưa chấm" },
 ];
 
-const reviewTone = (text: string) => (text === "Đã công bố" ? "green" : text === "Đã duyệt" ? "blue" : text === "Chấm lỗi" ? "red" : text === "Đang chấm" ? "neutral" : "amber") as "green" | "blue" | "red" | "neutral" | "amber";
+const reviewTone = (text: string) => text === "Đã duyệt" ? "blue" : text === "Chấm lỗi" ? "red" : text === "Đang chấm" ? "neutral" : "amber";
 
 /** Lý do một bài Teams không lấy được (mã của máy chủ → lời thường). */
 const TEAMS_FAIL_TEXT: Record<string, string> = {
@@ -401,7 +401,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
       part: "col-state",
       render: (r) => {
         const text = reviewStateText(r.result);
-        return <StatusText tone={reviewTone(text)}>{text}</StatusText>;
+        return text === "Đã công bố" ? null : <StatusText tone={reviewTone(text)}>{text}</StatusText>;
       } },
     {
       key: "at",

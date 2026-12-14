@@ -265,8 +265,9 @@ export default function VirtualTable<T>({
   function onKeyDown(e: KeyboardEvent<HTMLElement>) {
     if (local) { navigateLocal(e); return; }
     const opener = (e.target as HTMLElement).closest<HTMLElement>("[data-row-target]");
-    if (!opener || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-    const index = Number(opener.closest<HTMLElement>("[data-index]")?.dataset.index);
+    const onGrid = e.target === e.currentTarget;
+    if ((!opener && !onGrid) || e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
+    const index = onGrid ? activeIdx : Number(opener?.closest<HTMLElement>("[data-index]")?.dataset.index);
     const move = (i: number, step: 1 | -1) => {
       e.preventDefault();
       for (let n = i; n >= 0 && n < count; n += step) {
@@ -278,7 +279,8 @@ export default function VirtualTable<T>({
           // Căn giữa dòng, không dùng "end" của bộ cuộn vì cuối trang có thể nằm sau bảng.
           v.scrollToIndex(n, { align: "center" });
         }
-        focusRow(n);
+        if (onGrid) setCursorIdx(n);
+        else focusRow(n);
         return;
       }
     };
@@ -286,10 +288,13 @@ export default function VirtualTable<T>({
     else if (e.key === "ArrowUp") move(index < 0 ? 0 : index - 1, -1);
     else if (e.key === "Home") move(0, 1);
     else if (e.key === "End") move(count - 1, -1);
-    else if (e.key === "Escape") {
+    else if (e.key === "Enter" && onGrid && index >= 0) {
+      bodyRef.current?.querySelector<HTMLElement>(`[data-index="${index}"] [data-row-target]`)?.click();
+      e.preventDefault();
+    } else if (e.key === "Escape") {
       pendingRowFocus.current = null;
       setCursorIdx(-1);
-      opener.blur();
+      (opener ?? e.currentTarget).blur();
     }
   }
 
