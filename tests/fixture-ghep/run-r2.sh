@@ -4,7 +4,9 @@ set -Eeuo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-r2 ]] || exit 1
 [[ ${GATEWAY_SHA:?} == 28d8b5d5aec708668002d114253e6cb75a09eb4a ]]
 [[ ${WORKER_SHA:?} == 5da4f50ac997a00e9b71bfd609305b38ec200186 ]]
-[[ ${FE_SHA:?} == d60e1f72a9df401f12bcb05c1cdc21bf641336e0 ]]
+# Approved release inputs are pinned by the receiving workflow, never read from the artifact.
+[[ ${FE_SHA:?} =~ ^[0-9a-f]{40}$ && ${FE_TARGET_SHA:?} =~ ^[0-9a-f]{40}$ && $FE_SHA != "$FE_TARGET_SHA" ]]
+[[ ${QC_FE_PAIR_SHA256:?} =~ ^sha256:[0-9a-f]{64}$ ]]
 QC_R2=1
 source "$(dirname -- "${BASH_SOURCE[0]}")/stack.sh"
 

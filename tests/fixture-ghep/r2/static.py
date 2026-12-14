@@ -1,4 +1,4 @@
-"""Merge only Next static assets extracted from two pinned production images."""
+"""Merge only Next static assets from two verified standalone /app trees."""
 import filecmp
 import hashlib
 import json
@@ -17,12 +17,12 @@ def raise_walk_error(error: OSError) -> None:
     raise error
 
 
-def merge(root: Path, shas: list[str]) -> None:
-    if len(set(shas)) != 2 or len(shas) != 2 or not all(re.fullmatch(r'[0-9a-f]{40}', s) for s in shas):
+def merge(root: Path, sources: list[tuple[str, Path]]) -> None:
+    shas = [sha for sha, _ in sources]
+    if len(shas) != 2 or len(set(shas)) != 2 or not all(re.fullmatch(r'[0-9a-f]{40}', s) for s in shas):
         raise ValueError('expected two distinct full FE SHAs')
     entries: dict[str, tuple[Path, list[str]]] = {}
-    for sha in shas:
-        source = root / sha
+    for sha, source in sources:
         if source.is_symlink() or not source.is_dir():
             raise ValueError('missing static tree or symlink')
         files = 0
@@ -68,4 +68,5 @@ def merge(root: Path, shas: list[str]) -> None:
 
 
 if __name__ == '__main__':
-    merge(Path(sys.argv[1]), sys.argv[2:])
+    root, a, a_dir, b, b_dir = sys.argv[1:]
+    merge(Path(root), [(a, Path(a_dir)), (b, Path(b_dir))])

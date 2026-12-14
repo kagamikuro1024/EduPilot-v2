@@ -1,19 +1,27 @@
+x-next: &next
+  image: ${QC_R2_BASE_IMAGE:?}
+  user: node
+  working_dir: /app
+  command: [node, frontend/server.js]
+  read_only: true
+  environment:
+    NODE_ENV: production
+    NEXT_TELEMETRY_DISABLED: "1"
+    PORT: "3000"
+    HOSTNAME: "0.0.0.0"
+
 services:
   fe-rollback:
-    image: ${COMPOSE_PROJECT_NAME:?}-fe-rollback
-    build:
-      context: ${QC_ROOT:?}/fe
-      dockerfile: frontend/Dockerfile
-      labels: { org.opencontainers.image.revision: '${FE_SHA:?}' }
+    <<: *next
+    labels: { org.opencontainers.image.revision: '${FE_SHA:?}' }
     volumes:
+      - ${QC_GENERATED:?}/fe-ro/rollback/app:/app:ro
       - ${QC_GENERATED:?}/static:/app/frontend/.next/static:ro
   fe-target:
-    image: ${COMPOSE_PROJECT_NAME:?}-fe-target
-    build:
-      context: ${QC_ROOT:?}/fe-target
-      dockerfile: frontend/Dockerfile
-      labels: { org.opencontainers.image.revision: '${FE_TARGET_SHA:?}' }
+    <<: *next
+    labels: { org.opencontainers.image.revision: '${FE_TARGET_SHA:?}' }
     volumes:
+      - ${QC_GENERATED:?}/fe-ro/target/app:/app:ro
       - ${QC_GENERATED:?}/static:/app/frontend/.next/static:ro
   caddy:
     environment:

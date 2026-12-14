@@ -34,8 +34,17 @@ check_ref fe "$FE_SHA"
 check_ref gateway "$GATEWAY_SHA"
 check_ref worker "$WORKER_SHA"
 if [[ ${QC_R2:-} == 1 ]]; then
-  check_ref fe-target "$FE_TARGET_SHA"
-  [[ $FE_SHA != "$FE_TARGET_SHA" ]] || fail identical_fe_sha
+  check_ref fe-producer b971656c01a42ea68040b473d887388891723457
+  fe_pair="$QC_ROOT/fe-artifact"
+  [[ -d $fe_pair && ! -L $fe_pair ]] || fail artifact_envelope
+  step fe_pair_verify python3 "$QC_ROOT/fe-producer/.github/scripts/r2_fe_app_ro.py" verify "$fe_pair" \
+    --pair-sha256 "$QC_FE_PAIR_SHA256" --rollback "$FE_SHA" --target "$FE_TARGET_SHA"
+  # Read only fields authenticated by the pinned producer's verifier.
+  runtime=$(jq -er '.observed_base_digests[0]' "$fe_pair/rollback/provenance.json" 2>/dev/null) || fail fe_base_digest
+  [[ $runtime =~ ^sha256:[0-9a-f]{64}$ ]] || fail fe_base_digest
+  export QC_R2_BASE_IMAGE="docker.io/library/node@$runtime"
+  expected_layers=$(jq -ec '.layers[0:4] | map(.diff_id)' "$fe_pair/rollback/provenance.json" 2>/dev/null) || fail fe_base_layers
+  note "fe_pair=$QC_FE_PAIR_SHA256"
 fi
 
 export QC_GENERATED
@@ -62,6 +71,9 @@ cleanup() {
     if ! compose down --volumes --remove-orphans >/dev/null 2>&1; then note 'FAIL compose_cleanup'; status=1; fi
   fi
   if [[ -n $vector_file ]]; then rm -f -- "$vector_file"; fi
+  if [[ -d "$QC_GENERATED/fe-ro" ]] && ! sudo -n rm -rf --one-file-system -- "$QC_GENERATED/fe-ro"; then
+    note 'FAIL fe_app_cleanup'; status=1
+  fi
   if ! rm -rf -- "$QC_GENERATED"; then note 'FAIL scratch_cleanup'; status=1; fi
   exit "$status"
 }
@@ -101,7 +113,7 @@ disk pull_before 10
 step pull compose pull --ignore-buildable
 disk pull_after 4
 targets=(fe gateway worker browser)
-if [[ ${QC_R2:-} == 1 ]]; then targets=(fe-rollback gateway worker browser fe-target); fi
+if [[ ${QC_R2:-} == 1 ]]; then targets=(gateway worker browser); fi
 for target in "${targets[@]}"; do
   disk "${target}_before" 10
   step "build_$target" compose build --pull "$target"
@@ -109,29 +121,31 @@ for target in "${targets[@]}"; do
 done
 
 if [[ ${QC_R2:-} == 1 ]]; then
-  disk static_before 4
-  for service in fe-rollback fe-target; do
-    case $service in fe-rollback) expected=$FE_SHA;; fe-target) expected=$FE_TARGET_SHA;; esac
-    image="${COMPOSE_PROJECT_NAME}-${service}"
-    metadata=$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}} {{.Id}}' 2>/dev/null) || fail "static_image_$service"
-    read -r label digest <<< "$metadata"
-    [[ $label == "$expected" && $digest =~ ^sha256:[a-f0-9]{64}$ ]] || fail "static_label_$service"
-    container=$(docker create --network none "$digest" 2>/dev/null) || fail "static_container_$service"
-    rc=0
-    docker cp "$container:/app/frontend/.next/static" "$QC_GENERATED/$expected" >/dev/null 2>&1 || rc=$?
-    docker cp "$container:/app/frontend/.next/BUILD_ID" "$QC_GENERATED/$expected.build" >/dev/null 2>&1 || rc=$?
-    step "static_remove_$service" docker rm "$container"
-    ((rc == 0)) || fail "static_extract_$service"
-    [[ -f "$QC_GENERATED/$expected.build" && ! -L "$QC_GENERATED/$expected.build" ]] || fail "static_build_id_$service"
-    build_id=$(< "$QC_GENERATED/$expected.build")
-    [[ $build_id =~ ^[A-Za-z0-9_-]{1,80}$ ]] || fail "static_build_id_$service"
-    case $service in
-      fe-rollback) rollback_image=$digest; rollback_build=$build_id ;;
-      fe-target) target_image=$digest; target_build=$build_id ;;
+  actual_layers=$(docker image inspect "$QC_R2_BASE_IMAGE" --format '{{json .RootFS.Layers}}' 2>/dev/null) || fail fe_base_inspect
+  [[ $actual_layers == "$expected_layers" ]] || fail fe_base_layers
+  platform=$(docker image inspect "$QC_R2_BASE_IMAGE" --format '{{.Os}} {{.Architecture}}' 2>/dev/null) || fail fe_base_inspect
+  [[ $platform == 'linux amd64' ]] || fail fe_base_platform
+  fe_base_id=$(docker image inspect "$QC_R2_BASE_IMAGE" --format '{{.Id}}' 2>/dev/null) || fail fe_base_inspect
+  [[ $fe_base_id =~ ^sha256:[0-9a-f]{64}$ ]] || fail fe_base_id
+  for side in rollback target; do
+    disk "app_${side}_before" 10
+    mkdir -p "$QC_GENERATED/fe-ro/$side"
+    # One extraction into the mounted tree, keeping verified file modes and numeric owners.
+    step "app_extract_$side" sudo -n tar --numeric-owner --same-permissions \
+      -xf "$fe_pair/$side/app.tar" -C "$QC_GENERATED/fe-ro/$side"
+    build_id=$(jq -er '.build_id' "$fe_pair/$side/provenance.json" 2>/dev/null) || fail "app_build_id_$side"
+    [[ $build_id =~ ^[A-Za-z0-9_-]{1,127}$ ]] || fail "app_build_id_$side"
+    case $side in
+      rollback) expected=$FE_SHA; rollback_build=$build_id ;;
+      target) expected=$FE_TARGET_SHA; target_build=$build_id ;;
     esac
-    note "static_source $service sha=$expected image=$digest build_id=$build_id"
+    note "fe_app $side sha=$expected build_id=$build_id"
+    disk "app_${side}_after" 4
   done
-  step static_merge python3 "$QC_FIXTURE/r2/static.py" "$QC_GENERATED" "$FE_SHA" "$FE_TARGET_SHA"
+  disk static_before 4
+  step static_merge python3 "$QC_FIXTURE/r2/static.py" "$QC_GENERATED" \
+    "$FE_SHA" "$QC_GENERATED/fe-ro/rollback/app/frontend/.next/static" \
+    "$FE_TARGET_SHA" "$QC_GENERATED/fe-ro/target/app/frontend/.next/static"
   step static_manifest install -m 600 "$QC_GENERATED/static.json" "$out/static.json"
   disk static_after 4
 fi
@@ -208,20 +222,25 @@ for service in postgres redis minio mailpit worker "${web_services[@]}"; do
   shape=$(docker inspect "$container" --format '{{len .NetworkSettings.Networks}} {{len .HostConfig.PortBindings}}' 2>/dev/null) || fail "inspect_$service"
   [[ $shape == '1 0' ]] || fail "unsafe_network_$service"
   if [[ $service == fe-rollback || $service == fe-target ]]; then
+    side=${service#fe-}
+    rootfs=$(docker inspect "$container" --format '{{.HostConfig.ReadonlyRootfs}}' 2>/dev/null) || fail "rootfs_$service"
+    [[ $rootfs == true ]] || fail "rootfs_$service"
+    app_mount=$(docker inspect "$container" --format '{{range .Mounts}}{{if eq .Destination "/app"}}{{.Type}} {{.RW}} {{.Source}}{{end}}{{end}}' 2>/dev/null) || fail "app_mount_$service"
+    [[ $app_mount == "bind false $(realpath -- "$QC_GENERATED/fe-ro/$side/app")" ]] || fail "app_mount_$service"
     mount=$(docker inspect "$container" --format '{{range .Mounts}}{{if eq .Destination "/app/frontend/.next/static"}}{{.Type}} {{.RW}} {{.Source}}{{end}}{{end}}' 2>/dev/null) || fail "static_mount_$service"
     [[ $mount == "bind false $(realpath -- "$QC_GENERATED/static")" ]] || fail "static_mount_$service"
-    note "$service static_mount=shared_ro"
+    note "$service app_mount=ro static_mount=shared_ro"
   fi
   case $service in fe|fe-rollback) expected=$FE_SHA;; fe-target) expected=$FE_TARGET_SHA;; gateway) expected=$GATEWAY_SHA;; worker) expected=$WORKER_SHA;; *) continue;; esac
   label=$(docker inspect "$container" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null) || fail "inspect_$service"
   digest=$(docker inspect "$container" --format '{{.Image}}' 2>/dev/null) || fail "inspect_$service"
   [[ $label == "$expected" && $digest =~ ^sha256:[a-f0-9]{64}$ ]] || fail "runtime_ref_$service"
   case $service in
-    fe-rollback) extracted_image=$rollback_image; extracted_build=$rollback_build ;;
-    fe-target) extracted_image=$target_image; extracted_build=$target_build ;;
+    fe-rollback) extracted_build=$rollback_build ;;
+    fe-target) extracted_build=$target_build ;;
     *) note "$service image=$digest"; continue ;;
   esac
-  [[ $digest == "$extracted_image" ]] || fail "runtime_extracted_image_$service"
+  [[ $digest == "$fe_base_id" ]] || fail "runtime_base_image_$service"
   step "runtime_build_id_$service" docker exec "$container" node -e '
     const assert = require("node:assert/strict");
     const fs = require("node:fs");
