@@ -27,8 +27,23 @@ if (scratch !== undefined) {
 const resolvers = read('resolver_read', () => readFileSync('/etc/resolv.conf', 'utf8').split('\n')
   .map(line => line.split('#')[0].trim().split(/\s+/)).filter(([key]) => key === 'nameserver'));
 if (resolvers !== undefined && (resolvers.length !== 1 || resolvers[0].join(' ') !== 'nameserver 127.0.0.11')) reject('resolver');
-const expected = process.env.QC_EXPECTED_FE_SHA;
-if (!/^[a-f0-9]{40}$/.test(expected)) reject('expected_sha');
+const { QC_EXPECTED_FE_SHA: expected, FE_SHA: rollback, FE_TARGET_SHA: target } = process.env;
+if (![rollback, target].every(sha => /^[a-f0-9]{40}$/.test(sha)) || rollback === target ||
+    (expected !== target && expected !== rollback)) reject('expected_sha');
+const opposite = expected === target ? rollback : target;
+
+function responseSHA(rawHeaders, expected, opposite) {
+  const values = [];
+  for (let i = 0; i < rawHeaders.length; i += 2) {
+    if (rawHeaders[i].toLowerCase() === 'x-qc-fe-sha') values.push(rawHeaders[i + 1]);
+  }
+  if (!values.length) return 'http_sha_missing';
+  if (values.length !== 1) return 'http_sha_multiple';
+  const [sha] = values;
+  if (!/^[a-f0-9]{40}$/.test(sha)) return 'http_sha_malformed';
+  if (sha === expected) return 'OK';
+  return sha === opposite ? 'http_sha_opposite' : 'http_sha_other';
+}
 
 if (!failed) read('tmp_write', () => writeFileSync('/tmp/qc-permission', 'tmp', { flag: 'wx' }));
 if (!failed && process.env.QC_SIGNALS_PROBE === '1') {
@@ -44,8 +59,8 @@ if (!failed) {
       const klass = Math.floor(res.statusCode / 100);
       if (res.statusCode !== 200) return resolve(klass >= 2 && klass <= 5 ? `http_${klass}xx` : 'http_status');
       console.error('marker_http=200');
-      const actual = res.headers['x-qc-fe-sha'];
-      if (actual !== expected) return resolve(actual === undefined ? 'http_sha_missing' : 'http_sha_wrong');
+      const verdict = responseSHA(res.rawHeaders, expected, opposite);
+      if (verdict !== 'OK') return resolve(verdict);
       res.once('end', () => resolve('OK'));
       res.once('error', () => resolve('http_body'));
       res.once('aborted', () => resolve('http_body'));

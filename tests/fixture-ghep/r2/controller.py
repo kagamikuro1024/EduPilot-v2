@@ -19,8 +19,9 @@ def reply(root: Path, name: str, data: dict) -> None:
 def toggle(path: Path, enabled: bool) -> None:
     temp = path.with_name('.' + path.name)
     if enabled:
-        with temp.open('x'):
-            pass
+        with temp.open('x') as stream:
+            # Caddy wraps OsFS as fs.FS, so the file matcher falls back to Open.
+            os.fchmod(stream.fileno(), 0o644)
         temp.replace(path)
     elif path.exists():
         path.rename(temp)

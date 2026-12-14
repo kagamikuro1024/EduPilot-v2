@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r3-lan-diag \
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r3-lan-control \
   && ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_RUN_ATTEMPT:-} == 1 ]] || exit 1
 # Approved R3 inputs: never derive the expected sources or digest from the bundle.
 [[ ${FE_SHA:?} == 1316396521834e3ac8e1ec3de437eae7318d0557 && ${FE_TARGET_SHA:?} == 21581de814ebfbd8bb9df28a80d0e6d862f46b6c ]] || exit 1
@@ -15,13 +15,11 @@ source "$(dirname -- "${BASH_SOURCE[0]}")/stack.sh"
 for side in target rollback; do
   note "START $side"
   selected=$FE_SHA
-  if [[ $side == target ]]; then
-    selected=$FE_TARGET_SHA
-    : > "$QC_GENERATED/control/.target"
-    mv -- "$QC_GENERATED/control/.target" "$QC_GENERATED/control/target"
-  fi
+  if [[ $side == target ]]; then selected=$FE_TARGET_SHA; fi
+  lan_select_fe "$side"
   export QC_EXPECTED_FE_SHA=$selected
   start_cell
+  lan_check_control "$side"
   lan_marker "$side"
   lan_create_shared browser caddy
   browser_cid=$lan_container browser_parent=$lan_owner

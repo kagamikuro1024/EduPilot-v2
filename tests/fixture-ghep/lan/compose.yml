@@ -109,6 +109,8 @@ services:
       HOME: /tmp
       TMPDIR: /tmp
       QC_EXPECTED_FE_SHA: ${QC_EXPECTED_FE_SHA:-none}
+      FE_SHA: ${FE_SHA:?}
+      FE_TARGET_SHA: ${FE_TARGET_SHA:?}
       QC_RUNNER_UID: ${QC_RUNNER_UID:?}
       QC_RUNNER_GID: ${QC_RUNNER_GID:?}
     ipc: private
