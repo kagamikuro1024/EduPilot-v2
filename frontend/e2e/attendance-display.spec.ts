@@ -36,8 +36,14 @@ test("attendance display: QR + mã ngắn «ABC 123» + đếm; đổi mã đún
   await asDemo(context, "teacher");
   const log = await mock(page, (n) => json(disp(n, n === 1 ? 1200 : 5000)));
   await page.goto(URL_DISPLAY);
-  await expect(page.getByRole("heading", { name: "Màn chiếu điểm danh", level: 1 })).toBeHidden();
   await expect(page.getByRole("img", { name: "Mã QR điểm danh" })).toBeVisible();
+  const heading = page.getByRole("heading", { name: "Màn chiếu điểm danh", level: 1, exact: true });
+  await expect(heading).toHaveCount(1);
+  expect(await heading.evaluate((el) => {
+    const { position, overflow, clip } = getComputedStyle(el);
+    const { width, height } = el.getBoundingClientRect();
+    return { position, width, height, overflow, clip };
+  })).toEqual({ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0px, 0px, 0px, 0px)" });
   await expect(page.locator("[data-part=short-code]")).toHaveText("ABC 123");
   await expect(page.locator("[data-part=count]")).toHaveText("3 / 40");
   await expect(page.locator("[data-part=short-code]")).toHaveText("DEF 456", { timeout: 5000 }); // bước kế
