@@ -56,10 +56,19 @@ export function attendanceLogoutCount(uid: string): number {
       if (!key?.startsWith(prefix)) continue;
       try {
         const value = JSON.parse(localStorage.getItem(key) ?? "null");
-        if (typeof value?.savedAt !== "number" || now - value.savedAt > DRAFT_MAX_AGE || !value.dirty) continue;
-        for (const [id, item] of Object.entries(value.dirty)) {
-          const kind = (item as { kind?: string } | null)?.kind;
-          if (kind === "mark" || kind === "speak" || kind === "complete") items(key).add(id);
+        if (!value) continue;
+        if (typeof value.savedAt === "number" && now - value.savedAt <= DRAFT_MAX_AGE && value.dirty) {
+          for (const [id, item] of Object.entries(value.dirty)) {
+            const kind = (item as { kind?: string } | null)?.kind;
+            if (kind === "mark" || kind === "speak" || kind === "complete") items(key).add(id);
+          }
+        }
+        if (key.startsWith(`${prefix}v2:`) && Array.isArray(value.legacy)) {
+          for (const entry of value.legacy) {
+            if (typeof entry?.id === "string" && entry.reviewed !== true && typeof entry.savedAt === "number" && now - entry.savedAt <= DRAFT_MAX_AGE) {
+              items(key).add(entry.id);
+            }
+          }
         }
       } catch {
         // Một kho nháp hỏng không được che mất những kho còn lại.
