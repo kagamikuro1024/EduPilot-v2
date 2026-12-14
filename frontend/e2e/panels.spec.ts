@@ -244,8 +244,16 @@ test.describe("student home", () => {
 // Lỗi tải cả vùng thay CHỖ panel bằng một role=alert rộng bằng cột (DESIGN §23.5): route chưa có dữ liệu mô phỏng không có Panel nào
 const regionFault = async (page: import("@playwright/test").Page) => (await page.locator("main [role=alert]").count()) === 1;
 
+// P-11-337: Chat đã bỏ Panel theo S13; chỉ đo sau khi hội thoại và ô soạn đã tải.
+async function waitForFlatChat(page: Page) {
+  const thread = page.locator("main [data-part=chat-thread]");
+  await expect(thread).toBeVisible();
+  await expect(thread.locator('[role=group][aria-busy=true]')).toHaveCount(0);
+  await expect(page.locator("main [data-part=chat-composer] form")).toBeVisible();
+}
+
 test.describe("student routes", () => {
-  test("16 route Sinh viên: main có ≥ 1 Panel, tiêu đề vùng ngoài panel, NEST/WALL = 0, STRONG ≤ 3, không tràn ngang ở 1440 và 1024", async ({ page, context }, info) => {
+  test("16 route Sinh viên: /chat phẳng, các màn khác giữ Panel, NEST/WALL = 0, STRONG ≤ 3, không tràn ngang ở 1440 và 1024", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     test.setTimeout(180_000);
     await asDemo(context, "student");
@@ -259,8 +267,10 @@ test.describe("student routes", () => {
         await page.goto(route);
         await page.locator("main").first().waitFor();
         await page.locator("main:not([aria-busy]) h1").first().waitFor(); // màn nạp lười (next/dynamic): chờ tiêu đề của chính màn, không chỉ khung main
+        if (route === "/chat") await waitForFlatChat(page);
         const v = await violations(page);
-        if ((v.panels < 1 && !(await regionFault(page))) || v.nest || v.title || v.wall || v.strongOver || v.sw > v.vw) bad.push(`${route}@${w}: ${JSON.stringify({ ...v, left: undefined, right: undefined })}`);
+        const badPanels = route === "/chat" ? v.panels !== 0 : v.panels < 1 && !(await regionFault(page));
+        if (badPanels || v.nest || v.title || v.wall || v.strongOver || v.sw > v.vw) bad.push(`${route}@${w}: ${JSON.stringify({ ...v, left: undefined, right: undefined })}`);
       }
     }
     expect(bad).toEqual([]);
@@ -434,10 +444,19 @@ test.describe("mobile gutter", () => {
       const bad: string[] = [];
       for (const route of STUDENT_ROUTES) {
         await page.goto(route);
-        await page.locator("main [data-ep-panel]:visible, main [role=alert]").first().waitFor();
-        const v = await violations(page);
-        const off = v.left.concat(v.right).filter((x) => Math.abs(x - 16) > 0.5);
-        if (off.length) bad.push(`${route}@${w} lề: ${JSON.stringify({ left: v.left, right: v.right })}`);
+        if (route === "/chat") {
+          await waitForFlatChat(page);
+          await expect(page.locator("main [data-ep-panel]")).toHaveCount(0);
+          const split = page.locator('main [data-ep-split="list-detail"]').filter({ has: page.locator("[data-part=chat-pane]") });
+          const { x, width } = (await split.boundingBox())!;
+          expect(Math.abs(x - 16), `/chat@${w} lề trái`).toBeLessThanOrEqual(0.5);
+          expect(Math.abs(w - x - width - 16), `/chat@${w} lề phải`).toBeLessThanOrEqual(0.5);
+        } else {
+          await page.locator("main [data-ep-panel]:visible, main [role=alert]").first().waitFor();
+          const v = await violations(page);
+          const off = v.left.concat(v.right).filter((x) => Math.abs(x - 16) > 0.5);
+          if (off.length) bad.push(`${route}@${w} lề: ${JSON.stringify({ left: v.left, right: v.right })}`);
+        }
         const a = await runAudit(page, AUDIT_SRC);
         if (a.ox || a.cut.length) bad.push(`${route}@${w} AUDIT ${JSON.stringify({ ox: a.ox, cut: a.cut })}`);
         if (w === 375) {

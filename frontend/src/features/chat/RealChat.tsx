@@ -71,6 +71,7 @@ export function RealChat({ courseId }: { courseId: string }) {
   const [sheet, setSheet] = useState(false);
   const [collapsed, setCollapsed] = useState(false); // thu gọn cột lịch sử ở ≥ 1100 px
   const wide = useMinWidth(1100);
+  const splitScroll = useMinWidth(720);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [fb, setFb] = useState<Record<string, Feedback>>({});
   const [sendError, setSendError] = useState<ApiError | null>(null);
@@ -238,7 +239,7 @@ export function RealChat({ courseId }: { courseId: string }) {
       {sessions.isError && <ApiErrorNotice error={sessions.error} onRetry={() => void sessions.refetch()} />}
       <Split
         ratio="list-detail-flat"
-        fill
+        fill={splitScroll}
         detailOpen
         listCollapsed={collapsed || noSessions || sessions.isError}
         pending={sessions.isPending}

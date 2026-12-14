@@ -25,6 +25,7 @@ import { B_ABSENT_DATES } from "@/mock/student";
 import { TICKETS_SEED, ticketD3 } from "@/mock/support";
 import { noteNewTicket, noteTicketSent } from "@/mock/notes";
 import { sentLabel } from "@/mock/derive";
+import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { useStreamedText } from "@/shared/lib/useStreamedText";
 import { useSession } from "@/shared/session/session";
 import { simNowMs, useSimNow } from "@/shared/state/clock";
@@ -43,6 +44,7 @@ const MSG_KEY = "chat.messages";
 export function DemoChatScreen() {
   const { user, course, studentId } = useSession();
   const now = useSimNow();
+  const splitScroll = useMinWidth(720);
   /** Phiên chat thuộc về từng sinh viên (E2): B có 4 phiên seed, A / C / D chưa có phiên nào. */
   const sessions = sessionsFor(studentId ?? "");
   const [msgs, setMsgs] = useDemoSlice<Msg[]>(`${MSG_KEY}.${studentId ?? "none"}`, []);
@@ -128,7 +130,7 @@ export function DemoChatScreen() {
 
       <Split
         ratio="list-detail-flat"
-        fill
+        fill={splitScroll}
         detailOpen
         main={
           <nav className={s.history} data-part="chat-history" aria-label="Phiên trước">

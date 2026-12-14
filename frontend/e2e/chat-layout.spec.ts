@@ -116,42 +116,83 @@ for (const [w, h] of [[1440, 900], [1280, 720], [1100, 900], [375, 812]] as cons
 
 test.describe("S13 ở 375 px, chữ 200% và bàn phím", () => {
   test.use({ hasTouch: true, isMobile: true });
-  test("chip vùng chạm 44 px chỉ điền, Gửi không bị che, có tin thì bỏ cả chip và chỗ chừa", async ({ page, context }) => {
+  for (const withHistory of [false, true]) test(`${withHistory ? "có tin" : "chip 44 px chỉ điền"}: nháp dài, 503 rồi Gửi lại không bị che`, async ({ page, context, browserName }, info) => {
     await page.setViewportSize({ width: 375, height: 812 });
     let sent = false;
+    const questions: string[] = [];
+    const draft = "Em hỏi hạn nộp bài tập.\nEm cần kiểm tra lịch học.\nEm muốn so sánh với lịch ôn.\nNhờ thầy xác nhận ngày.\nEm cảm ơn.";
     const answer = "Bài tập 02 nộp trước 23:59 thứ Sáu.";
+    const history = withHistory ? LONG : [];
     await open(page, context, {
+      "GET /chat/sessions": json({ items: withHistory ? [session()] : [], next_cursor: null }),
       "POST /chat/sessions": json(session(), 201),
       [`POST /chat/sessions/${SID}/messages`]: (r: Route) => {
+        questions.push(r.request().postDataJSON().content);
+        if (questions.length === 1) return r.fulfill(json({ code: "CHAT_UNAVAILABLE", message: "Chưa gửi được.", trace_id: "t" }, 503));
         sent = true;
         return r.fulfill(sse(frame("status", { message_id: MID, stage: "received" }, "1:1-0"),
           frame("token", { off: 0, t: answer }, "1:2-0"),
           frame("done", { message_id: MID, citations: [], low_confidence: false, degraded: false }, "1:3-0")));
       },
-      [`GET /chat/sessions/${SID}/messages`]: (r: Route) => r.fulfill(json({ items: sent ? [msg({ content: answer, citations: [] }), user("u1", "Điểm quá trình của tôi hiện là bao nhiêu?")] : [], next_cursor: null })),
-    });
+      [`GET /chat/sessions/${SID}/messages`]: (r: Route) => r.fulfill(json({ items: sent ? [msg({ content: answer, citations: [] }), user("u1", draft), ...history] : history, next_cursor: null })),
+    }, withHistory ? `/chat?session=${SID}` : "/chat");
     await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
     const chips = page.locator("[data-part=chat-suggestions] button");
-    await expect(chips).toHaveCount(2);
-    expect((await chips.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
-    await chips.first().tap();
-    await expect(composer(page)).toHaveValue("Điểm quá trình của tôi hiện là bao nhiêu?");
-    expect(sent).toBe(false);
-    await composer(page).focus();
+    await expect(chips).toHaveCount(withHistory ? 0 : 2);
+    if (!withHistory) {
+      expect((await chips.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await chips.first().tap();
+      await expect(composer(page)).toHaveValue("Điểm quá trình của tôi hiện là bao nhiêu?");
+    }
+    expect(questions).toEqual([]);
+    const input = composer(page);
+    await input.focus();
     await page.setViewportSize({ width: 375, height: 420 });
-    const send = page.getByRole("button", { name: "Gửi" });
-    await expect(send).toBeInViewport({ ratio: 1 });
-    const sendY = (await send.boundingBox())!.y;
-    expect(sendY).toBeGreaterThan(0);
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
-
+    await input.fill(draft);
+    const send = page.getByRole("button", { name: "Gửi", exact: true });
     const dock = page.locator("[data-part=chat-composer]");
-    const before = (await dock.boundingBox())!.height;
+    const notCovered = async () => {
+      await expect(input).toBeInViewport({ ratio: 1 });
+      await expect(send).toBeInViewport({ ratio: 1 });
+      const bar = (await page.getByRole("banner").boundingBox())!;
+      expect((await input.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    };
+    await notCovered();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    if (withHistory) {
+      const first = thread(page).getByText("Câu hỏi 0", { exact: true });
+      const banner = (await page.getByRole("banner").boundingBox())!;
+      const dockTop = (await dock.boundingBox())!.y;
+      expect(dockTop - banner.height).toBeGreaterThanOrEqual(64);
+      await page.mouse.move(120, (banner.height + dockTop) / 2);
+      const start = (await first.boundingBox())!.y;
+      expect(start).toBeLessThan(banner.height);
+      const delta = start - banner.height - 8;
+      if (browserName === "webkit") await page.evaluate(y => window.scrollBy(0, y), delta); // WebKit cảm ứng không hỗ trợ mouse.wheel
+      else await page.mouse.wheel(0, delta);
+      await expect.poll(async () => {
+        const box = (await first.boundingBox())!;
+        return box.y + box.height > banner.height && box.y < (await dock.boundingBox())!.y;
+      }).toBe(true);
+    }
+
     await send.tap();
+    const retry = dock.getByRole("button", { name: "Gửi lại", exact: true });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await notCovered();
+    await expect(input).toHaveValue(draft);
+    const before = (await dock.boundingBox())!.height;
+    const banner = (await page.getByRole("banner").boundingBox())!;
+    expect((await dock.boundingBox())!.y - banner.y - banner.height).toBeGreaterThanOrEqual(64);
+    expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await info.attach("503 ở 375×420, chữ 200%", { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    await retry.tap();
     await expect(thread(page).getByText(answer, { exact: true })).toBeVisible();
+    await expect(input).toHaveValue("");
     await expect(chips).toHaveCount(0);
-    await expect.poll(async () => (await dock.boundingBox())!.height).toBeLessThan(before);
+    if (!withHistory) await expect.poll(async () => (await dock.boundingBox())!.height).toBeLessThan(before);
     await expect.poll(() => thread(page).evaluate(e => parseFloat(getComputedStyle(e).paddingBottom))).toBeCloseTo((await dock.boundingBox())!.height, 0);
+    expect(questions).toEqual([draft, draft]);
   });
 });
 
