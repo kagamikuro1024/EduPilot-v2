@@ -94,7 +94,9 @@ function Table({ course, exam, teacher, e, onChanged }: { course: string; exam: 
   const [regrade, setRegrade] = useState(false);
   const key = ["exam-results", course, exam, filter, q];
   const list = useCursorList<Row>(key, `${resPath(course, exam)}/results`, { query: { status: filter === "all" ? undefined : filter, q: q.trim() || undefined }, idOf: (r) => r.student.id, limit: 100 });
-  const first = list.data?.pages[0] as Page_ | undefined;
+  const resultsError = list.isError && !list.isFetchNextPageError;
+  const first = resultsError ? undefined : list.data?.pages[0] as Page_ | undefined;
+  if (resultsError && confirm) setConfirm(false);
   const open_ = e?.status === "OPEN";
   useEffect(() => {
     if (!open_) return;
@@ -143,7 +145,7 @@ function Table({ course, exam, teacher, e, onChanged }: { course: string; exam: 
   ];
 
   const graded = first?.progress.graded ?? 0;
-  const primary = teacher && e?.status === "CLOSED" && e.publish_hold;
+  const primary = teacher && e?.status === "CLOSED" && e.publish_hold && Boolean(first);
   return (
     <>
       <div className={s.bar}>
@@ -164,7 +166,7 @@ function Table({ course, exam, teacher, e, onChanged }: { course: string; exam: 
       {regrade && <RegradePanel course={course} exam={exam} onClose={() => setRegrade(false)} onDone={() => { setRegrade(false); onChanged(); }} />}
       {list.isPending ? (
         <Skeleton lines={8} />
-      ) : list.isError && list.items.length === 0 ? (
+      ) : resultsError ? (
         <ApiErrorNotice error={list.error} onRetry={() => void list.refetch()} />
       ) : (
         <DataTable

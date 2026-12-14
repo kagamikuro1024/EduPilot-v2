@@ -300,6 +300,52 @@ test("questions S10-6/7: URL, hai chip, con trỏ giữ đủ điều kiện, 43
   await expect(page.getByRole("button", { name: /^Bỏ lọc/ })).toHaveCount(0);
 });
 
+test("questions: trang 2 lỗi giữ trang 1; refetch toàn bộ lỗi chỉ Thử lại GET", async ({ page }) => {
+  const bank = await setup(page);
+  const cursors: Array<string | null> = [];
+  let phase = "first";
+  const question = (id: string, title: string) => ({ id, title, type: "MCQ_SINGLE", difficulty: "MEDIUM", review_status: "PENDING", origin: "MANUAL", topic: "Mật mã", used_in_exams: 0 });
+  await page.route(new RegExp(`/api/v1/courses/${C1}/questions(?:\\?|$)`), (r) => {
+    const params = new URL(r.request().url()).searchParams;
+    if (params.get("limit") === "100") return r.fallback(); // bộ đếm không thuộc lượt này
+    const cursor = params.get("cursor");
+    cursors.push(cursor);
+    const fail = phase === "edit" || (phase === "first" && cursor !== null);
+    return r.fulfill({ status: fail ? 500 : 200, headers: cors, json: fail
+      ? { code: "INTERNAL", message: "x", trace_id: "t" }
+      : { items: cursor ? [question("q-3", "Câu ở trang 2")] : [question("q-2", phase === "recovered" ? "RSA đã sửa" : "RSA dựa trên bài toán nào?")], next_cursor: cursor || phase === "recovered" ? null : "trang-2" } });
+  });
+  await page.goto("/questions");
+  const firstRow = row(page, "RSA dựa trên bài toán nào?");
+  await firstRow.waitFor();
+  const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+  await page.getByRole("button", { name: "Tải thêm", exact: true }).click();
+  await expect(retry).toBeVisible();
+  await expect(firstRow).toBeVisible();
+  phase = "second";
+  await retry.click();
+  await expect(row(page, "Câu ở trang 2")).toBeVisible();
+  await firstRow.click();
+  await page.getByRole("dialog", { name: "RSA dựa trên bài toán nào?" }).getByRole("button", { name: "Chỉnh sửa" }).click();
+  const form = page.getByRole("dialog").filter({ has: page.getByRole("button", { name: "Lưu thay đổi", exact: true }) });
+  await form.getByRole("textbox", { name: /^Tiêu đề/ }).fill("RSA đã sửa");
+  phase = "edit";
+  await form.getByRole("button", { name: "Lưu thay đổi" }).click();
+  // Lưu làm mới danh sách và chi tiết; đếm riêng lần Thử lại của bảng.
+  await expect(page.getByRole("dialog", { name: "RSA đã sửa" })).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(retry).toBeVisible();
+  await expect(firstRow).toHaveCount(0);
+  await expect(row(page, "Câu ở trang 2")).toHaveCount(0);
+  expect(cursors.slice(0, 4)).toEqual([null, "trang-2", "trang-2", null]);
+  const beforeRetry = cursors.length;
+  phase = "recovered";
+  await retry.click();
+  await expect(row(page, "RSA đã sửa")).toBeVisible();
+  expect(cursors.slice(beforeRetry)).toEqual([null]);
+  expect(bank.calls.put).toEqual(["q-2"]);
+});
+
 test("questions Back trong 250 ms giữa cùng q khác lọc hủy nháp tìm, giữ Forward", async ({ page }) => {
   await page.clock.install();
   await setup(page);
@@ -1632,6 +1678,75 @@ test("results (Giảng viên): tiến độ, bảng điểm dấu phẩy, vắng
   await save.click();
   await expect.poll(() => st.scores.length).toBe(1);
   expect(st.scores[0]).toEqual({ score: "8.5", reason: "chấm tay câu 2", version: 3 });
+});
+
+test("results: GET sau khi sửa điểm lỗi thì ẩn điểm cũ, Thử lại chỉ GET điểm mới", async ({ page }) => {
+  const st = await resultsSetup(page, "TEACHER");
+  const reads: number[] = [];
+  let recover = false;
+  await page.route(new RegExp(`/api/v1/courses/${C1}/exams/${E_R}/results(?:\\?|$)`), (r) => {
+    const changed = st.scores.length > 0;
+    const status = changed && !recover ? 500 : 200;
+    reads.push(status);
+    return r.fulfill({ status, headers: cors, json: status === 500
+      ? { code: "INTERNAL", message: "x", trace_id: "t" }
+      : { progress: { not_started: 0, in_progress: 0, grading: changed ? 0 : 1, graded: changed ? 3 : 2, absent: 1 },
+          items: resultsRows(true).map((row, i) => changed && i === 0 ? { ...row, score: "8.50", adjusted: true } : row), next_cursor: null } });
+  });
+  await page.goto(`/exams/${E_R}/results?course=${C1}`);
+  await expect(row(page, "7,75")).toBeVisible();
+  await expect(page.locator("[data-part=results-progress]")).toHaveText("Đang chấm 2/3 · Vắng 1");
+  await row(page, "Nguyễn Văn A").click();
+  const dr = page.locator("[data-part=result-drawer]");
+  await dr.getByLabel("Điểm mới (đúng bước làm tròn)").fill("8,5");
+  await dr.getByLabel("Lý do (bắt buộc, tối đa 500 ký tự)").first().fill("chấm tay");
+  await dr.getByRole("button", { name: "Lưu điểm" }).click();
+  await expect.poll(() => reads).toEqual([200, 500]);
+  await page.keyboard.press("Escape");
+  const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(row(page, "7,75")).toHaveCount(0);
+  await expect(page.locator("[data-part=results-progress]")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Công bố điểm" })).toHaveCount(0);
+  recover = true;
+  await retry.click();
+  await expect(row(page, "8,50 (đã sửa)")).toBeVisible();
+  await expect(page.locator("[data-part=results-progress]")).toHaveText("Đang chấm 3/3 · Vắng 1");
+  await page.getByRole("button", { name: "Công bố điểm" }).click();
+  await expect(page.getByRole("dialog").getByText(/Công bố điểm cho 3 sinh viên/)).toBeVisible();
+  expect(reads).toEqual([200, 500, 200]);
+  expect(st.scores).toEqual([{ score: "8.5", reason: "chấm tay", version: 3 }]);
+  expect(st.holds).toHaveLength(0);
+});
+
+test("results: trang 2 lỗi giữ trang 1, Thử lại dùng lại đúng con trỏ", async ({ page }) => {
+  await resultsSetup(page, "TEACHER");
+  const cursors: Array<string | null> = [];
+  const base = resultsRows(true)[0];
+  await page.route(new RegExp(`/api/v1/courses/${C1}/exams/${E_R}/results(?:\\?|$)`), (r) => {
+    const cursor = new URL(r.request().url()).searchParams.get("cursor");
+    cursors.push(cursor);
+    const fail = cursor !== null && cursors.length === 2;
+    return r.fulfill({ status: fail ? 500 : 200, headers: cors, json: fail
+      ? { code: "INTERNAL", message: "x", trace_id: "t" }
+      : { progress: { not_started: 0, in_progress: 0, grading: 0, graded: 61, absent: 0 },
+          items: cursor === null ? Array.from({ length: 60 }, (_, i) => ({ ...base, attempt_id: `att-${i}`, student: ST(i, `Hàng ${i + 1}`, `SV${i + 1}`) }))
+            : [{ ...base, student: ST(60, "Hàng 61", "SV61") }],
+          next_cursor: cursor === null ? "trang-2" : null } });
+  });
+  await page.goto(`/exams/${E_R}/results?course=${C1}`);
+  const grid = page.getByRole("grid", { name: "Bảng điểm của lớp" });
+  await expect(grid.getByRole("row", { name: /^Hàng 1 / })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+  await expect(retry).toBeVisible();
+  await expect(grid.getByRole("row", { name: /^Hàng 60 / })).toBeVisible();
+  await expect(page.locator("[data-part=results-progress]")).toHaveText("Đang chấm 61/61");
+  await retry.press("Enter");
+  await expect(grid.getByRole("row", { name: /^Hàng 61 / })).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(grid.getByRole("row", { name: /^Hàng 1 / })).toBeVisible();
+  expect(cursors).toEqual([null, "trang-2", "trang-2"]);
 });
 
 // DEF-R5-09 điểm 3 (TC-PE08-38): ở 390 px bảng điểm không có cột nằm ngoài khung cuộn ngang; chi tiết còn lại ở Drawer.
