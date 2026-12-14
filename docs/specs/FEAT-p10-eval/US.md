@@ -143,7 +143,7 @@ Mã vai: ADMIN, TEACHER, TA, STUDENT. «Lớp» = `course_id` của đường d�
 Ưu tiên: Must · Ước lượng: M · Sprint: 11 · **Đợt 2** · chủ dự án yêu cầu 2026-10-09
 
 ### Tiêu chí nghiệm thu
-- AC1 (khung nhìn đầu). Given Teacher / TA mở `/analytics`, tab `Điểm thi` Then chọn bài thi (mặc định bài `PUBLISHED` mới nhất) hiện: phân bố điểm (histogram recharts), trung bình / trung vị / tỉ lệ đạt (một dòng chữ, không thẻ), xu hướng qua các bài thi (đường), bảng «câu sai nhiều nhất» (trắc nghiệm + bài code).
+- AC1 (khung nhìn đầu; S10-23, P-11-288/311). Teacher / TA mở `/analytics`: không có tab cấp trang; giữ bộ chọn «Theo bài / Theo tuần». Theo bài mặc định lấy bài `PUBLISHED` mới nhất. Hiện phân bố, trung bình / trung vị / tỉ lệ đạt (một dòng, không thẻ), xu hướng và «Câu sai nhiều nhất» (trắc nghiệm và code). Phân bố và xu hướng có khung riêng, không lồng khung. Tên bài dài không làm nhãn trục chồng ở 1440 px; trỏ hoặc chạm vẫn xem tên đủ. Bảng ở 390 px theo mẫu hẹp, không cuộn ngang. Chỉ UI lọc `wrong_rate > 0` theo số API trả về trước khi làm tròn phần trăm; giữ thứ tự, con trỏ và liên kết AC4. Không còn câu phù hợp thì riêng khối hiện «Chưa có câu nào cần chú ý». Giữ AC8 cho lỗi hoặc rỗng toàn trang.
 - AC2 (nguồn). Given số liệu Then từ `exam_attempts` / `exam_answers` / `code_submissions` của bài thi PE đã công bố; **chỉ bài `PUBLISHED`** (điểm chưa công bố không vào thống kê); điểm tính lại bằng code thuần, không LLM.
 - AC3 (theo tuần). Given Teacher chọn «Theo tuần» Then gộp các bài thi trong tuần; tuần không có bài thi → «Chưa có bài thi».
 - AC4 (sai nhiều → lỗ hổng). Given một câu sai nhiều gắn `topic` trùng một chủ đề ở báo cáo `/insights` Then hàng có liên kết `Xem ở Báo cáo lỗ hổng`; không có báo cáo → không liên kết.

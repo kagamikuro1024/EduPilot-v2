@@ -190,9 +190,9 @@ type PanelSectionProps = { title?: ReactNode; action?: ReactNode; tone?: "defaul
 | Phần | Nền | Cạnh | Ghi chú |
 | --- | --- | --- | --- |
 | `<body>` / `main` | `--ep-canvas` | — | cuộn; `Page` có hai kiểu (`DESIGN.md` §23.1; P-107-1, P-107-4): `work` (≤ `--ep-page-work` 100 rem; `LEFT` `h1` = 240 ở 1440) và `read` (`--ep-page-read` 800 px căn giữa; `LEFT` `h1` = 428 ở 1440); ở 390 / 375 cả hai = 16 / 12; **< 720 px `padding-inline: var(--ep-space-3)`** (12 px, một quy tắc lề — TLR-4) |
-| Sidebar (cố định) | `--ep-surface` | `border-right: 1px solid var(--ep-rule)` | mục `hover` / đang chọn nền `--ep-surface-subtle`; vạch đỏ 2 px "đang ở đâu" giữ |
+| Sidebar (cố định) | `--ep-surface` | `border-right: 1px solid var(--ep-rule)` | rê: `surface-subtle`; đang chọn: `surface-strong`, chữ mực 500, icon mực, không vạch, giữ `aria-current` (S09-1, P-11-307) |
 | Thanh trên (cố định, 56 px) | `--ep-surface` | `border-bottom: 1px solid var(--ep-rule)` | đặc, không `backdrop-filter` |
-| Thanh dưới mobile | `--ep-surface` | `border-top: 1px solid var(--ep-rule)` | 4 đích + "Thêm" |
+| Thanh dưới mobile | `--ep-surface` | `border-top: 1px solid var(--ep-rule)` | 4 đích + "Thêm"; mục chọn không vạch, chữ và icon mực, chữ 500; giữ `aria-current` (S09-5, P-11-307) |
 | Bảng "Thêm" | `--ep-surface`, `--ep-shadow-popover`, `--ep-radius-lg` | — | lớp nổi, không `Panel` |
 | `AuthShell` | canvas + **một** `Panel` ≤ 440 px giữa trang; `h1` ngoài panel | — | `/login`, `/register`, `/forgot-password`, `/reset-password`, `/verify-email`, `/invite/[token]` |
 | `PreShell` | cùng lớp CSS / token với `AppShell`; **không** import `Panel` | — | LCP = `h1` máy chủ (US-PU-06) |
@@ -222,7 +222,7 @@ Quy ước cột: **Vùng → Panel** = mỗi vùng một `Panel`; "ngoài panel
 
 | Route | Khung nhìn đầu | Vùng → Panel | Ghi chú |
 | --- | --- | --- | --- |
-| `/` | §14.1 Teacher / TA | `h1` "{N} việc cần xử lý hôm nay"; `Split main-aside` (P-107-6): panel chính = `ActionList` 1 nút chính, nhóm «Gấp» / «Hôm nay» / «Khi rảnh» là `PanelSection`; panel phụ (một) = `PanelSection` "Sắp tới" + "Lớp cần chú ý" **chỉ khi có dữ liệu** (hợp đồng do P5 định nghĩa — góp ý #2); hai panel thẳng đỉnh | không hero metrics; ≤ 1 ô nhấn |
+| `/` | §14.1 Teacher / TA | `h1` «{N} việc cần xử lý hôm nay»; một `Panel` chứa `ActionList`, nhóm «Gấp» / «Hôm nay» / «Khi rảnh» là `PanelSection`; chỉ việc có đích đầu tiên không phải việc thiết lập có nút chính (S09-7). Cột phụ không bọc `Panel`: «Sắp tới» và «Lớp cần chú ý» là hai `PanelSection`, ẩn «Lớp cần chú ý» khi rỗng; dưới 1100 px đi sau danh sách việc (S09-10, P-11-314). | không hero số liệu; tối đa một nút chính |
 | `/class/members` | bảng thành viên | `Tabs` ngoài panel; mỗi tab 1 panel; tab "Nạp danh sách" = 1 panel với `PanelSection` (chọn tệp → xem trước → kết quả), ≤ 3 ô nhấn (thêm / bỏ qua / lỗi) | TA: quyền như cũ |
 | `/class/settings` | cài đặt lớp | mỗi mục 1 panel | |
 | `/exams` | nhóm `Đang mở` / `Sắp tới` / `Đã đóng` / `Nháp` | mỗi nhóm 1 panel; nút chính `Tạo bài thi` | |

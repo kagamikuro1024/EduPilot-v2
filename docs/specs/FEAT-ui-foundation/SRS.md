@@ -202,7 +202,7 @@ Mỗi phép in một dòng `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi ph
 | FR-29 | `useJob`: tải trạng thái trước, nghe SSE, thăm dò khi `degraded` | 03-AC17 |
 | FR-30 | `useAutosaveDraft`, `useUndoableAction`, `ConfirmIrreversible` (kiểu), `OfflineBanner`, `PageState` gắn truy vấn | 03-AC18…AC22 |
 | FR-31 | An toàn token (bộ nhớ, không URL / storage / console); mã cổng token không vào build thường | 03-AC23 |
-| FR-32 | Shell: kích thước theo bề rộng, vạch đỏ 2 px, nền đặc, điều hướng đúng vai, huy hiệu chỉ khi cần | 04-AC1…AC4 |
+| FR-32 | Shell: kích thước theo bề rộng, mục đang chọn theo S09-1/5 (không vạch, P-11-307), nền đặc, điều hướng đúng vai, huy hiệu chỉ khi cần | 04-AC1…AC4 |
 | FR-33 | Thanh dưới ≤ 5 đích + `Thêm`; thanh trên chỉ tiện ích toàn cục (điện thoại: giữ khung 1.5, không `h1`, không hành động ngữ cảnh — góp ý #22) | 04-AC5, 04-AC6 |
 | FR-34 | `CommandPalette` và `NotificationPopover` (khung) | 04-AC7, 04-AC8 |
 | FR-35 | Hai nguồn phiên `jwt` / `demo`; cổng dán token dev | 04-AC9 |

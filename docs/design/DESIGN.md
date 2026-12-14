@@ -586,8 +586,8 @@ Primary job: resolve work requiring human judgment.
 First viewport:
 1. `5 việc cần xử lý hôm nay`.
 2. Work grouped by urgency under text labels (`h3`): **Gấp** (`urgency` overdue or high), **Hôm nay**, **Khi rảnh** (similarity findings, unmatched submissions). Empty groups are not shown. Server order is kept inside each group; the client sets no new thresholds.
-3. Exactly one primary (red) button: the first item of the first group. Other rows use a `ghost` button with an arrow.
-4. At ≥ 1440 px the right column (≤ 320 px) holds “Lớp cần chú ý” (students at risk) and the upcoming class/deadline strip; below 1100 px they follow the list.
+3. Give the primary (red) button to the first item with a destination, skipping setup rows. If no item qualifies, show no primary button. Other rows with a destination are whole-row links with `›`; setup rows keep their own actions (S09-7/8, P-11-306).
+4. Put the work list in one Panel. The right column (≤ 320 px) contains “Sắp tới” and, when it has data, “Lớp cần chú ý”; each is a `PanelSection` without a surrounding Panel. Below 1100 px they follow the list (S09-10, P-11-314).
 5. The class code appears only when “Tất cả lớp” is selected.
 
 No hero metrics.
@@ -973,11 +973,9 @@ Table/list:
 - processing status,
 - updated date.
 
-Upload opens an inline dropzone at top or a side panel, not a modal unless file metadata requires protected focus.
+The upload button opens the file picker. Dragging files into the document area shows a drop overlay; text, links and drags outside the area do not trigger it. General upload and drop default to Bài giảng. The separate `Tải quy chế môn học` action selects Quy chế môn học for that pick only. Change type and visibility through the row menu, with the existing permissions for each action (S10-15…18, P-11-310).
 
-`ANSWER_KEY` clearly communicates:
-- `Không hiển thị cho sinh viên`
-- `Không dùng cho AI của sinh viên`
+Keep both `ANSWER_KEY` labels on one line: `Không hiển thị cho sinh viên` · `Không dùng cho AI của sinh viên`. Do not disable the whole menu.
 
 ---
 
