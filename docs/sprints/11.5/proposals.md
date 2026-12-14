@@ -503,6 +503,8 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 5. **Tách ACK/bỏ thay đổi khỏi đăng xuất.** ACK hay bỏ chỉ tác động phần v2 tương ứng; không sửa/xóa legacy và không làm sống lại nháp. Xác nhận đăng xuất mới dọn mọi nháp điểm danh legacy lẫn v2 của đúng người, kể cả offline, và chặn callback cũ ghi lại; chọn «Ở lại» giữ nguyên. Giữ chính sách 30 ngày theo `savedAt`, reload/xoay phiên cùng SID không xóa nháp và không đổi quy tắc thế hệ của P-11-312/317.
 6. **Kiểm bản vá theo cặp.** Tách fixture tạo khóa legacy khỏi `QKEY` dùng cho v2. Đối chứng cùng và khác buổi với `ACK`/`DISCARD` muộn, giữ `KEEP_OPEN`; kiểm tải lại trên đích và lùi, tab chỉ đọc, lấy lại quyền qua GET, logout offline và callback cũ, nháp hết hạn/mất dấu và đối soát legacy. Giữ các kiểm `409`, đúng người/lớp/buổi, không ghi đôi và không mất phần chờ chưa xử lý. [Lượt accept `49363322672`](https://github.com/kagamikuro1024/EduPilot-v2/actions/runs/49363322672) của cặp `eabe6026`/`95c11245` đạt quy trình nhận gói, không phải bằng chứng bản vá, kiểm ghép hay quyền áp.
 
+**Ranh trước áp R3 theo P-11-349:** bỏ riêng bước kiểm chuyển bản với tab đang chạy `5da4f50a`; không đánh dấu phép kiểm đó đạt. Giữ bản vá trên cả đích và lùi, kiểm độc lập đúng cặp, RL2/RL3 và mọi ca kiểm nháp, quyền ghi và đối soát legacy ở trên và trong SRS §7.5.
+
 **Bổ sung neo P-11-345 — tải lại ô tự lưu (`attendance.spec.ts:548–570` trên `eabe6026`).** Hai nhánh đang dùng chung kỳ vọng gửi lại. Tách ca legacy không `version` để chỉ đối soát, giữ khóa cũ nguyên, không nhập v2, 0 PUT. Giữ ca nháp v2 `version: 1` đối chiếu GET `version: 2`: giữ version gốc, 0 PUT trước khi người dùng chọn «Giữ của tôi»; chỉ lựa chọn đó mới cho gửi với version 2 theo AC3. Không đổi ca mất ACK có hai PUT (PUT gửi lại giữ version 1), ca có ACK thật hoặc `abort("internetdisconnected")`. GET không phải ACK.
 
 **Bổ sung neo P-11-345 — GET v3 trùng nháp, PUT nhận 409 cũ (PO/TL chấp nhận).** Chỉ hai nhánh `attendance-window.spec.ts:401/455,472/514` ở SRS §7.5: GET trùng không xác nhận đã lưu; giữ nháp và dừng ở một PUT cho đến khi chọn «Lấy của» người đánh dấu v3, không gửi khi chọn, áp cùng bản vá trên đích và lùi.
@@ -527,7 +529,13 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 
 **Gói R3 — chỉ vá bản đích.** Bản lùi khẩn cấp giữ `13163965` với P-11-344/345; không đưa P-11-348 vào bản lùi. Nếu phải lùi, ghi rủi ro tương phản khi mở Menu/popover, Dialog và Drawer; không ghi G2 đạt cho bản lùi. Kiểm lại G2 khi khôi phục bản đích.
 
-Khóa lại tuple R3 với đúng SHA đích sau P-11-348 và bản lùi `13163965`. Chạy lại 18/18 trên **mỗi** gói FE, ma trận 30 ô và bridge trên đúng cặp R3; không chuyển kết quả R2 sang. K7 giữ nguyên điều kiện và chỉ xét bằng chứng đúng cặp mới. Chưa cấp lượt áp, chụp hay mở K7.
+Giữ tuple R3 với đúng SHA đích sau P-11-348 và bản lùi `13163965`. Giữ yêu cầu 18/18 trên **mỗi** gói FE và 30/30 trên đúng cặp R3; không chuyển kết quả R2 sang. P-11-349 chỉ bỏ bước kiểm tab cũ từ `5da4f50a`; không đánh dấu phép kiểm đạt. Giữ sao lưu, đường lùi, hậu kiểm, K7, AC13 và kiểm tay. Chưa cấp lượt áp, chụp hay mở K7.
+
+## P-11-349 — Bỏ riêng bước kiểm tab cũ trước áp R3
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-349 | Fixture từng không khôi phục nháp khi đổi bản với hai tab cùng khóa. Chưa xác nhận có sự cố trên web hoặc đã kiểm kê hết tab. | Theo quyết định của chủ dự án, chỉ bỏ bước kiểm chuyển bản với tab cũ `5da4f50a` trước áp R3. Dừng chuẩn bị và kiểm cầu nối này, giữ nguyên phần việc dở. Không tính cầu nối đạt. Trước áp, mỗi người lưu nháp rồi đóng tab web của mình và báo riêng PO. Nếu chưa lưu được, giữ tab và báo PO; không ép tải lại, xóa RAM hay nháp. PO nhắc chủ dự án trước áp. | Nếu còn tab cũ, nháp chưa lưu có thể không khôi phục được sau đổi bản. Xác nhận cá nhân không chứng minh mọi tab đã đóng. Giữ 18/18 mỗi FE, 30/30 đúng cặp, sao lưu, đường lùi, hậu kiểm, K7, AC13 và kiểm tay. Không đổi gói, AC hay tiêu chí khác. Không cấp lượt chạy, áp hoặc chụp. | **CHẤP NHẬN** — PO chuyển quyết định của chủ dự án |
 
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 

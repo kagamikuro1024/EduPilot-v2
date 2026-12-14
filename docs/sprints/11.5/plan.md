@@ -192,7 +192,7 @@ Luật duyệt:
 | 6 | Không chữ mới ngoài bảng 2.4 và bảng 4.1 |
 | 7 | Kiểm tràn ở 375 px trước merge trên phần PR sửa; lên web xong PM mở lại ở 1440 và 375 (P-11-195). |
 
-**Chặn áp FE — P-11-345:** Nhánh vá điểm danh riêng cho cả đích và lùi. Chỉ xét áp sau cổng merge và kiểm độc lập đúng cặp bản vá, có đối chứng hai tab từ `5da4f50a` và chuyển/lùi; PM phải cho phép lượt áp riêng. Accept `49363322672` của cặp cũ chỉ xác nhận quy trình nhận gói, không mở cổng này.
+**Chặn áp FE — P-11-345, P-11-349:** Giữ cổng merge và kiểm độc lập đúng cặp bản vá, ma trận 30/30, sao lưu và đường lùi trước khi PO cấp lượt áp. Sau áp phải hậu kiểm đúng cặp. Accept `49363322672` của cặp cũ không thay các phép kiểm. Chỉ bỏ bước kiểm chuyển bản với tab cũ từ `5da4f50a`; không tính là đã đạt. Trước áp, mỗi người lưu nháp rồi đóng tab web của mình và báo riêng PO. Nếu chưa lưu được, giữ tab và báo PO; không ép tải lại hoặc xóa nháp. PO nhắc chủ dự án trước áp. Giữ K7, AC13 và kiểm tay.
 
 ### Bảng G theo PR
 
