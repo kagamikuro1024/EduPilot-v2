@@ -1,0 +1,19 @@
+{
+  "recordings": [
+    {
+      "name": "qc-threads",
+      "match": ["QCPDFLIBRARYMARKER", "Vì sao cây nhị phân tìm kiếm đặt khóa nhỏ hơn ở nhánh trái?"],
+      "response": "Cây nhị phân tìm kiếm sắp xếp khóa nhỏ ở bên trái và khóa lớn ở bên phải [1]."
+    },
+    {
+      "name": "qc-followup",
+      "match": ["QCPDFLIBRARYMARKER", "Câu hỏi: Cho ví dụ khác về cây nhị phân tìm kiếm."],
+      "response": "Dấu mở ví dụ. Cây nhị phân tìm kiếm sắp xếp khóa nhỏ ở bên trái và khóa lớn ở bên phải [1]. Khi tìm một khóa, so khóa tìm với khóa hiện tại để chọn một nhánh. Ví dụ nếu khóa hiện tại là 7 và cần tìm 3, đi nhánh trái. Nếu tìm 9, đi nhánh phải. Dấu kết ví dụ."
+    },
+    {
+      "name": "qc-first",
+      "match": ["QCPDFLIBRARYMARKER", "Câu hỏi: Cây nhị phân tìm kiếm hoạt động như thế nào?"],
+      "response": "Dấu mở cây. Cây nhị phân tìm kiếm sắp xếp khóa nhỏ ở bên trái và khóa lớn ở bên phải [1]. Dấu kết cây."
+    }
+  ]
+}

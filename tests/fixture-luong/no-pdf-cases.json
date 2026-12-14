@@ -1,0 +1,34 @@
+{
+  "main": [
+    "F1.invite.ta ta app",
+    "F1.invite.teacher gv app",
+    "F1.join.mismatch sv app",
+    "F1.password.revoke sv app",
+    "F1.register.verify sv app",
+    "F14.admin.source admin app",
+    "F14.empty admin app",
+    "F14.retry admin ui-only",
+    "F14.scheme gv app",
+    "F14.scheme ta app",
+    "F14.scope gv app",
+    "F14.scope ta app",
+    "F14.scope-denied sv app",
+    "F14.threads.source gv app",
+    "F14.threads.source ta app",
+    "F14.urgent-and-no-destination gv ui-only",
+    "F3.personal.self sv app",
+    "F3.privacy.other sv app",
+    "F3.session.b sv app",
+    "F3.session.gv gv app",
+    "F3.session.ngoai ngoai app",
+    "F3.session.ta ta app",
+    "F4.no-source.a sv app",
+    "F4.no-source.b sv app",
+    "F4.no-source.ta ta app"
+  ],
+  "expiry": [
+    "F1.invite.expired ta app",
+    "F1.reset.expired sv app",
+    "F1.verify.expired-resend sv app"
+  ]
+}

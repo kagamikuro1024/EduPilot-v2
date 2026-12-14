@@ -1,0 +1,125 @@
+name: qc-luong-${QC_RUN_ID:?}
+x-backend: &backend
+  APP_ENV: test
+  APP_PUBLIC_URL: https://localhost
+  DATABASE_URL: postgres://edupilot_app:${QC_APP_PASS:?}@postgres:5432/${QC_PG_DB:?}?sslmode=disable
+  REDIS_URL: redis://redis:6379/0
+  APP_ENCRYPTION_KEY: ${QC_APP_KEY:?}
+  ATTENDANCE_TOKEN_KEY: ${QC_ATT_KEY:?}
+  LLM_PROVIDER: fake
+  LLM_DEMO_FILE: /fixture/chat-replay.json
+  LLM_DECISION_ALLOW_REAL: "false"
+  OPENAI_API_KEY: ""
+  GEMINI_API_KEY: ""
+  ANTHROPIC_API_KEY: ""
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_TLS: none
+  BCRYPT_COST: "4"
+  AUTH_LOGIN_IP_PER_MIN: "120"
+  TEAMS_ENABLED: "false"
+  JUDGE_CONSUMER: "false"
+  BLOB_ENDPOINT: minio:9000
+  BLOB_BUCKET: qc-fixture
+  BLOB_PUBLIC_ENDPOINT: localhost
+  BLOB_PUBLIC_USE_SSL: "true"
+  BLOB_ACCESS_KEY: ${QC_BLOB_ID:?}
+  BLOB_SECRET_KEY: ${QC_BLOB_KEY:?}
+
+networks:
+  default:
+    internal: true
+
+# Runner phải ghim tất cả image theo digest và chạy --no-build --pull never sau khi đóng mạng.
+services:
+  postgres:
+    image: ${QC_POSTGRES_IMAGE:?}
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${QC_DB_PASS:?}
+      POSTGRES_DB: ${QC_PG_DB:?}
+      QC_PG_DB: ${QC_PG_DB:?}
+      QC_RUN_ID: ${QC_RUN_ID:?}
+      QC_PW: ${QC_PW:?}
+      QC_READ_PASS: ${QC_READ_PASS:?}
+    tmpfs: [/var/lib/postgresql]
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, "${QC_PG_DB:?}"]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: ${QC_REDIS_IMAGE:?}
+    tmpfs: [/data]
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  mailpit:
+    image: ${QC_MAILPIT_IMAGE:?}
+  minio:
+    image: ${QC_MINIO_IMAGE:?}
+    command: [server, /data, --console-address, ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${QC_BLOB_ID:?}
+      MINIO_ROOT_PASSWORD: ${QC_BLOB_KEY:?}
+    tmpfs: [/data]
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:9000/minio/health/live"]
+      interval: 2s
+      timeout: 4s
+      retries: 25
+  gateway:
+    image: ${QC_GATEWAY_IMAGE:?}
+    environment:
+      <<: *backend
+      JWT_SECRET_KEY: ${QC_JWT_KEY:?}
+    volumes:
+      - ./chat-replay.json:/fixture/chat-replay.json:ro
+  worker:
+    image: ${QC_WORKER_IMAGE:?}
+    environment:
+      <<: *backend
+    volumes:
+      - ./chat-replay.json:/fixture/chat-replay.json:ro
+    healthcheck:
+      test: [CMD, /worker, -healthcheck]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  fe:
+    image: ${QC_FE_IMAGE:?}
+    read_only: true
+    working_dir: /app
+    user: "1000:1000"
+    command: ["node", "frontend/server.js"]
+    environment: {NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1", PORT: "3000", HOSTNAME: "0.0.0.0"}
+    volumes:
+      - ${QC_FE_APP_DIR:?}:/app:ro
+  caddy:
+    image: ${QC_CADDY_IMAGE:?}
+    volumes:
+      - ./Caddyfile.pdf:/etc/caddy/Caddyfile:ro
+    healthcheck:
+      test: [CMD, wget, -q, --no-check-certificate, -O, /dev/null, "https://localhost/api/v1/readyz"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  browser:
+    image: ${QC_BROWSER_IMAGE:?}
+    user: "${QC_BROWSER_USER:-}"
+    network_mode: service:caddy
+    working_dir: /app/frontend
+    environment:
+      QC_BASE: https://localhost
+      QC_MAILPIT: http://mailpit:8025
+      QC_OUT: /out
+      QC_RUN_ID: ${QC_RUN_ID:?}
+      QC_PW: ${QC_PW:?}
+    volumes:
+      - ${QC_BROWSER_FIXTURE_DIR:?}:/app/frontend/fixture-luong:ro
+    ipc: private
+    shm_size: 1gb
+    # Chờ guard xác minh namespace thật trước khi exec Playwright.
+    command: [sleep, infinity]

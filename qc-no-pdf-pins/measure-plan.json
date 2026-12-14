@@ -1,0 +1,26 @@
+{
+  "steps": [
+    "verify-contexts",
+    "pull-01",
+    "pull-02",
+    "pull-03",
+    "pull-04",
+    "pull-05",
+    "pull-06",
+    "pull-07",
+    "pull-08",
+    "pull-09",
+    "inspect-upstream",
+    "build-gateway",
+    "build-worker",
+    "build-browser",
+    "runtime-lock",
+    "accept-pair",
+    "untar-target"
+  ],
+  "budgetGiB": {
+    "runnerTemp": 4,
+    "docker": 36,
+    "containerd": 8
+  }
+}

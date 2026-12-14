@@ -1,0 +1,53 @@
+name: 11.5 isolated no-PDF disk measurement
+'on':
+  push:
+    tags: [qc-no-pdf-measure-11.5-r1]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    if: >-
+      github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private &&
+      github.event_name == 'push' && github.ref == 'refs/tags/qc-no-pdf-measure-11.5-r1' &&
+      vars.QC_CAPACITY_APPROVAL == 'no-pdf-measure-approved'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: a635fe56df745d564bb559f4ef2ea7d53d84f9ba
+          path: r2-verifier
+          persist-credentials: false
+      - name: Measure staging, r2 accept and target untar only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QC_CAPACITY_APPROVAL: ${{ vars.QC_CAPACITY_APPROVAL }}
+          QC_NO_PDF_PINSET_SHA256: f1b5d0df4e1729b345ad1b63d7ce0ddb47b83d34b4d81aa2869ea2911782771d
+          QC_MEASURE_PLAN_SHA256: 72b1bdd63421c67d58f2c5b1170f088124aa3da04a0bfd030fe1aedf56ee0d98
+        run: |
+          set +x
+          umask 077
+          token=${GH_TOKEN:?}
+          unset GH_TOKEN GITHUB_TOKEN
+          [[ $QC_CAPACITY_APPROVAL == no-pdf-measure-approved ]]
+          f="$GITHUB_WORKSPACE/tests/fixture-luong"
+          p="$GITHUB_WORKSPACE/qc-no-pdf-pins"
+          bash "$f/verify-no-pdf-pins.sh"
+          [[ $(sha256sum "$f/no_pdf_disk.py" | cut -d' ' -f1) == d2693c6975da04a38c531702de18111e66df6a0e0e4bd3158a5d02b9f30e9dab && -x $f/no_pdf_disk.py ]]
+          # Gateway pin is not in the FE target's ancestry. Recover only that public Git object if needed.
+          gateway=28d8b5d5aec708668002d114253e6cb75a09eb4a
+          if ! git cat-file -e "$gateway^{commit}" 2>/dev/null; then
+            GIT_TERMINAL_PROMPT=0 git fetch --no-tags --depth=1 https://github.com/kagamikuro1024/EduPilot-v2.git "$gateway"
+          fi
+          git cat-file -e "$gateway^{commit}"
+          export QC_R2_TOOLS="$GITHUB_WORKSPACE/r2-verifier/.github/scripts"
+          export QC_LOCKED_BUILD_CONTEXTS="$p/contexts" QC_SOURCE_LOCK="$p/no-pdf-sources.json"
+          export QC_FE_ACCEPT_PINS="$p/accept-r2.json" QC_MEASURE_PLAN="$p/measure-plan.json"
+          export QC_FE_ACCEPT_PINS_SHA256="$(sha256sum "$QC_FE_ACCEPT_PINS" | cut -d' ' -f1)"
+          GH_TOKEN="$token" exec /usr/bin/python3 -IB "$f/no_pdf_disk.py" "$f/stage-no-pdf-measure.sh"
