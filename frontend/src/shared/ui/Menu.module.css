@@ -15,7 +15,7 @@
   box-shadow: var(--ep-shadow-popover);
   animation: pop var(--ep-fast) var(--ep-ease-out); /* ≤ 160 ms, gốc ở nút gọi (US-04 AC6) */
 }
-@keyframes pop { from { opacity: 0; } }
+@keyframes pop { from { transform: translateY(-4px); } }
 
 .dots { display: inline-grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: var(--ep-radius-sm); background: transparent; color: var(--ep-ink-2); }
 .dots[aria-expanded="true"] { background: var(--ep-surface-subtle); color: var(--ep-ink); }

@@ -7,7 +7,7 @@
   max-height: calc(100dvh - 48px);
 }
 .overlay::backdrop { background: var(--ep-scrim); }
-.overlay[open] { animation: fadeIn var(--ep-slow) var(--ep-ease-out); }
+.overlay[open] { animation: dialogIn var(--ep-slow) var(--ep-ease-out); }
 
 .dialog { width: min(520px, calc(100vw - 32px)); border-radius: var(--ep-radius-lg); }
 .wide.dialog { width: min(760px, calc(100vw - 32px)); }
@@ -34,8 +34,8 @@
 .body { flex: 1; overflow-y: auto; padding: 0 var(--ep-space-6) var(--ep-space-6); }
 .foot { display: flex; justify-content: flex-end; gap: var(--ep-space-2); flex-wrap: wrap; padding: var(--ep-space-4) var(--ep-space-6); border-top: 1px solid var(--ep-rule); }
 
-@keyframes fadeIn { from { opacity: 0; transform: translateY(6px); } }
-@keyframes slideIn { from { transform: translateX(24px); opacity: 0; } }
+@keyframes dialogIn { from { transform: translateY(6px); } }
+@keyframes slideIn { from { transform: translateX(24px); } }
 
 @media (max-width: 719px) {
   .drawer, .wide.drawer { width: 100vw; border-width: 0; }
