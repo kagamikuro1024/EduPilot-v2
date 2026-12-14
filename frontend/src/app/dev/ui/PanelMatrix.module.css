@@ -6,3 +6,5 @@
 .padText { margin: 0; padding: var(--ep-space-4); font-size: var(--ep-text-label); color: var(--ep-ink-2); }
 .strongRow { display: flex; flex-wrap: wrap; gap: var(--ep-space-3); }
 .wall { display: grid; gap: var(--ep-space-4); grid-template-columns: repeat(3, minmax(0, 1fr)); }
+/* K2: trên mobile, khoảng cách do quy tắc hai Panel anh em của primitive. */
+@media (min-width: 720px) { .stack > :last-child { margin-block-start: var(--ep-space-6); } }

@@ -31,19 +31,22 @@ const ACRONYM = new Set(["MSSV", "CCCD"]); // viết hoa giữa câu; các loạ
 export const countReasons = (rs: Reason[]) =>
   rs.filter((r) => r.type !== "PERSONAL_QUESTION").map((r) => `${r.count} ${ACRONYM.has(r.type) ? r.type : (REASON_LABEL[r.type] ?? r.type).toLowerCase()}`).join(", ");
 
-export const ANSWER_LABEL: Record<string, { tone: "amber" | "green" | "neutral"; text: string }> = {
+const ANSWER_LABEL: Record<string, { tone: "amber" | "green" | "neutral"; text: string }> = {
   PENDING: { tone: "amber", text: "Chờ xác nhận" },
   VERIFIED: { tone: "green", text: "Đã được giảng viên xác nhận" },
   CORRECTED: { tone: "green", text: "Đã sửa bởi giảng viên" },
   REJECTED: { tone: "neutral", text: "Đã loại" },
 };
 
+const STUDENT_PENDING = { tone: "amber", text: "Chờ giảng viên xác nhận" } as const;
+export const answerLabel = (state: string, staff: boolean) => state === "PENDING" && !staff ? STUDENT_PENDING : ANSWER_LABEL[state];
+
 /** Đoạn trích của danh sách (US-UX91-19 AC1): bỏ ký tự đầu dòng markdown (`-`, `·`, `*`, `#`, `>`), gộp xuống dòng thành khoảng trắng, tổng ≤ 140 ký tự kèm `…`. Rỗng thì không hiện dòng. */
 export function cleanExcerpt(s: string | null | undefined): string {
   const t = stripComments(s ?? "").split(/\r?\n/).map((l) => l.replace(/^\s*(?:[-*·#>]+\s*)+/, "")).join(" ").replace(/\s+/g, " ").trim();
   return t.length > 140 ? `${t.slice(0, 139).trimEnd()}…` : t;
 }
-export const SKIP_LABEL: Record<string, string> = { NO_CONTEXT: "Không có tài liệu liên quan", LOW_SCORE: "Tài liệu chưa đủ sát", LLM_UNAVAILABLE: "AI đang gián đoạn" };
+export const SKIP_LABEL: Record<string, string> = { NO_CONTEXT: "Không có tài liệu liên quan", LOW_SCORE: "Tài liệu chưa đủ sát", LLM_UNAVAILABLE: "hệ thống đang gián đoạn" };
 
 export const REPORT_REASONS = [
   { value: "SPAM", label: "Spam hoặc quảng cáo" },
@@ -63,7 +66,7 @@ export type ListFilter = { q: string; tag: string; week: string; state: string }
 export const threadsKey = (courseId: string) => ["threads", courseId] as const;
 
 export const useThreadList = (courseId: string, f: ListFilter) =>
-  useCursorList<ThreadRow>([...threadsKey(courseId), "list", f], `/courses/${courseId}/threads`, { limit: 30, query: { q: f.q || undefined, tag: f.tag || undefined, week: f.week || undefined, state: f.state || undefined } });
+  useCursorList<ThreadRow>([...threadsKey(courseId), "list", f], `/courses/${courseId}/threads`, { limit: 30, query: { q: f.q || undefined, tag: f.tag.trim().toLowerCase() || undefined, week: f.week || undefined, state: f.state || undefined } });
 
 /** Khoá đăng bài khi đang làm bài thi (SRS FEAT-private-chat-pii: «Đăng bài tạm khóa…», không phải chữ của chat). */
 export const THREAD_LOCK_TEXT = "Đăng bài tạm khóa trong lúc bạn làm bài thi.";

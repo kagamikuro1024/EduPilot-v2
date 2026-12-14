@@ -130,6 +130,59 @@ test("pinned + moderation: ghim nằm trên items; Staff có hàng chờ, sinh v
   expect(a11y.violations.filter((v) => v.impact === "critical" || v.impact === "serious")).toEqual([]);
 });
 
+test("S04-9: Cần xem giữ trang đầu khi lỗi, chỉ một lối tải trang kế ở chân bảng", async ({ page, context }) => {
+  await asDemo(context, "teacher");
+  await threadApi(page, { [`GET ${T}`]: json({ items: [row()], next_cursor: null }) });
+  const item = (id: string, title: string) => ({ kind: "thread", thread_id: id, post_id: null, title_or_excerpt: title, reports: { total: 1, by_reason: { SPAM: 1 } }, hidden_at: null, hidden_by_auto: false, created_at: "2026-10-11T02:00:00Z" });
+  const cursors: string[] = [];
+  let fail = true;
+  await page.route(`**/api/v1/courses/${COURSE}/moderation/queue**`, (r) => {
+    if (r.request().method() === "OPTIONS") return r.fulfill(noContent);
+    const cursor = new URL(r.request().url()).searchParams.get("cursor");
+    if (!cursor) return r.fulfill(json({ items: [item(TID, "Báo cáo đầu")], next_cursor: "c2" }));
+    cursors.push(cursor);
+    return r.fulfill(fail ? err(503, "INTERNAL") : json({ items: [item(PID, "Báo cáo tiếp")], next_cursor: null }));
+  });
+  await page.goto("/threads?view=moderation");
+  const table = page.getByRole("table", { name: "Bài bị báo cáo" });
+  await expect(table.getByRole("link", { name: "Báo cáo đầu" })).toBeVisible();
+  const more = page.getByRole("button", { name: "Tải thêm", exact: true });
+  await expect(more).toHaveCount(1);
+  await more.click();
+  await expect(page.getByText("Chưa tải được", { exact: true })).toBeVisible();
+  await expect(table.getByRole("link", { name: "Báo cáo đầu" })).toBeVisible();
+  expect(cursors).toEqual(["c2", "c2", "c2"]); // apiClient tự thử lại GET 503 hai lần.
+  fail = false;
+  await page.getByRole("button", { name: "Thử lại", exact: true }).press("Enter");
+  await expect(table.getByRole("link", { name: "Báo cáo tiếp" })).toBeVisible();
+  await expect(more).toHaveCount(0);
+  expect(cursors).toEqual(["c2", "c2", "c2", "c2"]);
+});
+
+test("U03-04 @390: Cần xem mở liên kết thật bằng Tab/Enter và Ctrl/⌘-bấm", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asDemo(context, "ta");
+  const item = { kind: "thread", thread_id: TID, post_id: null, title_or_excerpt: "Báo cáo cần xem", reports: { total: 1, by_reason: { SPAM: 1 } }, hidden_at: null, hidden_by_auto: false, created_at: "2026-10-11T02:00:00Z" };
+  await page.route(`**/api/v1/courses/${COURSE}/moderation/queue**`, (r) => r.request().method() === "OPTIONS" ? r.fulfill(noContent) : r.fulfill(json({ items: [item], next_cursor: null })));
+  await threadApi(page, { [`GET ${T}`]: json({ items: [], next_cursor: null }), [`GET ${T}/${TID}`]: json(view()), [`GET ${T}/${TID}/similar`]: json({ items: [] }) });
+  await page.goto("/threads?view=moderation");
+  const group = page.getByRole("list", { name: "Bài bị báo cáo" });
+  const link = group.getByRole("link", { name: "Báo cáo cần xem" });
+  await expect(group.getByRole("link")).toHaveCount(1);
+  await page.getByRole("tab", { name: "Đã ẩn" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(link).toBeFocused();
+  const opened = context.waitForEvent("page");
+  await link.click({ modifiers: [process.platform === "darwin" ? "Meta" : "Control"] });
+  const other = await opened;
+  await expect(other).toHaveURL(new RegExp(`/threads/${TID}$`));
+  await other.close();
+  await expect(page).toHaveURL(/view=moderation/);
+  await expect(link).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(new RegExp(`/threads/${TID}$`));
+});
+
 test("student list has no moderation tab", async ({ page, context }) => {
   await asDemo(context, "student", { person: "sv-2" });
   await threadApi(page, { [`GET ${T}`]: json({ pinned: [], items: [row()], next_cursor: null }) });

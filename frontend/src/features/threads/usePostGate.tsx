@@ -122,7 +122,7 @@ export function usePostGate<T>(o: {
         void submit(true);
       }}
       redactLabel={o.redactLabel}
-      redactDisabled={blocked?.personal_question ? "Câu hỏi về điểm của riêng bạn không đăng công khai được." : undefined}
+      redactDisabled={blocked?.personal_question ? `Nội dung vẫn có thông tin riêng tư. ${o.canChat ? "Hãy sửa bài hoặc chuyển sang chat riêng." : "Hãy sửa bài."}` : undefined}
     />
     </>
   );
