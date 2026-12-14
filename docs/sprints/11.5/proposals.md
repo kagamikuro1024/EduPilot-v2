@@ -372,6 +372,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-324 | `a11y.spec.ts:179,193` ở `b25ad3d8` kiểm kết quả thi 1.000 dòng nhưng §7.5 còn xếp PR-03. CRM-360 còn gộp cột. Đổi `kind` Staff có thể kéo theo đổi nhóm/Panel ngoài phạm vi. | Chuyển neo axe sang 10a: chỉ `virtual-page` + cuộn `window`; giữ < 120, axe `critical`/`serious`, ArrowDown/End và `aria-activedescendant` trong/ngoài. Đồng bộ bốn cột CRM theo S10-1, chỉ bỏ Bài đăng ở bảng; giữ bảng `mobile="scroll"`, ngang `data-scroll-x` khi cần, dọc cùng trang và lối Enter/Back. Bài thi giữ nhóm, số Panel và rỗng cả hai vai; chỉ Staff đổi `kind`, hàng và ngày theo S10-8, SV giữ `read`. | SRS UI §6.8/7.5, CRM-360 US AC8/SRS, phiếu PR-09–12/14. Không đổi Sổ điểm, quyền, API, test hay helper trong lô tài liệu. | **CHẤP NHẬN** |
 
+## P-11-326 — PR-11: neo danh sách sinh viên, /me và thiết bị
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-326 | AC nền và test còn ghim CTA từng hàng ở Bài tập/Bài thi, nút «Xem» trong Thư viện, dấu chấm và suy số mặc định ở `/me`, bốn phiên gần nhất ở Bảo mật. | Bài tập: mỗi hàng đúng đích, một CTA toàn trang nếu có bài hợp lệ, không thì 0. Bài thi: giữ đích/nhóm/quyền, nút chính theo S11-6. Thư viện: canh mép `›` giữa hàng có/không menu, giữ bộ lọc và quyền. `/me`: bỏ dấu chấm; `weeks=[]` và 0 mặc định thì ẩn, có mẫu 0 không phải thiếu mẫu, số dương thật vẫn hiện; giữ gập ở 375 (US-UX91-20 AC8). Thiết bị này luôn đứng đầu, giữ IP che, số xác nhận và thu hồi phiên ẩn. | §7.5, phiếu PR-09–12/14 và AC nền liên quan. QC2 chỉ sửa phần đếm ở `qc-real-assignments`, giữ so DB. Không đổi API, quyền, thu hồi phiên hay `/take`. | **CHẤP NHẬN** |
+
 ## PR-10a — Neo cột Sinh viên và điểm đo kết quả thi
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
