@@ -448,6 +448,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-337 | #161 CI `49337066796`, `panels.spec.ts:248,425` trên `8312b59e`: ca desktop bắt có `Panel`, ca lề điện thoại chờ và đo `Panel`, trái S13-1 ở `/chat`. | Chỉ nhánh `/chat`: ở 1440/1024 và 375/390, chờ vùng hội thoại đã tải và ô soạn thật đều hiện; `main` có đúng 0 `Panel`, không dùng lỗi vùng để qua ca. Tại 375/390, đo hai mép khung `Split` phẳng chứa ngăn hội thoại, không đo hộp ô soạn cố định hay đệm trong. Giữ lề 16 px và sai số hiện hành. | Bổ sung P-11-331, §7.5 và phiếu PR-13. Giữ `AUDIT` ở 375/390, `TOUCH` ở 375 và mọi phép đo đang có trên đủ 16 route. Không bỏ route, không đổi helper chung. | **CHẤP NHẬN** |
 
+## P-11-338 — PR-10c: nhận lại phiếu và đổi lớp trong Hộp thư
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-338 | `escalation.spec.ts:676` dừng ở `409` người khác đã nhận; ca danh sách nhiều lớp ở :259 chưa kiểm liên kết đang mở khi đổi lớp. | Sau `409`, đóng xác nhận cũ, giữ đúng phiếu. Khi người đang giữ bấm «Bỏ nhận» và GET báo `OPEN` với version mới, hiện lại «Nhận»; không tự POST. Bấm «Nhận» gửi đúng một POST cho phiếu đó với version mới. Đổi từ lớp A đang mở `?ticket=a` sang lớp B không có `a`: bỏ `ticket=a` khỏi URL và trạng thái chọn, không GET chi tiết `a` dưới B, giữ lối về danh sách B. | S10-24 / §7.5, phiếu PR-10c. Giữ báo người nhận khi còn `CLAIMED`, các ca quyền, nháp, lỗi/thử lại và hợp đồng API. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
