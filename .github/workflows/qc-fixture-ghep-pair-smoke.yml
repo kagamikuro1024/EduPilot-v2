@@ -60,7 +60,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: smoke-source
-          ref: 739c757e881e65286d8a0de5822cee668ebba923
+          ref: ed81e1011bd61bff7f8c9e74aabb4ddbd567f52f
           persist-credentials: false
       - name: Run the six unchanged paths for each verified FE
         shell: bash

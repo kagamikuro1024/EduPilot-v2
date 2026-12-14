@@ -21,16 +21,24 @@ for side in target rollback; do
   start_cell
   # No controller or marker changes during these six tests. Verify which FE is serving before any app action.
   step "upstream_$side" compose run --rm --no-deps --pull never browser node -e '
+    const assert = require("node:assert/strict");
+    const fs = require("node:fs");
+    assert.equal(process.getuid(), Number(process.argv[2]));
+    assert.equal(process.getgid(), Number(process.argv[3]));
+    const scratch = fs.statfsSync("/tmp");
+    assert(scratch.blocks > 0 && scratch.blocks * scratch.bsize <= 256 * 1024 * 1024);
+    assert(scratch.files > 0 && scratch.files <= 32768);
+    fs.writeFileSync("/tmp/qc-permission", "tmp", { flag: "wx" });
     const req = require("node:https").get("https://localhost/login", { rejectUnauthorized: false, timeout: 5000 }, res => {
       res.resume();
       if (res.statusCode !== 200 || res.headers["x-qc-fe-sha"] !== process.argv[1]) process.exitCode = 1;
     });
     req.on("timeout", () => req.destroy(new Error("fixture timeout")));
     req.on("error", () => { process.exitCode = 1; });
-  ' "$selected"
+  ' "$selected" "$QC_RUNNER_UID" "$QC_RUNNER_GID"
 
   browser_rc=0
-  compose run --rm --no-deps --pull never browser > "$QC_GENERATED/browser.json" 2>/dev/null || browser_rc=$?
+  (ulimit -f 8192; compose run --rm --no-deps --pull never browser) > "$QC_GENERATED/browser.json" 2>/dev/null || browser_rc=$?
   filter_rc=0
   node "$QC_SMOKE_SOURCE/report.mjs" "$QC_GENERATED/browser.json" > "$out/$side-browser.txt" 2>/dev/null || filter_rc=$?
   rm -f -- "$QC_GENERATED/browser.json"
