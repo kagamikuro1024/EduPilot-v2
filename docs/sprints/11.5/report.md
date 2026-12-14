@@ -4,7 +4,7 @@
 
 **Đã áp web:** PR-00…02, 7b-1 (#81), mã A3 (#85; canary vẫn dừng), bản sửa nhận kết quả Jev (#86) và L44 (#88) ở bản `5da4f50a`; sau đó chỉ áp gateway D60. Kiểm sau áp `5da4f50a` đạt **5/6**; mục còn lại là liên kết từ thông báo tới Lịch, chưa có dữ liệu trên web để kiểm. PM xác nhận có 22 cặp ảnh trước/sau.
 
-**Đã merge, chưa áp web:** UI PR-03…14 (kể cả 10a–c), bản vá AssignmentDrawer #157, D2a-2 (#97) và D2a-3 (#101). Mã L52 chưa đạt. #176 đã có bằng chứng QC2 nhưng còn CI; #178/#179 mới đạt rà tĩnh. Chưa đủ cổng áp gói FE và chưa mở K7.
+**Đã merge, chưa áp web:** UI PR-03…14 (kể cả 10a–c), bản vá AssignmentDrawer #157, D2a-2 (#97) và D2a-3 (#101). Mã L52 chưa đạt. #176 đã có bằng chứng QC2 nhưng còn CI; #178/#179 đã đạt TL/QC độc lập, còn CI riêng và kiểm gói. Chưa đủ cổng áp gói FE và chưa mở K7.
 
 **Phạm vi:** từ 22:31 ngày 14/12, theo quyết định chủ dự án, Sprint 12 dừng; chỉ tiếp tục Sprint 11.5, không hạ cổng hay cắt phạm vi.
 
@@ -44,7 +44,7 @@ Không tính số mục có bằng chứng là số đạt. Xem [kiểm kê 104 
 | --- | --- |
 | P-11-330 · AssignmentDrawer | #157 merge `92f0ce44`; [CI `49335495933`](https://github.com/kagamikuro1024/EduPilot-v2/actions/runs/49335495933) **23/23** trên `d60e1f72` sau chạy lại một job đỏ, không đổi code/test; chưa kết luận nguyên nhân lượt đỏ. QC2 **28/28**, nháp hai chiều 390/1440; Linux 3/3 trên mỗi cha/head. Không dùng bản này làm mốc lùi đã duyệt cho gói khác. |
 | P-11-343 · Thử lại MCQ | #174 và #177 chỉ merge tài liệu. [#176](https://github.com/kagamikuro1024/EduPilot-v2/pull/176) `6a41f23b`: TL đạt, QC2 **21/21 Mac**, PM xác nhận **chờ CI**. Bản `f79f0adb` vẫn **CHƯA ĐẠT** riêng retry; không chuyển kết quả qua SHA hoặc ghi đã áp. |
-| P-11-344 · RL5 | #175 `df063b40` chỉ merge proposal. [#178](https://github.com/kagamikuro1024/EduPilot-v2/pull/178) `ed75479b9` và [#179](https://github.com/kagamikuro1024/EduPilot-v2/pull/179) D3+ `95c11245` từ `d60e1f72`: TL đạt rà tĩnh; QC chưa chốt riêng từng bản. Không ghi đã áp hoặc đã đạt gói. |
+| P-11-344 · RL5 | #175 `df063b40` chỉ merge proposal. [#178](https://github.com/kagamikuro1024/EduPilot-v2/pull/178) `ed75479b9` và [#179](https://github.com/kagamikuro1024/EduPilot-v2/pull/179) D3+ `95c11245` từ `d60e1f72`: PM xác nhận TL và QC độc lập đạt trên từng SHA: **12/12 MISS mỗi bản**, HIT và `304` qua. Chờ CI riêng từng bản và kiểm gói cuối. Không suy kết quả trên web. |
 | Kiểm ghép | Giữ R1/R1b và số theo từng cấu hình trong [sổ](ra-man.md). R1c [CI `49353820362`](https://github.com/kagamikuro1024/EduPilot-v2/actions/runs/49353820362), overlay `d39145b7` trên D3: **13/18 qua**; WebKit 375 **CHƯA ĐẠT** `02_ONLINE`, 03–06 **CHƯA CHẠY**. Chưa kết luận nguyên nhân, chưa kiểm chuyển/lùi gói cuối hay D3+. |
 | Kiểm tay | U03-02 Safari macOS thật và U15-01 hộp hỏi lưu mật khẩu Chrome/Safari thật: **CHƯA CHẠY**. WebKit và lượt login hậu kiểm #146 không thay hai phép này. |
 
