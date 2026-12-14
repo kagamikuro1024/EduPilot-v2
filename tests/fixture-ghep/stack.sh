@@ -207,7 +207,7 @@ local side
 started=true
 store_services=(postgres redis mailpit minio peer)
 lan_create_owners "${store_services[@]}"
-step start_store compose up --detach --no-recreate --no-deps --no-build --pull never --wait --wait-timeout 90 "${store_services[@]}"
+lan_start_stores "${store_services[@]}"
 lan_phase stores
 # Chỉ migrate dùng vai chủ; chung netns đã kiểm của PG, không thêm endpoint.
 lan_run_helper gateway-migrate postgres 90s

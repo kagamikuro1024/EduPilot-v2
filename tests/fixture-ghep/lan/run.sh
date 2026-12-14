@@ -47,6 +47,30 @@ lan_create_owners() {
   done
 }
 
+lan_start_stores() {
+  local role i output cid rc=0
+  local -a ids=() roles=("$@")
+  for role; do
+    cid=$(lan_id "$role") || fail "lan_id_$role"
+    ids+=("$cid")
+  done
+  compose up --detach --no-recreate --no-deps --no-build --pull never --wait --wait-timeout 90 "$@" >/dev/null 2>&1 || rc=$?
+  if ((rc == 0)); then
+    note 'OK start_store'
+    return
+  fi
+  local fields='state=(created|running|paused|restarting|exited|dead|removing) running=[01] health=(none|starting|healthy|unhealthy) streak=(na|[0-9]{1,5}) exit=[0-9]{1,3} oom=[01] health_exit=(na|-1|[0-9]{1,3}) hint=(none|missing|permission|refused|other) cap_config=(ok|mismatch) cap_pid=(na|unavailable|zero|within_bound|mismatch)'
+  for i in "${!roles[@]}"; do
+    role=${roles[i]}
+    if output=$(python3 -B "$QC_FIXTURE/lan/inspect.py" store_status "$role" "${ids[i]}" 2>/dev/null) && [[ $output =~ ^STORE\ $role\ $fields$ ]]; then
+      note "$output"
+    else
+      note "STORE $role inspect_unavailable"
+    fi
+  done
+  fail "start_store exit=$rc"
+}
+
 lan_phase() {
   local phase=$1 role id
   local roles=(postgres redis mailpit minio peer) args=()

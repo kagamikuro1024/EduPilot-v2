@@ -38,9 +38,10 @@ services:
       test: [CMD, gosu, postgres, pg_isready, -h, 127.0.0.1, -p, '5432', -U, postgres, -d, qc]
   redis:
     <<: *lan-owner
+    image: redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446
     cap_add: [CHOWN, SETGID, SETUID]
     healthcheck:
-      test: [CMD, gosu, redis, redis-cli, ping]
+      test: [CMD, /bin/setpriv, --reuid, redis, --regid, redis, --clear-groups, redis-cli, ping]
   mailpit: *lan-owner
   minio: *lan-owner
   gateway:
