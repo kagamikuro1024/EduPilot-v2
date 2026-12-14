@@ -505,6 +505,8 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 
 **Bổ sung neo P-11-345 — tải lại ô tự lưu (`attendance.spec.ts:548–570` trên `eabe6026`).** Hai nhánh đang dùng chung kỳ vọng gửi lại. Tách ca legacy không `version` để chỉ đối soát, giữ khóa cũ nguyên, không nhập v2, 0 PUT. Giữ ca nháp v2 `version: 1` đối chiếu GET `version: 2`: giữ version gốc, 0 PUT trước khi người dùng chọn «Giữ của tôi»; chỉ lựa chọn đó mới cho gửi với version 2 theo AC3. Không đổi ca mất ACK có hai PUT (PUT gửi lại giữ version 1), ca có ACK thật hoặc `abort("internetdisconnected")`. GET không phải ACK.
 
+**Bổ sung neo P-11-345 — GET v3 trùng nháp, PUT nhận 409 cũ (PO/TL chấp nhận).** Chỉ hai nhánh `attendance-window.spec.ts:401/455,472/514` ở SRS §7.5: GET trùng không xác nhận đã lưu; giữ nháp và dừng ở một PUT cho đến khi chọn «Lấy của» người đánh dấu v3, không gửi khi chọn, áp cùng bản vá trên đích và lùi.
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
