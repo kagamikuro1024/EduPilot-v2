@@ -12,5 +12,5 @@ const RealInbox = dynamic(loadRealInbox, { loading: () => null });
 export function InboxScreen() {
   const { realCourseId, role, realPending } = useSession();
   if (realPending || !realCourseId || (role !== "teacher" && role !== "ta")) return null;
-  return <RealInbox courseId={realCourseId} />;
+  return <RealInbox key={realCourseId} courseId={realCourseId} />;
 }

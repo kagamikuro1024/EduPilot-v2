@@ -101,20 +101,15 @@ export function RealInbox({ courseId }: { courseId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, selected?.id]);
 
-  const filterBar = (
-    <SegmentedControl
-      label="Lọc câu hỏi"
-      value={filter}
-      onChange={(next) => {
-        setLastSel(null); // đổi bộ lọc: không giữ phiếu cũ
-        setFilter(next);
-        if (picked) backToList();
-      }}
-      options={FILTERS}
-    />
-  );
+  const chooseFilter = (next: InboxFilter) => {
+    setLastSel(null); // đổi bộ lọc: không giữ phiếu cũ
+    setFilter(next);
+    if (picked) backToList();
+  };
+  const filterBar = <SegmentedControl label="Lọc câu hỏi" value={filter} onChange={chooseFilter} options={FILTERS} />;
   const hasRows = rows.length > 0 || !!selected;
   const anyTicket = useHasAnyTicket(courseId, !hasRows && list.isSuccess && filter !== "all");
+  const filteredEmpty = <EmptyState title="Không có câu hỏi trong bộ lọc này" action={<Button onClick={() => chooseFilter("all")}>Bỏ lọc</Button>} />;
 
   return (
     <Page kind="work">
@@ -133,7 +128,7 @@ export function RealInbox({ courseId }: { courseId: string }) {
               <section className={s.list} data-part="inbox-list" aria-label="Danh sách câu hỏi" ref={listRef}>
                 {filterBar}
                 {rows.length === 0 ? (
-                  <EmptyState title="Không có câu hỏi trong bộ lọc này" />
+                  filteredEmpty
                 ) : (
                   <ActionList label="Câu hỏi cần xử lý">
                     {rows.map((t) => (
@@ -164,12 +159,12 @@ export function RealInbox({ courseId }: { courseId: string }) {
             }
           />
         ) : (
-          <Panel>
-            <div className={s.bare}>
-              {filterBar}
-              {(filter === "all" || !anyTicket.isPending) && <EmptyState title={anyTicket.data ? "Không có câu hỏi trong bộ lọc này" : "Chưa có câu hỏi cần xử lý"} />}
-            </div>
-          </Panel>
+          <div className={s.bare}>
+            {filterBar}
+            {filter !== "all" && anyTicket.isPending ? <Skeleton lines={5} />
+              : filter !== "all" && anyTicket.isError ? <ApiErrorNotice error={anyTicket.error} onRetry={() => void anyTicket.refetch()} showTechnical />
+              : anyTicket.data && filter !== "all" ? filteredEmpty : <EmptyState title="Chưa có câu hỏi cần xử lý" />}
+          </div>
         )}
       </PageState>
     </Page>
@@ -298,7 +293,7 @@ function TicketPanel({ d, userId, me, onNext }: { d: TicketDetail; userId?: stri
               {lost ? `${lost.name} đã nhận${lost.at ? ` lúc ${formatTime(lost.at)}` : ""}.` : `${t.claimed_by?.full_name} đã nhận.`}
             </InlineNotice>
           )}
-          {t.status === "OPEN" && (
+          {t.status === "OPEN" && !lost && (
             <div className={s.claimRow}>
               <Button onClick={() => void act("claim")} disabled={busy}>Nhận</Button>
               <Button variant="text" onClick={() => setClosing(!closing)}>Đóng không trả lời</Button>

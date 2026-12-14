@@ -15,7 +15,8 @@ const fold = (t: string) => t.normalize("NFD").replace(/\p{M}/gu, "").replace(/�
 export function ExamStats({ courseId, teacher }: { courseId: string; teacher: boolean }) {
   const trend = useTrend(courseId);
   const [mode, setMode] = useState<Mode>("exam");
-  const [examId, setExamId] = useState("");
+  const [selected, setSelected] = useState<{ courseId: string; examId: string }>();
+  const examId = selected?.courseId === courseId ? selected.examId : "";
   const [week, setWeek] = useState("");
   const scope = mode === "exam" ? { examId: examId || undefined } : { week: week || undefined };
   const overview = useOverview(courseId, mode === "week" && !week ? { week: undefined } : scope);
@@ -29,7 +30,7 @@ export function ExamStats({ courseId, teacher }: { courseId: string; teacher: bo
           {mode === "exam" ? (
             <Field label="Bài thi">
               {(id) => (
-                <Select id={id} value={examId} onChange={(e) => setExamId(e.target.value)}>
+                <Select id={id} value={examId} onChange={(e) => setSelected({ courseId, examId: e.target.value })}>
                   <option value="">Mới nhất</option>
                   {[...exams].reverse().map((e) => <option key={e.exam_id} value={e.exam_id}>{e.title}</option>)}
                 </Select>
@@ -52,6 +53,7 @@ export function ExamStats({ courseId, teacher }: { courseId: string; teacher: bo
               points={exams.map((e) => ({ x: e.title, full: `${e.title} · ${e.submissions} bài nộp`, y: Number(e.mean ?? 0) }))}
               label="Điểm trung bình theo bài thi"
               format={(v) => num(String(v))}
+              compact
             />
           </Section>
         )}
@@ -90,6 +92,7 @@ function OverviewBody({ o }: { o: Overview }) {
 
 function HardItems({ courseId, examId }: { courseId: string; examId: string }) {
   const list = useCursorList<HardItem & { id: string }>(["analytics", "hard", courseId, examId], path.hard(courseId), { limit: 10, staleTime: 0, idOf: (r) => r.item_id, query: { exam_id: examId || undefined } });
+  const rows = list.items.filter((row) => Number(row.wrong_rate) > 0);
   const report = useLatest(courseId);
   const topics = report.data?.report.payload.topics ?? [];
   const linked = (t: string) => {
@@ -104,8 +107,10 @@ function HardItems({ courseId, examId }: { courseId: string; examId: string }) {
   ];
   return (
     <Section title="Câu sai nhiều nhất">
-      <PageState query={{ isPending: list.isPending, isError: list.isError, error: list.error, data: list.items, refetch: list.refetch }} isEmpty={() => list.items.length === 0} empty={<EmptyState title="Chưa có câu nào" />} showTechnical>
-        <DataTable caption="Câu sai nhiều nhất" columns={cols} rows={list.items} rowKey={(r) => r.item_id} dense mobile="scroll" />
+      <PageState query={list} showTechnical>
+        {rows.length > 0
+          ? <DataTable caption="Câu sai nhiều nhất" columns={cols} rows={rows} rowKey={(r) => r.item_id} dense mobile="list" />
+          : <EmptyState title="Chưa có câu nào cần chú ý" />}
         {list.hasNextPage && <Button onClick={() => void list.fetchNextPage()} loading={list.isFetchingNextPage}>Tải thêm</Button>}
       </PageState>
     </Section>

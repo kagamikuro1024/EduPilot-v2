@@ -140,7 +140,10 @@ function Members({ courseId, canManage }: { courseId: string; canManage: boolean
   const columns: Column<Item>[] = [
     { key: "name", header: "Họ tên", frozen: true, render: nameCell },
     { key: "code", header: "MSSV", render: (m) => <span className="ep-num">{m.student_code || "—"}</span> },
-    { key: "via", header: "Vào lớp", render: (m) => <span className={s.sub}>{m.joined_via === "CODE" ? "Bằng mã" : m.joined_via === "ROSTER" ? "Danh sách lớp" : "Được gán"}</span> },
+    ...(items.some((m) => m.joined_via !== "ROSTER") ? [{
+      key: "via", header: "Vào lớp",
+      render: (m: Item) => m.joined_via !== "ROSTER" ? <span className={s.sub}>{m.joined_via === "CODE" ? "Bằng mã" : "Được gán"}</span> : null,
+    }] : []),
     {
       key: "action",
       header: "",
@@ -170,7 +173,6 @@ function Members({ courseId, canManage }: { courseId: string; canManage: boolean
         return null;
       } },
   ];
-  const cols = tab === "staff" ? columns.filter((c) => c.key !== "code" && c.key !== "via" && c.key !== "action") : columns;
 
   const pendingCount = counts.data?.pending;
   return (
@@ -249,7 +251,7 @@ function Members({ courseId, canManage }: { courseId: string; canManage: boolean
           <PageState query={{ isPending: list.isPending, isError: list.isError, isFetchNextPageError: list.isFetchNextPageError, error: list.error, data: list.items, refetch: list.refetch }} showTechnical>
             <DataTable
               caption={tab === "pending" ? "Yêu cầu chờ duyệt" : "Thành viên lớp"}
-              columns={cols}
+              columns={columns}
               rows={items}
               rowKey={(m) => m.user_id}
               dense

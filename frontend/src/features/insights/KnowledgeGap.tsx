@@ -68,13 +68,9 @@ export function KnowledgeGap({ courseId }: { courseId: string }) {
         onChange={(v) => setPeriod(Number(v) as Period)}
         options={[{ value: "7", label: "7 ngày" }, { value: "14", label: "14 ngày" }, { value: "30", label: "30 ngày" }, { value: "120", label: "Toàn kỳ", title: "120 ngày gần nhất" }]}
       />
+      {running && <p className="ep-meta" role="status">{stageOf(job.progress)}</p>}
       </div>
 
-      {running && (
-        <Section title="Đang tạo báo cáo">
-          <p className="ep-meta" role="status" aria-live="polite">{stageOf(job.progress)}</p>
-        </Section>
-      )}
       {failed && (
         <InlineNotice tone="danger" title="Chưa tạo được báo cáo." action={<Button size="sm" onClick={() => void start()}>Thử lại</Button>} />
       )}
@@ -173,7 +169,7 @@ function TopicItem({ t, courseId, open, setOpen }: { t: Topic; courseId: string;
       {t.recommendation && <p className={s.action}><span className={s.actionLabel}>Nên làm</span> {t.recommendation}</p>}
 
       <div className={s.topicActions}>
-        <Button size="sm" icon={<Pin aria-hidden />} onClick={() => setOpen({ kind: "pin", rank: t.rank })} aria-expanded={open === "pin"}>Tạo thread ghim</Button>
+        <Button size="sm" icon={<Pin aria-hidden />} onClick={() => setOpen({ kind: "pin", rank: t.rank })} aria-expanded={open === "pin"}>Ghim câu hỏi cho lớp</Button>
         <Button size="sm" icon={<CalendarPlus aria-hidden />} onClick={() => setOpen({ kind: "review", rank: t.rank })} aria-expanded={open === "review"}>Tạo buổi ôn tập</Button>
       </div>
       {open === "pin" && <PinThreadForm courseId={courseId} topic={t} onClose={() => setOpen(null)} />}

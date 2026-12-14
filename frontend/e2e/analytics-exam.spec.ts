@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 import { asJwt } from "./support/session";
-import { fail, insightsApi, ok, REPORT } from "./support/insights-fixtures";
+import { COURSE, fail, insightsApi, ok, REPORT } from "./support/insights-fixtures";
 
 const E1 = "00000000-0000-7000-8000-0000000000e1";
 const E2 = "00000000-0000-7000-8000-0000000000e2";
@@ -20,15 +20,17 @@ const HARD = [
 ];
 const DECL = [{ student_id: S1, name: "Sinh Viên 04", student_code: "B21DCCN004", scores: [{ exam_id: E1, title: "B2", score: "9.00" }, { exam_id: E2, title: "B3", score: "7.00" }, { exam_id: E2, title: "B4", score: "5.00" }] }];
 
-type Mock = { trend?: unknown; compare?: unknown[]; latest?: unknown | null; overviewHandler?: Parameters<Page["route"]>[1] };
+type Mock = { trend?: unknown; compare?: unknown[]; latest?: unknown | null; courses?: (typeof COURSE)[]; overviewHandler?: Parameters<Page["route"]>[1]; hardHandler?: Parameters<Page["route"]>[1] };
+const hardView = (page: Page) => page.getByRole("table", { name: "Câu sai nhiều nhất", exact: true }).or(page.getByRole("list", { name: "Câu sai nhiều nhất", exact: true }));
 
 async function open(page: Page, m: Mock = {}) {
   await asJwt(page, "TEACHER");
   await insightsApi(page, { latest: m.latest === undefined ? REPORT : m.latest });
+  if (m.courses) await page.route("**/api/v1/me/courses**", (r) => ok(r, { items: m.courses!.map((course) => ({ course, role_in_course: "TEACHER", enrollment_status: "ACTIVE" })), next_cursor: null }));
   const base = "**/api/v1/courses/*/analytics/exams";
   await page.route(`${base}/trend`, (r) => ok(r, { items: m.trend ?? TREND }));
   await page.route(`${base}/overview**`, m.overviewHandler ?? ((r) => ok(r, overview(new URL(r.request().url()).searchParams.get("exam_id") ?? E2))));
-  await page.route(`${base}/hard-items**`, (r) => ok(r, { items: HARD, next_cursor: null }));
+  await page.route(`${base}/hard-items**`, m.hardHandler ?? ((r) => ok(r, { items: HARD, next_cursor: null })));
   await page.route(`${base}/declining**`, (r) => ok(r, { items: DECL, next_cursor: null }));
   await page.route("**/api/v1/analytics/exams/compare", (r) => ok(r, { items: m.compare ?? [] }));
   await page.goto("/analytics");
@@ -39,8 +41,8 @@ test("Điểm thi: bài mới nhất, một dòng chữ, phân bố, xu hướng
   await expect(page.getByText("Trung bình 7,5 · trung vị 7 · đạt 75% · 4 bài nộp")).toBeVisible();
   await expect(page.getByRole("figure", { name: "Phân bố điểm" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "Xu hướng qua các bài thi" })).toBeVisible();
-  await expect(page.getByRole("table", { name: "Câu sai nhiều nhất" }).getByText("Bài code")).toBeVisible();
-  await expect(page.getByRole("table", { name: "Câu sai nhiều nhất" }).getByText("75%")).toBeVisible();
+  await expect(hardView(page).getByText("Bài code")).toBeVisible();
+  await expect(hardView(page).getByText("75%")).toBeVisible();
   await expect(page.getByRole("link", { name: "Sinh Viên 04" })).toHaveAttribute("href", `/students/${S1}`);
   await expect(page.getByText("9 → 7 → 5")).toBeVisible();
 });
@@ -64,13 +66,13 @@ test("theo tuần: gửi week, tuần không có bài → «Chưa có bài thi»
 
 test("liên kết «Xem ở Báo cáo lỗ hổng» chỉ khi chủ đề trùng báo cáo; lớp chưa có báo cáo → không liên kết (AC4)", async ({ page }) => {
   await open(page);
-  const t = page.getByRole("table", { name: "Câu sai nhiều nhất" });
+  const t = hardView(page);
   await expect(t.getByRole("link", { name: "Xem ở Báo cáo lỗ hổng" })).toHaveCount(1);
 });
 
 test("lớp chưa có báo cáo: không liên kết (AC4)", async ({ page }) => {
   await open(page, { latest: null });
-  await expect(page.getByRole("table", { name: "Câu sai nhiều nhất" })).toBeVisible();
+  await expect(hardView(page)).toBeVisible();
   await expect(page.getByRole("link", { name: "Xem ở Báo cáo lỗ hổng" })).toHaveCount(0);
 });
 
@@ -99,6 +101,110 @@ test("overview lỗi → thông báo + Thử lại (AC8)", async ({ page }) => {
   await open(page, { overviewHandler: (r) => fail(r, 500, "INTERNAL") });
   await expect(page.getByRole("alert").filter({ hasText: /\S/ })).toHaveCount(1); // bỏ vùng thông báo đường dẫn rỗng của Next
   await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
+});
+
+test("S10-23: khung biểu đồ riêng; tên dài không đè trục, trỏ/chạm đọc tên đủ", async ({ page }, info) => {
+  const mobile = info.project.name === "mobile";
+  await page.setViewportSize({ width: mobile ? 390 : 1440, height: 900 });
+  const titles = Array.from({ length: 14 }, (_, i) => `Bài thi ${i + 1} — Thiết kế và bảo vệ các kết nối mạng trong hệ thống phân tán`);
+  await open(page, { trend: titles.map((title, i) => ({ ...TREND[0], exam_id: `long-${i + 1}`, title })) });
+  const hist = page.getByRole("figure", { name: "Phân bố điểm" });
+  const trend = page.getByRole("img", { name: "Điểm trung bình theo bài thi", exact: true });
+  await expect(hist).toBeVisible();
+  await expect(trend.locator("[data-part=chart-point]")).toHaveCount(titles.length);
+  await expect(trend.locator("[data-part=chart-axis-label]").last()).toHaveText("5,83");
+  const histPanel = hist.locator("xpath=ancestor::*[@data-ep-panel][1]");
+  const trendPanel = trend.locator("xpath=ancestor::*[@data-ep-panel][1]");
+  await expect(histPanel.getByRole("figure", { name: "Phân bố điểm" })).toBeVisible();
+  await expect(trendPanel.getByRole("figure", { name: "Phân bố điểm" })).toHaveCount(0);
+  await expect(page.locator("main [data-ep-panel] [data-ep-panel]")).toHaveCount(0);
+  await expect(page.getByRole("main").getByRole("tablist")).toHaveCount(0);
+  await expect(page.getByRole("radio", { name: "Theo bài" })).toBeChecked();
+  await expect(page.getByRole("radio", { name: "Theo tuần" })).toBeVisible();
+  expect(await hist.locator("[title] span[style]").first().evaluate(e => {
+    const s = getComputedStyle(e);
+    const c = document.createElement("canvas").getContext("2d")!;
+    c.fillStyle = s.getPropertyValue("--ep-ink-2").trim();
+    const ink = c.fillStyle;
+    c.fillStyle = s.backgroundColor;
+    return c.fillStyle === ink;
+  })).toBe(true);
+  const labels = await trend.locator("[data-part=chart-x-label]").evaluateAll(nodes => nodes.map(e => {
+    const { left, right } = e.getBoundingClientRect();
+    return { left, right };
+  }));
+  expect(labels.length).toBeGreaterThanOrEqual(2);
+  for (let i = 1; i < labels.length; i++) expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right);
+  const point = trend.locator("[data-part=chart-point]").nth(5);
+  if (mobile) await point.tap();
+  else await point.hover();
+  await expect(trend.locator("xpath=parent::figure").locator("figcaption")).toContainText(titles[5]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
+});
+
+test("S10-23: lọc câu sai bằng tỷ lệ gốc, giữ con trỏ qua trang toàn 0", async ({ page }, info) => {
+  const asked: Array<[string | null, string | null]> = [];
+  const mobile = info.project.name === "mobile";
+  const tiny = { ...HARD[0], item_id: "tiny", title: "Sai rất ít", wrong_rate: "0.0001" };
+  const zero = { ...HARD[1], item_id: "zero", title: "Mọi lượt đều đúng", wrong_rate: "0.0000" };
+  await open(page, { hardHandler: (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const exam = q.get("exam_id");
+    const cursor = q.get("cursor");
+    asked.push([exam, cursor]);
+    return ok(r, exam ? { items: [zero], next_cursor: null } : cursor
+      ? { items: [tiny, HARD[0]], next_cursor: null }
+      : { items: [zero], next_cursor: "hard-2" });
+  } });
+  const section = page.locator("[data-ep-section]").filter({ has: page.getByRole("heading", { name: "Câu sai nhiều nhất" }) });
+  const empty = section.getByText("Chưa có câu nào cần chú ý", { exact: true });
+  await expect(empty).toBeVisible();
+  await expect(section.getByText(zero.title)).toHaveCount(0);
+  await section.getByRole("button", { name: "Tải thêm" }).click();
+  const view = page.getByRole(mobile ? "list" : "table", { name: "Câu sai nhiều nhất", exact: true });
+  await expect(view.getByText(tiny.title, { exact: true })).toBeVisible();
+  await expect(view.getByText(HARD[0].title, { exact: true })).toBeVisible();
+  await expect(view.getByRole("link", { name: "Xem ở Báo cáo lỗ hổng" })).toHaveCount(2);
+  await expect(section.getByText(zero.title)).toHaveCount(0);
+  await expect(section.locator("[data-scroll-x]:visible")).toHaveCount(0);
+  await page.getByLabel("Bài thi", { exact: true }).selectOption(E1);
+  await expect(empty).toBeVisible();
+  await expect(page.getByRole("figure", { name: "Phân bố điểm" })).toBeVisible();
+  expect(asked).toEqual([[null, null], [null, "hard-2"], [E1, null]]);
+});
+
+test("S10-23: đổi lớp khi GET overview và câu sai của bài cũ đang chờ", async ({ page }) => {
+  const b = { ...COURSE, id: "00000000-0000-7000-8000-00000000c002", class_code: "761988", name: "An ninh mạng nâng cao" };
+  let release!: () => void;
+  const hold = new Promise<void>((go) => { release = go; });
+  const stale: string[] = [];
+  const bFilters: Array<string | null> = [];
+  const read = (kind: "overview" | "hard"): NonNullable<Mock["overviewHandler"]> => async r => {
+    const u = new URL(r.request().url());
+    const courseB = u.pathname.includes(b.id);
+    if (courseB) bFilters.push(u.searchParams.get("exam_id"));
+    if (!courseB && u.searchParams.get("exam_id") === E1) {
+      stale.push(kind);
+      await hold;
+    }
+    if (kind === "overview") return ok(r, overview(courseB ? E2 : E1)).catch(() => undefined);
+    return ok(r, { items: [{ ...HARD[0], title: courseB ? "Câu sai của lớp B" : "Câu sai của lớp A", item_id: courseB ? "b" : "a" }], next_cursor: null }).catch(() => undefined);
+  };
+  await open(page, { courses: [COURSE, b], overviewHandler: read("overview"), hardHandler: read("hard") });
+  await expect(hardView(page).getByText("Câu sai của lớp A", { exact: true })).toBeVisible();
+  const filter = page.getByLabel("Bài thi", { exact: true });
+  await filter.selectOption(E1);
+  await expect.poll(() => stale.sort()).toEqual(["hard", "overview"]);
+  await page.getByRole("button", { name: /^Chọn lớp, đang xem/ }).click();
+  await page.getByRole("dialog", { name: "Chọn lớp" }).getByRole("menuitem", { name: /761988/ }).click();
+  await expect(hardView(page).getByText("Câu sai của lớp B", { exact: true })).toBeVisible();
+  await expect(page.getByText("Trung bình 7,5 · trung vị 7 · đạt 75% · 4 bài nộp")).toBeVisible();
+  release();
+  await expect(filter).toHaveValue("");
+  await expect(page.getByRole("radio", { name: "Theo bài" })).toBeChecked();
+  await expect(hardView(page).getByText("Câu sai của lớp A", { exact: true })).toHaveCount(0);
+  await expect(hardView(page).getByRole("link", { name: "Xem ở Báo cáo lỗ hổng" })).toHaveAttribute("href", "/insights");
+  expect(bFilters).toEqual([null, null]);
 });
 
 test("375 px: biểu đồ co theo bề rộng, không tràn ngang (AC10)", async ({ page }, info) => {

@@ -165,6 +165,56 @@ test("inbox claim conflict: người khác đã nhận (409) → làm tươi, kh
   await expect(pane.getByRole("textbox")).toHaveCount(0);
 });
 
+for (const width of [390, 1440]) {
+  test(`S10-24 @${width}: nhận phiếu gặp 409, nạp chi tiết lỗi, Thử lại chỉ GET đúng phiếu`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await asDemo(context, "teacher");
+    const { calls, state } = await inboxApi(page, { claim: 409 });
+    const base = `/courses/${COURSE}/tickets/${TID}`;
+    let reload = 0;
+    await page.route(`**/api/v1${base}`, (r) => {
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: json({}).headers });
+      if (state.t.status === "CLAIMED" && ++reload === 1) return r.fulfill(json({ code: "INTERNAL", message: "m", trace_id: "b".repeat(32) }, 500));
+      return r.fulfill(json(detail(state.t)));
+    });
+    await page.goto(`/inbox?ticket=${TID}`);
+    const pane = page.locator("[data-part=inbox-detail]");
+    await pane.getByRole("button", { name: "Nhận", exact: true }).click();
+    await expect(pane.getByRole("alert")).toBeVisible();
+    await expect(pane.getByRole("textbox")).toHaveCount(0);
+    await expect(pane.getByRole("button", { name: "Nhận", exact: true })).toHaveCount(0);
+    await pane.getByRole("button", { name: "Thử lại", exact: true }).click();
+    await expect(pane.getByText("Cô Hoa đã nhận.", { exact: true })).toBeVisible();
+    await expect(pane.getByRole("textbox")).toHaveCount(0);
+    await expect(page).toHaveURL(new RegExp(`ticket=${TID}$`));
+    expect(reload).toBe(2);
+    expect(calls.map((c) => [c.method, c.path, JSON.parse(c.body)])).toEqual([["POST", `${base}/claim`, { version: 1 }]]);
+  });
+}
+
+test("S10-24 @390: Back từ phiếu giữa danh sách dài giữ đúng hàng và vị trí", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asDemo(context, "ta");
+  const many = Array.from({ length: 26 }, (_, i) => ticket({ id: `long-${i + 1}`, student: { id: `sv-${i + 1}`, full_name: `Sinh viên ${i + 1}` } }));
+  await page.route("**/api/v1/courses/*/tickets**", (r) => {
+    const id = new URL(r.request().url()).pathname.split("/").at(-1);
+    const one = many.find(t => t.id === id);
+    return r.fulfill(json(one ? detail(one) : { items: many.map(row), next_cursor: null }));
+  });
+  await page.goto("/inbox");
+  const target = page.locator('[data-ticket-id="long-17"]');
+  await target.scrollIntoViewIfNeeded();
+  await expect(target).toBeInViewport();
+  const y = (await target.boundingBox())!.y;
+  await target.click();
+  await expect(page).toHaveURL(/ticket=long-17$/);
+  await expect(page.locator("[data-part=inbox-detail]").getByRole("heading", { name: "Sinh viên 17", exact: true })).toBeInViewport();
+  await page.goBack();
+  await expect(page).toHaveURL(/\/inbox$/);
+  await expect(target).toBeInViewport();
+  await expect.poll(async () => Math.abs((await target.boundingBox())!.y - y)).toBeLessThanOrEqual(1);
+});
+
 test("inbox 375: danh sách → chi tiết qua ?ticket=, nút Hộp thư quay lại, không tràn ngang", async ({ page, context }) => {
   await asDemo(context, "teacher");
   await inboxApi(page);
@@ -246,7 +296,9 @@ test("inbox states: rỗng không nút (tab Tất cả đã có), lỗi có Th�
     return mode === "empty" ? r.fulfill(json({ items: [], next_cursor: null })) : r.fulfill(json({ code: "INTERNAL", message: "m", trace_id: "b".repeat(32) }, 500));
   });
   await page.goto("/inbox");
-  await expect(page.getByText("Chưa có câu hỏi cần xử lý", { exact: true })).toBeVisible();
+  const empty = page.getByText("Chưa có câu hỏi cần xử lý", { exact: true });
+  await expect(empty).toBeVisible();
+  expect(Math.abs((await empty.boundingBox())!.x - (await page.getByRole("heading", { level: 1, name: "Hộp thư hỗ trợ" }).boundingBox())!.x)).toBeLessThanOrEqual(1);
   await expect(page.getByRole("button", { name: "Xem tất cả" })).toHaveCount(0); // rỗng không lặp tab «Tất cả» (§23.4)
   mode = "error";
   await page.getByRole("radio", { name: "Tất cả" }).click();
@@ -371,7 +423,16 @@ for (const [w, h] of [[1440, 900], [375, 812]] as const) {
     await expect(page.getByText("Chưa có câu hỏi cần xử lý", { exact: true })).toHaveCount(0);
     classHasTickets = false;
     await page.reload();
-    await expect(page.getByText("Chưa có câu hỏi cần xử lý", { exact: true })).toBeVisible();
+    const empty = page.getByText("Chưa có câu hỏi cần xử lý", { exact: true });
+    await expect(empty).toBeVisible();
+    const all = page.getByRole("radio", { name: "Tất cả", exact: true });
+    const h1 = page.getByRole("heading", { level: 1, name: "Hộp thư hỗ trợ" });
+    expect(Math.abs((await empty.boundingBox())!.x - (await h1.boundingBox())!.x)).toBeLessThanOrEqual(1);
+    if (w === 375) {
+      const hit = (await all.boundingBox())!;
+      expect(Math.min(hit.width, hit.height)).toBeGreaterThanOrEqual(44);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(w);
+    }
   });
 }
 
@@ -662,7 +723,16 @@ test("knowledge save: xem trước đã che → sửa → Lưu; Chưa nạp có 
   await box.getByRole("button", { name: "Thử lại" }).click();
   await expect(box.getByText("Đã lưu", { exact: true })).toBeVisible();
   expect(posts[1]).toEqual(posts[0]); // Thử lại lưu đúng bản đã lưu, không mất chữ đã sửa
-  await box.getByRole("button", { name: "Gỡ" }).click();
+  const remove = box.getByRole("button", { name: "Gỡ", exact: true });
+  expect(await remove.evaluate(e => {
+    const s = getComputedStyle(e);
+    const c = document.createElement("canvas").getContext("2d")!;
+    c.fillStyle = s.getPropertyValue("--ep-red").trim();
+    const red = c.fillStyle;
+    c.fillStyle = s.color;
+    return c.fillStyle === red;
+  })).toBe(true);
+  await remove.click();
   await expect(box.getByRole("button", { name: "Lưu thành tri thức" })).toBeVisible();
   expect(deletes).toBe(1);
   personal = true;

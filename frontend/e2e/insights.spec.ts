@@ -52,11 +52,13 @@ test("có báo cáo: chủ đề xếp hạng, câu mẫu gập, «Ít người 
 
 test("tạo báo cáo: chỉ báo giai đoạn, xong tải lại báo cáo (AC4)", async ({ page }) => {
   let state = 0;
+  let requested = 0;
   let latest: unknown = null;
   await asJwt(page, "TEACHER");
   await insightsApi(page, {});
   await page.route("**/api/v1/courses/*/insights/knowledge-gap/latest", (r) => (latest ? ok(r, latest) : fail(r, 404, "NOT_FOUND")));
   await page.route(GEN, (r) => {
+    requested++;
     expect(r.request().headers()["idempotency-key"]).toMatch(/^[A-Za-z0-9._:-]{8,128}$/);
     return ok(r, { job_id: JOB.id }, 202);
   });
@@ -67,8 +69,12 @@ test("tạo báo cáo: chỉ báo giai đoạn, xong tải lại báo cáo (AC4)
   });
   await page.goto("/insights");
   await page.getByRole("button", { name: "Tạo báo cáo mới" }).click();
-  await expect(page.getByText("Đang nhóm câu hỏi theo chủ đề…")).toBeVisible();
+  const stage = page.getByRole("main").getByRole("status");
+  await expect(stage).toHaveText("Đang nhóm câu hỏi theo chủ đề…");
+  await expect(page.getByRole("heading", { name: "Đang tạo báo cáo" })).toHaveCount(0);
+  expect(await stage.evaluate((e) => [e.previousElementSibling?.getAttribute("aria-label"), !!e.closest("[data-ep-panel]")])).toEqual(["Kỳ báo cáo", false]);
   await expect(page.getByRole("heading", { name: "Bắt tay ba bước TCP" })).toBeVisible({ timeout: 15_000 });
+  expect(requested).toBe(1);
 });
 
 test("không có dữ liệu mới → reused; dưới 20 câu → 409; vượt trần → 429 (AC5)", async ({ page }) => {
@@ -106,24 +112,32 @@ test("tạo thread ghim: nháp sửa được → Đăng tạo thread rồi ghim
     pinned = true;
     return r.fulfill({ status: 204, headers: cors });
   });
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  const dlg = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: "Ghim câu hỏi cho lớp" }).first().click();
+  const dlg = page.getByRole("group", { name: "Ghim câu hỏi cho lớp" });
   await expect(dlg.getByLabel("Tiêu đề")).toHaveValue("Chủ đề đang vướng: Bắt tay ba bước TCP");
   const body = dlg.getByLabel("Nội dung");
   await expect(body).toHaveValue(/Ôn lại Bắt tay ba bước TCP/);
   await body.fill("Tuần này ta ôn lại bắt tay ba bước.");
   await dlg.getByRole("button", { name: "Đăng" }).click();
-  await expect(dlg.getByText("Đã đăng và ghim thread.")).toBeVisible();
+  await expect(dlg.getByText("Đã đăng và ghim câu hỏi.")).toBeVisible();
   expect(posted).toMatchObject({ title: "Chủ đề đang vướng: Bắt tay ba bước TCP", body: "Tuần này ta ôn lại bắt tay ba bước.", week_no: 3 });
   expect(JSON.stringify(posted)).not.toContain("là gì?"); // không chứa câu hỏi mẫu
   expect(pinned).toBe(true);
+  expect(await dlg.evaluate(e => {
+    const s = getComputedStyle(e);
+    const color = document.createElement("canvas").getContext("2d")!;
+    color.fillStyle = s.getPropertyValue("--ep-rule").trim();
+    const rule = color.fillStyle;
+    color.fillStyle = s.borderInlineStartColor;
+    return Number.parseFloat(s.borderInlineStartWidth) > 0 && color.fillStyle === rule;
+  })).toBe(true);
 });
 
 test("tạo thread lỗi: hộp giữ nguyên chữ đã sửa, báo tại chỗ (AC13)", async ({ page }) => {
   await open(page, REPORT);
   await page.route("**/api/v1/courses/*/threads", (r) => (r.request().method() === "POST" ? fail(r, 422, "PII_DETECTED", "Có thông tin cá nhân") : r.fallback()));
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  const dlg = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: "Ghim câu hỏi cho lớp" }).first().click();
+  const dlg = page.getByRole("group", { name: "Ghim câu hỏi cho lớp" });
   await dlg.getByLabel("Nội dung").fill("Chữ đã sửa của giảng viên");
   await dlg.getByRole("button", { name: "Đăng" }).click();
   await expect(dlg.getByRole("alert")).toBeVisible();
@@ -201,13 +215,13 @@ test("bộ chọn kỳ: mặc định 14, «Toàn kỳ» = 120 có gợi ý trê
 // Luật UX: không để mất chữ đã gõ — tiêu đề nháp thread ghim cũng tự lưu (cùng nội dung); tải lại còn nguyên.
 test("nháp thread ghim: gõ tiêu đề, tải lại trang, tiêu đề còn nguyên", async ({ page }) => {
   await open(page, REPORT);
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  let dlg = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: "Ghim câu hỏi cho lớp" }).first().click();
+  let dlg = page.getByRole("group", { name: "Ghim câu hỏi cho lớp" });
   await dlg.getByLabel("Tiêu đề").fill("Ôn gấp bắt tay ba bước trước buổi kiểm tra");
   await expect.poll(() => page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("ep:draft:") && k.endsWith(":title")).map(([, v]) => v).join(""))).toContain("Ôn gấp bắt tay ba bước");
   await page.reload();
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  dlg = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: "Ghim câu hỏi cho lớp" }).first().click();
+  dlg = page.getByRole("group", { name: "Ghim câu hỏi cho lớp" });
   await expect(dlg.getByLabel("Tiêu đề")).toHaveValue("Ôn gấp bắt tay ba bước trước buổi kiểm tra");
 });
 
@@ -237,6 +251,34 @@ test("đổi sang lớp 2: «Tường lửa và phân đoạn mạng» đứng �
   await expect(page.getByText("Bắt tay ba bước TCP")).toHaveCount(0);
 });
 
+test("S10-22: ACK tạo báo cáo lớp cũ không làm hiện tiến độ/GET job sau đổi lớp", async ({ page }) => {
+  await asJwt(page, "TEACHER");
+  await insightsApi(page, { latest: REPORT });
+  await page.route("**/api/v1/me/courses**", (r) => ok(r, { items: [COURSE, COURSE2].map((course) => ({ course, role_in_course: "TEACHER", enrollment_status: "ACTIVE" })), next_cursor: null }));
+  await page.route(`**/api/v1/courses/${COURSE2.id}/insights/knowledge-gap/latest`, (r) => fail(r, 404, "NOT_FOUND"));
+  const sent: string[] = [];
+  let finish!: () => void;
+  const hold = new Promise<void>((go) => { finish = go; });
+  await page.route(GEN, async r => { sent.push(r.request().url()); await hold; return ok(r, { job_id: JOB.id }, 202); });
+  let readJob = 0;
+  await page.route(`**/api/v1/jobs/${JOB.id}`, r => { readJob++; return ok(r, { id: JOB.id, status: "RUNNING", progress: 40 }); });
+  await page.goto("/insights");
+  const generate = page.getByRole("button", { name: "Tạo báo cáo mới" });
+  await generate.click();
+  const progress = page.getByRole("main").getByRole("status");
+  await expect(progress).toHaveText("Đang gom câu hỏi của lớp…");
+  await page.getByRole("button", { name: /^Chọn lớp, đang xem/ }).click();
+  await page.getByRole("dialog", { name: "Chọn lớp" }).getByRole("menuitem", { name: /761988/ }).click();
+  await expect(page.getByText("Chưa có báo cáo", { exact: true })).toBeVisible();
+  const ack = page.waitForResponse(r => r.url().includes(`${COURSE.id}/insights/knowledge-gap/generate`) && r.status() === 202);
+  finish();
+  await ack;
+  await expect(generate).toBeEnabled();
+  await expect(progress).toHaveCount(0);
+  expect(sent).toHaveLength(1);
+  expect(readJob).toBe(0);
+});
+
 test("thread ghim tạo từ báo cáo hiện ở /threads (AC4)", async ({ page }) => {
   const created: { id: string; title: string }[] = [];
   const TH = "00000000-0000-7000-8000-0000000000c1";
@@ -251,10 +293,10 @@ test("thread ghim tạo từ báo cáo hiện ở /threads (AC4)", async ({ page
     return ok(r, { items: [], pinned: created.length ? [row] : [], next_cursor: null });
   });
   await page.route("**/api/v1/courses/*/threads/*/pin", (r) => r.fulfill({ status: 204, headers: cors }));
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  const dlg = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: "Ghim câu hỏi cho lớp" }).first().click();
+  const dlg = page.getByRole("group", { name: "Ghim câu hỏi cho lớp" });
   await dlg.getByRole("button", { name: "Đăng" }).click();
-  await expect(dlg.getByText("Đã đăng và ghim thread.")).toBeVisible();
+  await expect(dlg.getByText("Đã đăng và ghim câu hỏi.")).toBeVisible();
   expect(created).toHaveLength(1);
 
   await page.goto("/threads");

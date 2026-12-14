@@ -14,6 +14,7 @@ export function TrendChart({
   height = 150,
   tone = "ink",
   goal,
+  compact = false,
 }: {
   points: Array<{ x: string; full?: string; y: number }>;
   label: string;
@@ -21,8 +22,11 @@ export function TrendChart({
   height?: number;
   tone?: "ink" | "red" | "green";
   goal?: { y: number; label: string };
+  compact?: boolean;
 }) {
   const [active, setActive] = useState<number | null>(null);
+  const point = active === null ? undefined : points[active];
+  const tickGap = Math.ceil((points.length - 1) / 4);
   const w = 560;
   const pad = { t: 18, r: 12, b: 24, l: 48 };
   const ys = points.map((p) => p.y).concat(goal ? [goal.y] : []);
@@ -41,7 +45,7 @@ export function TrendChart({
         <line x1={pad.l} x2={w - pad.r} y1={height - pad.b} y2={height - pad.b} className={s.axis} />
         {[0, Math.round(max / 2), max].map((v) => (
           <text key={v} x={0} y={y(v) + 4} className={s.tick} data-part="chart-axis-label">
-            {v}
+            {compact ? format(v) : v}
           </text>
         ))}
         {goal && (
@@ -68,6 +72,7 @@ export function TrendChart({
             onMouseLeave={() => setActive((cur) => (cur === i ? null : cur))}
             onFocus={() => setActive(i)}
             onBlur={() => setActive((cur) => (cur === i ? null : cur))}
+            onClick={compact ? () => setActive(i) : undefined}
           />
         ))}
         {last && (
@@ -75,18 +80,20 @@ export function TrendChart({
             {format(last.y)}
           </text>
         )}
-        {active !== null && (
-          <text x={x(active)} y={y(points[active].y) - 12} textAnchor={active === 0 ? "start" : active === points.length - 1 ? "end" : "middle"} className={s.pointLabel}>
-            {`${points[active].full ?? points[active].x}: ${format(points[active].y)}`}
+        {!compact && active !== null && point && (
+          <text x={x(active)} y={y(point.y) - 12} textAnchor={active === 0 ? "start" : active === points.length - 1 ? "end" : "middle"} className={s.pointLabel}>
+            {`${point.full ?? point.x}: ${format(point.y)}`}
           </text>
         )}
-        {points.map((p, i) => (
-          <text key={`x-${p.x}`} x={x(i)} y={height - 6} textAnchor={i === 0 ? "start" : i === points.length - 1 ? "end" : "middle"} className={s.tick}>
-            {p.x}
-          </text>
-        ))}
+        {points.map((p, i) => {
+          const end = i === points.length - 1;
+          if (compact && !end && (i % tickGap !== 0 || i + tickGap > points.length - 1)) return null;
+          return <text key={`x-${p.x}`} x={x(i)} y={height - 6} textAnchor={i === 0 ? "start" : end ? "end" : "middle"} className={s.tick} data-part="chart-x-label">
+            {compact && p.x.length > 11 ? `${p.x.slice(0, 10).trimEnd()}…` : p.x}
+          </text>;
+        })}
       </svg>
-      <figcaption className={s.caption}>{`Cao nhất: ${format(hi)} · Thấp nhất: ${format(lo)}`}</figcaption>
+      <figcaption className={s.caption}>{compact && point ? `${point.full ?? point.x}: ${format(point.y)}` : `Cao nhất: ${format(hi)} · Thấp nhất: ${format(lo)}`}</figcaption>
       {/* bảng cho trình đọc màn hình, dựng bằng vai ARIA (luật ep/no-raw-table: bảng thật chỉ nằm ở DataTable) */}
       <div role="table" aria-label={label} className="ep-sr-only">
         <div role="rowgroup">

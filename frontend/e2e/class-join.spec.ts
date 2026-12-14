@@ -1945,6 +1945,60 @@ async function openMembers(page: Page, role: "TEACHER" | "TA", rows: Mem[], url 
   return state;
 }
 
+test("S10-20: cột Vào lớp theo tập thành viên đã tải, không theo phản hồi trang cũ", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "kiểm trực tiếp ô của bảng");
+  await login(page, "TEACHER", [item(C1, "761988", "TEACHER")]);
+  const roster = mem("s1", "Sinh Viên Danh Sách", "ACTIVE", { joined_via: "ROSTER" });
+  const mixed = [mem("s2", "Sinh Viên Qua Mã"), mem("s3", "Sinh Viên Được Gán", "ACTIVE", { joined_via: "ADMIN" })];
+  const pending = mem("p1", "Hồ Sơ Chờ", "PENDING", { joined_via: "ROSTER" });
+  const requests: string[] = [];
+  const cursors: string[] = [];
+  let release!: () => void;
+  const hold = new Promise<void>((ok) => { release = ok; });
+  await page.route(`**/api/v1/courses/${C1}/members**`, async (r) => {
+    const p = new URL(r.request().url()).searchParams;
+    const counts = { active: 3, pending: 1 };
+    if (p.get("limit") === "1") return fulfill(r, 200, { items: [roster], next_cursor: null, counts });
+    const cursor = p.get("cursor");
+    requests.push([p.get("status"), p.get("role"), cursor].join("/"));
+    if (cursor) {
+      cursors.push(cursor);
+      if (cursors.length === 1) await hold;
+      return fulfill(r, 200, { items: mixed, next_cursor: null, counts }).catch(() => undefined);
+    }
+    const isPending = p.get("status") === "PENDING";
+    return fulfill(r, 200, { items: [isPending ? pending : roster], next_cursor: isPending || p.get("role") ? null : "mixed", counts });
+  });
+  await page.goto("/class/members");
+  const table = page.getByRole("table", { name: "Thành viên lớp", exact: true });
+  const via = page.getByRole("columnheader", { name: "Vào lớp", exact: true });
+  const more = page.getByRole("button", { name: "Tải thêm", exact: true });
+  await expect(table.getByText(roster.full_name)).toBeVisible();
+  await expect(via).toHaveCount(0);
+  expect(requests).toEqual(["ACTIVE//"]);
+  await more.click();
+  await expect.poll(() => cursors).toEqual(["mixed"]);
+  await page.getByRole("radio", { name: "Sinh viên", exact: true }).click();
+  await expect(table.getByText(roster.full_name)).toBeVisible();
+  await expect(more).toHaveCount(0);
+  release();
+  await expect(via).toHaveCount(0);
+  await expect(table.getByText(mixed[0].full_name)).toHaveCount(0);
+
+  await page.getByRole("radio", { name: "Tất cả", exact: true }).click();
+  await more.click();
+  await expect(via).toHaveCount(1);
+  await expect(table.getByRole("row").filter({ hasText: roster.full_name }).getByRole("cell").nth(2)).toBeEmpty();
+  await expect(table.getByRole("row").filter({ hasText: mixed[0].full_name }).getByText("Bằng mã", { exact: true })).toBeVisible();
+  await expect(table.getByRole("row").filter({ hasText: mixed[1].full_name }).getByText("Được gán", { exact: true })).toBeVisible();
+  await expect(table.getByText("Danh sách lớp", { exact: true })).toHaveCount(0);
+  await expect(more).toHaveCount(0);
+  await page.getByRole("tab", { name: /Chờ duyệt/ }).click();
+  await expect(page.getByRole("table", { name: "Yêu cầu chờ duyệt" }).getByText(pending.full_name)).toBeVisible();
+  await expect(via).toHaveCount(0);
+  expect(requests).toEqual(["ACTIVE//", "ACTIVE//mixed", "ACTIVE/STUDENT/", "ACTIVE//", "ACTIVE//mixed", "PENDING//"]);
+});
+
 test("class members page: bảng thành viên, tìm, đếm tab, mời ra có Hoàn tác (chỉ giảng viên)", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "bảng dùng chung; 375 px kiểm trong ca riêng");
   const st = await openMembers(page, "TEACHER", [mem("s1", "Nguyễn Văn An"), mem("s2", "Trần Thị Bình"), mem("s3", "Lê Cường", "PENDING")]);

@@ -15,7 +15,7 @@
 .point:focus-visible { fill: var(--ep-ink); outline: 2px solid var(--ep-ink); outline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) { .point:hover { fill: var(--ep-ink); outline: none; } }
 .pointLabel, .lastValue { fill: var(--ep-ink); font-size: var(--ep-text-meta); font-weight: 600; font-family: var(--ep-font); font-variant-numeric: tabular-nums; }
-.caption { margin-top: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-ink-3); font-variant-numeric: tabular-nums; }
+.caption { margin-top: var(--ep-space-2); font-size: var(--ep-text-meta); color: var(--ep-ink-3); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
 .bars { display: grid; gap: var(--ep-space-3); }
 .barRow { display: grid; grid-template-columns: minmax(120px, 32%) 1fr 56px; align-items: center; gap: var(--ep-space-3); font-size: var(--ep-text-label); }
