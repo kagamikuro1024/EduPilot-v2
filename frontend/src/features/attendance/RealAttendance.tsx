@@ -14,6 +14,7 @@ import { gridKey, labelOf, useGrid, type GridSnapshot } from "./attendanceApi";
 import { CheckinWindowLine } from "./CheckinWindowLine";
 import { isOpen, useCheckinActions, useCheckins, useCoursePolicy, useWindows, windowsKey, type CheckinRow, type CheckinWindow } from "./checkinApi";
 import { useAttendance } from "./useAttendance";
+import { useAttendanceWriter, type AttendanceWriter } from "./useAttendanceWriter";
 import s from "./RealAttendance.module.css";
 
 /** Điểm cộng mỗi lần phát biểu đọc từ công thức lớp (luật BONUS `per_speak`), dấu phẩy thập phân; chưa có công thức thì không có giá trị. */
@@ -107,7 +108,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
       >
         {grid.data && checkinReady && (
           <Sheet
-            key={`${userId}:${current.id}`}
+            key={`${userId}:${courseId}:${current.id}`}
             courseId={courseId}
             userId={userId}
             classCode={classCode}
@@ -124,12 +125,26 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
   );
 }
 
-/** Đổi người hoặc buổi dựng lại Sheet; tải lại lưới của cùng buổi giữ nguyên hàng đợi. */
-function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: GridSnapshot; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
+type SheetProps = { courseId: string; userId: string; classCode: string; grid: GridSnapshot; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] };
+
+function Sheet(props: SheetProps) {
+  const grant = useAttendanceWriter(props.userId, props.courseId, props.grid.session.id);
+  const ready = grant?.ready;
+  if (!ready) return <AttendanceSheet {...props} retryWriter={grant?.retry} />;
+  const grid = props.grid.requestedAt >= ready.grid.requestedAt ? props.grid : ready.grid;
+  return <WriterSheet key={ready.writer.id} {...props} grid={grid} writer={ready.writer} />;
+}
+
+function WriterSheet(props: SheetProps & { writer: AttendanceWriter }) {
+  const { courseId, userId, grid, writer, selfCheckin, windows } = props;
+  const data = useAttendance({ course: courseId, userId, grid, writer, blank: selfCheckin && windows.length > 0 });
+  return <AttendanceSheet {...props} data={data} />;
+}
+
+function AttendanceSheet({ courseId, classCode, grid, picker, selfCheckin, rotate, windows, writer, retryWriter, data: a }: SheetProps & { writer?: AttendanceWriter; retryWriter?: () => void; data?: ReturnType<typeof useAttendance> }) {
   const qc = useQueryClient();
   const router = useRouter();
   const hasWindow = selfCheckin && windows.length > 0;
-  const a = useAttendance({ course: courseId, userId, grid, blank: hasWindow });
   const undo = useUndoLine();
   const st = grid.session;
   const scheme = useSchemeStatus(courseId).data;
@@ -138,11 +153,13 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   // nháy nền xanh nhạt ở hàng vừa lưu xong (hàng đợi về trạng thái đã lưu), không toast (US-UX91-04 AC7)
   const dirty = useRef(new Set<string>());
   const [flash, setFlash] = useState<Set<string>>(new Set());
-  const rows: AttendanceGridRow[] = a.rows.map((r) => ({ saved: flash.has(r.id), id: r.id, name: r.name, code: r.code, status: r.status, speaks: r.speaks, conflict: r.conflict ? { by: r.conflict.current.marked_by.full_name, theirs: r.conflict.current.status } : null }));
-  const byName = a.conflicts[0]?.current.marked_by.full_name;
-  const q = a.qstate;
+  const rows: AttendanceGridRow[] = a ? a.rows.map((r) => ({ saved: flash.has(r.id), id: r.id, name: r.name, code: r.code, status: r.status, speaks: r.speaks, conflict: r.conflict ? { by: r.conflict.current.marked_by.full_name, theirs: r.conflict.current.status } : null }))
+    : grid.students.map((r) => ({ id: r.id, name: r.full_name, code: r.student_code ?? "", status: r.record?.status ?? (hasWindow ? null : "PRESENT"), speaks: r.speak_count }));
+  const byName = a?.conflicts[0]?.current.marked_by.full_name;
+  const q = a?.qstate;
 
   function setMark(id: string, status: NonNullable<AttendanceGridRow["status"]>) {
+    if (!a || !writer?.valid()) return;
     const row = a.rows.find((r) => r.id === id);
     if (!row || row.status === status) return;
     dirty.current.add(id);
@@ -151,6 +168,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     undo.push(`Đã đánh ${labelOf(status)} · ${row.name}`, () => (before === null ? a.unmark(id) : a.setMark(id, before)));
   }
   function speak(id: string) {
+    if (!a || !writer?.valid()) return;
     const row = a.rows.find((r) => r.id === id);
     if (!row) return;
     const ev = a.speak(id);
@@ -159,6 +177,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     undo.push(`Đã ghi phát biểu · ${row.name}`, () => void a.undoSpeak(id, ev));
   }
   function complete() {
+    if (!a || !writer?.valid()) return;
     a.complete();
     undo.clear();
   }
@@ -166,7 +185,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   // ---- điểm danh bằng mã (10.8) ----
   const open = windows.find((w) => isOpen(w)) ?? null;
   const latest = windows.reduce<CheckinWindow | null>((m, w) => (!m || w.round > m.round ? w : m), null);
-  const acts = useCheckinActions(courseId, st.id);
+  const acts = useCheckinActions(courseId, st.id, writer);
   const checkins = useCheckins(courseId, st.id, hasWindow, open ? rotate * 1000 : false);
   const filter: "all" | "review" = useSearchParams().get("filter") === "review" ? "review" : "all";
   const [actionError, setActionError] = useState<string | null>(null);
@@ -202,7 +221,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     const chips: Array<{ label: string; tone: "warn" | "neutral" }> = [...e.flags.values()].map((label) => ({ label, tone: "warn" as const }));
     if (e.unverified) chips.push({ label: "Chưa xác minh", tone: "warn" });
     if (e.code) chips.push({ label: "Nhập mã", tone: "neutral" });
-    return { ...r, checkin: { at: formatTime(e.at), chips, review: e.flags.size > 0 ? () => void review(r.id) : undefined } };
+    return { ...r, checkin: { at: formatTime(e.at), chips, review: writer && e.flags.size > 0 ? () => void review(r.id) : undefined } };
   });
 
   // cửa sổ vừa đóng (người khác đóng / hết giờ / sweep): bản ghi có mặt - muộn do máy chủ ghi lúc đóng, tải lại lưới
@@ -215,23 +234,27 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   }, [openId]);
 
   async function openWindow() {
+    if (!writer?.valid()) return;
     setActionError(null);
     try {
       await acts.open.mutateAsync();
-      router.push(displayHref);
+      if (writer.valid()) router.push(displayHref);
     } catch (e) {
+      if (!writer.valid()) return;
       if (e instanceof ApiError && e.code === "WINDOW_ALREADY_OPEN") return void router.push(displayHref);
       setActionError(e instanceof ApiError ? e.userMessage : "Chưa mở được. Thử lại.");
     }
   }
   async function closeWindow() {
-    if (!open) return;
+    if (!open || !writer?.valid()) return;
     setActionError(null);
     try {
       await acts.close.run(open.id);
+      if (!writer.valid()) return;
       setCloseQueued(false);
       void refreshGrid();
     } catch (e) {
+      if (!writer.valid()) return;
       if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 408 && e.status !== 429) {
         setCloseQueued(false);
         setActionError(e.userMessage);
@@ -244,7 +267,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     retryClose.current = closeWindow;
   });
   useEffect(() => {
-    if (!closeQueued) return;
+    if (!closeQueued || !writer) return;
     const run = () => void retryClose.current();
     const t = setInterval(run, 5000);
     window.addEventListener("online", run);
@@ -252,11 +275,13 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
       clearInterval(t);
       window.removeEventListener("online", run);
     };
-  }, [closeQueued]);
+  }, [closeQueued, writer]);
 
   async function confirmAbsent() {
+    if (!a || !writer?.valid()) return;
     try {
       await acts.absent.mutateAsync();
+      if (!writer.valid()) return;
       a.clearUnresolved();
       setAbsentOpen(false);
       void refreshGrid();
@@ -266,28 +291,29 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   }
   async function review(id: string) {
     const e = perStudent.get(id);
-    if (!e) return;
+    if (!e || !writer?.valid()) return;
     await Promise.all(e.rows.map((r) => acts.clear.mutateAsync(r.id).catch(() => undefined)));
   }
   function openSpot() {
-    if (!latest) return;
+    if (!latest || !writer?.valid()) return;
     setSpotOpen(true);
     acts.spot.mutate(latest.id);
   }
 
-  const qSavedAt = q.savedAt;
+  const qSavedAt = q?.savedAt;
   useEffect(() => {
-    if (!qSavedAt || q.pending > 0 || dirty.current.size === 0) return;
+    if (!qSavedAt || q?.pending || dirty.current.size === 0) return;
     setFlash(new Set(dirty.current));
     dirty.current.clear();
     const t = setTimeout(() => setFlash(new Set()), 400);
     return () => clearTimeout(t);
-  }, [qSavedAt, q.pending]);
+  }, [qSavedAt, q?.pending]);
 
-  const saved = !a.changedSinceDone && a.doneAt != null && q.pending === 0;
-  const savedAt = saved ? a.doneAt : q.savedAt;
+  const saved = a && !a.storageFailed && !a.changedSinceDone && a.doneAt != null && q?.pending === 0;
+  const savedAt = saved ? a.doneAt : q?.savedAt;
   const state =
-    a.unresolved !== null || q.status === "stopped" ? <StatusText tone="amber">Chưa lưu</StatusText>
+    !a || !q ? <StatusText tone="neutral">Chỉ xem</StatusText>
+    : a.storageFailed || a.unresolved !== null || q.status === "stopped" ? <StatusText tone="amber">Chưa lưu</StatusText>
     : q.status === "offline" ? <StatusText tone="amber">Chờ mạng · {q.pending} thay đổi</StatusText>
     : q.retryInMs != null ? <StatusText tone="amber">Chưa lưu</StatusText>
     : q.status === "pending" ? <StatusText tone="neutral">Đang lưu…</StatusText>
@@ -302,24 +328,25 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     else absent++; // ABSENT hoặc EXCUSED
   }
   const firstWindow = selfCheckin && !hasWindow;
-  const locked = saved || (q.status === "stopped" && !a.canRetryCompletion) || (a.completing && q.retryInMs == null);
+  const locked = !a || !q || saved || (q.status === "stopped" && !a.canRetryCompletion) || (a.completing && q.retryInMs == null);
   const moreActions: HeaderAction[] = [];
-  if (hasWindow && !open && windows.length < 3) moreActions.push({ label: `Mở vòng ${(latest?.round ?? 0) + 1}`, onClick: () => void openWindow() });
-  if (hasWindow) {
+  if (writer && hasWindow && !open && windows.length < 3) moreActions.push({ label: `Mở vòng ${(latest?.round ?? 0) + 1}`, onClick: () => void openWindow() });
+  if (writer && hasWindow) {
     moreActions.push({ label: "Nhập số đầu người", onClick: () => setEditingHeadcount(true) });
     moreActions.push({ label: "Gọi ngẫu nhiên 5 người", onClick: openSpot });
   }
-  const absentCount = a.unresolved ?? unchecked;
+  const absentCount = a?.unresolved ?? unchecked;
 
   return (
-    <div className={s.sheet}>
+    <div className={s.sheet} data-att-writer={writer ? "ready" : "read-only"}>
       <PageHeader
         title="Điểm danh"
         meta={[`Buổi ${st.session_no} · ${formatFull(st.starts_at)}–${formatTime(st.ends_at)}${st.room ? ` · ${st.room}` : ""}`]}
         more={moreActions}
       />
       <Panel>
-        {a.unresolved !== null && (
+        {retryWriter && <InlineNotice tone="danger" compact action={<Button size="sm" onClick={retryWriter}>Thử lại</Button>}>Chưa mở được quyền ghi</InlineNotice>}
+        {a && a.unresolved !== null && (
           <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => setAbsentOpen(true)}>Đánh vắng {a.unresolved} SV chưa điểm danh</Button>}>
             Còn {a.unresolved} sinh viên chưa điểm danh
           </InlineNotice>
@@ -351,11 +378,11 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
             closeQueued={closeQueued}
             closing={acts.close.pending}
             displayHref={displayHref}
-            editingHeadcount={editingHeadcount}
-            onHeadcount={(v) => latest && acts.headcount.mutate({ wid: (open ?? latest).id, headcount: v })}
-            onClose={() => void closeWindow()}
-            onAbsent={() => setAbsentOpen(true)}
-            absentInNotice={a.unresolved !== null}
+            editingHeadcount={!!writer && editingHeadcount}
+            onHeadcount={(v) => writer?.valid() && latest && acts.headcount.mutate({ wid: (open ?? latest).id, headcount: v })}
+            onClose={writer ? () => void closeWindow() : undefined}
+            onAbsent={writer ? () => setAbsentOpen(true) : undefined}
+            absentInNotice={a?.unresolved != null}
             onExpire={() => {
               void qc.invalidateQueries({ queryKey: windowsKey(courseId, st.id) });
               void refreshGrid();
@@ -371,28 +398,43 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
           </InlineNotice>
           </div>
         )}
-        {a.conflicts.length > 0 && (
+        {!!a?.conflicts.length && (
           <InlineNotice tone="warning" compact>
             {byName} vừa đổi {a.conflicts.length} dòng
           </InlineNotice>
         )}
-        {a.fatal && <InlineNotice tone="danger" compact>{a.fatal}</InlineNotice>}
-        {q.retryInMs != null && q.status !== "stopped" && q.status !== "offline" && (
+        {a?.fatal && <InlineNotice tone="danger" compact>{a.fatal}</InlineNotice>}
+        {a?.storageFailed ? (
+          <InlineNotice tone="danger" compact action={<Button size="sm" onClick={a.retry}>Thử lại</Button>}>Chưa lưu được nháp trên thiết bị</InlineNotice>
+        ) : a && q?.retryInMs != null && q.status !== "stopped" && q.status !== "offline" && (
           <InlineNotice tone="danger" compact action={<Button size="sm" onClick={a.retry}>Thử lại</Button>}>
             Chưa lưu được. Thử lại
           </InlineNotice>
         )}
-        <AttendanceGrid rows={gridRows} caption={`Điểm danh buổi ${st.session_no} lớp ${classCode}`} speakBonus={speakBonus} onSet={setMark} onSpeak={speak} onResolve={a.resolve} />
-        {undo.node}
+        {!!a?.legacy.length && (
+          <details>
+            <summary>Nháp cũ cần đối soát</summary>
+            <ul>
+              {a.legacy.map(({ id, item }) => {
+                const row = rows.find((r) => r.id === (item.kind === "speak" ? item.student_id : id));
+                const label = item.kind === "mark" ? labelOf(item.status) : item.kind === "speak" ? "Ghi phát biểu" : "Hoàn tất điểm danh";
+                return <li key={`${id}:${label}:${item.kind === "mark" ? item.version : ""}`}>{row ? `${row.name} · ` : ""}{label}</li>;
+              })}
+            </ul>
+            <Button size="sm" onClick={a.reviewLegacy}>Đã đối soát</Button>
+          </details>
+        )}
+        <AttendanceGrid rows={gridRows} caption={`Điểm danh buổi ${st.session_no} lớp ${classCode}`} readOnly={!writer} speakBonus={speakBonus} onSet={setMark} onSpeak={speak} onResolve={a?.resolve} />
+        {writer && undo.node}
       </Panel>
       <SaveDock state={state}>
-        {firstWindow && <Button className={s.openWindow} variant="primary" loading={acts.open.isPending} onClick={() => void openWindow()}>Mở điểm danh</Button>}
+        {writer && firstWindow && <Button className={s.openWindow} variant="primary" loading={acts.open.isPending} onClick={() => void openWindow()}>Mở điểm danh</Button>}
         <Button variant={firstWindow || open ? "secondary" : "primary"} disabled={locked} onClick={complete}>
           <span>{saved ? "Đã lưu" : "Lưu điểm danh"}<span className={s.saveCounts}> · {present + late} có mặt · {absent} vắng{unchecked > 0 && ` · ${unchecked} chưa`}</span></span>
         </Button>
       </SaveDock>
       <ConfirmIrreversible
-        open={absentOpen}
+        open={!!writer && absentOpen}
         onClose={() => setAbsentOpen(false)}
         onConfirm={() => void confirmAbsent()}
         title={`Đánh vắng ${absentCount} sinh viên?`}

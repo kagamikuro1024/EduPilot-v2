@@ -7,6 +7,7 @@ import { useSession } from "@/shared/session/session";
 import { whoCanOpen } from "@/shared/shell/nav";
 import { Button, ButtonLink, InlineNotice, Skeleton } from "@/shared/ui";
 import { useCheckinActions } from "../checkinApi";
+import { useAttendanceWriter } from "../useAttendanceWriter";
 import { Qr } from "./Qr";
 import { useDisplay } from "./useDisplay";
 import s from "./AttendanceDisplay.module.css";
@@ -22,7 +23,7 @@ const grouped = (code: string) => (code.length === 6 ? `${code.slice(0, 3)} ${co
 /** Màn chiếu điểm danh (DESIGN §14.8.1): ngoài khung ứng dụng; chỉ giảng viên / TA; sinh viên và quản trị viên không gây yêu cầu `/api/v1` nào. */
 export function AttendanceDisplay() {
   // Lớp lấy từ URL, KHÔNG từ lớp đang chọn của tab (màn chiếu mở ở máy khác / tab khác không được hiện QR của lớp khác). Phiên giữ nguyên `?course=` ở route này.
-  const { role, realCourses, realPending } = useSession();
+  const { role, realCourses, realPending, identity } = useSession();
   const params = useSearchParams();
   const course = params.get("course") ?? "";
   const session = params.get("session") ?? "";
@@ -44,7 +45,7 @@ export function AttendanceDisplay() {
       </main>
     );
   }
-  if (!realCourses?.some((c) => c.id === course && c.role_in_course !== "STUDENT")) {
+  if (!identity || !realCourses?.some((c) => c.id === course && c.role_in_course !== "STUDENT")) {
     return (
       <main className={s.blocked} id="main">
         <h1>Lớp này không có trong tài khoản của bạn</h1>
@@ -52,13 +53,15 @@ export function AttendanceDisplay() {
       </main>
     );
   }
-  return <Live course={course} session={session} />;
+  return <Live key={`${identity.sub}:${course}:${session}`} course={course} session={session} uid={identity.sub} />;
 }
 
-function Live({ course, session }: { course: string; session: string }) {
+function Live({ course, session, uid }: { course: string; session: string; uid: string }) {
   const router = useRouter();
   const d = useDisplay(course, session);
-  const actions = useCheckinActions(course, session);
+  const grant = useAttendanceWriter(uid, course, session);
+  const writer = grant?.ready?.writer;
+  const actions = useCheckinActions(course, session, writer);
   const back = `/attendance?course=${course}&session=${session}`;
   const [closeError, setCloseError] = useState<string | null>(null);
 
@@ -79,13 +82,13 @@ function Live({ course, session }: { course: string; session: string }) {
   }, [live]);
 
   async function close() {
-    if (d.state.kind !== "live") return;
+    if (d.state.kind !== "live" || !writer?.valid()) return;
     setCloseError(null);
     try {
       const r = await actions.close.run(d.state.window.id);
-      d.markClosed(r.data.window.checked_in);
+      if (writer.valid()) d.markClosed(r.data.window.checked_in);
     } catch (e) {
-      setCloseError(e instanceof ApiError ? e.userMessage : "Chưa đóng được. Thử lại.");
+      if (writer.valid()) setCloseError(e instanceof ApiError ? e.userMessage : "Chưa đóng được. Thử lại.");
     }
   }
 
@@ -130,8 +133,9 @@ function Live({ course, session }: { course: string; session: string }) {
         )}
         {st.kind === "closed" && round >= 2 && <p className={s.meta}>Vòng {round}</p>}
         {closeError && <p className={s.metaWarn} role="alert">{closeError}</p>}
+        {grant?.retry && <InlineNotice tone="danger" action={<Button onClick={grant.retry}>Thử lại</Button>}>Chưa mở được quyền ghi</InlineNotice>}
         <div className={s.actions}>
-          {st.kind === "live" && <Button onClick={() => void close()} disabled={actions.close.pending}>Đóng điểm danh</Button>}
+          {st.kind === "live" && <Button onClick={() => void close()} disabled={!writer || actions.close.pending}>Đóng điểm danh</Button>}
           <Button variant="ghost" onClick={exit}>Thoát</Button>
         </div>
       </section>

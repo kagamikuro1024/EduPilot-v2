@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page } from "@playwright/test";
-import { COURSE, err, json } from "./support/att-fixtures";
+import { attApi, COURSE, err, json, sessionRow } from "./support/att-fixtures";
 import { asDemo } from "./support/session";
 
 // US-AS-04: màn chiếu điểm danh (DESIGN §14.8.1). Gateway giả theo hợp đồng thật; `rotate_seconds` ngắn để vòng đổi mã chạy trong vài giây.
@@ -36,8 +36,14 @@ test("attendance display: QR + mã ngắn «ABC 123» + đếm; đổi mã đún
   await asDemo(context, "teacher");
   const log = await mock(page, (n) => json(disp(n, n === 1 ? 1200 : 5000)));
   await page.goto(URL_DISPLAY);
-  await expect(page.getByRole("heading", { name: "Màn chiếu điểm danh", level: 1 })).toBeHidden();
   await expect(page.getByRole("img", { name: "Mã QR điểm danh" })).toBeVisible();
+  const heading = page.getByRole("heading", { name: "Màn chiếu điểm danh", level: 1, exact: true });
+  await expect(heading).toHaveCount(1);
+  expect(await heading.evaluate((el) => {
+    const { position, overflow, clip } = getComputedStyle(el);
+    const { width, height } = el.getBoundingClientRect();
+    return { position, width, height, overflow, clip };
+  })).toEqual({ position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0px, 0px, 0px, 0px)" });
   await expect(page.locator("[data-part=short-code]")).toHaveText("ABC 123");
   await expect(page.locator("[data-part=count]")).toHaveText("3 / 40");
   await expect(page.locator("[data-part=short-code]")).toHaveText("DEF 456", { timeout: 5000 }); // bước kế
@@ -76,6 +82,49 @@ test("attendance display: Esc thoát về /attendance; sinh viên không gây y�
   await page.goto(URL_DISPLAY);
   await expect(page.getByText("Bạn không có quyền xem màn này")).toBeVisible();
   expect(calls.filter((p) => p.includes("/checkin-windows"))).toEqual([]);
+});
+
+test("P-11-345: đổi query màn chiếu bỏ vòng cũ trước khi cấp quyền buổi mới", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "đo một lần");
+  await asDemo(context, "teacher");
+  await attApi(page);
+  const old = await mock(page, (n) => json(disp(n, 20_000, 10)));
+  const nextSession = sessionRow(3).id;
+  const nextWindow = "00000000-0000-7000-8000-0000000007b3";
+  const release = Promise.withResolvers<void>();
+  let closed = 0;
+  await page.route(`${BASE}/sessions/${nextSession}/checkin-windows`, async (r) => {
+    await release.promise;
+    await r.fulfill(json({ items: [win({ id: nextWindow })] }));
+  });
+  await page.route(`${BASE}/sessions/${nextSession}/checkin-windows/${nextWindow}/display`, (r) =>
+    r.fulfill(json(disp(1, 20_000, 10, { short_code: "GHI789" }))));
+  await page.route(`${BASE}/checkin-windows/${nextWindow}/close`, (r) => {
+    closed++;
+    return r.fulfill(json({ window: win({ id: nextWindow, checked_in: 7 }) }));
+  });
+  await page.goto(URL_DISPLAY);
+  try {
+    const code = page.locator("[data-part=short-code]");
+    const close = page.getByRole("button", { name: "Đóng điểm danh", exact: true });
+    await expect(code).toHaveText("ABC 123");
+    await expect(close).toBeEnabled();
+    await page.evaluate((session) => {
+      const url = new URL(location.href);
+      url.searchParams.set("session", session);
+      history.pushState(null, "", url);
+    }, nextSession);
+    await expect(code).toHaveCount(0);
+    await expect(close).toHaveCount(0);
+    release.resolve();
+    await expect(code).toHaveText("GHI 789");
+    await close.click();
+    await expect(page.locator("[data-part=closed]")).toHaveText("Đã đóng");
+    expect(old.close).toBe(0);
+    expect(closed).toBe(1);
+  } finally {
+    release.resolve();
+  }
 });
 
 const OTHER = "00000000-0000-7000-8000-00000000c002";

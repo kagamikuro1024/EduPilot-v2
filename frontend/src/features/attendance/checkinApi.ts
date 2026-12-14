@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { ApiError, apiClient, useIdempotentMutation } from "@/shared/data";
+import type { AttendanceWriter } from "./useAttendanceWriter";
 
 // Hợp đồng thật: backend-go/api/openapi.yaml (12 thao tác điểm danh tự phục vụ, tag `attendance`).
 export type CheckinWindow = {
@@ -93,22 +94,26 @@ export const useCheckins = (course: string, session: string | undefined, enabled
     },
   });
 
-export function useCheckinActions(course: string, session: string) {
+export function useCheckinActions(course: string, session: string, writer: AttendanceWriter | undefined) {
   const qc = useQueryClient();
-  const refresh = () => Promise.all([qc.invalidateQueries({ queryKey: windowsKey(course, session) }), qc.invalidateQueries({ queryKey: checkinsKey(course, session) })]);
+  const run = <T,>(fn: (signal: AbortSignal) => Promise<T>) => {
+    if (!writer) return Promise.reject(new DOMException("Chỉ xem", "AbortError"));
+    return writer.run(fn);
+  };
+  const refresh = () => writer?.valid() ? Promise.all([qc.invalidateQueries({ queryKey: windowsKey(course, session) }), qc.invalidateQueries({ queryKey: checkinsKey(course, session) })]) : undefined;
   // «Đóng» mất mạng / 5xx rồi thử lại là CÙNG một thao tác: giữ một Idempotency-Key tới khi thành công (luật 14, DEF-R10.8-03). Bấm khi chưa có lần lỗi nào = thao tác mới.
   const closeM = useIdempotentMutation(async (wid: string, key: string) => {
-    const r = await apiClient.post<CloseResult>(`/courses/${course}/checkin-windows/${wid}/close`, {}, { idempotencyKey: key });
+    const r = await run((signal) => apiClient.post<CloseResult>(`/courses/${course}/checkin-windows/${wid}/close`, {}, { idempotencyKey: key, signal }));
     await refresh();
     return r;
   });
   const closeWindow = { ...closeM, run: (wid: string) => (closeM.key() ? (closeM.retry() as Promise<{ data: CloseResult; replayed: boolean }>) : closeM.mutate(wid)) };
   return {
-    open: useMutation({ mutationFn: async () => (await apiClient.post<{ id: string; round: number; closes_at: string }>(`/courses/${course}/sessions/${session}/checkin-windows`, {})).data, onSuccess: refresh }),
+    open: useMutation({ mutationFn: async () => (await run((signal) => apiClient.post<{ id: string; round: number; closes_at: string }>(`/courses/${course}/sessions/${session}/checkin-windows`, {}, { signal }))).data, onSuccess: refresh }),
     close: closeWindow,
-    headcount: useMutation({ mutationFn: async (v: { wid: string; headcount: number | null }) => (await apiClient.patch<CheckinWindow>(`/courses/${course}/checkin-windows/${v.wid}`, { headcount: v.headcount })).data, onSuccess: refresh }),
-    spot: useMutation({ mutationFn: async (wid: string) => (await apiClient.post<{ students: SpotStudent[] }>(`/courses/${course}/checkin-windows/${wid}/spot-check`, { n: 5 })).data.students }),
-    absent: useMutation({ mutationFn: async () => (await apiClient.post<{ marked: number }>(`/courses/${course}/sessions/${session}/absent-unchecked`, {})).data, onSuccess: () => Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["attendance", course, session] })]) }),
-    clear: useMutation({ mutationFn: async (cid: string) => (await apiClient.post<CheckinRow>(`/courses/${course}/checkins/${cid}/clear-flags`, {})).data, onSuccess: refresh }),
+    headcount: useMutation({ mutationFn: async (v: { wid: string; headcount: number | null }) => (await run((signal) => apiClient.patch<CheckinWindow>(`/courses/${course}/checkin-windows/${v.wid}`, { headcount: v.headcount }, { signal }))).data, onSuccess: refresh }),
+    spot: useMutation({ mutationFn: async (wid: string) => (await run((signal) => apiClient.post<{ students: SpotStudent[] }>(`/courses/${course}/checkin-windows/${wid}/spot-check`, { n: 5 }, { signal }))).data.students }),
+    absent: useMutation({ mutationFn: async () => (await run((signal) => apiClient.post<{ marked: number }>(`/courses/${course}/sessions/${session}/absent-unchecked`, {}, { signal }))).data, onSuccess: () => writer?.valid() ? Promise.all([refresh(), qc.invalidateQueries({ queryKey: ["attendance", course, session] })]) : undefined }),
+    clear: useMutation({ mutationFn: async (cid: string) => (await run((signal) => apiClient.post<CheckinRow>(`/courses/${course}/checkins/${cid}/clear-flags`, {}, { signal }))).data, onSuccess: refresh }),
   };
 }

@@ -56,8 +56,8 @@ export function CheckinWindowLine({
   displayHref: string;
   editingHeadcount: boolean;
   onHeadcount: (v: number | null) => void;
-  onClose: () => void;
-  onAbsent: () => void;
+  onClose?: () => void;
+  onAbsent?: () => void;
   /** Cảnh báo CHECKIN_UNRESOLVED đang hiện và đã có nút «Đánh vắng…»: dòng này không lặp lại (một việc một nút, §23) */
   absentInNotice: boolean;
   onExpire: () => void;
@@ -96,7 +96,7 @@ export function CheckinWindowLine({
         ) : (
           <span className={s.lineButtons}>
             <ButtonLink href={displayHref} size="sm">Mở màn chiếu</ButtonLink>
-            <Button size="sm" onClick={onClose} disabled={closing}>Đóng</Button>
+            {onClose && <Button size="sm" onClick={onClose} disabled={closing}>Đóng</Button>}
           </span>
         )}
       </div>
@@ -112,7 +112,7 @@ export function CheckinWindowLine({
         </span>
       )}
       {tail}
-      {summary.unchecked > 0 && !closeQueued && !absentInNotice && (
+      {onAbsent && summary.unchecked > 0 && !closeQueued && !absentInNotice && (
         <span className={s.lineButtons}>
           <Button size="sm" onClick={onAbsent}>Đánh vắng {summary.unchecked} SV chưa điểm danh</Button>
         </span>
