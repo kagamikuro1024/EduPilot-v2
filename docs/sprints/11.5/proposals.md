@@ -472,6 +472,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-341 | Ngoài P-11-332 còn neo chân trang/H2, ảnh QC theo chữ cũ, nút Hiện/Ẩn chưa có trong thứ tự Tab, chưa đo viền ở điểm gãy, ca quên mật khẩu dùng lại chữ từ fixture và LHCI chung không đủ AC13. | (1) Đổi chữ theo §6.13, giữ thứ tự chín mục và một ảnh cả khối `#so-do`. (2) QC chụp theo ID mục thật, bổ sung neo chân trang. (3) Giữ Hiện/Ẩn trong thứ tự Tab thật khi nút «Đăng nhập» khả dụng; không sửa thành phần dùng chung. (4) Giữ một Panel DOM; đo không viền/không bóng tại 719 px và viền 1 px/không bóng tại 720 px. (5) Kiểm lời báo UI quên mật khẩu độc lập body giả `202`, giữ `429`/đếm lùi. (6) Đo AC13 riêng cho landing ẩn danh trên đúng bản PR. | S15-1/2/9, §7.5 và phiếu PR-15. Không đổi luồng/API, #31, video hay ngưỡng đo. Chỉ QC `t1h` sửa `qc-*`. Chưa mở K7. | **CHẤP NHẬN** |
 
+## P-11-342 — PR-11: phân trang và nút nộp bài của sinh viên
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-342 | #171 chỉ hiện 50 bài đầu, không dùng cursor kế; API sắp theo ngày tạo, không thể suy hạn gần nhất của cả lớp. Lớp lưu trữ vẫn có thể hiện CTA. | S11-1 xét toàn tập hàng đã tải đúng lớp, không chỉ vùng nhìn hay cả lớp chưa tải. Giữ `limit=50`, «Tải thêm» đúng cursor; lỗi trang kế giữ hàng/CTA đã có, «Thử lại» đúng cursor lỗi. `ARCHIVED` không CTA, giữ liên kết và quyền đọc. QC2 chỉ sửa ASG-1: SV ghi danh `ACTIVE` ở lớp `ACTIVE` mở hết trang rồi so số hàng với số bài đã công bố đúng lớp trong DB. | PR-11, S11-1, §7.5, FEAT-assignments AC11 và phiếu. Không đổi API, quyền hay lối nộp muộn. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
