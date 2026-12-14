@@ -56,13 +56,15 @@ Bảng này thay bảng ở SRS 3.2. Dòng 5 khác bản 13/12, PM đồng ý 14
 | --- | --- | --- | --- |
 | 1 | Cổng tắt cho lớp | chỉ dùng luật | đăng nếu luật cho qua |
 | 2 | Jev chắc chắn | theo Jev | đăng, hoặc hộp thoại hai lối |
-| 3 | Jev phân vân | hỏi mô hình sinh chữ, tối đa 6 giây | đăng, hoặc hộp thoại hai lối |
+| 3 | Jev phân vân | `CheckPublish`: tối đa một lần thực gửi mô hình sinh chữ, trong hạn 6 giây | đăng, hoặc hộp thoại hai lối |
 | 4 | `QUOTA`: hết trần riêng, hoặc `429` kéo dài | chỉ dùng luật, **không** hỏi mô hình sinh chữ | **vẫn đăng** |
-| 5 | `ERROR`, gồm `429` lẻ | hỏi mô hình sinh chữ | như dòng 3 |
-| 6 | Dòng 3 hoặc 5, mô hình sinh chữ cũng lỗi | chặn | `503 POST_CHECK_UNAVAILABLE`, «Chưa đăng được, thử lại sau.»; chữ giữ nguyên; không `pii_events` |
-| 7 | Dòng 3 hoặc 5, nhưng hết trần hệ thống (mục 3) | chỉ dùng luật | **vẫn đăng** (T-6) |
+| 5 | `ERROR`, gồm `429` lẻ của Jev | dự phòng như dòng 3 | như dòng 3 |
+| 6 | Dòng 3 hoặc 5, dự phòng lỗi | chặn, không retry hay chuyển đích sau khi đã gửi | `503 POST_CHECK_UNAVAILABLE`, «Chưa đăng được, thử lại sau.»; chữ giữ nguyên, không lưu, không `pii_events` |
+| 7 | Dòng 3 hoặc 5, `ErrDailyCap` trước khi thực gửi (mục 3) | chỉ dùng luật | **vẫn đăng** nếu luật cho qua (T-6) |
 
 Áp cho mọi đường lưu bài công khai: đăng và sửa câu hỏi, bình luận, trả lời. Luật tất định và khủng hoảng luôn chạy trước; khủng hoảng không bao giờ tới cổng.
+
+Theo [ngoại lệ gateway §4.2](../FEAT-llm-gateway/SRS.md#42-nhà-cung-cấp-ánh-xạ-lỗi-thử-lại) (S19), được bỏ đích hở mạch **trước** khi gửi, không đổi audit, mạch ngắt hay permit. Kiểm bản đã che là lượt mới; không mở lại hạn hoặc thêm lần dự phòng cho lượt cũ.
 
 ### 2.4 Cảnh báo ADMIN
 
@@ -209,7 +211,7 @@ Không màn mới. Ba chỗ đổi:
 
 | Tên | Phủ |
 | --- | --- |
-| `TestPostGateFallbackMatrix` | bảy dòng của 2.3, đếm số lời gọi mỗi dòng |
+| `TestPostGateFallbackMatrix` | Bảy dòng §2.3; spy hai đích, đếm lần thực gửi. Đích đầu `429`, `5xx`, lỗi mạng hoặc JSON sai: tổng một lần, đích hai không nhận; 503 giữ chữ, không lưu, không `pii_events`. Đích đầu hở trước khi gửi: chỉ đích còn dùng được nhận một lần. `ErrDailyCap` trước gửi: 0 lần, về luật. Kiểm lại bản che là lượt mới; thêm đối chứng `CLASSIFY` khác vẫn retry/chuyển đích. |
 | `TestCascadeCause` | bốn nguyên nhân; hai cổng kia không đổi kết quả |
 | `TestDecisionSustained429` | `429` ở phút 0, 10, 59, 61; một mẫu rồi im lặng hoặc có `5xx`; thành công ngắt chuỗi; Redis lỗi (S03) |
 | `TestDecisionQuotaAlert` | 79 %, 80 %, 100 %, nhảy thẳng, chạy lại, sang ngày, đổi trần giữa ngày |

@@ -555,7 +555,7 @@ Thêm 29 đường / 33 thao tác; golden mới `internal/contract/testdata/gold
 
 | Route | Vai | Hành động chính | Trạng thái cần có |
 | --- | --- | --- | --- |
-| `/` | tất cả (theo vai) | (Sinh viên) hành động khuyến nghị; (GV / TA) mở việc đầu | khung xương, rỗng ("Hôm nay bạn không có việc gấp." / "Không có việc cần xử lý hôm nay."), lỗi, ô nhập mã (chưa có lớp) |
+| `/` | tất cả (theo vai) | Sinh viên: hành động khuyến nghị. GV, TA và Admin: việc đầu có đích, bỏ qua hàng thiết lập; không có việc đủ điều kiện thì không có nút chính (S09-7, P-11-306). | khung xương, rỗng ("Hôm nay bạn không có việc gấp." / "Không có việc cần xử lý hôm nay."), lỗi, ô nhập mã (chưa có lớp) |
 | `/join`, `/join/[code]` | Sinh viên | `Xem lớp` → `Tham gia lớp` | nhập, xem trước, thành công, chờ duyệt, đầy, sai mã, bị giới hạn, chưa xác minh |
 | `/class/settings` | GV (sửa), TA (xem), Admin (qua "Quản lý lớp này" nếu mở được) | `Lưu cài đặt` | khung xương, lỗi, form có `version` (từ Sprint 11.5: tự lưu từng dòng, bỏ nút `Lưu cài đặt`, P-11-176) |
 | `/class/members` | GV, TA | `Duyệt` (tab Chờ duyệt) | khung xương, rỗng, lỗi, tab Thành viên / Chờ duyệt / Trợ giảng / Nhập danh sách |

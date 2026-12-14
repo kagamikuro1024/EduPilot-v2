@@ -444,6 +444,8 @@ Mọi màn dùng `shared/` (`PageState`, `DataTableVirtual`, `Panel`, `InlineNot
 
 **7.1 `/grading` (TA, TEACHER)** — ba tab: `Hàng chờ` (bảng ảo hoá: cột 4.8.1/US-P7-08 AC1; bộ lọc: Bài tập, Trạng thái, `Cần xem kỹ`; hành động chính: `Chấm tất cả` (khi còn bài chưa chấm), `Công bố` (TEACHER, sau khi chọn), phụ: `Đồng bộ từ Teams`, `Đồng bộ thư`, `Tải bài lên`), `Bài tập` (bảng: tên · hạn · nộp / sĩ số · đã duyệt · đã công bố; hành động chính `Tạo bài tập` (TEACHER) mở panel phải; chi tiết bài ở `/assignments/[id]`), `Chưa khớp` (bảng + ô chọn sinh viên + `Gán`, và `Bỏ qua` kèm lý do cho bài không thuộc ai; thư `IGNORED` ở khối riêng). Tab lưu ở URL (`?tab=`).
 
+Theo S10-4 (P-11-308), chỉ ô trạng thái của hàng đã công bố ở **Hàng chờ** để trống. Giữ hàng, bộ lọc «Đã công bố», nhãn ở tab Bài tập và chi tiết, quyền và luồng công bố.
+
 **7.2 `/grading/[submissionId]`** — hai cột (US-P7-08); đầu cột phải nếu có phúc khảo: khối "Yêu cầu xem lại" (US-P7-10 AC3); phím tắt `A`, `←`/`→`, `↑`/`↓`, `Esc`.
 
 **7.3a `/assignments` (P-11-14)** — STUDENT: danh sách bài đã công bố theo ba nhóm `Section` (Cần nộp · Đã nộp, chờ điểm · Đã có điểm), mỗi nhóm một `Panel`, hàng = tên · hạn · trạng thái (một dòng chữ) · một hành động; rỗng «Chưa có bài tập» (không nút); mục điều hướng «Bài tập» chỉ cho STUDENT (sidebar giữa «Hỏi đáp công khai» và «Luyện đề»; điện thoại đứng đầu «Thêm»); API dùng lại `GET …/assignments` (US-P7-03 AC10, AC11); Staff vào → màn chặn.

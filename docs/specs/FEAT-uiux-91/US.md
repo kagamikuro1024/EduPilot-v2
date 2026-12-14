@@ -362,7 +362,7 @@ Căn cứ: DESIGN §14.1, §22; Q-UX91-2; `findings.md` UX-5, 6, 18 và mẫu 3.
   - **Khi rảnh**: `kind ∈ {EXAM_SIMILARITY, UNMATCHED_SUBMISSION}` và `urgency = normal`;
   - **Hôm nay**: mọi việc còn lại.
   Nhóm rỗng không hiện; nhãn nhóm kèm số việc ("Gấp · 2").
-- AC2 (một việc kế tiếp). Given nhóm đầu tiên không rỗng When hiển thị Then việc đầu tiên của nhóm đó có **một** nút chính đỏ (nhãn động từ theo `CTA[kind]`, ví dụ `Xem bài`); mỗi việc còn lại: **cả hàng là một liên kết**, cuối hàng có `›`, không nút, không chữ đỏ (ở 375 px cũng vậy: AC11 chỉ còn áp cho nút của việc đầu tiên). Trong khung nhìn đầu chỉ có **một** nút đỏ (DESIGN §22.2; `ui-antipatterns.sh` phép "hơn một nút đỏ" vẫn sạch). *(P-11-167, PM chấp nhận 14/12/2026, áp dụng từ Sprint 11.5. Câu cũ: việc còn lại dùng nút `ghost` có mũi tên. Mã đang chạy theo câu cũ cho tới khi PR-09 vào `main`.)*
+- AC2 (một việc kế tiếp; P-11-167/306, S09-7). Giữ thứ tự việc. Việc đầu tiên có đích nhận một nút chính đỏ theo `CTA[kind]`, kể cả ở nhóm «Gấp»; bỏ qua hàng thiết lập và hàng không có đích. Không có việc đủ điều kiện thì không có nút chính. Mỗi hàng có đích còn lại là một liên kết phủ, có `›` và không có nút phụ trùng đích, kể cả ở 375 px. Hàng thiết lập giữ các lối riêng theo S09-8; hàng không có đích không có nút mở. Giữ trần một nút đỏ (DESIGN §22.2). *(Trước P-11-167, việc còn lại dùng nút `ghost`; trước P-11-306, nút chính ghim ở hàng đầu nhóm đầu.)*
 - AC3 (không lặp). Given giảng viên đang chọn một lớp When xem Then không còn "lớp 761987" lặp ở từng hàng và ở dòng phụ; mã lớp chỉ hiện khi chọn "Tất cả lớp của tôi" (`classLabel`). Khối "Việc cần xử lý" trùng tiêu đề trang bị bỏ; tiêu đề trang vẫn là "N việc cần xử lý hôm nay".
 - AC4 (màu có chữ). Given hàng việc When xem Then chấm đỏ chỉ ở `overdue`, hổ phách ở `high`, cả hai chỉ trong nhóm «Gấp»; việc khác **không có chấm**; **mỗi hàng đã nằm dưới nhãn nhóm bằng chữ** nên mức khẩn không chỉ truyền bằng màu; trình đọc màn hình nghe "Gấp, 2 việc" trước hàng đầu của nhóm. *(P-11-168, PM chấp nhận 14/12/2026, áp dụng từ Sprint 11.5. Câu cũ: việc khác có chấm xám. Mã đang chạy theo câu cũ cho tới khi PR-09 vào `main`.)*
 - AC5 (Lớp cần chú ý và Sắp tới). Given ≥ 1440 px và có `attention` / `upcoming` When xem Then hai khối này nằm ở **cột phải** ≤ 320 px, cạnh danh sách; < 1100 px nằm dưới danh sách như hiện nay. Dữ liệu `attention` / `attention_total` / nút "Xem tất cả (N)" giữ nguyên.
@@ -561,11 +561,11 @@ Căn cứ: DESIGN §5 (`tabular-nums`), §14.10; Q-UX91-3 (đã chốt: "Đủ" 
 ### Tiêu chí nghiệm thu
 - AC1 (không cắt). Given `/documents` When xem ở 1440 px và 1100 px Then ô "Loại" hiển thị đủ "Quy chế học phần", "Tài liệu khác"… không cắt chữ giữa từ (độ rộng theo nội dung dài nhất hoặc hiển thị chữ + đổi bằng menu).
 - AC2 (không lặp nguồn). Given tài liệu thuộc lớp đang xem When xem hàng Then **không** có dòng "Chia sẻ từ {lớp}"; dòng đó chỉ hiện khi tài liệu được chia sẻ **từ lớp khác**.
-- AC3 (công tắc). Given hai công tắc "Dùng cho AI", "Hiện cho sinh viên" When xem Then bật / tắt khác nhau cả ở màu **lẫn** nhãn chữ cho trình đọc màn hình ("Dùng cho AI: bật"); trạng thái bật / tắt đồng nhất màu ở mọi hàng; chạm ≥ 44 px ở 375 px.
-- AC4 (không rò). Given tài liệu "Đáp án" When sinh viên xem Library Then không hiện khi bài còn mở; công tắc "Hiện cho sinh viên" tắt (không đổi).
-- AC5 (nhánh lỗi). Given đổi công tắc lỗi mạng When bấm Then công tắc hoàn lại + dòng lỗi tại hàng + `Thử lại` (cập nhật lạc quan hiện có).
+- AC3 (trạng thái và menu; P-11-310, S10-16). Hai cờ thể hiện bằng chữ ở hàng («Dùng»/«Không», «Hiện»/«Ẩn»), đọc được mà không dựa vào màu. Đổi cờ qua menu «⋯» của đúng hàng; tên lệnh nói rõ tác dụng. Giữ trạng thái đồng nhất và dùng bàn phím được.
+- AC4 (không rò). Given tài liệu "Đáp án" When sinh viên xem Library Then không hiện khi bài còn mở. Lệnh bật hiển thị cho sinh viên bị khoá, không khoá cả menu.
+- AC5 (nhánh lỗi). Khi đổi cờ lỗi mạng, trạng thái chữ hoàn lại; tại hàng báo lỗi và có `Thử lại`. Vẫn cập nhật lạc quan và dùng version mới khi `Hoàn tác` sau lần ghi thành công.
 - AC6 (phân quyền). Given STUDENT mở `/documents` Then 403 / không thấy; sinh viên chỉ vào `/library`.
-- AC7 (di động). Given 375 px Then hàng tài liệu xếp dọc, công tắc ≥ 44 px, không tràn ngang.
+- AC7 (di động). Ở 375 px, hàng tài liệu xếp dọc, lối mở và thao tác menu có vùng chạm ≥ 44 px, không tràn ngang. *(P-11-310 thay AC3–5/7 của mẫu công tắc cũ.)*
 - AC8 (ảnh mốc). Thêm ảnh mốc `documents-1440` (QC quyết).
 
 ### Ngoài phạm vi
