@@ -765,6 +765,17 @@ test.describe("admin routes", () => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     test.setTimeout(180_000);
     await adminSetup(page, context);
+    // P-11-335: không dùng trạng thái lỗi/loading làm dữ liệu của trang Quan sát AI.
+    for (const [endpoint, body] of Object.entries({
+      summary: {
+        window: "24h", totals: { requests: 1, p95_ms: 200, error_rate: 0, fallback_rate: 0, cost: "0" },
+        days: [], tasks: [],
+      },
+      decision: { gates: [] },
+      requests: { items: [], next_cursor: null },
+    })) {
+      await page.route(`**/api/v1/admin/observability/${endpoint}**`, (r) => r.fulfill(json(body)));
+    }
     const bad: string[] = [];
     for (const w of [1440, 1024]) {
       await page.setViewportSize({ width: w, height: 900 });
@@ -772,6 +783,12 @@ test.describe("admin routes", () => {
         const today = route === "/" ? page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/me/today" && r.request().method() === "GET") : null;
         await page.goto(route);
         await page.locator("main").first().waitFor();
+        if (route === "/observability") {
+          const main = page.getByRole("main");
+          await expect(main.locator("[data-part=obs-today]")).toBeVisible();
+          await expect(main.getByText("Chưa có lời gọi nào", { exact: true })).toBeVisible();
+          await expect(main.getByText("Không có yêu cầu nào khớp", { exact: true })).toBeVisible();
+        }
         let emptyToday = false;
         if (today) {
           const response = await today;
