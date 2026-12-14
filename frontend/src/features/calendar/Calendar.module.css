@@ -36,7 +36,7 @@
 .otherMonth .cellNum { color: var(--ep-ink-3); }
 .cellNum { font-size: var(--ep-text-meta); font-weight: 600; }
 .today :is(.dayNum, .cellNum) { display: grid; place-items: center; width: 28px; height: 28px; border-radius: var(--ep-radius-pill); background: var(--ep-ink); color: var(--ep-surface); }
-.chip { font-size: var(--ep-text-meta); line-height: 1.3; padding-left: var(--ep-space-2); border-left: 2px solid var(--ep-ink-3); overflow-wrap: anywhere; } /* tối đa hai dòng thật sự cần, không cắt bằng … (01-6) */
+.chip { font-size: var(--ep-text-meta); line-height: 1.3; padding-left: var(--ep-space-2); border-left: 2px solid var(--ep-ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chip.deadline { border-left-color: var(--ep-amber); }
 .chip.exam { border-left-color: var(--ep-red); }
 .chip.extra { border-left-color: var(--ep-blue); }

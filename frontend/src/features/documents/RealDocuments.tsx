@@ -7,7 +7,7 @@ import { ApiError, apiClient, newIdempotencyKey, useJob } from "@/shared/data";
 import { checkDocumentFile, uploadDocumentFile } from "@/shared/data/uploadFile";
 import { useUndoLine } from "@/shared/lib/useUndoLine";
 import {
-  Button, ConfirmIrreversible, DataTable, Drawer, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Switch, Textarea, type Column,
+  Button, ConfirmIrreversible, DataTable, Drawer, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Textarea, type Column, type MenuItem,
 } from "@/shared/ui";
 import { STATUS_LABEL, TYPE_LABEL, docsKey, useChunks, useDocList, useDocStats, type DocRow, type DocType } from "./documentsApi";
 import r from "./RealDocuments.module.css";
@@ -16,10 +16,16 @@ import { formatWhen } from "@/shared/lib/datetime";
 const MAX_PARALLEL = 3;
 const TYPES = Object.keys(TYPE_LABEL) as DocType[];
 const titleOf = (f: File) => f.name.replace(/\.[^.]+$/, "").slice(0, 200);
+const FILES = "Files";
+const SHARED_READONLY = "Chỉ đổi được ở lớp gốc";
+const ANSWER_HIDDEN = "Đáp án không hiển thị cho sinh viên";
+const UPDATING = "Đang lưu thay đổi";
 
 type Upload = { key: string; file: File; type: DocType; idem: string; state: "queued" | "uploading" | "processing" | "error"; jobId?: string; error?: string };
+type DocChange = Partial<Pick<DocRow, "use_for_rag" | "visible_to_students" | "type">>;
+type Patch = { value: DocChange & Partial<Pick<DocRow, "updated_at">>; version: number; pending?: boolean };
 
-/** Quản lý tài liệu thật của Staff (DESIGN §14.14): vùng thả ngay trên bảng, dải thống kê, bảng sửa tại chỗ (cờ / loại), đoạn trong Drawer, xoá có xác nhận. */
+/** Quản lý tài liệu thật của Staff (DESIGN §14.14). */
 export function RealDocuments({ courseId, canDelete }: { courseId: string; canDelete: boolean }) {
   const qc = useQueryClient();
   const [filter, setFilter] = useState({ type: "", status: "", q: "" });
@@ -28,8 +34,10 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
   const [uploads, setUploads] = useState<Upload[]>([]);
   const [rejects, setRejects] = useState<string[]>([]);
   const [over, setOver] = useState(false);
-  const [pendingType, setPendingType] = useState<DocType>("LECTURE");
-  const [patched, setPatched] = useState<Record<string, Partial<DocRow>>>({});
+  const pendingType = useRef<DocType>("LECTURE");
+  const dragDepth = useRef(0);
+  const saving = useRef(new Set<string>());
+  const [patched, setPatched] = useState<Record<string, Patch | undefined>>({});
   const [failed, setFailed] = useState<{ text: string; retry?: () => void } | null>(null);
   const [open, setOpen] = useState<DocRow | null>(null);
   const [del, setDel] = useState<DocRow | null>(null);
@@ -37,7 +45,12 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
   const undo = useUndoLine();
   const refresh = useCallback(() => void qc.invalidateQueries({ queryKey: docsKey(courseId) }), [qc, courseId]);
 
-  const rows = useMemo(() => list.items.map((d) => ({ ...d, ...patched[d.id] })), [list.items, patched]);
+  const rows = useMemo(() => list.items.map((d) => {
+    const p = patched[d.id];
+    return p && (p.version > d.version || (p.pending && p.version === d.version))
+      ? { ...d, ...p.value, version: p.version }
+      : d;
+  }), [list.items, patched]);
 
   // DEF-R6-U11: lấy lại khi tab đang hiện — 5 s khi còn hàng QUEUED / PROCESSING, 30 s khi rỗi (hàng do nơi khác tải lên).
   // ponytail: poll 30 s khi rỗi; đổi sang SSE document.changed nếu nhiều người mở.
@@ -81,23 +94,34 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
     if (ok.length) setUploads((u) => [...u, ...ok]);
   }
   const pick = (type: DocType) => {
-    setPendingType(type);
+    pendingType.current = type;
     picker.current?.click();
   };
 
   // ---- sửa tại chỗ: lạc quan + Hoàn tác ------------------------------------------------------------------------------------------------------
-  async function patch(d: DocRow, change: Partial<Pick<DocRow, "use_for_rag" | "visible_to_students" | "type" | "week_no" | "title">>, label: string) {
-    const before = Object.fromEntries(Object.keys(change).map((k) => [k, d[k as keyof DocRow]])) as Partial<DocRow>;
+  async function patch(d: DocRow, change: DocChange, label: string, undoable = true) {
+    if (saving.current.has(d.id)) return;
+    saving.current.add(d.id);
+    const applied = change.type === "ANSWER_KEY" ? { ...change, visible_to_students: false } : change;
+    const { type, use_for_rag, visible_to_students, updated_at, version } = d;
+    const snapshot = { value: { type, use_for_rag, visible_to_students, updated_at }, version };
     setFailed(null);
-    setPatched((p) => ({ ...p, [d.id]: { ...p[d.id], ...change } }));
+    if (undoable) undo.clear();
+    setPatched((p) => ({ ...p, [d.id]: { ...snapshot, value: { ...snapshot.value, ...applied }, pending: true } }));
     try {
-      const res = await apiClient.patch<DocRow>(`/courses/${courseId}/documents/${d.id}`, { ...change, version: d.version });
-      setPatched((p) => ({ ...p, [d.id]: { ...p[d.id], ...res.data } }));
-      undo.push(`Đã đổi ${label}`, () => void patch({ ...d, ...res.data }, before as typeof change, label));
+      const { data } = await apiClient.patch<DocRow>(`/courses/${courseId}/documents/${d.id}`, { ...change, version: d.version });
+      const { type, use_for_rag, visible_to_students, updated_at, version } = data;
+      setPatched((p) => ({ ...p, [d.id]: { value: { type, use_for_rag, visible_to_students, updated_at }, version } }));
+      if (undoable) {
+        const before = Object.fromEntries(Object.keys(applied).map((k) => [k, d[k as keyof DocChange]])) as DocChange;
+        undo.push(`Đã đổi ${label}`, () => void patch({ ...d, ...data }, before, label, false));
+      }
       refresh();
     } catch (e) {
-      setPatched((p) => ({ ...p, [d.id]: { ...p[d.id], ...before } }));
-      setFailed(e instanceof ApiError && e.code === "VERSION_CONFLICT" ? { text: "Có người vừa đổi tài liệu này. Tải lại để xem bản mới." } : { text: "Chưa lưu được.", retry: () => void patch(d, change, label) });
+      setPatched((p) => ({ ...p, [d.id]: snapshot }));
+      setFailed(e instanceof ApiError && e.code === "VERSION_CONFLICT" ? { text: "Có người vừa đổi tài liệu này. Tải lại để xem bản mới." } : { text: "Chưa lưu được.", retry: () => void patch(d, change, label, undoable) });
+    } finally {
+      saving.current.delete(d.id);
     }
   }
 
@@ -115,34 +139,29 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
       key: "title", header: "Tên", primary: true, width: "24%",
       render: (d) => (
         <div>
-          <button type="button" className={r.name} onClick={() => setOpen(d)}>{d.title}</button>
+          {d.title}
           {d.shared_from && <div className={r.meta}>Chia sẻ từ {d.shared_from}</div>}
-          {d.type === "ANSWER_KEY" && <><div className={r.meta}>Không hiển thị cho sinh viên</div><div className={r.meta}>Không dùng cho AI của sinh viên</div></>}
+          {d.type === "ANSWER_KEY" && <div className={r.meta}>Không hiển thị cho sinh viên · Không dùng cho AI của sinh viên</div>}
         </div>
       ),
     },
     {
       key: "type", header: "Loại", width: "13%",
-      render: (d) =>
-        d.shared_from ? TYPE_LABEL[d.type] : (
-          <Select className={r.type} aria-label={`Loại của ${d.title}`} value={d.type} onChange={(e) => void patch(d, { type: e.target.value as DocType }, "loại")}>
-            {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-          </Select>
-        ),
+      render: (d) => TYPE_LABEL[d.type],
     },
     { key: "week", header: "Tuần", mobileLabel: "", width: "8%", render: (d) => (d.week_no ? `Tuần ${d.week_no}` : "—") },
     {
-      key: "ai", header: "Dùng cho AI", width: "11%",
-      render: (d) => <Switch checked={d.use_for_rag} disabled={Boolean(d.shared_from)} title={d.shared_from ? "Chỉ đổi được ở lớp gốc" : undefined} onChange={(v) => void patch(d, { use_for_rag: v }, "cờ Dùng cho AI")} label={<span className="ep-sr-only">Dùng cho AI: {d.use_for_rag ? "bật" : "tắt"} · {d.title}</span>} />,
+      key: "ai", header: "Trợ lý AI", width: "11%",
+      render: (d) => (d.use_for_rag ? "Dùng" : "Không"),
     },
     {
-      key: "vis", header: "Hiện cho sinh viên", width: "13%",
-      render: (d) => <Switch checked={d.visible_to_students} disabled={Boolean(d.shared_from) || d.type === "ANSWER_KEY"} title={d.type === "ANSWER_KEY" ? "Đáp án không hiển thị cho sinh viên" : d.shared_from ? "Chỉ đổi được ở lớp gốc" : undefined} onChange={(v) => void patch(d, { visible_to_students: v }, "cờ Hiện cho sinh viên")} label={<span className="ep-sr-only">Hiện cho sinh viên: {d.visible_to_students ? "bật" : "tắt"} · {d.title}</span>} />,
+      key: "vis", header: "Sinh viên", width: "13%",
+      render: (d) => (d.visible_to_students ? "Hiện" : "Ẩn"),
     },
     {
       key: "status", header: "Trạng thái", mobileLabel: "", width: "12%",
-      render: (d) => (
-        <StatusText tone={d.status === "READY" ? "green" : d.status === "FAILED" ? "red" : "amber"}>
+      render: (d) => d.status === "READY" ? null : (
+        <StatusText tone={d.status === "FAILED" ? "red" : "amber"}>
           {d.status === "FAILED" && d.error ? <span className={r.statusClip} title={d.error}>{STATUS_LABEL[d.status]} — {d.error}</span> : STATUS_LABEL[d.status]}
         </StatusText>
       ),
@@ -151,12 +170,20 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
     {
       key: "more", header: <span className="ep-sr-only">Thao tác</span>, width: "4%", align: "end",
       render: (d) => {
-        const items = [
-          ...(d.status === "FAILED" && !d.shared_from ? [{ label: "Thử lại", onSelect: () => void action(d, "retry") }] : []),
-          ...(d.status === "READY" && !d.shared_from ? [{ label: "Lập chỉ mục lại", onSelect: () => void action(d, "reindex") }] : []),
-          ...(canDelete && !d.shared_from ? [{ label: "Xoá", danger: true, onSelect: () => setDel(d) }] : []),
+        const disabledReason = d.shared_from ? SHARED_READONLY : patched[d.id]?.pending ? UPDATING : undefined;
+        const items: MenuItem[] = [
+          {
+            label: "Đổi loại",
+            disabledReason,
+            submenu: TYPES.map((type) => ({ label: TYPE_LABEL[type], selected: type === d.type, onSelect: () => { if (type !== d.type) void patch(d, { type }, "loại"); } })),
+          },
+          { label: d.use_for_rag ? "Ngừng dùng cho Trợ lý AI" : "Dùng cho Trợ lý AI", disabledReason, onSelect: () => void patch(d, { use_for_rag: !d.use_for_rag }, "cờ Dùng cho AI") },
+          { label: d.visible_to_students ? "Ẩn với sinh viên" : "Hiện cho sinh viên", disabledReason: disabledReason ?? (d.type === "ANSWER_KEY" && !d.visible_to_students ? ANSWER_HIDDEN : undefined), onSelect: () => void patch(d, { visible_to_students: !d.visible_to_students }, "cờ Hiện cho sinh viên") },
+          ...(d.status === "FAILED" ? [{ label: "Thử lại", disabledReason, onSelect: () => void action(d, "retry") }] : []),
+          ...(d.status === "READY" ? [{ label: "Lập chỉ mục lại", disabledReason, onSelect: () => void action(d, "reindex") }] : []),
+          ...(canDelete ? [{ label: "Xoá", danger: true, disabledReason, onSelect: () => setDel(d) }] : []),
         ];
-        return items.length ? <OverflowMenu items={items} label={`Thao tác với ${d.title}`} /> : null;
+        return <OverflowMenu items={items} label={`Thao tác với ${d.title}`} />;
       },
     },
   ];
@@ -169,73 +196,82 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
   return (
     <Page kind="work">
       <PageHeader title="Tài liệu" primary={{ label: "Tải tài liệu lên", onClick: () => pick("LECTURE") }} />
-      <input ref={picker} type="file" hidden multiple accept=".pdf,.docx,.pptx" data-part="file-input" onChange={(e) => { if (e.target.files) add(e.target.files, pendingType); e.target.value = ""; }} />
-      <Panel fault={list.isError && list.items.length === 0 ? <ApiErrorNotice error={list.error} showTechnical onRetry={() => void list.refetch()} /> : null}>
-        <div className={r.stack}>
-          {stats.data && !stats.data.has_course_policy && (
-            <InlineNotice tone="info" compact action={<Button size="sm" onClick={() => pick("COURSE_POLICY")}>Tải quy chế môn học</Button>}>Lớp chưa có quy chế môn học.</InlineNotice>
-          )}
-          {strip && <p className={r.strip} data-part="doc-stats">{strip}</p>}
-          <div
-            className={[r.drop, over ? r.dropOver : ""].join(" ")}
-            role="button"
-            tabIndex={0}
-            data-part="dropzone"
-            onClick={() => pick("LECTURE")}
-            onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); pick("LECTURE"); } }}
-            onDragOver={(e) => { e.preventDefault(); setOver(true); }}
-            onDragLeave={() => setOver(false)}
-            onDrop={(e) => { e.preventDefault(); setOver(false); add(e.dataTransfer.files, "LECTURE"); }}
-          >
-            <span>Kéo thả hoặc chọn tệp</span>
+      <input ref={picker} type="file" hidden multiple accept=".pdf,.docx,.pptx" data-part="file-input" onChange={(e) => { if (e.target.files?.length) add(e.target.files, pendingType.current); pendingType.current = "LECTURE"; e.target.value = ""; }} />
+      <div
+        className={r.dropzone}
+        data-part="dropzone"
+        onDragEnter={(e) => {
+          if (!e.dataTransfer.types.includes(FILES)) return;
+          dragDepth.current++;
+          setOver(true);
+        }}
+        onDragOver={(e) => {
+          if (!e.dataTransfer.types.includes(FILES)) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = "copy";
+        }}
+        onDragLeave={() => {
+          dragDepth.current = Math.max(0, dragDepth.current - 1);
+          if (dragDepth.current === 0) setOver(false);
+        }}
+        onDrop={(e) => {
+          if (!e.dataTransfer.types.includes(FILES)) return;
+          e.preventDefault();
+          dragDepth.current = 0;
+          setOver(false);
+          add(e.dataTransfer.files, "LECTURE");
+        }}
+      >
+        <Panel fault={list.isError && list.items.length === 0 ? <ApiErrorNotice error={list.error} showTechnical onRetry={() => void list.refetch()} /> : null}>
+          <div className={r.stack}>
+            {stats.data && !stats.data.has_course_policy && (
+              <InlineNotice tone="info" compact action={<Button size="sm" onClick={() => pick("COURSE_POLICY")}>Tải quy chế môn học</Button>}>Lớp chưa có quy chế môn học.</InlineNotice>
+            )}
+            {strip && <p className={r.strip} data-part="doc-stats">{strip}</p>}
+            {rejects.map((m) => <InlineNotice key={m} tone="danger" compact>{m}</InlineNotice>)}
+            {uploads.length > 0 && (
+              <ul className={r.uploads} data-part="uploads">
+                {uploads.map((u) => (
+                  <UploadRow key={u.key} u={u} onRetry={() => { set(u.key, { state: "queued" }); }} onDone={() => { setUploads((x) => x.filter((y) => y.key !== u.key)); refresh(); }} />
+                ))}
+              </ul>
+            )}
+            <div className={r.filters} role="search">
+              <Field label="Tìm theo tên">{(id) => <Input id={id} value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Ví dụ: quy chế" />}</Field>
+              <Field label="Loại">
+                {(id) => (
+                  <Select id={id} value={filter.type} onChange={(e) => setFilter({ ...filter, type: e.target.value })}>
+                    <option value="">Mọi loại</option>
+                    {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+                  </Select>
+                )}
+              </Field>
+              <Field label="Trạng thái">
+                {(id) => (
+                  <Select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
+                    <option value="">Mọi trạng thái</option>
+                    <option value="READY">Sẵn sàng</option>
+                    <option value="PROCESSING">Đang xử lý</option>
+                    <option value="FAILED">Lỗi</option>
+                  </Select>
+                )}
+              </Field>
+            </div>
+            {failed && <InlineNotice tone="danger" compact action={failed.retry && <Button size="sm" onClick={failed.retry}>Thử lại</Button>}>{failed.text}</InlineNotice>}
+            {undo.node}
+            <PageState
+              query={list}
+              isEmpty={() => rows.length === 0}
+              loading={<Skeleton lines={5} />}
+              empty={<EmptyState title={filtered ? "Không có tài liệu nào khớp" : "Lớp chưa có tài liệu"} />}
+            >
+              <DataTable columns={cols} rows={rows} rowKey={(d) => d.id} rowLabel={(d) => d.title} onRowClick={setOpen} activeKey={open?.id} caption="Tài liệu của lớp" rowAttrs={(d) => ({ "data-part": "doc-row", "data-doc-id": d.id })} />
+              {list.hasNextPage && <Button onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>Xem thêm</Button>}
+            </PageState>
           </div>
-          {rejects.map((m) => <InlineNotice key={m} tone="danger" compact>{m}</InlineNotice>)}
-          {uploads.length > 0 && (
-            <ul className={r.uploads} data-part="uploads">
-              {uploads.map((u) => (
-                <UploadRow key={u.key} u={u} onRetry={() => { set(u.key, { state: "queued" }); }} onDone={() => { setUploads((x) => x.filter((y) => y.key !== u.key)); refresh(); }} />
-              ))}
-            </ul>
-          )}
-          <div className={r.filters} role="search">
-            <Field label="Tìm theo tên">{(id) => <Input id={id} value={filter.q} onChange={(e) => setFilter({ ...filter, q: e.target.value })} placeholder="Ví dụ: quy chế" />}</Field>
-            <Field label="Loại">
-              {(id) => (
-                <Select id={id} value={filter.type} onChange={(e) => setFilter({ ...filter, type: e.target.value })}>
-                  <option value="">Mọi loại</option>
-                  {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
-                </Select>
-              )}
-            </Field>
-            <Field label="Trạng thái">
-              {(id) => (
-                <Select id={id} value={filter.status} onChange={(e) => setFilter({ ...filter, status: e.target.value })}>
-                  <option value="">Mọi trạng thái</option>
-                  <option value="READY">Sẵn sàng</option>
-                  <option value="PROCESSING">Đang xử lý</option>
-                  <option value="FAILED">Lỗi</option>
-                </Select>
-              )}
-            </Field>
-          </div>
-          {failed && <InlineNotice tone="danger" compact action={failed.retry && <Button size="sm" onClick={failed.retry}>Thử lại</Button>}>{failed.text}</InlineNotice>}
-          {undo.node}
-        </div>
-      </Panel>
-      {/* danh sách ở panel riêng: khối rỗng nằm trong vật chứa thấp (E6 ≤ 320 px); lỗi đã được panel trên thay bằng MỘT thông báo */}
-      <Panel fault={list.isError && list.items.length === 0 ? <></> : null}>
-        <div className={r.stack}>
-          <PageState
-            query={list}
-            isEmpty={() => rows.length === 0}
-            loading={<Skeleton lines={5} />}
-            empty={<EmptyState title={filtered ? "Không có tài liệu nào khớp" : "Lớp chưa có tài liệu"} />}
-          >
-            <DataTable columns={cols} rows={rows} rowKey={(d) => d.id} caption="Tài liệu của lớp" rowAttrs={(d) => ({ "data-part": "doc-row", "data-doc-id": d.id })} />
-            {list.hasNextPage && <Button onClick={() => void list.fetchNextPage()} disabled={list.isFetchingNextPage}>Xem thêm</Button>}
-          </PageState>
-        </div>
-      </Panel>
+        </Panel>
+        {over && <div className={r.dropOver} role="status">Thả tệp để tải lên</div>}
+      </div>
       <Drawer open={open !== null} onClose={() => setOpen(null)} title={open?.title ?? ""}>
         {open && <ChunkList courseId={courseId} doc={open} readOnly={Boolean(open.shared_from)} onSaved={refresh} />}
       </Drawer>

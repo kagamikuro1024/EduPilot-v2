@@ -21,7 +21,7 @@
 .meta { font-size: var(--ep-text-meta); font-weight: 400; color: var(--ep-ink-3); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .meta, .meta * { line-height: 1.6; } .header .meta * { font-size: inherit; vertical-align: top; }
 .actions { display: flex; align-items: center; gap: var(--ep-space-2); flex: none; }
-.wide, .primary, .lead { display: inline-flex; }
+.wide, .primary, .lead, .inlineSecondary { display: inline-flex; }
 .narrow { display: none; }
 
 .section { display: grid; gap: var(--ep-space-4); }

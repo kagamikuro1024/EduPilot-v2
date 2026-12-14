@@ -1,7 +1,7 @@
 "use client";
 
-import { Check, MoreHorizontal } from "lucide-react";
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Check, ChevronLeft, ChevronRight, MoreHorizontal } from "lucide-react";
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import s from "./Menu.module.css";
 
@@ -162,7 +162,17 @@ export function Popover({
   );
 }
 
-export type MenuItem = { label: ReactNode; onSelect: () => void; danger?: boolean; icon?: ReactNode; hint?: ReactNode; disabled?: boolean; selected?: boolean };
+type MenuLabel = {
+  label: ReactNode;
+  danger?: boolean;
+  icon?: ReactNode;
+  hint?: ReactNode;
+  disabled?: boolean;
+  disabledReason?: string;
+  selected?: boolean;
+};
+type MenuCommand = MenuLabel & { onSelect: () => void; submenu?: never };
+export type MenuItem = MenuCommand | (MenuLabel & { submenu: MenuCommand[]; onSelect?: never });
 
 /** Menu tràn "⋯" cho hành động thứ ba trở đi (DESIGN.md §12). */
 export function OverflowMenu({ items, label = "Thêm hành động" }: { items: MenuItem[]; label?: string }) {
@@ -184,14 +194,39 @@ export function OverflowMenu({ items, label = "Thêm hành động" }: { items: 
 /** Danh sách lệnh: mở ra là focus mục đầu; ↑ ↓ đổi mục (vòng), Home / End, Enter chọn (nút gốc). */
 export function MenuList({ items, onPicked, autoFocus }: { items: MenuItem[]; onPicked?: () => void; /** focus mục đầu khi mở (menu trong Popover); danh sách tĩnh thì không */ autoFocus?: boolean }) {
   const ref = useRef<HTMLUListElement>(null);
-  const enabled = () => Array.from(ref.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not(:disabled)') ?? []);
+  const id = useId();
+  const [parent, setParent] = useState<number | null>(null);
+  const returnTo = useRef<number | null>(null);
+  const submenu = parent === null ? undefined : items[parent]?.submenu;
+  const level = submenu ?? items;
+  const enabled = () => Array.from(ref.current?.querySelectorAll<HTMLButtonElement>('[role^="menuitem"]:not(:disabled)') ?? []);
   useEffect(() => {
-    if (autoFocus) enabled()[0]?.focus({ preventScroll: true });
-  }, [autoFocus]);
+    if (autoFocus || parent !== null || returnTo.current !== null) {
+      const target = returnTo.current === null
+        ? enabled()[parent === null ? 0 : 1]
+        : ref.current?.querySelector<HTMLButtonElement>(`[data-menu-index="${returnTo.current}"]:not(:disabled)`);
+      (target ?? enabled()[0])?.focus({ preventScroll: true });
+      returnTo.current = null;
+    }
+  }, [autoFocus, parent]);
+  function back() {
+    returnTo.current = parent;
+    setParent(null);
+  }
   function onKeyDown(e: React.KeyboardEvent) {
+    if (submenu && (e.key === "Escape" || e.key === "ArrowLeft")) {
+      e.preventDefault();
+      back();
+      return;
+    }
+    if (e.key === "ArrowRight" && document.activeElement instanceof HTMLButtonElement && document.activeElement.hasAttribute("data-menu-submenu")) {
+      e.preventDefault();
+      document.activeElement.click();
+      return;
+    }
     const list = enabled();
     if (list.length === 0) return;
-    const i = list.indexOf(document.activeElement as HTMLElement);
+    const i = list.findIndex((item) => item === document.activeElement);
     let n = -1;
     if (e.key === "ArrowDown") n = (i + 1) % list.length;
     else if (e.key === "ArrowUp") n = (i - 1 + list.length) % list.length;
@@ -206,23 +241,42 @@ export function MenuList({ items, onPicked, autoFocus }: { items: MenuItem[]; on
   }
   return (
     <ul className={s.menu} role="menu" ref={ref} onKeyDown={onKeyDown}>
-      {items.map((it, i) => (
+      {submenu && (
+        <li role="none">
+          <button type="button" role="menuitem" className={s.item} onClick={back}><ChevronLeft aria-hidden /><span className={s.itemLabel}>Quay lại</span></button>
+        </li>
+      )}
+      {level.map((it, i) => (
         <li key={i} role="none">
           <button
             type="button"
             role={it.selected === undefined ? "menuitem" : "menuitemradio"}
             aria-checked={it.selected}
             disabled={it.disabled}
+            aria-disabled={it.disabledReason ? true : undefined}
+            aria-label={it.disabledReason && typeof it.label === "string" ? it.label : undefined}
+            aria-describedby={it.disabledReason ? `${id}-${i}` : undefined}
+            aria-haspopup={it.submenu ? "menu" : undefined}
+            data-menu-index={i}
+            data-menu-submenu={it.submenu ? "" : undefined}
             className={[s.item, it.danger ? s.danger : "", it.selected ? s.picked : ""].join(" ")}
             onClick={() => {
-              it.onSelect();
-              onPicked?.();
+              if (it.disabledReason) return;
+              if (it.submenu) setParent(i);
+              else {
+                it.onSelect();
+                onPicked?.();
+              }
             }}
           >
             {it.icon}
-            <span className={s.itemLabel}>{it.label}</span>
+            <span className={s.itemLabel}>
+              {it.label}
+              {it.disabledReason && <span id={`${id}-${i}`} className={s.disabledReason}>{it.disabledReason}</span>}
+            </span>
             {it.hint && <span className={s.hint}>{it.hint}</span>}
             {it.selected && <Check className={s.tick} aria-hidden />}
+            {it.submenu && <ChevronRight aria-hidden />}
           </button>
         </li>
       ))}

@@ -80,7 +80,9 @@ export function RealCalendar({ courseId, staff }: { courseId: string; staff: boo
       <PageHeader
         title="Lịch"
         primary={staff ? { label: "Tạo lịch buổi học", onClick: () => setSessions(true) } : undefined}
-        secondary={[{ label: "Thêm vào lịch", onClick: () => setIcs((v) => !v), expanded: ics }, staff ? { label: "Thêm sự kiện", onClick: () => setForm("new") } : undefined]}
+        secondary={[staff ? { label: "Thêm sự kiện", onClick: () => setForm("new") } : undefined]}
+        more={[{ label: "Thêm vào lịch", onClick: () => setIcs((v) => !v) }]}
+        keepMoreIcon
       />
       {staff && (
         <>
@@ -193,7 +195,9 @@ function WeekView({ start, today, items, now, onEdit, onDelete }: { start: numbe
             <section key={d} className={[s.day, d === today ? s.today : ""].join(" ")}>
               <h3 className={s.dayHead}>
                 <span className={s.dayName}>{WD_SHORT[i]}</span>
-                <span className={s.dayNum}>{formatDay(new Date(d))}</span>
+                {d === today
+                  ? <span className={s.dayNum} aria-current="date" aria-label={formatDay(new Date(d))}>{new Date(d).getUTCDate()}</span>
+                  : <span className={s.dayNum}>{formatDay(new Date(d))}</span>}
               </h3>
               {day.length === 0 ? <p className={s.dayEmpty}>—</p> : day.map((e) => <Line key={e.id} e={e} now={now} onEdit={onEdit} onDelete={onDelete} />)}
             </section>
@@ -214,8 +218,8 @@ function MonthView({ first, start, today, items, now }: { first: number; start: 
           const day = items.filter((e) => dayLabel(e.starts_at) === d);
           return (
             <div key={d} className={[s.cell, new Date(d).getUTCMonth() !== month ? s.otherMonth : "", d === today ? s.today : ""].join(" ")}>
-              <span className={s.cellNum}>{new Date(d).getUTCDate()}</span>
-              {day.slice(0, 2).map((e) => <span key={e.id} className={[s.chip, kindClass(e, now)].join(" ")} aria-label={e.title}>{e.title}</span>)}
+              <span className={s.cellNum} aria-current={d === today ? "date" : undefined}>{new Date(d).getUTCDate()}</span>
+              {day.slice(0, 2).map((e) => <span key={e.id} className={[s.chip, kindClass(e, now)].join(" ")} aria-label={e.title} title={e.title}>{e.title}</span>)}
               {day.length > 2 && <span className={s.more}>+{day.length - 2} việc khác</span>}
             </div>
           );

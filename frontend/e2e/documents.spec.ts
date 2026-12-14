@@ -9,6 +9,9 @@ import { COURSE, DID, chunk, doc, docApi, err, json, noContent, stats } from "./
 const D = `/courses/${COURSE}/documents`;
 const list = (items: unknown[] = [doc()]) => json({ items, next_cursor: null });
 const pdf = (name = "bai-giang.pdf") => ({ name, mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 x") });
+const docRow = (page: Page, id: string) => page.locator(`[data-doc-id="${id}"]:visible, [aria-label="Tài liệu của lớp"] [data-row-key="${id}"]:visible`);
+const docMenu = (page: Page, id: string) => docRow(page, id).getByRole("button", { name: /^Thao tác với / });
+const menuItem = (page: Page, name: string) => page.getByRole("menuitem", { name, exact: true });
 
 async function open(page: Page, context: BrowserContext, h: Parameters<typeof docApi>[1] = {}, role: "teacher" | "ta" = "teacher") {
   await asDemo(context, role);
@@ -30,8 +33,14 @@ test("tự cập nhật (DEF-R6-U11, TC-P8-01-17): hàng đang xử lý → Sẵ
   const row = (n: string) => page.getByRole("row", { name: new RegExp(n) });
   await expect(row("bai-giang-moi")).toContainText("Đang xử lý");
   phase = 1;
+  const received = page.waitForResponse(r => r.url().includes(`${D}?`) && r.ok());
   await page.clock.runFor(6000);
-  await expect(row("bai-giang-moi")).toContainText("Sẵn sàng");
+  const { items } = await (await received).json() as { items: Array<{ id: string; status: string }> };
+  expect(items).toContainEqual(expect.objectContaining({ id: "n1", status: "READY" }));
+  await expect(docRow(page, "n1")).toBeVisible();
+  await expect(page.getByRole("columnheader").nth(5)).toHaveText("Trạng thái");
+  await expect(docRow(page, "n1").getByRole("cell").nth(5)).toHaveText("");
+  await expect(docRow(page, "n1")).not.toContainText("Đang xử lý");
   phase = 2;
   await page.clock.runFor(35000);
   await expect(row("tu-curl-ben-ngoai")).toContainText("Đang xử lý");
@@ -44,7 +53,11 @@ test("table: tên, loại, tuần, hai cờ, trạng thái, cập nhật; dải 
   await expect(page.locator("[data-part=doc-stats]")).toHaveText("3 tài liệu · 1 đang xử lý · 1 lỗi");
   await expect(rows.getByText("Lỗi — Không đọc được")).toBeVisible();
   await expect(rows.getByText("Chia sẻ từ 761988")).toBeVisible();
-  await expect(rows.getByRole("switch", { name: /Dùng cho AI: (bật|tắt) · Từ lớp khác/ })).toBeDisabled(); // US-UX91-18 AC3: nhãn nêu trạng thái
+  await expect(docRow(page, DID).getByRole("cell").nth(3)).toHaveText("Dùng");
+  await expect(docRow(page, "d2").getByRole("cell").nth(3)).toHaveText("Không");
+  await docMenu(page, "d3").click();
+  await expect(menuItem(page, "Ngừng dùng cho Trợ lý AI")).toBeDisabled();
+  await expect(menuItem(page, "Ngừng dùng cho Trợ lý AI")).toHaveAccessibleDescription("Chỉ đổi được ở lớp gốc");
   await expect(page.locator('main [data-variant="primary"]:visible')).toHaveCount(1);
 });
 
@@ -72,28 +85,60 @@ test("states: rỗng có Tải tài liệu lên; lỗi có Thử lại", async (
   await expect(page.locator("[data-part=doc-row]")).toHaveCount(1);
 });
 
-test("answer key: công tắc Hiện cho sinh viên khoá, lý do ở chính công tắc (không dòng chữ thêm trong hàng)", async ({ page, context }) => {
-  await open(page, context, { [`GET ${D}`]: list([doc({ id: "k1", title: "Đáp án tuần 1", type: "ANSWER_KEY", visible_to_students: false })]) });
-  const row = page.locator("[data-part=doc-row]");
-  await expect(row.getByRole("switch", { name: /Hiện cho sinh viên/ })).toBeDisabled();
-  await expect(row.getByRole("switch", { name: /Hiện cho sinh viên/ })).toHaveAccessibleDescription("Đáp án không hiển thị cho sinh viên");
+test("answer key: chỉ khoá Hiện cho sinh viên, Đổi loại và cờ AI ở lớp gốc vẫn dùng được", async ({ page, context }) => {
+  const key = doc({ id: "k1", title: "Đáp án tuần 1", type: "ANSWER_KEY", visible_to_students: false });
+  const calls = await open(page, context, { [`GET ${D}`]: list([key]), [`PATCH ${D}/k1`]: json({ ...key, type: "LECTURE", version: 2 }) });
+  const trigger = docMenu(page, "k1");
+  await trigger.press("Enter");
+  const type = menuItem(page, "Đổi loại");
+  await expect(type).toBeFocused();
+  await expect(type).toBeEnabled();
+  await expect(menuItem(page, "Ngừng dùng cho Trợ lý AI")).toBeEnabled();
+  await expect(menuItem(page, "Hiện cho sinh viên")).toBeDisabled();
+  await expect(menuItem(page, "Hiện cho sinh viên")).toHaveAccessibleDescription("Đáp án không hiển thị cho sinh viên");
+  await type.press("ArrowRight");
+  const lecture = page.getByRole("menuitemradio", { name: "Bài giảng" });
+  await expect(lecture).toBeFocused();
+  await lecture.press("Escape");
+  await expect(type).toBeFocused();
+  await type.press("Enter");
+  await expect(page.getByRole("menuitemradio", { name: "Đáp án" })).toHaveAttribute("aria-checked", "true");
+  await lecture.press("Enter");
+  await expect(trigger).toBeFocused();
+  await expect(docRow(page, "k1").getByRole("cell").nth(1)).toHaveText("Bài giảng");
+  expect(calls.filter(c => c.method === "PATCH").map(c => [c.path, JSON.parse(c.body)])).toEqual([[`${D}/k1`, { type: "LECTURE", version: 1 }]]);
 });
 
-test("công tắc khoá có lý do: focus bàn phím mở lý do, bấm không đổi giá trị (hàng chia sẻ và đáp án)", async ({ page, context }) => {
+test("lệnh khoá có lý do đọc bằng phím, không ghi khi Enter hay chuột (hàng chia sẻ và đáp án)", async ({ page, context }) => {
   const calls = await open(page, context, { [`GET ${D}`]: list([doc({ id: "s1", title: "Slide chia sẻ", shared_from: "761988" }), doc({ id: "k1", title: "Đáp án", type: "ANSWER_KEY", visible_to_students: false })]) });
-  for (const [row, name, reason] of [["s1", /Dùng cho AI/, "Chỉ đổi được ở lớp gốc"], ["k1", /Hiện cho sinh viên/, "Đáp án không hiển thị cho sinh viên"]] as const) {
-    const sw = page.locator(`[data-doc-id=${row}]`).getByRole("switch", { name });
-    await expect(sw).toHaveAttribute("aria-disabled", "true");
-    await sw.focus();
-    await expect(sw).toHaveAccessibleDescription(reason);
-    await expect(sw.locator("xpath=following-sibling::span[@role='tooltip']")).toHaveCSS("opacity", "1");
-    await page.keyboard.press("Escape"); // Esc đóng lý do dù còn focus
-    await expect(sw).toBeFocused();
-    await expect(sw.locator("xpath=following-sibling::span[@role='tooltip']")).toHaveCSS("opacity", "0");
-    const before = calls.length;
-    await sw.click({ force: true });
-    expect(calls.length).toBe(before); // không PATCH
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 844 });
+    const trigger = docMenu(page, "s1");
+    await trigger.press("Enter");
+    const type = menuItem(page, "Đổi loại");
+    await expect(type).toBeFocused();
+    await type.press("ArrowRight");
+    await expect(type).toBeFocused();
+    const commands = ["Đổi loại", "Ngừng dùng cho Trợ lý AI", "Ẩn với sinh viên", "Lập chỉ mục lại", "Xoá"];
+    for (const command of commands) {
+      const item = menuItem(page, command);
+      await expect(item).toBeFocused();
+      await expect(item).toBeDisabled();
+      await expect(item).toHaveAccessibleDescription("Chỉ đổi được ở lớp gốc");
+      await item.press("Enter");
+      await item.click({ force: true });
+      await item.press("ArrowDown");
+    }
+    await page.keyboard.press("Escape");
+    await expect(trigger).toBeFocused();
+    await docMenu(page, "k1").press("Enter");
+    const show = menuItem(page, "Hiện cho sinh viên");
+    await expect(show).toHaveAccessibleDescription("Đáp án không hiển thị cho sinh viên");
+    await show.press("Enter");
+    await show.click({ force: true });
+    await page.keyboard.press("Escape");
   }
+  expect(calls.filter(c => c.method === "PATCH" || c.method === "POST" || c.method === "DELETE")).toHaveLength(0);
 });
 
 test("course policy reminder: một dòng khi thiếu quy chế, nút mở chọn tệp; có rồi thì biến mất", async ({ page, context }) => {
@@ -109,11 +154,10 @@ test("course policy reminder: một dòng khi thiếu quy chế, nút mở chọ
   await expect(page.getByText("Lớp chưa có quy chế môn học.")).toHaveCount(0);
 });
 
-test("answer key row (DEF-R6-U7, US-P8-02 AC3): hàng ANSWER_KEY ghi đúng hai dòng «Không hiển thị cho sinh viên» và «Không dùng cho AI của sinh viên»", async ({ page, context }) => {
+test("answer key row (DEF-R6-U7, US-P8-02 AC3): hàng ANSWER_KEY giữ cả hai lưu ý trên một dòng", async ({ page, context }) => {
   await open(page, context, { [`GET ${D}`]: list([doc({ id: "k1", title: "Đáp án tuần 1", type: "ANSWER_KEY", visible_to_students: false, use_for_rag: false }), doc()]) });
   const key = page.locator("[data-part=doc-row]", { hasText: "Đáp án tuần 1" });
-  await expect(key.getByText("Không hiển thị cho sinh viên", { exact: true })).toBeVisible();
-  await expect(key.getByText("Không dùng cho AI của sinh viên", { exact: true })).toBeVisible();
+  await expect(key.getByText("Không hiển thị cho sinh viên · Không dùng cho AI của sinh viên", { exact: true })).toBeVisible();
   await expect(page.locator("[data-part=doc-row]", { hasText: "Quy chế học vụ" }).getByText("Không hiển thị cho sinh viên")).toHaveCount(0);
 });
 
@@ -153,6 +197,68 @@ test("dropzone + progress: hàng Đang tải → Đang xử lý (job) → biến
   expect(complete.headers["idempotency-key"]).toBeTruthy();
 });
 
+test("S10-15: một Panel; thả đúng vùng dùng Bài giảng, quy chế chỉ áp cho chooser riêng", async ({ page, context }) => {
+  await page.route("http://blob.test/put", (r) => r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "" }));
+  const calls = await open(page, context, {
+    [`GET ${D}/stats`]: json(stats({ has_course_policy: false })),
+    [`POST ${UP}/presign`]: presignOk({ put: "http://blob.test/put" }),
+    [`POST ${UP}/complete`]: json({ job_id: "job", document: doc() }, 202),
+    "GET /jobs/job": json({ id: "job", status: "SUCCEEDED", progress: 100 }),
+  });
+  const payloads = () => calls.filter(c => c.method === "POST" && c.path === `${UP}/complete`).map(c => JSON.parse(c.body) as { type: string; title: string });
+  const choose = async (button: string) => {
+    const chooser = page.waitForEvent("filechooser");
+    await page.getByRole("button", { name: button, exact: true }).press("Enter");
+    return chooser;
+  };
+  const zone = page.locator("[data-part=dropzone]");
+  const overlay = page.getByText("Thả tệp để tải lên", { exact: true });
+  const file = (name: string, type: string) => page.evaluateHandle(({ name, type }) => {
+    const data = new DataTransfer();
+    data.items.add(new File(["%PDF-1.4 x"], name, { type }));
+    return data;
+  }, { name, type });
+  const text = await page.evaluateHandle(() => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "chữ được chọn");
+    data.setData("text/uri-list", "https://example.test");
+    return data;
+  });
+  await expect(page.locator("main [data-ep-panel]:visible")).toHaveCount(1);
+  await zone.dispatchEvent("dragenter", { dataTransfer: text });
+  await zone.dispatchEvent("drop", { dataTransfer: text });
+  await expect(overlay).toHaveCount(0);
+  const outside = await file("ngoai.pdf", "application/pdf");
+  await page.getByRole("banner").dispatchEvent("dragenter", { dataTransfer: outside });
+  await page.getByRole("banner").dispatchEvent("drop", { dataTransfer: outside });
+  await expect(overlay).toHaveCount(0);
+  const invalid = await file("sai.txt", "text/plain");
+  await zone.dispatchEvent("dragenter", { dataTransfer: invalid });
+  await zone.dispatchEvent("drop", { dataTransfer: invalid });
+  await expect(page.getByText("sai.txt: Dùng PDF, DOCX hoặc PPTX, tối đa 50 MB.")).toBeVisible();
+  expect(calls.some(c => c.path.startsWith(`${UP}/`))).toBe(false);
+  await (await choose("Tải quy chế môn học")).setFiles(pdf("quy-che.pdf"));
+  await expect.poll(() => payloads().length).toBe(1);
+  await choose("Tải quy chế môn học"); // huỷ, không đặt tệp
+  await page.locator("[data-part=file-input]").dispatchEvent("cancel");
+  await (await choose("Tải tài liệu lên")).setFiles(pdf("tai-chung.pdf"));
+  await expect.poll(() => payloads().length).toBe(2);
+  const dropped = await file("keo-tha.pdf", "application/pdf");
+  await zone.dispatchEvent("dragenter", { dataTransfer: dropped });
+  await expect(overlay).toBeVisible();
+  await zone.dispatchEvent("dragleave", { dataTransfer: dropped });
+  await expect(overlay).toHaveCount(0);
+  await zone.dispatchEvent("dragenter", { dataTransfer: dropped });
+  await zone.dispatchEvent("drop", { dataTransfer: dropped });
+  await expect(overlay).toHaveCount(0);
+  await expect.poll(() => payloads().map(({ type, title }) => ({ type, title }))).toEqual([
+    { type: "COURSE_POLICY", title: "quy-che" },
+    { type: "LECTURE", title: "tai-chung" },
+    { type: "LECTURE", title: "keo-tha" },
+  ]);
+  expect(calls.filter(c => c.method === "POST" && c.path === `${UP}/presign`)).toHaveLength(3);
+});
+
 test("offline upload retry: mất mạng giữa chừng → Lỗi — Tải lại giữ tên tệp, tải lại đúng tệp đó, một lần complete", async ({ page, context }) => {
   let offline = true;
   await page.route("http://blob.test/put", (r) => (offline ? r.abort("failed") : r.fulfill({ status: 200, headers: { "Access-Control-Allow-Origin": "*" }, body: "" })));
@@ -171,32 +277,141 @@ test("offline upload retry: mất mạng giữa chừng → Lỗi — Tải lạ
   expect(calls.filter((c) => c.path === `${UP}/complete`)).toHaveLength(1);
 });
 
-test("keyboard: Enter trên vùng thả mở hộp chọn tệp; công tắc đổi bằng phím cách", async ({ page, context }) => {
-  await open(page, context, { [`PATCH ${D}/${DID}`]: (r) => r.fulfill(json(doc({ version: 2, use_for_rag: false }))) });
-  await page.locator("[data-part=dropzone]").focus();
+test("keyboard: Enter trên nút tải mở hộp chọn tệp; lệnh AI đổi bằng phím cách", async ({ page, context }) => {
+  const calls = await open(page, context, { [`PATCH ${D}/${DID}`]: (r) => r.fulfill(json(doc({ version: 2, use_for_rag: false }))) });
   const chooser = page.waitForEvent("filechooser");
-  await page.keyboard.press("Enter");
+  await page.getByRole("button", { name: "Tải tài liệu lên" }).press("Enter");
   await chooser;
-  const sw = page.getByRole("switch", { name: /Dùng cho AI/ });
-  await sw.focus();
-  await page.keyboard.press("Space");
-  await expect(sw).toHaveAttribute("aria-checked", "false");
+  await docMenu(page, DID).press("Enter");
+  await page.keyboard.press("ArrowDown");
+  const ai = menuItem(page, "Ngừng dùng cho Trợ lý AI");
+  await expect(ai).toBeFocused();
+  await ai.press("Space");
+  await expect(docRow(page, DID).getByRole("cell").nth(3)).toHaveText("Không");
+  expect(calls.filter(c => c.method === "PATCH").map(c => JSON.parse(c.body))).toEqual([{ use_for_rag: false, version: 1 }]);
 });
 
-test("patch: đổi cờ lạc quan + Đã đổi · Hoàn tác; version trong thân; patch rollback khi 500", async ({ page, context }) => {
-  let n = 0;
+test("patch: lạc quan trên đúng ID; Hoàn tác dùng version trong ACK kể cả mở tài liệu khác lúc chờ", async ({ page, context }) => {
+  let release!: () => void;
+  const hold = new Promise<void>((ok) => { release = ok; });
+  const other = doc({ id: "d2", title: "Slide TLS" });
   const calls = await open(page, context, {
-    [`PATCH ${D}/${DID}`]: (r) => (++n === 2 ? r.fulfill(err(500, "INTERNAL")) : r.fulfill(json(doc({ version: 2, visible_to_students: false })))),
+    [`GET ${D}`]: list([doc(), other]),
+    [`GET ${D}/d2/chunks`]: json({ items: [chunk(0)], next_cursor: null }),
+    [`PATCH ${D}/${DID}`]: async (r) => {
+      const body = r.request().postDataJSON() as { version: number; visible_to_students: boolean };
+      if (body.version === 1) await hold;
+      return r.fulfill(json(doc({ version: body.version + 1, visible_to_students: body.visible_to_students })));
+    },
   });
-  const vis = page.getByRole("switch", { name: /Hiện cho sinh viên/ });
-  await vis.click();
-  await expect(vis).toHaveAttribute("aria-checked", "false");
+  await docMenu(page, DID).click();
+  await menuItem(page, "Ẩn với sinh viên").click();
+  const vis = (id: string) => docRow(page, id).getByRole("cell").nth(4);
+  await expect(vis(DID)).toHaveText("Ẩn");
+  await expect(vis("d2")).toHaveText("Hiện");
+  await docRow(page, "d2").getByRole("button", { name: other.title, exact: true }).press("Enter");
+  await expect(page.getByRole("dialog", { name: other.title })).toBeVisible();
+  release();
+  await expect(page.getByRole("dialog", { name: other.title })).toBeVisible();
+  await page.keyboard.press("Escape");
   await expect(page.getByText("Đã đổi cờ Hiện cho sinh viên")).toBeVisible();
-  expect(JSON.parse(calls.find((c) => c.method === "PATCH")!.body)).toEqual({ visible_to_students: false, version: 1 });
-  await vis.click(); // lần 2: máy chủ lỗi 500 → hoàn lại và báo
+  await page.getByRole("button", { name: "Hoàn tác", exact: true }).click();
+  await expect(vis(DID)).toHaveText("Hiện");
+  await expect(vis("d2")).toHaveText("Hiện");
+  expect(calls.filter(c => c.method === "PATCH").map(c => [c.path, JSON.parse(c.body)])).toEqual([
+    [`${D}/${DID}`, { visible_to_students: false, version: 1 }],
+    [`${D}/${DID}`, { visible_to_students: true, version: 2 }],
+  ]);
+});
+
+for (const mode of ["visibility", "answer-key", "newer-get"] as const) {
+  test(`Undo 500 ${mode}: giữ ACK chưa có trong GET; GET mới hơn không bị kéo lùi`, async ({ page, context }) => {
+    const typeChange = mode === "answer-key";
+    const newer = mode === "newer-get";
+    const after = doc({ ...(typeChange ? { type: "ANSWER_KEY" as const } : {}), version: 2, visible_to_students: false });
+    const v3 = doc({ type: "EXAM_PAPER", version: 3, visible_to_students: false });
+    let forward = false;
+    let undoAttempts = 0;
+    let releaseRead!: () => void;
+    const holdRead = new Promise<void>((ok) => { releaseRead = ok; });
+    let finishUndo!: () => void;
+    const holdUndo = new Promise<void>((ok) => { finishUndo = ok; });
+    const calls = await open(page, context, {
+      [`GET ${D}`]: async (r) => {
+        if (forward) await holdRead;
+        return r.fulfill(list([forward && newer ? v3 : doc()]));
+      },
+      [`PATCH ${D}/${DID}`]: async (r) => {
+        const body = r.request().postDataJSON() as { version: number };
+        if (body.version === 1) {
+          forward = true;
+          return r.fulfill(json(after));
+        }
+        if (++undoAttempts === 1) {
+          if (newer) await holdUndo;
+          return r.fulfill(err(500, "INTERNAL"));
+        }
+        return r.fulfill(json(doc({ version: 3 })));
+      },
+    });
+    const cells = docRow(page, DID).getByRole("cell");
+    await docMenu(page, DID).click();
+    if (typeChange) {
+      await menuItem(page, "Đổi loại").press("ArrowRight");
+      await page.getByRole("menuitemradio", { name: "Đáp án", exact: true }).press("Enter");
+      await expect(cells.nth(1)).toHaveText("Đáp án");
+    } else {
+      await menuItem(page, "Ẩn với sinh viên").click();
+    }
+    await expect(cells.nth(4)).toHaveText("Ẩn");
+    await page.getByRole("button", { name: "Hoàn tác", exact: true }).click();
+    if (newer) {
+      await expect(cells.nth(4)).toHaveText("Hiện");
+      releaseRead();
+      await expect(cells.nth(1)).toHaveText("Đề tham khảo");
+      await expect(cells.nth(4)).toHaveText("Ẩn");
+      finishUndo();
+    }
+    await expect(page.getByText("Chưa lưu được.", { exact: true })).toBeVisible();
+    await expect(cells.nth(4)).toHaveText("Ẩn");
+    if (typeChange) await expect(cells.nth(1)).toHaveText("Đáp án");
+    if (newer) await expect(cells.nth(1)).toHaveText("Đề tham khảo");
+
+    const reverse = { ...(typeChange ? { type: "LECTURE" } : {}), visible_to_students: true, version: 2 };
+    const sent = () => calls.filter(c => c.method === "PATCH").map(c => [c.path, JSON.parse(c.body)]);
+    expect(sent()).toEqual([
+      [`${D}/${DID}`, typeChange ? { type: "ANSWER_KEY", version: 1 } : { visible_to_students: false, version: 1 }],
+      [`${D}/${DID}`, reverse],
+    ]);
+    if (!newer) {
+      await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+      await expect(cells.nth(4)).toHaveText("Hiện");
+      await expect(cells.nth(1)).toHaveText("Bài giảng");
+      await expect(page.getByText("Chưa lưu được.", { exact: true })).toHaveCount(0);
+      expect(sent().slice(1)).toEqual([[`${D}/${DID}`, reverse], [`${D}/${DID}`, reverse]]);
+      releaseRead();
+    }
+  });
+}
+
+test("patch 500: hoàn nguyên đúng hàng; Thử lại gửi đúng thay đổi/version", async ({ page, context }) => {
+  let attempts = 0;
+  const calls = await open(page, context, {
+    [`PATCH ${D}/${DID}`]: (r) => r.fulfill(++attempts === 1 ? err(500, "INTERNAL") : json(doc({ version: 2, visible_to_students: false }))),
+  });
+  const vis = docRow(page, DID).getByRole("cell").nth(4);
+  await docMenu(page, DID).click();
+  await menuItem(page, "Ẩn với sinh viên").click();
   await expect(page.getByText("Chưa lưu được.", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Thử lại" })).toBeVisible();
-  await expect(vis).toHaveAttribute("aria-checked", "false");
+  await expect(vis).toHaveText("Hiện");
+  await expect(page.getByRole("button", { name: "Hoàn tác", exact: true })).toHaveCount(0);
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(vis).toHaveText("Ẩn");
+  await expect(page.getByRole("button", { name: "Hoàn tác", exact: true })).toBeVisible();
+  expect(calls.filter(c => c.method === "PATCH").map(c => [c.path, JSON.parse(c.body)])).toEqual([
+    [`${D}/${DID}`, { visible_to_students: false, version: 1 }],
+    [`${D}/${DID}`, { visible_to_students: false, version: 1 }],
+  ]);
 });
 
 test("chunks: Drawer liệt kê đoạn, sửa đoạn và lưu; nhúng lỗi báo Chưa lưu được", async ({ page, context }) => {

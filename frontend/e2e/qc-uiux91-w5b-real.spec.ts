@@ -1,5 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { test, type Page } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
+import { qcDocMenu, qcDocMenuWrite, qcOwnedDocument, qcSharedDocumentReadOnly } from "./support/qc-doc-menu";
 
 test.skip(!process.env.QC_REAL, "cần stack thật ep-qc: chạy bằng `QC_REAL=1 playwright test -c playwright.qc-real.config.ts`");
 const PW = process.env.QC_PW ?? "Edupilot#Seed-2026";
@@ -180,49 +181,33 @@ test("TC-UX20 Kết quả của tôi: một khối, số khớp API, chưa công
   await c3.close();
 });
 
-test("TC-UX18 Tài liệu: nhãn Loại, Chia sẻ từ, công tắc, 375, SV, lớp lạ", async ({ browser }, info) => {
+test("TC-UX18 Tài liệu: nhãn Loại, Chia sẻ từ, menu, 375, SV, lớp lạ", async ({ browser }, info) => {
   test.skip(info.project.name !== "desktop");
   test.setTimeout(180000);
   for (const [w, h] of [[1440, 900], [1100, 800]] as const) {
     const ctx = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: w, height: h } });
     const page = await ctx.newPage();
     await login(page, "teacher@edupilot.local");
-    await page.evaluate((id) => localStorage.setItem("ep:ui:course", id), await courseId(page, "761987"));
+    const original = await courseId(page, "761987");
+    await page.evaluate((id) => localStorage.setItem("ep:ui:course", id), original);
     await page.goto("/documents");
-    await page.waitForTimeout(4500);
+    await expect(page.getByRole("heading", { name: "Tài liệu", exact: true })).toBeVisible();
+    const origDocs = await api(page, `/courses/${original}/documents?limit=50`);
+    expect(origDocs.status).toBe(200);
+    const own = qcOwnedDocument(origDocs.body.items);
+    await expect(qcDocMenu(page, own.id)).toBeVisible();
     const cells = await page.locator("main tbody tr").evaluateAll((trs) => trs.map((tr) => { const tds = [...tr.querySelectorAll("td")]; const sel = tds[1]; return { type: sel?.innerText.trim(), sw: Math.round(sel?.scrollWidth ?? 0), cw: Math.round(sel?.clientWidth ?? 0), title: (tds[0] as HTMLElement)?.innerText.replace(/\n/g, " | ") }; }));
     console.log(`INFO UX18-1 @${w} Loại:`, JSON.stringify(cells.map((c) => `${c.type}:${c.sw}/${c.cw}`)));
     console.log(`INFO UX18-2 @${w} «Chia sẻ từ»:`, JSON.stringify(cells.map((c) => c.title.match(/Chia sẻ từ [^|]*/)?.[0] ?? "—")));
-    const sw = await page.locator("main tbody tr [role=switch]").evaluateAll((els) => els.map((e) => ({ name: e.getAttribute("aria-label") ?? "", on: e.getAttribute("aria-checked"), dis: (e as HTMLButtonElement).disabled || e.getAttribute("aria-disabled"), w: Math.round(e.getBoundingClientRect().width), h: Math.round(e.getBoundingClientRect().height), bg: getComputedStyle(e).backgroundColor, op: getComputedStyle(e).opacity })));
-    console.log(`INFO UX18-4 @${w} công tắc:`, JSON.stringify(sw));
     if (w === 1440) {
       await page.screenshot({ path: "../docs/sprints/9.1/qc/shots/wave-5/documents-1440.png" });
-      // UX18-7: chặn API, đổi công tắc
-      const first = page.locator("main tbody tr [role=switch]:not([disabled])").first();
-      const before = await first.getAttribute("aria-checked");
-      await page.route(/\/api\/v1\/courses\/[0-9a-f-]+\/documents\/[0-9a-f-]+/, (r) => (r.request().method() === "PATCH" || r.request().method() === "PUT" || r.request().method() === "POST" ? r.abort() : r.continue()));
-      await first.click();
-      await page.waitForTimeout(2500);
-      console.log("INFO UX18-7 công tắc:", before, "→", await first.getAttribute("aria-checked"), "| lỗi:", JSON.stringify((await page.getByRole("alert").allInnerTexts()).slice(0, 2)), "| Thử lại:", await page.getByRole("button", { name: "Thử lại" }).count());
-      await page.unroute(/\/api\/v1\/courses\/[0-9a-f-]+\/documents\/[0-9a-f-]+/);
-      if (await page.getByRole("button", { name: "Thử lại" }).count()) { await page.getByRole("button", { name: "Thử lại" }).first().click(); await page.waitForTimeout(2000); console.log("INFO UX18-7 sau Thử lại:", await first.getAttribute("aria-checked")); }
-      const cid = await courseId(page, "761988");
-      const d = await api(page, `/courses/${cid}/documents?limit=50`);
-      console.log("INFO UX18 tài liệu API:", JSON.stringify((d.body?.items ?? []).map((x: any) => [x.title.slice(0, 18), x.doc_type ?? x.type, x.shared_from ?? "∅", x.ai_enabled, x.visible_to_students])));
-      const dstate = await api(page, `/courses/${cid}/documents?limit=50`);
-      void dstate;
-      // đổi lại công tắc đã đổi (nếu Thử lại đã áp dụng)
-      if ((await first.getAttribute("aria-checked")) !== before) await first.click();
-      // ID: bấm nhanh 5 lần
-      const sw2 = page.locator("main tbody tr [role=switch]").nth(1);
-      const b2 = await sw2.getAttribute("aria-checked");
-      for (let i = 0; i < 5; i++) { await sw2.click({ delay: 10 }); }
-      await page.waitForTimeout(3000);
-      const fin = await sw2.getAttribute("aria-checked");
-      await page.reload(); await page.waitForTimeout(3500);
-      console.log("INFO UX18-ID 5 lần bấm:", b2, "→ giao diện", fin, "→ sau tải lại", await page.locator("main tbody tr [role=switch]").nth(1).getAttribute("aria-checked"), "(kỳ vọng đảo vì 5 lần lẻ)");
-      // trả lại nếu lệch
-      if ((await page.locator("main tbody tr [role=switch]").nth(1).getAttribute("aria-checked")) !== b2) await page.locator("main tbody tr [role=switch]").nth(1).click();
+      await qcDocMenuWrite(page, original, own);
+      const recipient = await courseId(page, "761988");
+      const received = await api(page, `/courses/${recipient}/documents?limit=50`);
+      expect(received.status).toBe(200);
+      await page.evaluate((id) => localStorage.setItem("ep:ui:course", id), recipient);
+      await page.reload();
+      await qcSharedDocumentReadOnly(page, received.body.items);
     }
     await ctx.close();
   }
@@ -230,9 +215,13 @@ test("TC-UX18 Tài liệu: nhãn Loại, Chia sẻ từ, công tắc, 375, SV, l
   const c3 = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true });
   const p3 = await c3.newPage();
   await login(p3, "teacher@edupilot.local");
+  const original = await courseId(p3, "761987");
+  const docs = await api(p3, `/courses/${original}/documents?limit=50`);
+  expect(docs.status).toBe(200);
+  await p3.evaluate((id) => localStorage.setItem("ep:ui:course", id), original);
   await p3.goto("/documents");
-  await p3.waitForTimeout(4500);
-  console.log("INFO UX18-5/9 375: tràn ngang", await p3.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), "| công tắc:", JSON.stringify(await p3.locator("[role=switch]").evaluateAll((els) => els.slice(0, 4).map((e) => `${Math.round(e.getBoundingClientRect().width)}x${Math.round(e.getBoundingClientRect().height)}`))));
+  await expect(qcDocMenu(p3, qcOwnedDocument(docs.body.items).id)).toBeVisible();
+  expect(await p3.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0);
   await p3.screenshot({ path: "../docs/sprints/9.1/qc/shots/wave-5/documents-375.png" });
   await c3.close();
   // SV, lớp lạ
@@ -241,7 +230,8 @@ test("TC-UX18 Tài liệu: nhãn Loại, Chia sẻ từ, công tắc, 375, SV, l
   await login(p4, "sv.kha@edupilot.local");
   await p4.goto("/documents"); await p4.waitForTimeout(3000);
   const cid = await courseId(p4, "761987");
-  console.log("INFO UX18-8 SV /documents:", JSON.stringify((await p4.locator("main").innerText()).replace(/\s+/g, " ").slice(0, 120)), "| API:", (await api(p4, `/courses/${cid}/documents?limit=5`)).status);
+  await expect(p4.getByRole("button", { name: /^Thao tác với / })).toHaveCount(0);
+  expect((await api(p4, `/courses/${cid}/documents?limit=5`)).status).toBe(403);
   const lib = await api(p4, `/courses/${cid}/library?limit=100`);
   console.log("INFO UX18-6 SV thư viện:", lib.status, JSON.stringify((lib.body?.items ?? []).map((x: any) => x.title ?? x.name).filter(Boolean)));
   await p4.goto("/library"); await p4.waitForTimeout(3500);

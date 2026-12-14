@@ -38,11 +38,20 @@ test("list on mobile: < 720 px mặc định Danh sách; chọn kiểu khác th�
   await expect(page.getByRole("radio", { name: "Tháng" })).toBeChecked();
 });
 
+const calendarMenu = (page: Page) => page.locator("[data-ep-page-header]").getByRole("button", { name: "Thêm hành động" });
+async function openIcs(page: Page) {
+  await calendarMenu(page).press("Enter");
+  const item = page.getByRole("menuitem", { name: "Thêm vào lịch" });
+  await expect(item).toBeFocused();
+  await item.press("Enter");
+  await expect(calendarMenu(page)).toBeFocused();
+}
+
 // M8 + M13 (techlead-ui 2026-11-25): nút phụ duy nhất không rộng cả màn; chế độ Danh sách không lặp tiêu đề «Sắp tới» (control đã nói); hàng sự kiện gọn, không chấm.
 test("M8 @375: «Thêm vào lịch» rộng tự nhiên, không tiêu đề «Sắp tới», hàng sự kiện gọn không chấm", async ({ page, context }, info) => {
   test.skip(info.project.name === "desktop", "chỉ ca hẹp");
   await open(page, context, "student", { [`GET ${C}`]: pageOf([exam({ starts_at: at(60), ends_at: at(61) }), item(), session()]) });
-  const w = (await page.getByRole("button", { name: "Thêm vào lịch" }).boundingBox())!.width;
+  const w = (await calendarMenu(page).boundingBox())!.width;
   expect(w).toBeLessThan(260); // không kéo cả màn (khung 390 − lề)
   await expect(page.getByRole("radio", { name: "Danh sách" })).toBeChecked();
   expect(await page.locator("main").innerText()).not.toContain("Sắp tới");
@@ -64,6 +73,29 @@ test("month: lưới 7 cột, chip sự kiện, chuyển tháng", async ({ page,
   await expect.poll(() => calls.filter((c) => c.method === "GET" && c.path.startsWith(C)).length).toBeGreaterThan(1);
   const q = new URL("http://x" + calls.filter((c) => c.method === "GET").at(-1)!.path).searchParams;
   expect((new Date(q.get("to")!).getTime() - new Date(q.get("from")!).getTime()) / 86_400_000).toBeLessThanOrEqual(62);
+});
+
+test("S10-19: hôm nay có vòng 28 px và tên sự kiện dài giữ title, mọi vai tới được ICS", async ({ page, context }, info) => {
+  const title = "Họp nhóm để chuẩn bị nội dung buổi thực hành tiếp theo".repeat(3);
+  await open(page, context, info.project.name === "desktop" ? "teacher" : "ta", { [`GET ${C}`]: pageOf([item({ title, starts_at: at(4) })]) });
+  if (info.project.name === "desktop") {
+    const today = page.locator('[aria-current=date]');
+    await expect(today).toHaveCount(1);
+    await expect(today).toHaveCSS("width", "28px");
+    await expect(today).toHaveCSS("height", "28px");
+    await expect(today).toHaveText(/^\d{1,2}$/);
+  }
+  await page.getByRole("radio", { name: "Tháng" }).click();
+  const today = page.locator('[aria-current=date]');
+  await expect(today).toHaveCount(1);
+  await expect(today).toHaveCSS("width", "28px");
+  const chip = page.getByLabel(title, { exact: true });
+  await expect(chip).toHaveAttribute("title", title);
+  await expect(chip).toHaveCSS("white-space", "nowrap");
+  expect(await chip.evaluate((e) => e.scrollWidth > e.clientWidth)).toBe(true);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await openIcs(page);
+  await expect(page.locator("[data-part=ics-panel]")).toBeVisible();
 });
 
 test("staff add event: Thêm sự kiện mở form tại chỗ (không hộp thoại), lưu gửi đúng thân; sửa; xoá có Hoàn tác 5 giây", async ({ page, context }, info) => {
@@ -140,7 +172,7 @@ test("ics panel: Tạo liên kết hiện URL một lần + Sao chép; Đặt l�
     "GET /me/calendar/ics-token": (r) => r.fulfill(json({ exists })),
     "POST /me/calendar/ics-token": (r) => { exists = true; return r.fulfill(json({ url: `http://gw.test/api/v1/calendar/feed.ics?token=T${++n}` }, 201)); },
   });
-  await page.getByRole("button", { name: "Thêm vào lịch" }).click();
+  await openIcs(page);
   await page.getByRole("button", { name: "Tạo liên kết" }).click();
   await expect(page.getByRole("textbox", { name: "Liên kết lịch" })).toHaveValue("http://gw.test/api/v1/calendar/feed.ics?token=T1");
   await page.getByRole("button", { name: "Sao chép" }).click();
@@ -152,7 +184,7 @@ test("ics panel: Tạo liên kết hiện URL một lần + Sao chép; Đặt l�
   expect(calls.filter((c) => c.method === "POST")).toHaveLength(2);
   // tải lại: URL không bao giờ hiện lại
   await page.reload();
-  await page.getByRole("button", { name: "Thêm vào lịch" }).click();
+  await openIcs(page);
   await expect(page.getByText("Mất liên kết thì đặt lại")).toBeVisible();
   await expect(page.getByRole("textbox", { name: "Liên kết lịch" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Đặt lại liên kết" })).toBeVisible();
@@ -174,10 +206,10 @@ test("375: không tràn ngang, vùng chạm ≥ 44 px", async ({ page, context }
   test.skip(info.project.name === "desktop", "chỉ ca hẹp");
   await open(page, context, "student");
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
-  for (const name of ["Thêm vào lịch"]) {
-    const b = await page.getByRole("button", { name }).boundingBox();
-    expect(b!.height).toBeGreaterThanOrEqual(44);
-  }
+  const b = await calendarMenu(page).boundingBox();
+  expect(b!.height).toBeGreaterThanOrEqual(44);
+  expect(b!.width).toBeGreaterThanOrEqual(44);
+  await openIcs(page);
 });
 
 // US-P5-01: ngăn kéo "Lịch buổi học" (Staff). Gateway giả theo hợp đồng thật `…/sessions`, `…/sessions/generate[?dry_run=true]`, `…/sessions/{sid}`.
