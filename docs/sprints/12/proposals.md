@@ -47,6 +47,12 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 | --- | --- | --- | --- |
 | S19 | Đợt 0a: mỗi lượt `CheckPublish` thực gửi tối đa một lần dự phòng (`M ≤ 1`) trong hạn 6 giây; kiểm lại bản đã che là lượt mới. Có thể bỏ đích hở mạch trước gửi; đã gửi thì không retry/chuyển đích, kể cả `429`, `5xx`, lỗi mạng, quá hạn hoặc JSON sai. Dự phòng lỗi trả `503 POST_CHECK_UNAVAILABLE`, giữ chữ, không lưu, không `pii_events`. Chỉ `ErrDailyCap` trước gửi cho phép về luật vì trần hệ thống; giữ nhánh Jev `QUOTA`, audit, breaker và permit. | Spy hai đích, kiểm lần thực gửi khi đích đầu lỗi hoặc hở mạch; trần trước gửi là 0, kiểm lại bản che có hạn riêng. Đối chứng người gọi `CLASSIFY` khác vẫn retry/fallback. | **CHẤP NHẬN** — PO/TL, 14/12/2026. Chấp nhận thêm 503 khi lỗi thoáng qua; dev làm riêng 0a sau khi xử lý ưu tiên áp D60 web. Không bật cổng. |
 
+## S21 — Xác nhận lượt gửi và chuỗi 429 Jev qua Redis
+
+| # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
+| --- | --- | --- | --- |
+| S21 | Bổ sung S03: mọi caller Jev thật dùng trạng thái Redis chung theo provider/model. Qua che dữ liệu, budget, permit, breaker rồi mới `begin` có ID/deadline; kiểm trần và cấp lượt nguyên tử. Bị chặn không tăng; Redis xác nhận hết trần vẫn `QUOTA`. Không xác nhận `begin`: 0 HTTP Jev, `ERROR`, `CheckPublish` vẫn theo Structured S19. Mất ACK có thể đã giữ lượt nhưng chưa gửi HTTP. `finish` nguyên tử theo thứ tự Redis: thành công xoá mốc, `5xx` không thêm/xoá, mẫu `429` hiện tại cách mốc ≥10 phút mới `QUOTA`. Pending còn hạn không cản xét, không tính lỗi. Pending quá hạn chưa finish làm mất căn cứ dùng chuỗi cũ; bỏ finish muộn/trùng. Không TTL mốc 429, dọn có giới hạn trong hạn 800 ms, không map cục bộ. | SRS đợt 0 §2.2/§4; US-TH-08 AC1/2; plan 0a. QC 2 kiểm gateway/worker, `t0 429 → t6 thành công mất finish → t12 429 = ERROR`, tải chồng, mất ACK, trần, lượt giữ và HTTP thật. | **CHẤP NHẬN** 14/12/2026 — PO/TL. Chỉ đặc tả; chưa chạy CI. |
+
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |

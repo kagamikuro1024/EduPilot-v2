@@ -87,7 +87,7 @@ Trường hợp `503` **không** mở hộp thoại hai lối, không ghi `pii_e
 | Mức | Khi nào | Tiêu đề chuông cho ADMIN |
 | --- | --- | --- |
 | Sắp hết | dùng từ 80 % trần riêng trong ngày | «Quyết định nhanh: đã dùng 80 % lượt hôm nay» |
-| Hết | dùng 100 % trần riêng, hoặc có hai mẫu `429` cách nhau ít nhất 10 phút, không có thành công ở giữa. `429` chưa đủ mẫu thì hỏi model sinh chữ, không báo (Q-TH-18, S03) | «Quyết định nhanh: hết lượt hôm nay» |
+| Hết | Redis xác nhận hết trần riêng, hoặc mẫu `429` hiện tại đủ điều kiện theo `SRS-DOT-0.md` §2.2. `429` chưa xác nhận kéo dài không báo hết; `CheckPublish` theo Structured S19 (Q-TH-18, S03/S21). | «Quyết định nhanh: hết lượt hôm nay» |
 
 - Làm ở đợt 0. Kênh: bộ cảnh báo `decision.Alerter` đang chạy ở worker (đã gửi `DECISION_FAIL_CLOSED`), liên kết tới `/observability`. Không màn mới, không thư.
 - Mỗi mức tối đa một cảnh báo mỗi ngày (giờ Việt Nam), nhờ khoá khử trùng theo ngày và mức. Vượt thẳng từ dưới 80 % lên hết thì chỉ gửi mức «Hết».

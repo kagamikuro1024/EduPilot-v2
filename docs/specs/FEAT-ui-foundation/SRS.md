@@ -273,11 +273,25 @@ Chỗ nào thay được bằng `--ep-focus` / `--ep-shadow-*` trong lúc nâng 
 
 | Khoá | Kho | Nội dung | Ghi chú |
 | --- | --- | --- | --- |
-| `ep:draft:<userId\|anon>:<key>` | localStorage | `{v:1,text,savedAt}` | nháp (US-PU-03 AC18), dọn sau 30 ngày |
+| `ep:draft:<userId\|anon>:<key>`; sau logout, nháp của người đó dùng `ep:draft:<userId>:@<epoch>:<key>` | localStorage | `{v:1,text,savedAt}`; hàng đợi giữ dữ liệu chờ và `savedAt` theo AC13 | Theo AC18 và P-11-312: dọn nháp quá 30 ngày tính từ `savedAt` khi khởi động; gửi thành công thì bỏ phần đã gửi. |
+| `ep:draft-epoch:<userId>` | localStorage; nếu cần lưu bền thay thế, cùng khoá trong IndexedDB `ep-auth-coordination/state` | nonce epoch nháp, không SID hay UID trong giá trị | Đổi epoch khi xác nhận logout. Giữ khi reload, xoay cùng SID, hết hạn tự nhiên hoặc đăng nhập lại cùng người mà chưa logout. Dọn dấu chặn SID không được đưa epoch về mặc định hay mở lại khoá nháp cũ. |
+| `ep:auth-generation`, `ep:auth-cookie-owner` | localStorage | mỗi khoá một nonce; không UID/SID | Tách thế hệ phiên khỏi bằng chứng chủ cookie. Bỏ bằng chứng cũ trước login/nhận lời mời, chỉ lập bằng chứng mới khi xác minh được chủ cookie. |
+| `generation`, `lease` | IndexedDB `ep-auth-coordination/state` | `generation` chỉ chứa nonce hiện tại và nonce đối chiếu nếu cần; `lease` chứa nonce chủ giữ và mốc hết hạn | Dùng khi cần phối hợp qua IndexedDB. Nhả lease đúng chủ hoặc thay lease đã hết hạn. Hạn lease không phải hạn dấu chống hồi phiên. |
+| `ep:logged-out:<băm-SID>`; `ended` | localStorage; sessionStorage hỗ trợ tab; IndexedDB `ep-auth-coordination/state` | dấu chặn chỉ nhận diện bằng `SHA-256(SID)`; nếu băm nằm trong khoá thì giá trị chỉ đánh dấu có mặt; `ended` chỉ giữ các băm đang bị chặn | Không TTL 30 ngày. Chỉ dọn theo điều kiện bên dưới. sessionStorage không thay thế kho bền cho các tab mới. |
 | `ep:ui:sidebar` | localStorage | `"open"\|"collapsed"` | US-PU-04 AC1 |
 | `ep_demo_state` | localStorage | trạng thái mock 1.5 | **chỉ màn mock**, giữ nguyên |
 | `ep_demo_role`, `ep_demo_person`, `ep_demo_course` | cookie | phiên mô phỏng | **chỉ màn mock**; không gửi tới gateway |
 | (token JWT) | **bộ nhớ** (`tokenStore`) | — | **không bao giờ** vào storage / cookie / URL |
+
+**Ranh lưu và dọn L52 (P-11-317).** Chỉ đưa UID vào khoá cần phân biệt theo người, không lặp UID trong giá trị. Không lưu SID thô trong dấu điều phối, kể cả `from`, sessionStorage và IndexedDB. Băm SID không thay quyền xác thực. Không ghi access token, refresh token hay giá trị cookie vào kho điều phối, kho nháp hoặc thông điệp liên tab.
+
+Khi người dùng xác nhận logout, vô hiệu quyền phiên cũ và dọn đúng epoch nháp/hàng đợi của người đó ngay, không chờ mạng hay đụng phiên mới. Giữ bước hỏi Điểm danh theo AC13; huỷ logout thì không đổi epoch hay dọn hàng đợi. Hết hạn phiên tự nhiên giữ nháp hợp lệ, không tự gửi.
+
+Chỉ dọn dấu chống hồi phiên khi **đồng thời**: (1) xác định cookie đã thay **hoặc** phiên cũ không thể dùng lại; (2) callback và tab cũ vẫn bị chặn sau khi dọn. Một phản hồi `204` riêng lẻ không đủ. Không dọn dấu chưa xác nhận vì qua thời gian. Hạn phiên và TTL nháp không thay điều kiện này.
+
+Trước khi gửi login/nhận lời mời dưới `ep-refresh`, xác minh kho bền không còn proof cũ hoặc vô hiệu proof cũ trong kho bền. Không đọc được kho không đồng nghĩa proof vắng. Nếu không làm được cả hai, không gửi POST, giữ phiên và nháp A, không tiêu lời mời. Hiện `InlineNotice`: «Không dùng được bộ nhớ trình duyệt. Hãy kiểm tra quyền lưu dữ liệu của EduPilot rồi thử lại.» Chỉ dùng câu này khi chặn trước gửi, không dùng cho lỗi mạng hoặc sai mật khẩu. Không chặn chỉ vì đầy kho nếu vẫn vô hiệu được proof cũ.
+
+Không lưu được dấu bền thì chỉ bảo đảm chặn trong tab đang chạy, không bảo đảm trên tab độc lập hoặc sau tải lại. Giữ POST logout thường khi chứng minh được chủ cookie và fallback theo P-11-316. Không coi logout offline là đã thu hồi ở máy chủ; khi chưa xác nhận, giữ cảnh báo P-11-316, chỉ thêm chỉ dẫn máy chung nếu không lưu được dấu bền. Không đổi hợp đồng máy chủ, cookie refresh `HttpOnly` hay Q9.
 
 ### 5.4 Kiểu dùng chung (TypeScript; chữ ký ổn định để phase sau dựa vào)
 
