@@ -10,6 +10,8 @@ import s from "./Join.module.css";
 /** Cùng một câu cho mọi nguyên nhân sai mã — không tiết lộ mã có tồn tại hay không (SRS FEAT-course-foundation 3.3). */
 export const BAD_CODE = "Mã không hợp lệ hoặc đã hết hạn. Kiểm tra lại với giảng viên.";
 const FULL = "Lớp đã đủ sĩ số. Hãy báo giảng viên.";
+export const JOIN_CODE_HINT = "Hỏi giảng viên để lấy mã lớp.";
+export const JOIN_CODE_EXAMPLE = "Ví dụ: ABC2345";
 
 type Preview = { name: string; class_code: string; semester: string; teachers: Array<{ full_name: string }>; state: "OPEN" | "REQUIRES_APPROVAL" | "FULL" | "ALREADY_MEMBER" | "PENDING" };
 type Joined = { course_id: string; status: "ACTIVE" | "PENDING"; already_member: boolean };
@@ -125,7 +127,7 @@ export function JoinScreen({ initialCode }: { initialCode?: string }) {
               void look(code);
             }}
           >
-            <Field label="Mã tham gia" error={error && !error.notVerified ? error.text : undefined} helper="7 ký tự, không có 0, O, 1, I, L.">
+            <Field label="Mã tham gia" error={error && !error.notVerified ? error.text : undefined} helper={JOIN_CODE_HINT}>
               {(id, describedBy) => (
                 <Input
                   id={id}
@@ -137,7 +139,7 @@ export function JoinScreen({ initialCode }: { initialCode?: string }) {
                   autoCapitalize="characters"
                   spellCheck={false}
                   inputMode="text"
-                  placeholder="AN7K2MQ"
+                  placeholder={JOIN_CODE_EXAMPLE}
                   onChange={(e) => {
                     setCode(cleanCode(e.target.value));
                     setPreview(null);

@@ -553,6 +553,8 @@ test("join page: ô nhập tự viết hoa và bỏ ký tự cấm, một nút c
   await page.goto("/join");
   await expect(page.getByRole("heading", { name: "Tham gia lớp", level: 1 })).toBeVisible();
   const input = page.getByLabel("Mã tham gia");
+  await expect(input).toHaveAttribute("placeholder", "Ví dụ: ABC2345");
+  await expect(input).toHaveAccessibleDescription("Hỏi giảng viên để lấy mã lớp.");
   await input.fill(" bx 4p9 tw0 ILo1");
   await expect(input).toHaveValue(NEW_CODE);
   await expect(page.locator('main [data-variant="primary"]:visible')).toHaveCount(1);

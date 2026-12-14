@@ -1,9 +1,10 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Check } from "lucide-react";
+import { Check } from "lucide-react";
 import { useState } from "react";
 import { apiClient } from "@/shared/data";
+import { markRedThread } from "@/shared/motion/redThread";
 import { ActionList, ActionRow, Button, ButtonLink } from "@/shared/ui";
 import s from "./Today.module.css";
 import { classLabel, withoutClass } from "./format";
@@ -22,6 +23,21 @@ const CTA: Record<string, string> = {
   GRADING_ERROR: "Mở hàng chờ",
   UNMATCHED_SUBMISSION: "Xem bài chưa khớp",
   APPEAL: "Xem yêu cầu",
+  SESSION_UNMARKED: "Điểm danh",
+  CHECKIN_REVIEW: "Xem lượt cần xem",
+  AI_CONFIRM: "Xem câu trả lời",
+  POST_REPORTED: "Xem bài bị báo cáo",
+  QUESTION_REVIEW: "Duyệt câu hỏi",
+  EXAM_APPEAL: "Xem phúc khảo",
+  EXAM_SIMILARITY: "Xem bài trùng",
+  EXAM_GRADE_ERROR: "Xem bài lỗi",
+  EXAM_PUBLISH_HOLD: "Xem bài thi",
+  GRADE_SCHEME_UNCONFIRMED: "Xem công thức",
+  GUIDANCE_PENDING: "Xem gợi ý chấm",
+  GUIDANCE_STALE: "Xem gợi ý chấm",
+  STUDENT_ATTENTION: "Xem sinh viên",
+  DEAD_LETTER: "Xem việc lỗi",
+  COURSE_TICKETS_STALLED: "Mở hộp thư",
 };
 
 type Group = "urgent" | "today" | "later";
@@ -54,22 +70,27 @@ export function TodayActions({ actions, showClass, canDismiss }: { actions: Toda
   }
   const visible = actions.filter((a) => !gone.has(a.id));
   const groups = GROUPS.map((g) => ({ ...g, items: visible.filter((a) => groupOf(a) === g.key) })).filter((g) => g.items.length > 0);
+  let primary: TodayItem | undefined;
+  for (const g of groups) {
+    primary = g.items.find((a) => a.href && a.kind !== "COURSE_SETUP" && !a.steps);
+    if (primary) break;
+  }
   const toggle = (id: string) => setOpen((o) => (o.has(id) ? new Set([...o].filter((x) => x !== id)) : new Set(o).add(id)));
 
   return (
     <>
       {failed && <p className={s.note} role="status">{failed}</p>}
-      {groups.map((g, gi) => (
+      {groups.map((g) => (
         <section key={g.key} className={s.group} data-group={g.key} aria-labelledby={`today-g-${g.key}`}>
           <h3 id={`today-g-${g.key}`} className={s.groupTitle} aria-label={`${g.label}, ${g.items.length} việc`}>
             {g.label} · {g.items.length}
           </h3>
           <ActionList label={g.label}>
-            {g.items.map((a, ai) => (
+            {g.items.map((a) => (
               <ActionRow
                 key={a.id}
-                tone={a.urgency === "overdue" ? "red" : a.urgency === "high" ? "amber" : "neutral"}
-                href={a.href || undefined}
+                tone={g.key !== "urgent" ? "neutral" : a.urgency === "overdue" ? "red" : a.urgency === "high" ? "amber" : "neutral"}
+                href={a === primary ? undefined : a.href || undefined}
                 redThread={!a.steps}
                 data={{ "data-kind": a.kind }}
                 title={showClass ? a.title : withoutClass(a.title, a.course)}
@@ -99,21 +120,13 @@ export function TodayActions({ actions, showClass, canDismiss }: { actions: Toda
                   </ol>
                 )}
                 meta={showClass ? classLabel(a.course) : undefined}
-                action={(!a.steps || canDismiss) && (
-                  <span className={s.rowActions}>
-                    {a.href && !a.steps && (
-                      // một nút đỏ duy nhất: việc đầu của nhóm đầu; các việc còn lại là ghost có mũi tên (US-UX91-10 AC2)
-                      <ButtonLink href={a.href} size="sm" variant={gi === 0 && ai === 0 ? "primary" : "ghost"} iconEnd={gi === 0 && ai === 0 ? undefined : <ArrowRight aria-hidden />}>
-                        {CTA[a.kind] ?? "Mở"}
-                      </ButtonLink>
-                    )}
-                    {a.steps && canDismiss && (
-                      <Button size="sm" variant="ghost" onClick={() => void dismiss(a)}>
-                        Bỏ qua
-                      </Button>
-                    )}
-                  </span>
-                )}
+                action={a === primary && a.href ? (
+                  <ButtonLink href={a.href} size="sm" variant="primary" onClick={(e) => markRedThread(e.currentTarget)}>
+                    {CTA[a.kind] ?? "Xem"}
+                  </ButtonLink>
+                ) : a.steps && canDismiss ? (
+                  <Button size="sm" variant="ghost" onClick={() => void dismiss(a)}>Bỏ qua</Button>
+                ) : undefined}
               />
             ))}
           </ActionList>

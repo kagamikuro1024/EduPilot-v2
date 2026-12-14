@@ -464,7 +464,8 @@ async function staffToday(page: Page) {
       { id: "a1", kind: "COURSE_SETUP", title: "Thiết lập lớp mới · 761987", reason: "Xong 1/4 bước.", urgency: "high", href: "/class/settings", course, steps: [] },
       { id: "a2", kind: "JOIN_REQUESTS", title: "3 yêu cầu vào lớp", reason: "Sinh viên chờ duyệt.", urgency: "normal", href: "/class/members", course },
     ],
-    attention: [],
+    attention: [{ student: { id: "00000000-0000-7000-8000-00000000b001", full_name: "Sinh viên cần chú ý" }, course, reason: "Vắng 3 buổi" }],
+    attention_total: 1,
     upcoming: [{ at: "2026-10-15T02:00:00Z", title: "Buổi 10 · An ninh mạng", place: "P.302", course }],
   };
   for (const url of ["**/api/v1/me/today**", "**/api/v1/courses/*/today**"]) await page.route(url, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: okCors, body: JSON.stringify(body) }));
@@ -473,7 +474,7 @@ async function staffToday(page: Page) {
 test.describe("staff home", () => {
   for (const role of STAFF_ROLES) {
     for (const w of [1440, 1024]) {
-      test(`/ ${role} @${w}: nhóm việc (h3) | panel phụ «Sắp tới», NEST/TITLE/WALL = 0, STRONG ≤ 1, không ô số liệu`, async ({ page, context }, info) => {
+      test(`/ ${role} @${w}: nhóm việc (h3) | hai phần ở cột phụ, NEST/TITLE/WALL = 0, STRONG ≤ 1, không ô số liệu`, async ({ page, context }, info) => {
         test.skip(info.project.name !== "desktop", "đo cả hai bề rộng trong một ca");
         await asDemo(context, role);
         await staffToday(page);
@@ -481,7 +482,18 @@ test.describe("staff home", () => {
         await page.goto("/");
         await page.getByRole("heading", { name: "Sắp tới", level: 3 }).waitFor();
         const v = await violations(page);
-        expect(v).toMatchObject({ nest: 0, title: 0, wall: 0, strongNested: 0, panels: 2 }); // P-107-6 (a): danh sách việc | một panel phụ gộp «Lớp cần chú ý» + «Sắp tới»
+        expect(v).toMatchObject({ nest: 0, title: 0, wall: 0, strongNested: 0, panels: 1 }); // S09-10, P-11-314
+        const side = page.locator("main [data-part=today-aside]");
+        await expect(side.getByRole("heading", { level: 3 })).toHaveText(["Lớp cần chú ý", "Sắp tới"]);
+        const aside = (await side.boundingBox())!;
+        const panel = (await page.locator("main [data-ep-panel]").boundingBox())!;
+        if (w >= 1100) {
+          expect(aside.x).toBeGreaterThanOrEqual(panel.x + panel.width);
+          expect(Math.abs(aside.y - panel.y)).toBeLessThanOrEqual(1);
+        } else {
+          expect(aside.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+          expect(Math.abs(aside.x - panel.x)).toBeLessThanOrEqual(1);
+        }
         expect(v.strongMax).toBeLessThanOrEqual(1);
         expect(v.h2).toEqual([]); // US-UX91-10 AC3: khối "Việc cần xử lý" trùng tiêu đề trang đã bỏ; mục phụ là PanelSection (h3)
         expect(await page.locator("main [data-part=kpi]").count()).toBe(0);

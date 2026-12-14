@@ -63,6 +63,8 @@ test("student today: chưa vào lớp ⇒ ô nhập mã ngay trên trang; nhập
   await expect(page.getByRole("heading", { name: /^Chào / })).toBeVisible();
   const input = page.getByLabel("Mã tham gia lớp");
   await expect(input).toBeVisible();
+  await expect(input).toHaveAttribute("placeholder", "Ví dụ: ABC2345");
+  await expect(input).toHaveAccessibleDescription("Hỏi giảng viên để lấy mã lớp.");
   await expect(page.getByRole("button", { name: "Tiếp tục" })).toBeDisabled();
   await input.fill("an7 k2mq");
   await expect(page.getByRole("button", { name: "Tiếp tục" })).toBeEnabled();
@@ -214,10 +216,45 @@ test("staff today: việc chia nhóm Gấp / Hôm nay / Khi rảnh có nhãn ch�
   expect(await main(page).locator("li[data-kind]").evaluateAll((els) => els.map((e) => e.getAttribute("data-kind")))).toEqual(["GRADING_ERROR", "GRADING_REVIEW", "PUBLISH_PENDING", "EXAM_SIMILARITY", "UNMATCHED_SUBMISSION"]);
   await expect(main(page).locator('a[data-variant="primary"]')).toHaveCount(1);
   await expect(main(page).locator('li[data-kind="GRADING_ERROR"] a[data-variant="primary"]')).toBeVisible(); // việc đầu của nhóm đầu
-  await expect(main(page).locator('li[data-kind="GRADING_REVIEW"] a[data-variant="ghost"] svg')).toHaveCount(1); // ghost + mũi tên
+  const next = main(page).locator('li[data-kind="GRADING_REVIEW"]');
+  await expect(next.getByRole("link")).toHaveCount(1);
+  await expect(next.getByRole("link")).toHaveAttribute("href", "/grading");
+  await expect(next).toContainText("›");
   expect((await main(page).locator("li[data-kind]").allInnerTexts()).join(" ")).not.toContain("761988"); // một lớp đang chọn: không lặp mã lớp (chữ máy chủ vẫn mang mã)
   await expect(main(page).getByRole("heading", { name: "Việc cần xử lý", exact: true })).toHaveCount(0); // khối trùng tiêu đề trang đã bỏ
 });
+
+for (const role of ["TEACHER", "TA", "ADMIN"] as const) {
+  test(`${role} S09-7: bỏ qua hàng không đích và thiết lập trước CTA; việc sau chỉ có một link`, async ({ page }) => {
+    const invalid = [
+      item("DEAD_LETTER", "Không có đích", "", { urgency: "overdue" }),
+      item("COURSE_SETUP", "Thiết lập lớp mới", "", { urgency: "high", steps: [], href: "/class/settings", course: c1 }),
+    ];
+    const openCourse = role === "ADMIN" ? [] : [mine(C1, "761988", role)];
+    const useful = [
+      item("SESSION_UNMARKED", "Điểm danh lớp", "", { urgency: "high", href: "/attendance" }),
+      item("JOIN_REQUEST", "Duyệt thành viên", "", { href: "/class/members" }),
+    ];
+    await open(page, role, openCourse, () => staff([...invalid, ...useful]));
+    const urgent = main(page).getByRole("list", { name: "Gấp" });
+    await expect(urgent.locator("li")).toHaveCount(3);
+    const cta = main(page).locator('[data-variant="primary"]');
+    await expect(cta).toHaveCount(1);
+    await expect(cta).toHaveText("Điểm danh");
+    await expect(cta).toHaveAttribute("href", "/attendance");
+    await expect(urgent.locator('li[data-kind="DEAD_LETTER"]').getByRole("link")).toHaveCount(0);
+    await expect(urgent.locator('li[data-kind="COURSE_SETUP"]').getByRole("link")).toHaveAttribute("href", "/class/settings");
+    const later = main(page).locator('li[data-kind="JOIN_REQUEST"]');
+    await expect(later.getByRole("link")).toHaveCount(1);
+    await expect(later.getByRole("link")).toHaveAttribute("href", "/class/members");
+    await expect(later).toContainText("›");
+    expect(await main(page).locator("[data-ep-action-dot]").count()).toBe(3);
+
+    await open(page, role, openCourse, () => staff(invalid));
+    await expect(urgent.locator("li")).toHaveCount(2);
+    await expect(main(page).locator('[data-variant="primary"]')).toHaveCount(0);
+  });
+}
 
 test("staff today: nhóm rỗng không hiện; chỉ việc thường ⇒ chỉ nhóm Hôm nay", async ({ page }) => {
   await open(page, "TEACHER", [mine(C1, "761988", "TEACHER")], () => staff([item("PUBLISH_PENDING", "Công bố điểm", "x", { course: c1, href: "/grading" })]));
@@ -280,10 +317,14 @@ test("staff today: 'Thiết lập lớp mới' mở 4 bước tại chỗ, Bỏ 
   expect(st.dismiss).toEqual([`/api/v1/courses/${C1}/setup/dismiss`]);
 });
 
-test("staff today: TA không có nút Bỏ qua; 0 việc ⇒ 'Không có việc cần xử lý hôm nay.'", async ({ page }) => {
+test("staff today: TA không có nút Bỏ qua; 0 việc ⇒ chỉ tiêu đề", async ({ page }) => {
+  const response = page.waitForResponse((r) => /\/api\/v1\/(?:me|courses\/[^/]+)\/today(?:\?|$)/.test(r.url()) && r.ok());
   await open(page, "TA", [mine(C1, "761988", "TA")], () => staff([]));
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Không có việc cần xử lý hôm nay.");
-  await expect(page.getByText("Bạn đã xử lý hết việc")).toBeVisible();
+  expect(await (await response).json()).toMatchObject({ actions: [] });
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Không có việc cần xử lý hôm nay");
+  await expect(main(page).locator("[data-ep-panel]")).toHaveCount(0);
+  await expect(main(page).getByText("Bạn đã xử lý hết việc")).toHaveCount(0);
+  await expect(main(page).getByRole("button", { name: "Bỏ qua" })).toHaveCount(0);
 });
 
 test("admin today: việc của hệ thống, không có lớp", async ({ page }) => {
@@ -295,8 +336,30 @@ test("admin today: việc của hệ thống, không có lớp", async ({ page }
   );
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("2 việc cần xử lý hôm nay");
   await expect(page.getByText("Nhà cung cấp AI đang lỗi")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Gán giảng viên", exact: true })).toHaveAttribute("href", "/admin/courses");
+  const row = main(page).locator('li[data-kind="COURSE_NO_TEACHER"]');
+  await expect(row.getByRole("link", { name: "Lớp 761999 chưa có giảng viên", exact: true })).toHaveAttribute("href", "/admin/courses");
+  await expect(row.getByRole("link")).toHaveCount(1);
   expect(st.calls).toEqual(["/me/today"]);
+});
+
+test("admin today: GET rỗng thành công chỉ hiện tiêu đề, không khung hay meta", async ({ page }) => {
+  const response = page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/me/today" && r.ok());
+  await open(page, "ADMIN", [], () => ({ count: 0, actions: [] }));
+  expect(await (await response).json()).toEqual({ count: 0, actions: [] });
+  await expect(main(page)).toHaveText("Không có việc cần xử lý hôm nay");
+  await expect(main(page).locator("[data-ep-panel]")).toHaveCount(0);
+});
+
+test("staff today: 0 việc không có panel rỗng nhưng giữ lịch và chú ý", async ({ page }) => {
+  await open(page, "TEACHER", [mine(C1, "761988", "TEACHER")], () => staff([], {
+    attention: [{ student: { id: "sv-a", full_name: "Sinh viên A" }, reason: "Vắng 3 buổi", course: c1 }],
+    attention_total: 1,
+    upcoming: [{ at: "2026-10-29T02:00:00Z", title: "Buổi 10", place: "P.302", course: c1 }],
+  }));
+  await expect(main(page).getByRole("heading", { level: 1 })).toHaveText("Không có việc cần xử lý hôm nay");
+  await expect(main(page).locator("[data-ep-panel]")).toHaveCount(0);
+  await expect(main(page).getByRole("heading", { name: "Lớp cần chú ý" })).toBeVisible();
+  await expect(main(page).getByRole("heading", { name: "Sắp tới" })).toBeVisible();
 });
 
 test("admin today: tin lỗi hẳn ⇒ một việc không đường dẫn, không nút, chỉ chủ đề và số lượng (P-11-122)", async ({ page }) => {
@@ -322,7 +385,8 @@ test("today errors: lỗi chuẩn đúng chuỗi, Thử lại gọi lại đúng
   const before = st2.calls.length;
   st2.fail = false;
   await page.getByRole("button", { name: "Thử lại" }).click();
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Không có việc cần xử lý hôm nay.");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Không có việc cần xử lý hôm nay");
+  await expect(main(page).locator("[data-ep-panel]")).toHaveCount(0);
   expect(st2.calls.length - before).toBe(1);
 });
 
@@ -380,7 +444,8 @@ test("staff attention block: liệt kê sinh viên + lý do ngắn + Xem tất c
 
 test("staff attention block: không có AT_RISK thì không hiện khối", async ({ page }) => {
   await open(page, "TEACHER", [mine(C1, "761988", "TEACHER")], () => staff([]));
-  await expect(main(page).getByText("Bạn đã xử lý hết việc")).toBeVisible();
+  await expect(main(page).getByRole("heading", { name: "Không có việc cần xử lý hôm nay", exact: true })).toBeVisible();
+  await expect(main(page).getByText("Bạn đã xử lý hết việc")).toHaveCount(0);
   await expect(main(page).getByRole("heading", { name: "Lớp cần chú ý" })).toHaveCount(0);
 });
 

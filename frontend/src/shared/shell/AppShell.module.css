@@ -21,8 +21,8 @@
 .collapsed .brand { justify-content: center; padding: 0; }
 
 .nav { flex: 1; overflow-y: auto; padding: var(--ep-space-2) 0 var(--ep-space-4); }
-.group + .group { margin-top: var(--ep-space-3); }
-.groupLabel { padding: var(--ep-space-2) var(--ep-space-5) var(--ep-space-1); font-size: var(--ep-text-meta); font-weight: 500; color: var(--ep-ink-3); }
+.group + .group { margin-top: var(--ep-space-4); }
+.groupLabel { padding: 0 var(--ep-space-5) var(--ep-space-1); font-size: var(--ep-text-meta); font-weight: 500; color: var(--ep-ink-3); }
 
 .navItem {
   position: relative;
@@ -186,7 +186,7 @@
   .courseBtn { min-height: 44px; min-width: 0; max-width: 100%; }
   /* mã lớp dài (≤ 20 ký tự) co lại bằng dấu … thay vì đẩy cụm tìm / chuông / hồ sơ ra ngoài khung (DEF-R1.5-02) */
   .topbar > :has(.courseBtn) { min-width: 0; flex: 1; } /* nút chọn lớp giãn hết phần trống: tên lớp chỉ cắt khi thật sự hết chỗ (M1) */
-  .courseCode { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+  .courseCode, .scope { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .topEnd { flex: none; }
   .courseCurrent { display: block; padding: var(--ep-space-2) var(--ep-space-3) var(--ep-space-1); font-size: var(--ep-text-label); font-weight: 600; line-height: 1.4; color: var(--ep-ink); overflow-wrap: anywhere; }
   .search { width: 44px; height: 44px; }
@@ -198,7 +198,7 @@
     inset: auto 0 0 0;
     z-index: var(--ep-z-topbar);
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     padding: 0 env(safe-area-inset-right, 0px) env(safe-area-inset-bottom) env(safe-area-inset-left, 0px);
     background: var(--ep-surface);
     border-top: 1px solid var(--ep-rule);
@@ -206,7 +206,7 @@
   .bottomItem { position: relative; display: grid; justify-items: center; align-content: center; gap: 2px; min-height: 56px; padding: var(--ep-space-1) 0; border: 0; background: transparent; color: var(--ep-ink-2); font-size: var(--ep-text-meta); font-weight: 500; line-height: 1.2; }
   .bottomItem svg { width: 20px; height: 20px; stroke-width: 1.8; }
   /* DEF-R10.8-07 + M21 hồi quy: KHÔNG cắt nhãn; nhãn xuống 2 dòng khi chữ lớn — thanh cao thêm là đúng, dock đặt theo --ep-bottom-h (đo thật) */
-  .bottomLabel { max-width: 100%; }
+  .bottomLabel { max-width: 100%; overflow-wrap: anywhere; }
   .bottomIcon { position: relative; }
   .bottomBadge { position: absolute; top: -4px; right: -10px; min-width: 16px; height: 16px; padding: 0 4px; border-radius: var(--ep-radius-pill); background: var(--ep-red); color: var(--ep-surface); font-size: var(--ep-text-meta); font-weight: 600; line-height: 16px; text-align: center; }
   .bottomActive { color: var(--ep-ink); background: var(--ep-surface-strong); }

@@ -1,42 +1,40 @@
 "use client";
 
-import { useEffect } from "react";
-import { resetDemo } from "@/shared/state/demo";
-import { Page, PageHeader } from "@/shared/ui";
+import { usePathname } from "next/navigation";
+import { startTransition, useEffect } from "react";
+import { Button, ButtonLink, Page, PageHeader, Toolbar } from "@/shared/ui";
 
-const HEAL_KEY = "ep_auto_heal";
-
-// FR-X16 (00-AC13): route ném lỗi thì dừng ở màn tiếng Việt này; `Thử lại` dựng lại đúng route vừa lỗi.
-// Lỗi thường do dữ liệu giả lập trong localStorage hỏng: tự xoá khoá hỏng và chạy tiếp một lần (không lặp vô hạn);
-// nếu vẫn lỗi, màn này có `Đặt lại dữ liệu demo` để thoát mà không cần DevTools (00-1).
 export default function AppError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const pathname = usePathname();
   useEffect(() => {
+    const key = `ep:auto-heal:${pathname}`;
     try {
-      const last = Number(sessionStorage.getItem(HEAL_KEY) ?? 0);
-      if (Date.now() - last < 10_000) return;
-      sessionStorage.setItem(HEAL_KEY, String(Date.now()));
-      resetDemo();
-      reset();
+      if (sessionStorage.getItem(key) !== "1") {
+        sessionStorage.setItem(key, "1");
+        startTransition(reset);
+      }
     } catch {
-      /* không có sessionStorage: chỉ hiện màn lỗi */
+      // Không ghi được dấu thì không tự thử, tránh lặp.
     }
-  }, [reset]);
+    return () => {
+      // Chờ commit: React có thể gắn lại màn lỗi ngay khi thử lại thất bại.
+      queueMicrotask(() => {
+        if (location.pathname === pathname &&
+          document.querySelector(`[data-ep-route-error="${CSS.escape(pathname)}"]`)) return;
+        try { sessionStorage.removeItem(key); } catch { /* sessionStorage có thể bị chặn */ }
+      });
+    };
+  }, [pathname, reset]);
 
   return (
     <Page kind="read">
-      <PageHeader
-        title="Trang này gặp sự cố"
-        primary={{ label: "Thử lại", onClick: reset }}
-        secondary={[
-          {
-            label: "Đặt lại dữ liệu demo",
-            onClick: () => {
-              resetDemo();
-              reset();
-            } },
-          { label: "Về Hôm nay", href: "/" },
-        ]}
-      />
+      <PageHeader title="Trang này gặp sự cố" />
+      <div data-ep-route-error={pathname}>
+        <Toolbar>
+          <Button variant="primary" onClick={() => startTransition(reset)}>Thử lại</Button>
+          <ButtonLink href="/">Về Hôm nay</ButtonLink>
+        </Toolbar>
+      </div>
     </Page>
   );
 }
