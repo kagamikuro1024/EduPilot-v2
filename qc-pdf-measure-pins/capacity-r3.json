@@ -1,0 +1,16 @@
+{
+  "bases": [
+    {"name":"browser","ref":"mcr.microsoft.com/playwright@sha256:bc6ab0d6d44ff4826e4cb8c1e6d801e185bfc42bb0753f8e2a30efc70db054c7","id":"sha256:2c1f4e0fd6450f43ddb46d60c2a6df30855a8588e165b1f2559fb0eda8d7ff35"},
+    {"name":"docling","ref":"ghcr.io/docling-project/docling-serve-cpu@sha256:4ba36cb322283e3851d2a6c5f347dd1cc515d7afb8ea5cc1577da8b5bfe2fea7","id":"sha256:9d779d1e22c12930a8496201338410226f12fc40fcc3ec2b053b820b656b46ad"},
+    {"name":"go","ref":"registry-1.docker.io/library/golang@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8","id":"sha256:6902aa6f9c1ed2f90e85d0ce2d9e5d4f0e50de1d47dc7a3b4f1c2bcb2d5f0f03"},
+    {"name":"node","ref":"node@sha256:f20c179292581ef2924be1cd1ccbde34a37d485fe5fa4abeca0cb703c3b20b53","id":"sha256:6d148c640b1e614c0f92fe98d9177a790d0caeaa0536de03b86873249fe1eb55"},
+    {"name":"static","ref":"gcr.io/distroless/static-debian12@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d","id":"sha256:12aa113e298cbae388b298c0dc163fa1547beba948153b23eb9094e16a07a770"}
+  ],
+  "images": [
+    {"name":"gateway","revision":"28d8b5d5aec708668002d114253e6cb75a09eb4a","context_sha256":"76fa1f978fa959920b070437b54097ce22f193bb4c4bb16a4bcb782f137ebc10","dockerfile_sha256":"cb0e827a5967543e1a53dc2eb4c0b130b5caff5a58ca3f323b93f9362e1f190f"},
+    {"name":"worker","revision":"5da4f50ac997a00e9b71bfd609305b38ec200186","context_sha256":"c22345627092e918ecb39c41dc032b2d84d27c02625a707eef4ee58aa2dca199","dockerfile_sha256":"cb0e827a5967543e1a53dc2eb4c0b130b5caff5a58ca3f323b93f9362e1f190f"},
+    {"name":"fe","revision":"21581de814ebfbd8bb9df28a80d0e6d862f46b6c","context_sha256":"eb438ba2c556a5b1a43576b3e8e153ec033eaaedff2ab25ccd20681d26c1a47d","build_id":"JIZRzjRR-1VFmCzQgTUD-","build_id_member":"app/frontend/.next/BUILD_ID"},
+    {"name":"browser","revision":"92b73b0c8f7cee6c173806ac93cc6ed0194e9156","context_sha256":"7c0857844861af19c39ca14d5765bc7ec6924cad0a190053f4bcce725fcf38a8","dockerfile_sha256":"79c8448c27de8ad4d7729dd6d377bb7c8b0c0345ed89beb651163b69c4799e20"},
+    {"name":"docling","revision":"28d8b5d5aec708668002d114253e6cb75a09eb4a","context_sha256":"bad2e5bb309e5f18cf02e86100e176d7c199d17cb2a1323957526c4b41485129","dockerfile_sha256":"d12a55848c6663b84656a379e5591907881c60d2f15b5a2f363e4d7dfb965432"}
+  ]
+}
