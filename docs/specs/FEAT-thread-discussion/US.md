@@ -332,8 +332,8 @@ Kiểm: `node scripts/seed.mjs` hai lần; `$PW threads-discussion.spec.ts`; bá
 Truy vết: PRD M1, M2; F4; D60; thiết kế D2 mục 6. Chi tiết: `SRS-DOT-0.md` mục 2.
 
 ### Tiêu chí nghiệm thu
-- AC1 (hết lượt vẫn đăng). Khi Jev hết trần riêng hoặc có ít nhất hai mẫu `429` cách nhau 10 phút trở lên, không có thành công ở giữa, bài luật cho qua vẫn đăng mà không gọi mô hình sinh chữ để kiểm bài. `5xx` hoặc im lặng không xác nhận hay ngắt chuỗi. Bài luật chặn vẫn bị chặn (S03).
-- AC2 (lỗi thật). Given Jev quá giờ, `5xx`, mất kết nối hoặc `429` lẻ When đăng Then mô hình sinh chữ quyết thay, tối đa 6 giây.
+- AC1 (hết lượt vẫn đăng). Jev hết trần riêng đã được xác nhận hoặc lượt `429` hiện tại cách mốc đã ghi ít nhất 10 phút: bài luật cho qua vẫn đăng mà không gọi mô hình sinh chữ để kiểm bài. Redis chia sẻ mốc giữa mọi caller của cùng provider/model. Thành công xoá mốc; `5xx` đã ghi nhận hoặc không gọi thì không thêm hay xoá mốc. Lượt quá hạn chưa có `finish` làm mất căn cứ dùng mốc cũ. Bài luật chặn vẫn bị chặn (S03/S21, SRS đợt 0 §2.2).
+- AC2 (lỗi thật). Jev quá giờ, `5xx`, mất kết nối, `429` chưa xác nhận kéo dài hoặc không xác nhận được `begin`: `CheckPublish` dùng Structured theo S19, tối đa một lần thực gửi trong hạn 6 giây. Không xác nhận được `begin` thì không gửi HTTP tới Jev và không coi là hết trần (S21).
 - AC3 (nhánh lỗi: cả hai lỗi). Given Jev và mô hình sinh chữ đều lỗi When đăng Then không đăng, «Chưa đăng được, thử lại sau.», chữ giữ nguyên, không báo là câu hỏi riêng tư, không ghi `pii_events`; bấm `Đăng` lại không tạo hai bài.
 - AC4 (hết trần hệ thống). Given cần hỏi mô hình sinh chữ nhưng hệ thống đã hết lượt Then chỉ dùng luật và vẫn đăng.
 - AC5 (cảnh báo). Given lượt Jev chạm 80 %, rồi 100 % trần Then mỗi ADMIN nhận đúng một chuông cho mỗi mức trong ngày; nhảy thẳng lên hết thì chỉ một chuông «hết»; nội dung chỉ có số lượt. Không gửi cho giảng viên, sinh viên.

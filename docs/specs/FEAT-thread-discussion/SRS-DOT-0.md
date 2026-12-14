@@ -38,15 +38,22 @@ Hàm dự phòng của người gọi nhận thêm `Cause`, và `Cascade` trả 
 - Hai cổng còn lại (`INJECTION_FLAG`, `CHAT_ROUTING`) bỏ qua `Cause`: hành vi không đổi, có test.
 - `QUOTA` không tính vào tỷ lệ của cảnh báo `DECISION_FAIL_CLOSED`.
 
-### 2.2 «429 kéo dài» (S03)
+### 2.2 «429 kéo dài» (S03, S21)
 
-| Tín hiệu | Xử lý |
+**Một trạng thái Redis cho mỗi cặp provider/model Jev thật.** Mọi caller dùng chung, kể cả gateway và worker. Không dùng map cục bộ. Giữ ngân sách 800 ms hiện có.
+
+**Trước khi gửi (`begin`).** Sau che dữ liệu, kiểm ngân sách, lấy permit và qua breaker, ngay trước HTTP, ghi `begin` có ID riêng và deadline của lượt. Redis kiểm trần riêng, cấp lượt và ghi pending trong cùng thao tác nguyên tử. Không qua bước trước gửi hoặc Redis xác nhận đã hết trần: không tăng đếm; hết trần xác nhận thì trả `QUOTA`. Không xác nhận được `begin`, kể cả mất ACK sau khi Redis có thể đã cấp lượt: 0 HTTP tới Jev, trả `ERROR`, không suy thành `QUOTA`. Phân biệt lượt Redis đã giữ với HTTP thực gửi. `CheckPublish` vẫn đi Structured theo S19, không coi lỗi `begin` là `ErrDailyCap`.
+
+**Khi có kết quả (`finish`).** Redis xử lý nguyên tử theo thứ tự Redis nhận thao tác, không theo thứ tự gửi HTTP. Chỉ kết thúc `begin` hợp lệ còn hạn, đúng ID, một lần. Pending còn hạn không chặn xét mẫu hiện tại và không tự tính là lỗi. Nếu `begin` quá hạn mà không có `finish` đã ghi nhận, bỏ chuỗi `429` nghi vấn trước khi xét mẫu mới. Bỏ qua `finish` muộn hoặc trùng. Dọn pending theo lô có giới hạn, không kéo dài deadline 800 ms. Không TTL cho mốc `429`.
+
+| Kết quả | Xử lý |
 | --- | --- |
-| `429` đầu tiên | Lưu giờ mẫu đầu ở Redis; lượt này là `ERROR`. |
-| `429` tiếp theo | Giữ mốc đầu và ghi mốc mẫu mới. Chỉ trả `QUOTA` khi hai mẫu cách nhau ít nhất 10 phút, không có lời gọi thành công ở giữa. Giữ chuỗi qua mốc 60 phút; không đặt hạn cố định từ mẫu đầu. |
-| Lời gọi Jev thành công | Xoá chuỗi. Vẫn gọi Jev khi đã xác nhận «429 kéo dài» để phát hiện hồi phục. |
-| `5xx` hoặc không có lời gọi | Không thêm mẫu, không xác nhận và không xoá chuỗi. Lượt `5xx` vẫn là `ERROR`. |
-| Redis lỗi | Không suy ra trạng thái từ đồng hồ; xử lý `429` như lỗi lẻ. |
+| `429` hiện tại, chưa có mốc hoặc chưa đủ 10 phút | Lập mốc nếu chưa có; giữ mốc đầu nếu đã có. Lượt hiện tại là `ERROR`. |
+| `429` hiện tại cách mốc ít nhất 10 phút | Trả `QUOTA` cho lượt hiện tại nếu Redis xác nhận, không gán `QUOTA` cho lượt khác. Mốc tiếp tục tồn tại qua phút 60. |
+| Jev thành công | Xoá mốc. Vẫn gọi Jev khi chuỗi đã đủ điều kiện `QUOTA` để phát hiện hồi phục. |
+| `5xx` đã ghi nhận | Không thêm, không xoá mốc; `ERROR`. |
+| Không có lần gọi, không có pending quá hạn | Không thêm, không xoá mốc. |
+| Không xác nhận được `finish` của `429` | `ERROR`; không dùng đồng hồ hoặc trạng thái cục bộ để suy `QUOTA`. |
 
 ### 2.3 Đăng bài ở Threads: bảy tình huống
 
@@ -217,7 +224,7 @@ Không màn mới. Ba chỗ đổi:
 | --- | --- |
 | `TestPostGateFallbackMatrix` | Bảy dòng §2.3; spy hai đích, đếm lần thực gửi. Đích đầu `429`, `5xx`, lỗi mạng hoặc JSON sai: tổng một lần, đích hai không nhận; 503 giữ chữ, không lưu, không `pii_events`. Đích đầu hở trước khi gửi: chỉ đích còn dùng được nhận một lần. `ErrDailyCap` trước gửi: 0 lần, về luật. Kiểm lại bản che là lượt mới; thêm đối chứng `CLASSIFY` khác vẫn retry/chuyển đích. |
 | `TestCascadeCause` | bốn nguyên nhân; hai cổng kia không đổi kết quả |
-| `TestDecisionSustained429` | `429` ở phút 0, 10, 59, 61; một mẫu rồi im lặng hoặc có `5xx`; thành công ngắt chuỗi; Redis lỗi (S03) |
+| `TestDecisionSustained429` | Giữ phút 0, 10, 59, 61, im lặng không có pending quá hạn, `5xx` và hồi phục. S21: hai caller gateway/worker cùng provider/model; `t0 429 → t6 Jev thành công nhưng mất finish → t12 429` phải `ERROR`; tải chồng liên tục có pending còn hạn vẫn xác nhận được chuỗi. Thử finish muộn/trùng và thứ tự Redis. Phân biệt Redis từ chối vì hết trần, mất ACK begin sau khi đã giữ lượt, và Redis không xác nhận trước gửi; đếm riêng lượt giữ và HTTP Jev tại provider. `CheckPublish` lỗi begin vẫn đi Structured S19, không dùng nhánh chỉ luật vì lỗi Redis. |
 | `TestDecisionQuotaAlert` | 79 %, 80 %, 100 %, nhảy thẳng, chạy lại, sang ngày, đổi trần giữa ngày |
 | `TestDecideLaneNearRealtime` | làn ghi ở `llm_audit`; chat không phải chờ |
 | `TestThreadScopeGate` | Giữ ca không có tài liệu, các biên `0,36`/`0,52`/`0,25`, cổng tắt/lỗi/quá 800 ms/hết lượt và ngoại lệ sáng tác. Giữ vai và trường đã che, không tác giả hay `duong`. Cosine `0,38` + `pham_vi` hợp lệ `0,50` (`FAST`) qua; cosine `0,38` với `UNSURE` thật hoặc không có kết quả dùng được: tách hai ca, cả hai theo sàn cũ và chặn. Kiểm có/không vectơ, không sinh chữ khi chặn (S06/S20). |

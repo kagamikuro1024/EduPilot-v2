@@ -30,7 +30,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 
 | Đợt | Story | Cỡ | Nội dung | Giao được gì |
 | --- | --- | --- | --- | --- |
-| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt (S03), cảnh báo ADMIN, câu AI đầu qua cổng phạm vi, không sáng tác (L33). K1 và K9 đã xong; áp S06 ở SRS đợt 0 §2.5. | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
+| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, hạn lượt Jev và `begin`/`finish` Redis (S03/S21), cảnh báo ADMIN, câu AI đầu qua cổng phạm vi, không sáng tác (L33). K1 và K9 đã xong; áp S06 ở SRS đợt 0 §2.5. | Jev hết lượt xác nhận thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
 | **0b** | US-TH-09 (C) | L | đếm từng lần thực gửi, giữ nhóm của người đăng ở Threads (S01–S02), câu báo hết lượt | trần cứng, giảng viên vẫn dùng được |
 | **0c** | US-TH-09 (C), AC4, AC9, AC10 | M | hoãn việc ở bốn hàng; hoàn attempt chấm bài; job và outbox dời cùng giao dịch (S04) | hết lượt không làm hỏng việc chấm, nạp tài liệu |
 | 1a | US-TH-01a | L | migration cho **cả** sprint, thứ tự khoá (TLR-1), đọc theo nhánh; sửa B-3, B-4 | đọc được theo nhánh, dữ liệu cũ nguyên vẹn |
@@ -91,7 +91,7 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 
 | Nhóm | Ca bắt buộc | Đợt |
 | --- | --- | --- |
-| Hết lượt Jev | bảy dòng của `SRS-DOT-0.md` 2.3 × đăng, sửa, bình luận; mẫu `429` ở phút 0, 10, 59, 61; một mẫu rồi im lặng, có `5xx`, hồi phục; hai mức cảnh báo, không trùng trong ngày (S03) | 0a |
+| Hết lượt Jev | Giữ bảy dòng §2.3 × đăng, sửa, bình luận; `429` phút 0, 10, 59, 61, im lặng, `5xx`, hồi phục và hai mức cảnh báo không trùng ngày. S21: gateway/worker dùng chung trạng thái, thành công mất `finish`, tải chồng, finish muộn/trùng, mất ACK `begin`, trần nguyên tử. Đếm lượt Redis giữ riêng với HTTP thực gửi; kiểm `CheckPublish` vẫn theo S19. | 0a |
 | Phạm vi câu AI đầu | lạc đề, đúng bài không dấu, câu nhét từ khoá môn; không kết quả; hai biên cosine 0,36/0,52 và biên `pham_vi` 0,25; tắt/lỗi giữ đường cũ trừ luật sáng tác; đếm riêng lúc đăng và worker có/không có vectơ (S06) | 0a |
 | Sáng tác trên Threads (L33) | thơ, truyện, đóng vai về chủ đề của môn; câu học tập gần giống; câu ghép; so kết quả với chat | 0 |
 | Trần hệ thống | ba nhóm, song song, thử lại, 1 lượt/2 lô, probe decision khi đã đầy; SV/GV dùng cùng worker; Redis hỏng, khủng hoảng, sang ngày, tắt bằng 0 (S01–S02) | 0b |
