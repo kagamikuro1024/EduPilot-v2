@@ -91,7 +91,7 @@ def main():
     flags = {'GITHUB_ACTIONS':'true', 'GITHUB_EVENT_NAME':'push', 'GITHUB_REPOSITORY':'kagamikuro1024/EduPilot-v2',
              'RUNNER_ENVIRONMENT':'github-hosted', 'ImageOS':'ubuntu24'}
     if measure:
-        flags.update(GITHUB_REF='refs/tags/qc-no-pdf-measure-11.5-r1', QC_CAPACITY_APPROVAL='no-pdf-measure-approved')
+        flags.update(GITHUB_REF='refs/tags/qc-no-pdf-measure-11.5-r2', QC_CAPACITY_APPROVAL='no-pdf-measure-approved')
     else:
         flags.update(GITHUB_REF='refs/tags/qc-flows-no-pdf-11.5-r1', QC_NO_PDF_APPROVED='isolated-no-pdf-runner')
     need(all(env.get(k)==v for k,v in flags.items()), 'approval')

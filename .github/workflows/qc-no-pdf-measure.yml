@@ -1,7 +1,7 @@
 name: 11.5 isolated no-PDF disk measurement
 'on':
   push:
-    tags: [qc-no-pdf-measure-11.5-r1]
+    tags: [qc-no-pdf-measure-11.5-r2]
 permissions:
   contents: read
   actions: read
@@ -9,14 +9,15 @@ jobs:
   measure:
     if: >-
       github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private &&
-      github.event_name == 'push' && github.ref == 'refs/tags/qc-no-pdf-measure-11.5-r1' &&
+      github.event_name == 'push' && github.ref == 'refs/tags/qc-no-pdf-measure-11.5-r2' &&
       github.sha == github.event.after && github.event.created &&
       !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     env:
-      QC_NO_PDF_PINSET_SHA256: f1b5d0df4e1729b345ad1b63d7ce0ddb47b83d34b4d81aa2869ea2911782771d
+      QC_NO_PDF_PINSET_SHA256: 28f6f31b8ef12dcd694be191e1099d743a10d86227e84a5f90eabb76063554b1
       QC_MEASURE_PLAN_SHA256: 72b1bdd63421c67d58f2c5b1170f088124aa3da04a0bfd030fe1aedf56ee0d98
+      QC_FE_ACCEPT_PINS_SHA256: afbb9abe405be249da12a46288f7fa77826305571ad5fc3af440d8c64e5a2af5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,15 +33,22 @@ jobs:
         run: |
           unset GH_TOKEN GITHUB_TOKEN
           cd "$GITHUB_WORKSPACE"
-          parent=b89eab303fd8259c57f2298873fbaaa56baac309
-          workflow=.github/workflows/qc-no-pdf-measure.yml
+          parent=6a8fa1ddbd373fd75d9ec019e23321ec9a39fae6
+          expected=$(printf '%s\n' .github/workflows/qc-no-pdf-measure.yml qc-no-pdf-pins/SHA256SUMS \
+            tests/fixture-luong/{no-pdf-runner.py,no_pdf_disk.py,stage-no-pdf-images.sh,stage-no-pdf-measure.sh,verify-no-pdf-pins.sh})
           [[ $(git rev-parse HEAD^) == "$parent" && $(git rev-list --parents -n1 HEAD) == "$GITHUB_SHA $parent" ]]
-          [[ $(git diff --no-renames --name-only HEAD^ HEAD) == "$workflow" &&
-             $(git diff --no-renames --diff-filter=M --name-only HEAD^ HEAD) == "$workflow" &&
-             $(git ls-tree HEAD -- "$workflow") == 100644\ blob\ * ]]
+          [[ $(git diff --no-renames --name-only HEAD^ HEAD) == "$expected" &&
+             $(git diff --no-renames --diff-filter=M --name-only HEAD^ HEAD) == "$expected" &&
+             -z $(git diff --summary HEAD^ HEAD) ]]
+          sha256sum --strict --check --status <<'PINS'
+          dbf97468a12116fd6aa78dd4e3a95b9e98352554128afdad8b245da3b5b92988  tests/fixture-luong/verify-no-pdf-pins.sh
+          f0b23c2e2914127fe13ceb3b24f37c34fdc4c3e597eb4597c3b1f414a531f86a  tests/fixture-luong/no_pdf_disk.py
+          c90349262fb51c29acdaa474d6fbab29265b8c9d32a1384fe21c07a8d2ab5474  tests/fixture-luong/stage-no-pdf-images.sh
+          f7a0329bf68c3715e33f0d6bca127f0622b815f3282d468a06ca0fbf0f0c90b2  tests/fixture-luong/stage-no-pdf-measure.sh
+          PINS
           f="$GITHUB_WORKSPACE/tests/fixture-luong"
+          [[ -x $f/no_pdf_disk.py ]]
           bash "$f/verify-no-pdf-pins.sh"
-          [[ $(sha256sum "$f/no_pdf_disk.py" | cut -d' ' -f1) == d2693c6975da04a38c531702de18111e66df6a0e0e4bd3158a5d02b9f30e9dab && -x $f/no_pdf_disk.py ]]
           # Gateway pin is not in the FE target's ancestry. Recover only that public Git object if needed.
           gateway=28d8b5d5aec708668002d114253e6cb75a09eb4a
           if ! git cat-file -e "$gateway^{commit}" 2>/dev/null; then
@@ -62,5 +70,4 @@ jobs:
           export QC_R2_TOOLS="$GITHUB_WORKSPACE/r2-verifier/.github/scripts"
           export QC_LOCKED_BUILD_CONTEXTS="$p/contexts" QC_SOURCE_LOCK="$p/no-pdf-sources.json"
           export QC_FE_ACCEPT_PINS="$p/accept-r2.json" QC_MEASURE_PLAN="$p/measure-plan.json"
-          export QC_FE_ACCEPT_PINS_SHA256="$(sha256sum "$QC_FE_ACCEPT_PINS" | cut -d' ' -f1)"
           GH_TOKEN="$token" exec /usr/bin/python3 -IB "$f/no_pdf_disk.py" "$f/stage-no-pdf-measure.sh"

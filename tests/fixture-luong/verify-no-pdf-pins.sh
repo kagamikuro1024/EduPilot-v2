@@ -11,7 +11,7 @@ fixture=tests/fixture-luong
 [[ $QC_NO_PDF_PINSET_SHA256 =~ ^[a-f0-9]{64}$ && -d $pins && ! -L $pins && -f $pins/SHA256SUMS && ! -L $pins/SHA256SUMS ]]
 [[ $(sha256sum "$pins/SHA256SUMS" | cut -d' ' -f1) == "$QC_NO_PDF_PINSET_SHA256" ]]
 extra=()
-if [[ $GITHUB_REF == refs/tags/qc-no-pdf-measure-11.5-r1 ]]; then
+if [[ $GITHUB_REF == refs/tags/qc-no-pdf-measure-11.5-r2 ]]; then
   extra=("$pins/measure-plan.json" "$fixture/no_pdf_disk.py" "$fixture/stage-no-pdf-measure.sh")
 fi
 for file in "$pins"/{accept-r2.json,no-pdf-sources.json,recipes/browser.Dockerfile,contexts/{gateway,worker,browser}.tar} \

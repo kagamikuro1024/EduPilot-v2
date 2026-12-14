@@ -102,7 +102,7 @@ def report(config, success):
 
 def run(args):
     expected = dict(GITHUB_ACTIONS='true', GITHUB_EVENT_NAME='push', GITHUB_REPOSITORY='kagamikuro1024/EduPilot-v2',
-                    GITHUB_REF='refs/tags/qc-no-pdf-measure-11.5-r1', RUNNER_ENVIRONMENT='github-hosted',
+                    GITHUB_REF='refs/tags/qc-no-pdf-measure-11.5-r2', RUNNER_ENVIRONMENT='github-hosted',
                     ImageOS='ubuntu24', RUNNER_ARCH='X64', QC_CAPACITY_APPROVAL='no-pdf-measure-approved')
     check(all(ENV.get(k) == v for k,v in expected.items()), 'not approved')
     check(len(args) == 1 and Path(args[0]).is_absolute() and Path(args[0]).is_file(), 'locked stage script required')
@@ -151,6 +151,15 @@ def run(args):
             except subprocess.TimeoutExpired:
                 os.killpg(proc.pid,signal.SIGKILL)
                 proc.wait()
+        if not ok:
+            try:
+                index = int(Path(config['progress']).read_text())
+            except (OSError, ValueError):
+                index = -1
+            if 0 <= index <= 2 * len(config['steps']):
+                print(f'no-pdf child_exit={proc.returncode} checkpoints={index}/{2 * len(config["steps"])}', flush=True)
+            else:
+                print(f'no-pdf child_exit={proc.returncode} checkpoints=unavailable', flush=True)
         report(config,ok)
 
 
