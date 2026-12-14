@@ -442,6 +442,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-336 | `qc-real-insights.spec.ts:32,61–62,203–204,218–219` còn ghim tên nút/nhóm «Tạo thread ghim» ngoài §7.5. | Chỉ QC đổi bộ dò dương sang đúng tên «Ghim câu hỏi cho lớp» theo S10-21. Khi cấm hoặc ẩn thao tác, bộ dò phải bắt cả tên cũ lẫn tên mới; bổ sung đối chứng ở ca quyền INS-3, không bỏ kiểm menu hay nút tạo báo cáo. INS-2 kiểm thành công bằng bản ghi đã ghim, không ghim chữ báo thành công; không đổi kiểm này. | Bổ sung P-11-261, §7.5 và phiếu PR-10c. Giữ POST, `202`, khoá chống ghi lặp, nháp, quyền, tải báo cáo và dữ liệu. Dev không sửa `qc-*`; không cấp quyền chạy web thật. | **CHẤP NHẬN** |
 
+## P-11-337 — PR-13: đo khung Chat trong hai ca 16 route
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-337 | #161 CI `49337066796`, `panels.spec.ts:248,425` trên `8312b59e`: ca desktop bắt có `Panel`, ca lề điện thoại chờ và đo `Panel`, trái S13-1 ở `/chat`. | Chỉ nhánh `/chat`: ở 1440/1024 và 375/390, chờ vùng hội thoại đã tải và ô soạn thật đều hiện; `main` có đúng 0 `Panel`, không dùng lỗi vùng để qua ca. Tại 375/390, đo hai mép khung `Split` phẳng chứa ngăn hội thoại, không đo hộp ô soạn cố định hay đệm trong. Giữ lề 16 px và sai số hiện hành. | Bổ sung P-11-331, §7.5 và phiếu PR-13. Giữ `AUDIT` ở 375/390, `TOUCH` ở 375 và mọi phép đo đang có trên đủ 16 route. Không bỏ route, không đổi helper chung. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
