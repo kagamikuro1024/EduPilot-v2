@@ -507,6 +507,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 
 **Bổ sung neo P-11-345 — GET v3 trùng nháp, PUT nhận 409 cũ (PO/TL chấp nhận).** Chỉ hai nhánh `attendance-window.spec.ts:401/455,472/514` ở SRS §7.5: GET trùng không xác nhận đã lưu; giữ nháp và dừng ở một PUT cho đến khi chọn «Lấy của» người đánh dấu v3, không gửi khi chọn, áp cùng bản vá trên đích và lùi.
 
+## P-11-346 — Neo kiểm H1 trên màn chiếu điểm danh
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-346 | `attendance-display.spec.ts:39` trượt 6/6 trên `95c11245` trước vá khi H1 đã mount; `toBeHidden()` lại có thể đạt khi H1 chưa xuất hiện. | Kiểm sau khi QR hiện: đúng một H1 tên chính xác «Màn chiếu điểm danh» còn trong cây trợ năng và ẩn thị giác theo phép đo computed ở SRS §7.5. | Chỉ neo test trên cả hai nền P-11-345; giữ kiểm QR, mã đổi, thời gian, số request, «Đóng điểm danh» và số cuối. Không đổi mục tiêu sản phẩm, không gộp ảnh sổ. | **CHẤP NHẬN** (PM) |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
