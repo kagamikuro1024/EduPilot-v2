@@ -90,11 +90,15 @@ export function Popover({
       box.style.setProperty("--popover-width", `${endX - startX - 2 * edge}px`);
       const { offsetWidth, offsetHeight, clientHeight, scrollHeight } = box;
       const up = scrollHeight + offsetHeight - clientHeight > below && above > below;
-      const left = align === "start" ? anchor.left : anchor.right - offsetWidth;
-      box.style.left = `${Math.max(startX + edge, Math.min(left, endX - offsetWidth - edge))}px`;
+      const preferredLeft = align === "start" ? anchor.left : anchor.right - offsetWidth;
+      const left = Math.max(startX + edge, Math.min(preferredLeft, endX - offsetWidth - edge));
+      const centerY = anchor.top + anchor.height / 2;
+      const originY = up ? `calc(100% + ${centerY - bottom}px)` : `${centerY - top}px`;
+      box.style.left = `${left}px`;
       box.style.setProperty("--popover-room", `${up ? above : below}px`);
       box.style.top = up ? "" : `${top}px`;
       box.style.bottom = up ? `${doc.clientHeight - bottom}px` : "";
+      box.style.transformOrigin = `${anchor.left + anchor.width / 2 - left}px ${originY}`;
       if (active && box.contains(active)) reveal(box, active);
     };
 
