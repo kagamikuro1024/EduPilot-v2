@@ -69,5 +69,5 @@
 ## Chỗ còn thiếu để đóng cổng
 
 1. **SHA 0a và fixture:** K1 đã xong, runner CI repo đã chọn. Còn cần SHA để nghiệm thu và kết quả T0A-07 có spy ở biên dispatch; thiếu fixture thì **chưa chạy ca 0a**, không chuyển ca đó sang 0b/0c. Trần thật, hoãn và đối soát số thực gửi thuộc 0b/0c hoặc G0. `OUT_OF_SCOPE`, quyền trả lời lồng và `@AI` chờ các đợt trong plan.
-2. **AC7/G0:** phương án đo mù đã chốt, chờ corpus chung khoá xong và lệnh chạy riêng cho SHA/môi trường được phép. Không replay, không dùng dữ liệu thật, B/web hay đổi công tắc ngoài fixture. K9 không thay cổng D2a/G0.
+2. **AC7/G0:** đã khoá 80 câu chung và 30 câu riêng cho Threads; chưa chạy. Chờ lệnh chạy riêng cho SHA/môi trường được phép và khoá snapshot/index cùng cấu hình hiệu lực. Không replay, không dùng dữ liệu thật, B/web hay đổi công tắc ngoài fixture. K9 không thay cổng D2a/G0.
 3. **AC9:** chốt hai job 240 phút, 11 consumer ở mức chùm và không bắt bão hòa ở mức đều. Chờ SHA sau D60, RPM/TPM cụ thể và preflight đạt (giữ đủ lease/chờ đúng slot/0 chờ bucket/đủ thời lượng). Chưa chạy, không có dung sai dương cho p95.
