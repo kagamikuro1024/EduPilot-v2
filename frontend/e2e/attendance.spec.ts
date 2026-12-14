@@ -4,7 +4,8 @@ import { asDemo } from "./support/session";
 
 // US-P5-02: điểm danh THẬT. Gateway giả theo hợp đồng thật; `attApi` giữ trạng thái như máy chủ (đổi trạng thái → version + 1).
 const SUB = "00000000-0000-7000-8000-0000000000a0"; // `sub` của JWT giả (support/session.ts)
-const QKEY = (sessionNo = 2) => `ep:draft:${SUB}:attendance:${COURSE}:00000000-0000-7000-8000-0000000005a${sessionNo}`;
+const QKEY = (sessionNo = 2) => `ep:draft:${SUB}:attendance:v2:${COURSE}:${sessionRow(sessionNo).id}`;
+const LEGACY_KEY = `ep:draft:${SUB}:attendance:${COURSE}:${sessionRow(2).id}`;
 
 async function open(page: Page, context: BrowserContext, o: Parameters<typeof attApi>[1] = {}, url = "/attendance") {
   await asDemo(context, "teacher");
@@ -545,29 +546,50 @@ test("S05 review 3: A → B → 409 → A giữ chặn, gửi sau khi chọn cho
   ]) });
 });
 
-for (const savedVersion of [1, undefined]) {
-  test(`S05 review 3: tải lại ô tự lưu (${savedVersion === undefined ? "kho cũ" : "version v1"}) không nhận v2 của người khác`, async ({ page, context }, info) => {
-    desktopOnly(info);
-    const theirs = conflict(3, "ABSENT", "LATE");
-    const api = await open(page, context, { grid: gridBody(2, students().map((s, i) => i === 2 ? { ...s, record: theirs.current } : s)) });
-    await page.evaluate(({ key, studentId, version }) => {
-      localStorage.setItem(key, JSON.stringify({
-        savedAt: Date.now(), saved_at: null, rev_local: 1,
-        dirty: { [studentId]: { kind: "mark", status: "ABSENT", version } },
-      }));
-    }, { key: QKEY(), studentId: sid(3), version: savedVersion });
-    await page.reload();
-    await expect(page.getByText("Thầy Nam vừa đổi 1 dòng")).toBeVisible();
-    await expect(dock(page).getByRole("status")).toHaveText("Chưa lưu");
-    expect(await page.evaluate((key) => localStorage.getItem(key), QKEY())).not.toContain("Thầy Nam");
-    await context.setOffline(true);
-    await context.setOffline(false);
-    expect(api.puts()).toHaveLength(0);
-    await row(page, 3).getByRole("button", { name: "Giữ của tôi" }).click();
-    await expect.poll(() => api.puts().length).toBe(1);
-    expect(bodyOf(api.puts()[0])).toEqual({ complete: false, records: [{ student_id: sid(3), status: "ABSENT", version: 2 }] });
-  });
-}
+test("S05 review 3: kho cũ không version chỉ đối soát, không đổi lưới hay phát PUT", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const theirs = conflict(3, "ABSENT", "LATE");
+  const api = await open(page, context, { grid: gridBody(2, students().map((s, i) => i === 2 ? { ...s, record: theirs.current } : s)) });
+  const legacy = await page.evaluate(({ key, studentId }) => {
+    const raw = JSON.stringify({ savedAt: Date.now(), saved_at: null, rev_local: 1, dirty: { [studentId]: { kind: "mark", status: "ABSENT" } } });
+    localStorage.setItem(key, raw);
+    return raw;
+  }, { key: LEGACY_KEY, studentId: sid(3) });
+  await page.reload();
+  await page.getByText("Nháp cũ cần đối soát", { exact: true }).click();
+  await expect(page.getByText("Sinh Viên 03 · Vắng", { exact: true })).toBeVisible();
+  await expect(radio(page, 3, "Muộn")).toBeChecked();
+  await context.setOffline(true);
+  await context.setOffline(false);
+  await expect(page.getByText("Nháp cũ cần đối soát", { exact: true })).toBeVisible();
+  expect(await page.evaluate((key) => localStorage.getItem(key), LEGACY_KEY)).toBe(legacy);
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}").dirty, QKEY())).toEqual({});
+  expect(api.puts()).toHaveLength(0);
+});
+
+test("S05 review 3: nháp v2 giữ version 1 khi GET thấy version 2 cho tới khi chọn Giữ của tôi", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const theirs = conflict(3, "ABSENT", "LATE");
+  const api = await open(page, context, { grid: gridBody(2, students().map((s, i) => i === 2 ? { ...s, record: theirs.current } : s)) });
+  await page.evaluate(({ key, studentId }) => {
+    localStorage.setItem(key, JSON.stringify({
+      savedAt: Date.now(), saved_at: null, rev_local: 1,
+      dirty: { [studentId]: { kind: "mark", status: "ABSENT", version: 1 } },
+    }));
+  }, { key: QKEY(), studentId: sid(3) });
+  await page.reload();
+  await expect(page.getByText("Thầy Nam vừa đổi 1 dòng")).toBeVisible();
+  await expect(dock(page).getByRole("status")).toHaveText("Chưa lưu");
+  const raw = await page.evaluate((key) => localStorage.getItem(key), QKEY());
+  expect(raw).not.toContain("Thầy Nam");
+  expect(JSON.parse(raw ?? "{}").dirty[sid(3)].version).toBe(1);
+  await context.setOffline(true);
+  await context.setOffline(false);
+  expect(api.puts()).toHaveLength(0);
+  await row(page, 3).getByRole("button", { name: "Giữ của tôi" }).click();
+  await expect.poll(() => api.puts().length).toBe(1);
+  expect(bodyOf(api.puts()[0])).toEqual({ complete: false, records: [{ student_id: sid(3), status: "ABSENT", version: 2 }] });
+});
 
 test("S05 review 3: tự lưu v1 lên v2 khi sửa tiếp cùng ô, phiên bản sau reload là của mình", async ({ page, context }, info) => {
   desktopOnly(info);
@@ -693,11 +715,16 @@ test("S05: chốt offline đếm trong banner và hỏi khi đăng xuất, khôn
   await dialog.getByRole("button", { name: "Đăng xuất" }).click();
   await expect(page).toHaveURL(/\/login/);
   expect(await page.evaluate((k) => localStorage.getItem(k), QKEY())).toBeNull();
-  await asDemo(context, "ta");
+  const otherSub = "00000000-0000-7000-8000-0000000000a1";
+  const otherSid = "00000000-0000-7000-8000-0000000000b1";
+  await asDemo(context, "ta", { sub: otherSub, sid: otherSid });
   await context.setOffline(false);
   await page.goto("/attendance");
   await expect(page.getByRole("table", { name: /^Điểm danh buổi 2/ })).toBeVisible();
+  const write = page.waitForRequest((r) => r.method() === "PUT" && r.url().endsWith("/attendance"));
   await radio(page, 4, "Muộn").check();
+  const auth = (await write).headers().authorization;
+  expect(JSON.parse(Buffer.from(auth.split(".")[1], "base64url").toString())).toMatchObject({ sub: otherSub, sid: otherSid });
   await expect.poll(() => api.puts().length).toBe(1);
   expect(bodyOf(api.puts()[0])).toEqual({ complete: false, records: [{ student_id: sid(4), status: "LATE" }] });
 });

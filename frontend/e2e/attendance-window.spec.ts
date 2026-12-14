@@ -397,6 +397,14 @@ test("S05 ghép lưới: GET cũ về sau PUT vẫn nhận hàng mới nhưng kh
   }
 });
 
+async function expectOriginalExcusedDraft(page: Page) {
+  const draft = await page.evaluate(({ key, id }) => JSON.parse(localStorage.getItem(key) ?? "{}").dirty?.[id], {
+    key: `ep:draft:00000000-0000-7000-8000-0000000000a0:attendance:v2:${COURSE}:${SESSION}`,
+    id: sid(1),
+  });
+  expect(draft).toMatchObject({ kind: "mark", status: "EXCUSED", version: 1 });
+}
+
 for (const outcome of ["PUT v2 về muộn", "409 v2 đã cũ", "sửa tiếp khi PUT v2 đang bay"] as const) {
   test(`S05 ghép lưới: ${outcome}, không bỏ bản v3 hoặc vượt qua 409`, async ({ page, context }, info) => {
     desktopOnly(info);
@@ -451,6 +459,17 @@ for (const outcome of ["PUT v2 về muộn", "409 v2 đã cũ", "sửa tiếp kh
         await theirs.click();
         await expectMark(page, 1440, 1, "Vắng");
         return;
+      }
+      if (rejected) {
+        const systems = one.getByRole("button", { name: "Lấy của Hệ thống", exact: true });
+        await expect(systems).toBeVisible();
+        await expect(theirs).toHaveCount(0);
+        await expect(one.getByRole("button", { name: "Giữ của tôi", exact: true })).toBeVisible();
+        await expect(page.locator("[data-part=att-save-state]")).toHaveText("Chưa lưu");
+        await expectOriginalExcusedDraft(page);
+        expect(sent).toHaveLength(1);
+        await systems.click();
+        expect(sent).toHaveLength(1);
       }
       await expect(page.locator("[data-part=att-save-state]")).not.toHaveText(/Đang lưu|Chưa lưu/);
       await expect(theirs).toHaveCount(0);
@@ -511,7 +530,16 @@ for (const latest of ["EXCUSED", "ABSENT"] as const) {
       ack.resolve();
       await rejected;
       if (latest === "EXCUSED") {
-        await expect(page.locator("[data-part=att-save-state]")).toHaveText(/^Đã lưu /);
+        const theirs = one.getByRole("button", { name: "Lấy của Cô Lan", exact: true });
+        await expect(theirs).toBeVisible();
+        await expect(one.getByRole("button", { name: "Lấy của Thầy Nam", exact: true })).toHaveCount(0);
+        await expect(one.getByRole("button", { name: "Giữ của tôi", exact: true })).toBeVisible();
+        await expect(page.locator("[data-part=att-save-state]")).toHaveText("Chưa lưu");
+        await expectOriginalExcusedDraft(page);
+        expect(sent).toHaveLength(1);
+        await theirs.click();
+        expect(sent).toHaveLength(1);
+        await expect(page.locator("[data-part=att-save-state]")).not.toHaveText(/Đang lưu|Chưa lưu/);
         await expect(one.getByRole("button", { name: "Giữ của tôi", exact: true })).toHaveCount(0);
         await expectMark(page, 1440, 1, "Vắng phép");
         await one.getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true }).check();
