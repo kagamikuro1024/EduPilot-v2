@@ -451,6 +451,7 @@ func (s *Service) history(ctx context.Context, r *run, routingOn bool) (in agent
 	if err != nil {
 		return in
 	}
+	rows = historyAfterCrisis(rows)
 	in.RoutingReady = routingOn
 	for _, row := range rows {
 		if row.Role == store.ChatRoleUSER {
