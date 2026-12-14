@@ -1,0 +1,143 @@
+name: QC 11.5 – Docling compressed and tar bytes only
+
+on:
+  push:
+    tags: [qc-docling-stream-11.5-r1]
+
+permissions: {}
+
+jobs:
+  measure:
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-docling-stream-11.5-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Verify public linux/amd64 layers in memory, without extraction
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/tags/qc-docling-stream-11.5-r1
+          env -i PATH="$PATH" python3 -IB - <<'PY'
+          import gzip
+          import hashlib
+          import http.client
+          import json
+          import sys
+          from contextlib import contextmanager
+          from urllib.parse import urlencode, urlsplit
+
+          REPO = 'docling-project/docling-serve-cpu'
+          MANIFEST = 'sha256:4ba36cb322283e3851d2a6c5f347dd1cc515d7afb8ea5cc1577da8b5bfe2fea7'
+          CONFIG = 'sha256:9d779d1e22c12930a8496201338410226f12fc40fcc3ec2b053b820b656b46ad'
+          BLOCK = 1024 * 1024
+          LIMIT = 16 * 1024**3
+
+          def require(condition, reason):
+              if not condition:
+                  sys.exit('NO-GO: ' + reason)
+
+          @contextmanager
+          def get(host, path, headers):
+              conn = http.client.HTTPSConnection(host, timeout=45)
+              try:
+                  conn.request('GET', path, headers=headers)
+                  with conn.getresponse() as response:
+                      yield response
+              finally:
+                  conn.close()
+
+          def anonymous_pull():
+              query = urlencode({'service': 'ghcr.io', 'scope': f'repository:{REPO}:pull'})
+              with get('ghcr.io', '/token?' + query, {}) as r:
+                  require(r.status == 200, 'anonymous pull denied')
+                  data = r.read(65537)
+                  require(len(data) <= 65536, 'token response size')
+                  return json.loads(data)['token']
+
+          @contextmanager
+          def fetch(kind, digest):
+              path = f'/v2/{REPO}/{kind}/{digest}'
+              headers = {'Accept': 'application/vnd.oci.image.manifest.v1+json' if kind == 'manifests' else '*/*'}
+              for attempt in range(2):
+                  with get('ghcr.io', path, headers) as r:
+                      if r.status == 200:
+                          yield r
+                          return
+                      if r.status == 401 and not attempt:
+                          headers['Authorization'] = 'Bearer ' + anonymous_pull()
+                          continue
+                      require(kind == 'blobs' and r.status in (302, 303, 307, 308), f'registry HTTP {r.status}')
+                      cdn = urlsplit(r.getheader('Location'))
+                      require(cdn.scheme == 'https' and cdn.netloc == 'pkg-containers.githubusercontent.com', 'unapproved redirect')
+                  # Never forward the registry bearer or print the signed path.
+                  with get(cdn.netloc, cdn.path + ('?' + cdn.query if cdn.query else ''), {}) as r:
+                      require(r.status == 200, f'CDN HTTP {r.status}')
+                      yield r
+                      return
+
+          def metadata(kind, digest, size):
+              with fetch(kind, digest) as r:
+                  raw = r.read(size + 1)
+              require(len(raw) == size and 'sha256:' + hashlib.sha256(raw).hexdigest() == digest, 'metadata size or digest')
+              return json.loads(raw)
+
+          class Compressed:
+              def __init__(self, response, size):
+                  self.response = response
+                  self.left = size
+                  self.sha = hashlib.sha256()
+
+              def read(self, n):
+                  data = self.response.read(min(n, self.left + 1))
+                  self.left -= len(data)
+                  require(self.left >= 0, 'oversized blob')
+                  self.sha.update(data)
+                  return data
+
+          def measure(layer, remaining):
+              digest = hashlib.sha256()
+              size = 0
+              with fetch('blobs', layer['digest']) as response:
+                  source = Compressed(response, layer['size'])
+                  with gzip.GzipFile(fileobj=source, mode='rb') as stream:
+                      while chunk := stream.read(BLOCK):
+                          size += len(chunk)
+                          require(size <= remaining, 'total tar byte limit')
+                          digest.update(chunk)
+                  require(source.left == 0 and 'sha256:' + source.sha.hexdigest() == layer['digest'], 'compressed size or digest')
+              return size, 'sha256:' + digest.hexdigest()
+
+          def main():
+              manifest = metadata('manifests', MANIFEST, 2965)
+              config = manifest['config']
+              require(config['digest'] == CONFIG and config['size'] == 18146, 'config descriptor')
+              image = metadata('blobs', CONFIG, 18146)
+              require((image['os'], image['architecture'], image['rootfs']['type']) == ('linux', 'amd64', 'layers'), 'platform or rootfs')
+              layers, ids = manifest['layers'], image['rootfs']['diff_ids']
+              require(len(layers) == len(ids) == 14 and sum(x['size'] for x in layers) == 2197065130, 'layer inventory')
+              require(all(x['mediaType'] == 'application/vnd.oci.image.layer.v1.tar+gzip' for x in layers), 'unexpected compression')
+              verified = {}
+              rows = []
+              total = 0
+              for i, (layer, expected) in enumerate(zip(layers, ids), 1):
+                  key = (layer['digest'], layer['size'])
+                  if key not in verified:
+                      verified[key] = measure(layer, LIMIT - total)
+                  size, actual = verified[key]
+                  require(actual == expected, f'diff_id mismatch at layer {i}')
+                  total += size
+                  require(total <= LIMIT, 'total tar byte limit')
+                  rows.append({'layer': i, 'digest': key[0], 'compressed_bytes': key[1], 'diff_id': actual, 'tar_bytes': size})
+              print('manifest', MANIFEST, 'config', CONFIG)
+              for row in rows:
+                  print(json.dumps(row))
+              print(json.dumps({'layers': len(rows), 'unique_blobs': len(verified), 'compressed_bytes': sum(x['size'] for x in layers),
+                                'tar_bytes': total, 'unique_compressed_bytes': sum(k[1] for k in verified),
+                                'tar_bytes_per_unique_blob_sum': sum(v[0] for v in verified.values())}))
+              print('Verified stream sizes only; not installed disk usage or peak space.')
+
+          try:
+              main()
+          except Exception as error:
+              sys.exit('NO-GO: ' + type(error).__name__)
+          PY
