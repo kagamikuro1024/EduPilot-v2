@@ -101,22 +101,47 @@ try {
     } else lines.push(`${cell} RL1 diagnostic=${traces.length === 0 ? 'missing' : 'invalid'}`);
     if (ok && !lines.some((line) => line.startsWith(`${cell} RL1 stage=done `))) throw new Error();
   }
-  for (const a of attachments.filter((a) => a.name === 'r2-static')) {
-    const rows = JSON.parse(Buffer.from(a.body, 'base64').toString('utf8'));
-    if (!Array.isArray(rows) || rows.length > 28) throw new Error();
-    for (const row of rows) {
-      if (!/^\/_next\/static\/chunks\/[A-Za-z0-9_.~/-]+\.js$/.test(row.path) || row.path.includes('..') ||
-          !Number.isInteger(row.status) || row.status < 100 || row.status > 599 || !['rollback', 'target'].includes(row.side)) throw new Error();
-      lines.push(`${cell} ${row.side} ${row.status} ${row.path}`);
+  if (scenario === 'RL5') {
+    const chunk = path => typeof path === 'string' && path.length <= 192 &&
+      /^\/_next\/static\/chunks\/[A-Za-z0-9_.~/-]+\.js$/.test(path) && !path.includes('..');
+    const samples = attachments.filter(a => a.name === 'r2-static');
+    const receipts = attachments.filter(a => a.name === 'r2-calendar');
+    if (samples.length > 1 || receipts.length > 1 || (ok && (samples.length !== 1 || receipts.length !== 1))) throw new Error();
+    const decode = a => {
+      if (typeof a.body !== 'string' || a.body.length > 2048) throw new Error();
+      return JSON.parse(Buffer.from(a.body, 'base64').toString('utf8'));
+    };
+    if (samples.length) {
+      const rows = decode(samples[0]);
+      if (!Array.isArray(rows) || rows.length > 5) throw new Error();
+      for (const row of rows) {
+        if (!chunk(row.path) || !Number.isInteger(row.status) || row.status < 100 || row.status > 599 ||
+            !['rollback', 'target'].includes(row.side)) throw new Error();
+        lines.push(`${cell} ${row.side} ${row.status} ${row.path}`);
+      }
+      if (ok) {
+        const to = cell.endsWith('-rollback-RL5') ? 'target' : 'rollback';
+        const miss = rows.filter(r => r.status === 404 && r.side === to && r.path === '/_next/static/chunks/qc-r2-does-not-exist.js');
+        const hits = rows.filter(r => r.status === 200 && r.path !== '/_next/static/chunks/qc-r2-does-not-exist.js');
+        const paths = new Set(hits.map(r => r.path));
+        if (rows.length !== 5 || miss.length !== 1 || hits.length !== 4 || paths.size !== 2 ||
+            new Set(hits.map(r => `${r.side}:${r.path}`)).size !== 4) throw new Error();
+      }
     }
-  }
-  for (const a of attachments.filter((a) => a.name === 'r2-calendar')) {
-    if (!cell.endsWith('-RL5')) throw new Error();
-    const rows = JSON.parse(Buffer.from(a.body, 'base64').toString('utf8'));
-    if (!Array.isArray(rows) || rows.length > 28) throw new Error();
-    for (const { kind, status } of rows) {
-      if (!['prefetch', 'navigation'].includes(kind) || !Number.isInteger(status) || status < 100 || status > 599) throw new Error();
-      lines.push(`${cell} calendar_rsc=${kind} status=${status}`);
+    if (receipts.length) {
+      const r = decode(receipts[0]);
+      const stage = oneOf(r.stage, ['setup', 'navigate', 'asset', 'back', 'ack', 'handoff', 'done']);
+      const mode = oneOf(r.mode, ['unseen', 'spa', 'mpa']);
+      const id = oneOf(r.id, ['unseen', 'missing', 'same', 'different', 'other']);
+      const back = oneOf(r.back, ['unseen', 'spa', 'bfcache', 'history']);
+      const lazy = oneOf(r.lazy, [true, false]);
+      if (lazy ? !chunk(r.lazy_path) : r.lazy_path !== null) throw new Error();
+      if (ok && (stage !== 'done' || !lazy || r.ack !== 1 || r.back_get !== 1 || r.rsc < 1 ||
+          r.assets < 1 || r.assets !== r.hashes || r.asset_errors !== 0 || r.failed_requests !== 0 || r.runtime_errors !== 0 ||
+          !(mode === 'spa' && back === 'spa' && r.doc === 0 ||
+            mode === 'mpa' && id === 'different' && back !== 'unseen' && back !== 'spa' && r.doc === 1))) throw new Error();
+      lines.push(`${cell} RL5 stage=${stage} mode=${mode} id=${id} back=${back} ${fields(r, ['doc', 'nav', 'rsc',
+        'assets', 'hashes', 'asset_errors', 'failed_requests', 'runtime_errors', 'back_get', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
     }
   }
   console.log(lines.join('\n'));

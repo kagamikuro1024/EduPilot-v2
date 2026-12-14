@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from '@playwright/test';
 import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
+import { flightBuild, initialBuild } from './calendar-flight';
 
 const rl1 = {
   stage: 'initial_switch', session: 0,
@@ -515,8 +516,54 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   } }]);
 });
 
+declare global {
+  interface Window {
+    qcRl5: { token: string; origin: number; shown: boolean; readyAt: number[] };
+  }
+}
 test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới mở document khác', async ({ page, context, request }, info) => {
-  const manifest: Record<string, { sha256: string; size: number; fe: string[] }> = JSON.parse(await readFile('/fixture/static.json', 'utf8'));
+  const manifest: Record<string, { sha256: string; size: number; fe: string[]; calendar?: Record<string, string> }> =
+    JSON.parse(await readFile('/fixture/static.json', 'utf8'));
+  const calendarAsset = (side: typeof cell.from) => {
+    const sha = shaFor(side);
+    const entries = Object.entries(manifest).filter(([, asset]) => asset.calendar?.[sha]);
+    expect(entries).toHaveLength(1);
+    const [key, asset] = entries[0];
+    expect(asset.fe).toContain(sha);
+    return { key, build: asset.calendar![sha] };
+  };
+  const from = calendarAsset(cell.from), to = calendarAsset(cell.to);
+  const lazyPath = '/_next/static/' + to.key;
+  const trace = { stage: 'setup', mode: 'unseen', id: 'unseen', back: 'unseen', doc: 0, nav: 0, assets: 0,
+    hashes: 0, asset_errors: 0, back_get: 0, blocked: 0, ack: 0, lazy: false };
+  const key1 = draftKey(1, 1);
+  const lease1 = (p: Page) => p.evaluate(async (key) =>
+    (await navigator.locks.query()).held?.flatMap(l => l.name === key && l.mode === 'exclusive' && l.clientId ? [l.clientId] : []) ?? [], key1);
+  const raw1 = () => page.evaluate((key) => {
+    const v = JSON.parse(localStorage.getItem(key) ?? '{}');
+    return { dirty: v.dirty, flight: v.flight ? { key: v.flight.key, body: v.flight.body } : null };
+  }, key1);
+  await page.addInitScript((key) => {
+    const state = { token: crypto.randomUUID(), origin: performance.timeOrigin, shown: false, readyAt: [] as number[] };
+    window.qcRl5 = state;
+    window.addEventListener('pageshow', e => { state.shown = e.persisted; });
+    const writerReady = () => !!document.querySelector('[data-att-writer=ready]');
+    let ready = false;
+    new MutationObserver(() => {
+      const current = writerReady();
+      if (current && !ready) state.readyAt.push(performance.timeOrigin + performance.now());
+      ready = current;
+    }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-att-writer'] });
+    document.addEventListener('click', (e) => {
+      if (!e.isTrusted || !(e.target instanceof Element) || !e.target.closest('a[href="/calendar"]')) return;
+      const click = { token: state.token, origin: state.origin, at: performance.timeOrigin + performance.now(),
+        href: location.href, ready: writerReady(), draft: localStorage.getItem(key) };
+      sessionStorage.setItem('qc-rl5-click', JSON.stringify(click));
+      void navigator.locks.query().then(locks => sessionStorage.setItem('qc-rl5-lock', JSON.stringify({
+        at: click.at, ids: locks.held?.flatMap(l => l.name === key && l.mode === 'exclusive' && l.clientId ? [l.clientId] : []) ?? [],
+      })));
+    }, { capture: true, passive: true });
+  }, key1);
   const assets = (['rollback', 'target'] as const).map((side) => {
     const candidate = Object.keys(manifest).find((key) => /^chunks\/[A-Za-z0-9_.~/-]+\.js$/.test(key) && manifest[key].fe.length === 1 && manifest[key].fe[0] === shaFor(side));
     if (!candidate) throw new Error('missing per-build JS chunk');
@@ -538,27 +585,69 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(createHash('sha256').update(data).digest('hex')).toBe(manifest[key].sha256);
   };
   const loaded = new Set<string>();
-  const lazy: Response[] = [];
+  const lazy: Array<{ response: Response; body: Promise<Buffer | null> }> = [];
   const calendar: Response[] = [];
-  let listen = false;
-  page.on('response', (r) => {
-    const path = new URL(r.url()).pathname;
-    if (listen && path === '/calendar' && r.request().headers()['rsc'] === '1') calendar.push(r);
+  const navigation: Array<{ response: Response; id: Promise<string | undefined> }> = [];
+  const documents: Request[] = [];
+  const documentResponses: Response[] = [];
+  const failures: Request[] = [];
+  const puts: Request[] = [];
+  const blocked: Response[] = [];
+  const backGets = new Map<Request, Promise<string[]>>();
+  let listen = false, swapping = false, backing = false, paused = false, runtimeErrors = 0, popups = 0;
+  const pathOf = (r: Request | Response) => new URL(r.url()).pathname;
+  const mainDocument = (r: Request) => r.isNavigationRequest() && r.frame() === page.mainFrame();
+  const isCalendar = (r: Request) => pathOf(r) === '/calendar' && r.headers()['rsc'] === '1';
+  const isPrefetch = (r: Request) => Object.hasOwn(r.headers(), 'next-router-prefetch') ||
+    Object.hasOwn(r.headers(), 'next-router-segment-prefetch');
+  const isGridPut = (r: Request) => pathOf(r) === grid && r.method() === 'PUT';
+  page.on('popup', () => { if (swapping) popups++; });
+  page.on('pageerror', () => { if (listen) runtimeErrors++; });
+  page.on('console', msg => {
+    if (listen && /failed to fetch rsc|falling back to browser navigation|ChunkLoadError|loading chunk .+ failed/i.test(msg.text())) runtimeErrors++;
+  });
+  page.on('request', r => {
+    if (swapping && mainDocument(r)) documents.push(r);
+    if (paused && isGridPut(r)) puts.push(r);
+    if (backing && pathOf(r) === grid && r.method() === 'GET') backGets.set(r, lease1(page).catch(() => []));
+  });
+  page.on('requestfailed', r => {
+    if (listen && (mainDocument(r) || (isCalendar(r) && !isPrefetch(r)) ||
+        (r.resourceType() === 'script' && pathOf(r).startsWith('/_next/static/')))) failures.push(r);
+  });
+  page.on('response', r => {
+    const q = r.request();
+    if (paused && isGridPut(q)) blocked.push(r);
+    if (swapping && mainDocument(q)) documentResponses.push(r);
+    if (listen && isCalendar(q)) {
+      calendar.push(r);
+      if (!isPrefetch(q) && q.method() === 'GET' && q.headers()['next-router-state-tree']) {
+        // Start on response, never after H1: a document navigation can evict the old Flight body.
+        const id = r.body().then(body => flightBuild(body, r.headers()['x-nextjs-deployment-id'])).catch(() => undefined);
+        navigation.push({ response: r, id });
+      }
+    }
+    const path = pathOf(r);
     if (!/^\/_next\/static\/chunks\/.*\.js$/.test(path)) return;
-    if (listen && !loaded.has(path)) lazy.push(r);
+    if (listen && !loaded.has(path)) lazy.push({ response: r, body: r.body().catch(() => null) });
     loaded.add(path);
   });
   await login(page.request, 'gv');
   try {
     for (const key of assets) await asset(key, cell.from);
-    expect((await openGrid(page)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.from));
+    const initial = await openGrid(page);
+    expect(initial.headers()['x-qc-fe-sha']).toBe(shaFor(cell.from));
+    expect(initialBuild(await initial.text())).toBe(from.build);
     const oldUrl = page.url();
-    const oldDocument = await page.evaluate(() => performance.timeOrigin);
+    const oldDocument = await page.evaluate(() => window.qcRl5);
+    const oldLease = await lease1(page);
+    expect(oldLease).toHaveLength(1);
     await offline(page, true);
     await mark(page, 3, 'ABSENT');
     const before = await dirty(page);
     expect(before).toMatchObject({ [userId(3)]: { status: 'ABSENT' } });
     await pauseMarks(true); // Only the isolated Caddy holds attendance PUT; browser routes/cache untouched.
+    paused = swapping = true;
     await switchFE(cell.to);
     await offline(page, false);
     expect(page.url()).toBe(oldUrl);
@@ -569,46 +658,189 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(wrong.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
     expect(wrong.headers()['location']).toBeUndefined();
     expect(wrong.status()).toBe(404);
+    trace.stage = 'navigate';
+    expect((await page.evaluate(() => window.qcRl5)).token).toBe(oldDocument.token);
+    expect(await lease1(page)).toEqual(oldLease);
+    expect(await dirty(page)).toEqual(before);
+    expect(documents).toHaveLength(0);
+    expect(loaded.has(lazyPath)).toBe(false);
     listen = true;
     await nav(page, 'Lịch');
+    await expect(page).toHaveURL(origin + '/calendar');
     await expect(page.getByRole('heading', { name: 'Lịch', level: 1 })).toBeVisible();
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(oldDocument);
-    // Hover/focus may prefetch. The click can reuse it; no second request is required.
+    await expect(page.getByRole('button', { name: 'Tạo lịch buổi học' })).toBeEnabled();
+    const afterNav = await page.evaluate(() => ({
+      doc: window.qcRl5, kind: performance.getEntriesByType('navigation').map(e => (e as PerformanceNavigationTiming).type)[0],
+      click: JSON.parse(sessionStorage.getItem('qc-rl5-click') ?? 'null'),
+      lock: JSON.parse(sessionStorage.getItem('qc-rl5-lock') ?? 'null'),
+      meta: !!document.querySelector('meta[http-equiv="refresh" i]'),
+    }));
+    expect(afterNav.click).toMatchObject({ token: oldDocument.token, origin: oldDocument.origin, href: oldUrl, ready: true,
+      at: expect.any(Number), draft: expect.any(String) });
+    expect(JSON.parse(afterNav.click.draft).dirty).toEqual(before);
+    expect(afterNav.lock).toEqual({ at: afterNav.click.at, ids: oldLease });
+    const clickAt = Math.floor(afterNav.click.at);
+    const mpa = afterNav.doc.token !== oldDocument.token;
+    trace.mode = mpa ? 'mpa' : 'spa';
+    trace.doc = documents.length;
+    trace.nav = navigation.length;
+    expect(documents).toHaveLength(mpa ? 1 : 0);
+    expect(popups).toBe(0);
+    expect(afterNav.meta).toBe(false);
+    // SPA may consume a legitimate prefetch. MPA needs the actual post-click navigation Flight.
     await expect.poll(() => calendar.length).toBeGreaterThan(0);
-    await expect.poll(() => lazy.length).toBeGreaterThan(0);
-    listen = false;
     for (const rsc of calendar) {
       expect(rsc.status()).toBe(200);
       expect(rsc.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
-      expect(rsc.headers()['content-type']).toContain('text/x-component');
+      expect(rsc.headers()['content-type']).toMatch(/^text\/x-component(?:;|$)/i);
+      expect(rsc.request().redirectedFrom()).toBeNull();
     }
-    for (const r of lazy) {
-      const key = new URL(r.url()).pathname.slice('/_next/static/'.length);
-      expect(manifest).toHaveProperty([key]);
-      await asset(key, cell.to, r);
+    if (mpa) {
+      const matched = navigation.filter(({ response }) => response.request().timing().startTime >= clickAt);
+      expect(matched).toHaveLength(1);
+      const { response, id } = matched[0];
+      const actual = await id;
+      trace.id = actual === undefined ? 'missing' : actual === from.build ? 'same' : actual === to.build ? 'different' : 'other';
+      expect(actual).toBe(to.build);
+      expect(actual).not.toBe(from.build);
+      expect(response.headers().location).toBeUndefined();
+      expect(documentResponses).toHaveLength(1);
+      const [html] = documentResponses;
+      expect(new URL(html.url()).origin).toBe(origin);
+      expect(pathOf(html)).toBe('/calendar');
+      expect(html.status()).toBe(200);
+      expect(html.headers()['content-type']).toMatch(/^text\/html(?:;|$)/i);
+      expect(html.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+      expect(html.request().redirectedFrom()).toBeNull();
+      expect(html.request().redirectedTo()).toBeNull();
+      const rscTiming = response.request().timing();
+      expect(rscTiming.responseEnd).toBeGreaterThan(0);
+      expect(html.request().timing().startTime).toBeGreaterThanOrEqual(Math.floor(rscTiming.startTime + rscTiming.responseEnd));
+      expect(afterNav.kind).toBe('navigate');
+    } else {
+      expect(afterNav.doc.origin).toBe(oldDocument.origin);
     }
-    await page.goBack();
+    trace.stage = 'asset';
+    const isLazy = (r: Response) => pathOf(r) === lazyPath && r.request().resourceType() === 'script' &&
+      r.request().timing().startTime >= clickAt;
+    await expect.poll(() => lazy.filter(({ response }) => isLazy(response)).length).toBe(1);
+    // Verify every newly requested chunk, not just the bounded subset we report.
+    for (const { response: r, body } of lazy) {
+      trace.assets++;
+      const key = pathOf(r).slice('/_next/static/'.length);
+      try {
+        const saved = await body;
+        expect(saved).not.toBeNull();
+        expect(new URL(r.url()).origin).toBe(origin);
+        expect(r.request().redirectedFrom()).toBeNull();
+        expect(r.status()).toBe(200);
+        expect(r.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+        expect(r.headers()['content-type']).toMatch(/javascript/);
+        expect(r.headers()['cache-control']).toMatch(/immutable/);
+        expect(manifest[key].fe).toContain(shaFor(cell.to));
+        expect(saved!.length).toBe(manifest[key].size);
+        expect(createHash('sha256').update(saved!).digest('hex')).toBe(manifest[key].sha256);
+        trace.hashes++;
+        if (isLazy(r)) trace.lazy = true;
+      } catch (e) {
+        trace.asset_errors++;
+        throw e;
+      }
+    }
+    expect(trace.lazy).toBe(true);
+    expect(trace.hashes).toBe(lazy.length);
+    expect(failures).toHaveLength(0);
+    expect(runtimeErrors).toBe(0);
+    listen = swapping = false;
+    await expect.poll(() => lease1(page)).toEqual([]);
+    const savedDraft = await raw1();
+    expect(savedDraft.dirty).toEqual(before);
+
+    trace.stage = 'back';
+    const backAt = Date.now();
+    backing = true;
+    const gridResponse = page.waitForResponse(r => backGets.has(r.request()) && at(r, grid, 'GET') && r.status() === 200);
+    const backDocument = await page.goBack();
     await expect(page).toHaveURL(oldUrl);
-    expect(await page.evaluate(() => performance.timeOrigin)).toBe(oldDocument);
+    const backData = await gridResponse;
+    expect(new URL(backData.url()).origin).toBe(origin);
+    expect(backData.request().redirectedFrom()).toBeNull();
+    expect((await backData.json()).session.id).toBe(sessionIdFor(1));
+    const backLease = await backGets.get(backData.request());
+    backing = false;
+    trace.back_get = backGets.size;
+    expect(trace.back_get).toBe(1);
+    expect(backLease).toHaveLength(1);
+    await expect(page.locator('[data-att-writer]')).toHaveAttribute('data-att-writer', 'ready');
+    await expect(writeControl(page)).toBeEnabled();
+    expect(await lease1(page)).toEqual(backLease);
+    const back = await page.evaluate((url) => {
+      const timing = performance.getEntriesByName(url, 'resource').at(-1) as PerformanceResourceTiming | undefined;
+      return { doc: window.qcRl5, kind: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type,
+        ended: timing ? performance.timeOrigin + timing.responseEnd : 0 };
+    }, backData.url());
+    const readyAt = back.doc.readyAt.find(t => t >= backAt);
+    expect(back.ended).toBeGreaterThanOrEqual(backAt);
+    expect(readyAt).toBeGreaterThanOrEqual(back.ended);
+    if (!mpa) {
+      trace.back = 'spa';
+      expect(back.doc.token).toBe(oldDocument.token);
+      expect(back.doc.origin).toBe(oldDocument.origin);
+    } else if (back.doc.token === oldDocument.token) {
+      trace.back = 'bfcache';
+      expect(back.doc.shown).toBe(true);
+      expect(back.doc.origin).toBe(oldDocument.origin);
+    } else {
+      trace.back = 'history';
+      expect(back.kind).toBe('back_forward');
+      const build = initialBuild(await page.content());
+      expect([from.build, to.build]).toContain(build);
+      if (backDocument?.status() === 200) expect(backDocument.headers()['x-qc-fe-sha']).toBe(shaFor(build === from.build ? cell.from : cell.to));
+    }
     await mark(page, 3, 'ABSENT', false);
-    expect(await dirty(page)).toEqual(before);
-    expect(await readState()).toMatchObject({ marks: [], completeCount: 0 });
+    const recovered = await raw1();
+    expect(recovered.dirty).toEqual(before);
+    if (savedDraft.flight) expect(recovered.flight).toEqual(savedDraft.flight);
+    expect(await readState()).toMatchObject({ marks: [], speaks: [], completeCount: 0, doneAt: null, doneBy: null });
     // New document in the same browser context: cookies and HTTP cache are intentionally warm.
     const freshDocument = await context.newPage();
     const freshWrites: Request[] = [];
     freshDocument.on('request', r => { if (r.method() !== 'GET' && new URL(r.url()).pathname === grid) freshWrites.push(r); });
     expect((await openGrid(freshDocument, 1, false)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
     await mark(freshDocument, 3, 'PRESENT', false);
-    expect((await readState()).marks).toEqual([]);
+    expect(await readState()).toMatchObject({ marks: [], speaks: [], completeCount: 0, doneAt: null, doneBy: null });
     expect(freshWrites).toHaveLength(0);
     expect(await dirty(page)).toEqual(before);
     await freshDocument.close();
-    await pauseMarks(false);
+    trace.stage = 'ack';
+    // Check all attempts, including in-flight requests at the pause boundary, separately from durable writes.
+    const stored = await raw1();
+    if (recovered.flight) expect(stored.flight).toEqual(recovered.flight);
+    const ack1 = page.waitForResponse(r => at(r, grid, 'PUT') && r.status() === 200);
+    // Suspend before changing Caddy so going offline cannot cut the ACK after the gate opens.
     await offline(page, true);
+    await pauseMarks(false);
     await offline(page, false);
+    const acknowledged = await ack1;
+    expect(await acknowledged.finished()).toBeNull();
+    await expect.poll(async () => ({ ...(await raw1()), dirty: await dirty(page) })).toEqual({ dirty: {}, flight: null });
+    paused = false;
+    const payload = acknowledged.request().postDataJSON();
+    const requestKey = acknowledged.request().headers()['idempotency-key'];
+    expect(payload).toEqual({ complete: false, records: [{ student_id: userId(3), status: 'ABSENT' }] });
+    expect(requestKey).toMatch(/^[0-9a-f-]{36}$/);
+    if (stored.flight) expect({ key: requestKey, body: payload }).toEqual(stored.flight);
+    for (const attempt of puts) {
+      expect(attempt.postDataJSON()).toEqual(payload);
+      expect(attempt.headers()['idempotency-key']).toBe(requestKey);
+    }
+    trace.blocked = blocked.filter(r => r.status() === 503).length;
+    trace.ack = blocked.filter(r => r.status() === 200).length;
+    expect(blocked.every(r => r.status() === 503 || r.status() === 200)).toBe(true);
+    expect(trace.ack).toBe(1);
     await expect.poll(async () => (await readState()).marks).toEqual([{ studentId: userId(3), status: 'ABSENT', markedBy: userId(1), version: 1 }]);
-    expect((await readState()).completeCount).toBe(0);
-    await expect.poll(() => dirty(page)).toEqual({});
+    expect(await readState()).toMatchObject({ speaks: [], completeCount: 0, doneAt: null, doneBy: null });
+    trace.stage = 'handoff';
 
     // A separate session isolates reacquisition with an unsent draft from the Back/flush proof.
     await openGrid(page, 2);
@@ -663,12 +895,10 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     ]);
     expect(await readState(2)).toMatchObject({ completeCount: 0, doneAt: null, doneBy: null });
     await expect.poll(() => dirty(successor, 2)).toEqual({});
+    trace.stage = 'done';
   } finally {
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
-    const rsc = calendar.map((r) => {
-      const h = r.request().headers();
-      return { kind: h['next-router-prefetch'] || h['next-router-segment-prefetch'] ? 'prefetch' : 'navigation', status: r.status() };
-    });
-    await info.attach('r2-calendar', { body: JSON.stringify(rsc), contentType: 'application/json' });
+    await info.attach('r2-calendar', { body: JSON.stringify({ ...trace, assets: lazy.length, lazy_path: trace.lazy ? lazyPath : null,
+      rsc: calendar.length, failed_requests: failures.length, runtime_errors: runtimeErrors }), contentType: 'application/json' });
   }
 });

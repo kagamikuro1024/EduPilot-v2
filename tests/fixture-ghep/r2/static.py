@@ -17,12 +17,31 @@ def raise_walk_error(error: OSError) -> None:
     raise error
 
 
-def merge(root: Path, sources: list[tuple[str, Path]]) -> None:
+def calendar_path(source: Path, build: str) -> str:
+    dist = source.parent
+    if not re.fullmatch(r'[A-Za-z0-9_-]{1,127}', build) or (dist / 'BUILD_ID').read_text().strip() != build:
+        raise ValueError('calendar BUILD_ID mismatch')
+    route = dist / 'server/app/(app)/calendar/page/react-loadable-manifest.json'
+    matches = set()
+    for entry in json.loads(route.read_text()).values():
+        for path in entry['files']:
+            if not re.fullmatch(r'static/chunks/[A-Za-z0-9_.-]+\.js', path) or '..' in path:
+                continue
+            # The route has two dynamic entries. Count the real calendar export, not the demo or the shell.
+            if re.search(rb'\[\s*"RealCalendar"\s*,\s*0\s*,', (dist / path).read_bytes()):
+                matches.add(path.removeprefix('static/'))
+    if len(matches) != 1:
+        raise ValueError('expected one RealCalendar script in verified route manifest')
+    return matches.pop()
+
+
+def merge(root: Path, sources: list[tuple[str, Path]], builds: list[str]) -> None:
     shas = [sha for sha, _ in sources]
     if len(shas) != 2 or len(set(shas)) != 2 or not all(re.fullmatch(r'[0-9a-f]{40}', s) for s in shas):
         raise ValueError('expected two distinct full FE SHAs')
     entries: dict[str, tuple[Path, list[str]]] = {}
-    for sha, source in sources:
+    calendar: dict[str, dict[str, str]] = {}
+    for (sha, source), build in zip(sources, builds, strict=True):
         if source.is_symlink() or not source.is_dir():
             raise ValueError('missing static tree or symlink')
         files = 0
@@ -45,6 +64,10 @@ def merge(root: Path, sources: list[tuple[str, Path]]) -> None:
                 files += 1
         if not files:
             raise ValueError('empty static tree')
+        lazy = calendar_path(source, build)
+        if sha not in entries[lazy][1]:
+            raise ValueError('calendar asset belongs to another build')
+        calendar.setdefault(lazy, {})[sha] = build
 
     # Stage before rename: a directory/file collision or I/O error never publishes a partial tree.
     with tempfile.TemporaryDirectory(dir=root) as staging:
@@ -58,6 +81,8 @@ def merge(root: Path, sources: list[tuple[str, Path]]) -> None:
             with dest.open('rb') as data:
                 manifest[key] = {'sha256': hashlib.file_digest(data, 'sha256').hexdigest(),
                                  'size': dest.stat().st_size, 'fe': origins}
+                if key in calendar:
+                    manifest[key]['calendar'] = calendar[key]
         # Host scratch has umask 077. Runtime's non-root `node` must traverse and read the bind.
         for directory, _, _ in os.walk(tree, onerror=raise_walk_error):
             Path(directory).chmod(0o755)
@@ -68,5 +93,5 @@ def merge(root: Path, sources: list[tuple[str, Path]]) -> None:
 
 
 if __name__ == '__main__':
-    root, a, a_dir, b, b_dir = sys.argv[1:]
-    merge(Path(root), [(a, Path(a_dir)), (b, Path(b_dir))])
+    root, a, a_dir, b, b_dir, a_build, b_build = sys.argv[1:]
+    merge(Path(root), [(a, Path(a_dir)), (b, Path(b_dir))], [a_build, b_build])

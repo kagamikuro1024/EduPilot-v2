@@ -163,7 +163,8 @@ if [[ ${QC_R2:-} == 1 ]]; then
   disk static_before 4
   step static_merge python3 "$QC_FIXTURE/r2/static.py" "$QC_GENERATED" \
     "$FE_SHA" "$QC_GENERATED/fe-ro/rollback/app/frontend/.next/static" \
-    "$FE_TARGET_SHA" "$QC_GENERATED/fe-ro/target/app/frontend/.next/static"
+    "$FE_TARGET_SHA" "$QC_GENERATED/fe-ro/target/app/frontend/.next/static" \
+    "$rollback_build" "$target_build"
   step static_manifest install -m 600 "$QC_GENERATED/static.json" "$out/static.json"
   disk static_after 4
 fi
