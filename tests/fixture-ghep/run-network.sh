@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r5 ]] || exit 1
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r6 ]] || exit 1
 [[ ${GITHUB_RUN_ID:-} =~ ^[0-9]+$ && ${GITHUB_RUN_ATTEMPT:-} =~ ^[0-9]+$ ]] || exit 1
 [[ ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ ]] || exit 1
 umask 077
@@ -25,7 +25,7 @@ export QC_FIXTURE="$root/overlay/tests/fixture-ghep" QC_FE="$root/fe"
 scratch=$(mktemp -d "$RUNNER_TEMP/qc-marker.XXXXXX")
 unset COMPOSE_FILE COMPOSE_PROFILES DOCKER_HOST DOCKER_CONTEXT
 export DOCKER_DEFAULT_PLATFORM=linux/amd64
-project="qc_markerr5_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+project="qc_markerr6_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
 compose() { docker compose -p "$project" --env-file /dev/null -f "$QC_FIXTURE/network.compose.yml" "$@"; }
 started=false
 cleanup() {
@@ -93,7 +93,9 @@ gate_codes=(
   host_addr_schema host_bridge_shape host_bridge_members host_bridge_multi_addr host_sandbox_iflink
   host_member_has_v4 host_member_has_v6_other host_member_addr_unknown host_member_multi_addr
   host_v4_overlap host_proxy_arp host_proxy_arp_read
-  netns capabilities dns_config published extra_hosts proxy binds sysctls_config endpoint_sysctls shell_start runtime_caps forwarding proxy_arp
+  netns privileged_schema privileged_enabled cap_drop_schema cap_drop_value cap_add_schema cap_add_value
+  security_opt_schema security_opt_value dns_config published extra_hosts proxy binds sysctls_config endpoint_sysctls
+  shell_start runtime_caps forwarding proxy_arp host_l3_sentinel lan_sentinel lan_exec
   ipv6_sysctls ipv6_if_inet6 ipv6_address ipv6_route interfaces ipv4_address ipv4_loopback dns_runtime dns_listener
   raw_packet_socket ipv6_socket caddy_tcp443 caddy_udp443
   rules_v4 rules_v6 routes_v4 peer_unreachable
@@ -101,7 +103,13 @@ gate_codes=(
 gate_exit() {
   local result i
   if result=$("$@" 2>/dev/null); then
-    [[ -z $result ]] && return 0
+    if [[ $1 == check_container && ${4:-} == NET_ADMIN ]]; then
+      case "$result" in
+        matched_bare|matched_prefixed) printf '%s' "$result"; return 0 ;;
+      esac
+    elif [[ -z $result ]]; then
+      return 0
+    fi
     return 41 # Unexpected output is a failure; the output remains private.
   fi
   for i in "${!gate_codes[@]}"; do
@@ -110,15 +118,15 @@ gate_exit() {
   return 40
 }
 observe_gate() {
-  local stage=$1 rc=0
+  local stage=$1 rc=0 result
   shift
-  note "START $stage"
-  gate_exit "$@" >/dev/null 2>&1 || rc=$?
+  note "START $stage" || return 1
+  result=$(gate_exit "$@" 2>/dev/null) || rc=$?
   if ((rc)); then
     note "FAIL ${stage}_${gate_codes[rc-40]:-unclassified}"
     return 1
   fi
-  note "OK $stage"
+  note "OK $stage${result:+ $result}"
 }
 gate() { observe_gate "$@" || exit 1; }
 
@@ -151,7 +159,9 @@ check_lan() {
   peer_veth=$(docker exec "$peer" cat /sys/class/net/eth0/iflink) || { echo host_sandbox_iflink; return 1; }
   [[ $caddy_veth =~ ^[1-9][0-9]*$ && $peer_veth =~ ^[1-9][0-9]*$ && $caddy_veth != "$peer_veth" ]] \
     || { echo host_sandbox_iflink; return 1; }
-  python3 -B "$QC_FIXTURE/assert-host-l3.py" "$bridge" "$caddy_veth" "$peer_veth"
+  result=$(python3 -B "$QC_FIXTURE/assert-host-l3.py" "$bridge" "$caddy_veth" "$peer_veth" || exit $?; printf '.') \
+    || { printf '%s\n' "$result"; return 1; }
+  [[ $result == $'OK:host_l3\n.' ]] || { echo host_l3_sentinel; return 1; }
 }
 
 check_container() {
@@ -161,9 +171,15 @@ check_container() {
     if type != "array" or length != 1 or (.[0] | type) != "object" then "inspect_schema" else
     .[0] | .HostConfig as $h | .Config as $c | .NetworkSettings as $n
     | if $h.NetworkMode != $mode then "netns"
-      elif $h.Privileged or $h.CapDrop != ["ALL"]
-        or ($h.CapAdd // []) != (if $cap == "" then [] else [$cap] end)
-        or ($h.SecurityOpt // [] | any(. == "no-new-privileges:true") | not) then "capabilities"
+      elif ($h.Privileged | type) != "boolean" then "privileged_schema"
+      elif $h.Privileged then "privileged_enabled"
+      elif ($h.CapDrop | type) != "array" then "cap_drop_schema"
+      elif $h.CapDrop != ["ALL"] then "cap_drop_value"
+      elif ($h.CapAdd != null and ($h.CapAdd | type) != "array") then "cap_add_schema"
+      elif (if $cap == "" then ($h.CapAdd != null and $h.CapAdd != [])
+            else ($h.CapAdd != ["NET_ADMIN"] and $h.CapAdd != ["CAP_NET_ADMIN"]) end) then "cap_add_value"
+      elif ($h.SecurityOpt | type) != "array" then "security_opt_schema"
+      elif $h.SecurityOpt != ["no-new-privileges:true"] then "security_opt_value"
       elif ($h.Dns // []) != (if $dns == "" then [] else [$dns] end) then "dns_config"
       elif ($h.Sysctls // {}) != (if $dns == "" then {} else {
           "net.ipv4.ip_forward":"0", "net.ipv4.conf.all.proxy_arp":"0", "net.ipv4.conf.default.proxy_arp":"0",
@@ -178,15 +194,23 @@ check_container() {
       elif ([$c.Env[]? | select(test("^(http_proxy|https_proxy|all_proxy|ftp_proxy)=.+$";"i"))] | length) != 0 then "proxy"
       elif ([.Mounts[]? | select(.Type == "bind") | {Source, Destination, RW}]
         != (if $src == "" then [] else [{"Source":$src,"Destination":$dst,"RW":false}] end)) then "binds"
-      else "ok" end end
+      elif $cap == "" then "ok"
+      elif $h.CapAdd == ["NET_ADMIN"] then "matched_bare"
+      else "matched_prefixed" end end
   ' <<< "$info" 2>/dev/null) || { echo inspect_parse; return 1; }
-  [[ $result == ok ]] || { printf '%s\n' "$result"; return 1; }
+  case "$result" in
+    ok) return 0 ;;
+    matched_bare|matched_prefixed) printf '%s\n' "$result"; return 0 ;;
+    *) printf '%s\n' "$result"; return 1 ;;
+  esac
 }
 
 lan_inside() {
-  local container=$1
+  local container=$1 result
   shift
-  docker exec -i "$container" /bin/sh -s -- "$@" < "$QC_FIXTURE/assert-lan.sh"
+  result=$(docker exec -i "$container" /bin/sh -s -- "$@" < "$QC_FIXTURE/assert-lan.sh" || exit $?; printf '.') \
+    || { printf '%s\n' "${result:-lan_exec}"; return 1; }
+  [[ $result == "OK:$1:$2:${3:-all}"$'\n.' ]] || { echo lan_sentinel; return 1; }
 }
 step caddy_image same_marker_image "$caddy"
 step peer_image same_marker_image "$peer"
@@ -213,7 +237,17 @@ step route_init_image same_marker_image "$init"
 gate route_init_caps check_container "$init" "container:$caddy" NET_ADMIN "" "" ""
 step route_init_start docker start "$init"
 init_rc=$(timeout 12s docker wait "$init" 2>/dev/null) || fail route_init_wait
-[[ $init_rc == 0 ]] || fail route_init_exit
+case $init_rc in
+  0) ;;
+  10) fail route_init_cap_eff ;;
+  11) fail route_init_cap_prm ;;
+  12) fail route_init_cap_bnd ;;
+  13) fail route_init_no_new_privs ;;
+  14) fail route_init_default_read ;;
+  15) fail route_init_default_exists ;;
+  16) fail route_init_default_add ;;
+  *) fail route_init_exit ;;
+esac
 step route_init_remove docker rm "$init"
 gate isolated_route check_lan
 gate peer_lan_after_init lan_inside "$peer" peer after

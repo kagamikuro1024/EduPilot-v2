@@ -95,3 +95,4 @@ if __name__ == '__main__':
     if result:
         print(result)
         sys.exit(1)
+    print('OK:host_l3')

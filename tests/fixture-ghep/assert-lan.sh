@@ -22,7 +22,9 @@ check() { [ "$scope" = all ] || [ "$scope" = "$1" ]; }
 if check security; then
 failure=runtime_caps
 grep -Eq '^CapEff:[[:space:]]+0+$' /proc/1/status
+grep -Eq '^CapPrm:[[:space:]]+0+$' /proc/1/status
 grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/1/status
+grep -Eq '^NoNewPrivs:[[:space:]]+1$' /proc/1/status
 failure=forwarding
 [ "$(cat /proc/sys/net/ipv4/ip_forward)" = 0 ]
 failure=proxy_arp
@@ -160,3 +162,4 @@ if [ "$role" = caddy ] && check reachability; then
   failure=peer_unreachable
   [ "$(wget -q -T 3 -O - http://172.29.250.3:8080/marker)" = QC_LAN_PEER ]
 fi
+printf 'OK:%s:%s:%s\n' "$role" "$phase" "$scope"
