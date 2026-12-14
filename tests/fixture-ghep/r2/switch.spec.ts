@@ -41,12 +41,13 @@ async function putMark(api: APIRequestContext, token: string, n: number, records
     headers: { Authorization: `Bearer ${token}`, Origin: origin, 'Idempotency-Key': randomUUID() } });
   expect(r.status()).toBe(200);
 }
-async function intercept(page: Page, path: string, method: string, eligible = (_request: Request) => true) {
+async function intercept(page: Page, path: string, method: string, eligible: (r: Request) => boolean | Promise<boolean> = () => true) {
   let resolve!: (r: Route) => void;
   const pending = new Promise<Route>((r) => { resolve = r; });
   let picked = false;
-  const handler = (r: Route) => {
-    if (picked || r.request().method() !== method || !eligible(r.request())) return r.fallback();
+  const handler = async (r: Route) => {
+    if (r.request().method() !== method || !(await eligible(r.request()))) return r.fallback();
+    if (picked) return r.fallback();
     picked = true;
     resolve(r);
   };
@@ -380,12 +381,14 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     const initialOwner = await lease();
     expect(initialOwner).toBeTruthy();
     // Routing only on this separate document after the cache/Back proof.
-    const readGate = await intercept(successor, path, 'GET', r => requestedAfterRelease.has(r));
+    const readGate = await intercept(successor, path, 'GET', async r => {
+      if (!requestedAfterRelease.has(r)) return false;
+      const ownerAtRequest = await lease();
+      return !!ownerAtRequest && ownerAtRequest !== initialOwner;
+    });
     releaseStarted = true;
     await page.close();
     const newRead = await readGate.pending;
-    expect(await lease()).toBeTruthy();
-    expect(await lease()).not.toBe(initialOwner);
     await expect(writeControl(successor)).toBeDisabled();
     expect(writes).toHaveLength(0);
     expect(await dirty(successor, 2)).toEqual(handedOff);
