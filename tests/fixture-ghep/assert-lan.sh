@@ -14,23 +14,60 @@ grep -Eq '^CapEff:[[:space:]]+0+$' /proc/1/status
 grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/1/status
 [ "$(cat /proc/sys/net/ipv4/ip_forward)" = 0 ]
 [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6)" = 1 ]
-[ -z "$(ip -6 addr show)" ]
-[ -z "$(ip -6 route show)" ]
+v6_addresses=$(ip -6 addr show)
+v6_routes=$(ip -6 route show table all)
+if printf '%s\n' "$v6_addresses" | awk '$1=="inet6" {found=1} END {exit !found}'; then exit 1; fi
+[ -z "$v6_routes" ]
 set -- /sys/class/net/*
 [ "$*" = '/sys/class/net/eth0 /sys/class/net/lo' ]
-ip -4 addr show dev eth0 | grep -Fq "inet $address/28 "
+addresses=$(ip -4 addr show dev eth0)
+printf '%s\n' "$addresses" | awk -v ip="$address/28" '
+  $1=="inet" {n++; if ($2!=ip) bad=1}
+  END {exit (bad || n!=1)}
+'
 [ "$(awk '$1=="nameserver" {print $2}' /etc/resolv.conf)" = 127.0.0.11 ]
 # No DNS listener at the configured upstream, loopback port 53; embedded DNS uses Docker's own socket.
 awk '$2 ~ /^0100007F:0035$|^00000000:0035$/ {bad=1} END {exit bad+0}' /proc/net/tcp /proc/net/udp
 
-routes=$(ip -4 route show)
-connected='172.29.250.0/28 dev eth0'
-if [ "$role" = caddy ] && [ "$phase" = after ]; then
-  [ "$(ip -4 route show default)" = 'default via 172.29.250.3 dev eth0' ]
-  [ "$(printf '%s\n' "$routes" | awk -v c="$connected" 'index($0,c)==1 {n++} /^default via 172\.29\.250\.3 dev eth0$/ {n++} END {if (NR!=2 || n!=2) exit 1; print n}')" = 2 ]
-else
-  [ "$(printf '%s\n' "$routes" | awk -v c="$connected" 'index($0,c)==1 {n++} END {if (NR!=1 || n!=1) exit 1; print n}')" = 1 ]
-fi
+need_default=0
+if [ "$role" = caddy ] && [ "$phase" = after ]; then need_default=1; fi
+rules_v4=$(ip -4 rule show)
+rules_v6=$(ip -6 rule show)
+for family in 4 6; do
+  if [ "$family" = 4 ]; then rules=$rules_v4; else rules=$rules_v6; fi
+  printf '%s\n' "$rules" | awk -v family="$family" '
+    !NF && family==6 {next}
+    NF!=5 || $2!="from" || $3!="all" || $4!="lookup" {bad=1; next}
+    $1=="0:" && ($5=="local" || $5=="255") && !m && !d {l++; next}
+    $1=="32766:" && ($5=="main" || $5=="254") && !d {m++; next}
+    $1=="32767:" && ($5=="default" || $5=="253") {d++; next}
+    {bad=1}
+    END {exit (bad || l>1 || m>1 || d>1 || (family==4 && (l!=1 || m!=1 || d!=1)))}
+  '
+done
+routes=$(ip -4 route show table all)
+printf '%s\n' "$routes" | awk -v need="$need_default" -v ip="$address" '
+  function tail_ok(start, table, scope, src,  i,seen) {
+    for (i=start; i<=NF; i+=2) {
+      if (i==NF || (seen[$i]++)) return 0
+      if ($i=="table" && table!="" && ($(i+1)==table || (table=="local" && $(i+1)=="255"))) continue
+      if ($i=="scope" && $(i+1)==scope) continue
+      if ($i=="src" && $(i+1)==src) continue
+      if ($i=="proto" && $(i+1)=="kernel") continue
+      return 0
+    }
+    return table=="" || seen["table"]
+  }
+  ++routes_seen[$1 SUBSEP $2 SUBSEP $3 SUBSEP $4]>1 {bad=1; next}
+  $1=="172.29.250.0/28" && $2=="dev" && $3=="eth0" && tail_ok(4,"","link",ip) {connected++; next}
+  NF==5 && $1=="default" && $2=="via" && $3=="172.29.250.3" && $4=="dev" && $5=="eth0" {d++; next}
+  $1=="local" && $3=="dev" && $4=="eth0" && $2==ip && tail_ok(5,"local","host",ip) {next}
+  $1=="local" && $3=="dev" && $4=="lo" && ($2=="127.0.0.0/8" || $2=="127.0.0.1") && tail_ok(5,"local","host","127.0.0.1") {next}
+  $1=="broadcast" && $3=="dev" && $4=="eth0" && ($2=="172.29.250.0" || $2=="172.29.250.15") && tail_ok(5,"local","link",ip) {next}
+  $1=="broadcast" && $3=="dev" && $4=="lo" && ($2=="127.0.0.0" || $2=="127.255.255.255") && tail_ok(5,"local","link","127.0.0.1") {next}
+  {bad=1}
+  END {exit (bad || connected!=1 || d+0!=need)}
+'
 if [ "$role" = caddy ]; then
   [ "$(wget -q -T 3 -O - http://172.29.250.3:8080/marker)" = QC_LAN_PEER ]
 fi

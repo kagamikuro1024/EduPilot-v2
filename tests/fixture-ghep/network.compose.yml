@@ -52,7 +52,8 @@ services:
       - |
         grep -Eq '^CapEff:[[:space:]]+0000000000001000$$' /proc/self/status
         grep -Eq '^CapBnd:[[:space:]]+0000000000001000$$' /proc/self/status
-        test -z "$$(ip -4 route show default)"
+        routes=$$(ip -4 route show default)
+        test -z "$$routes"
         ip -4 route add default via 172.29.250.3 dev eth0
     tmpfs: [/data, /config]
 

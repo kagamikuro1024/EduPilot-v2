@@ -54,6 +54,8 @@ disk() {
 step compose_config compose config --quiet
 disk before_caddy 10
 step pull_caddy compose pull caddy
+caddy_image=$(docker image inspect caddy:2.11-alpine --format '{{.Id}}' 2>/dev/null) || fail marker_image
+[[ $caddy_image =~ ^sha256:[0-9a-f]{64}$ ]] || fail marker_image
 disk after_caddy 4
 disk before_browser 10
 note 'START build_browser deadline_s=660'
@@ -77,6 +79,12 @@ instance() {
 caddy=$(instance caddy) || fail caddy_inspect
 peer=$(instance peer) || fail peer_inspect
 net="${project}_default"
+
+same_marker_image() {
+  local actual
+  actual=$(docker inspect "$1" --format '{{.Image}}' 2>/dev/null) || return 1
+  [[ $actual == "$caddy_image" ]]
+}
 
 check_lan() {
   local bridge
@@ -115,6 +123,8 @@ check_container() {
 
 lan_inside() { docker exec -i "$1" /bin/sh -s -- "$2" "$3" < "$QC_FIXTURE/assert-lan.sh"; }
 step lan_topology check_lan
+step caddy_image same_marker_image "$caddy"
+step peer_image same_marker_image "$peer"
 step caddy_runtime check_container "$caddy" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.network" /etc/caddy/Caddyfile
 step peer_runtime check_container "$peer" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.peer" /etc/caddy/Caddyfile
 step peer_lan_before lan_inside "$peer" peer before
@@ -122,6 +132,7 @@ step caddy_lan_before lan_inside "$caddy" caddy before
 
 step route_init_create compose create --no-recreate --no-build --pull never route-init
 init=$(instance route-init) || fail route_init_inspect
+step route_init_image same_marker_image "$init"
 step route_init_caps check_container "$init" "container:$caddy" NET_ADMIN "" "" ""
 step route_init_start docker start "$init"
 init_rc=$(timeout 12s docker wait "$init" 2>/dev/null) || fail route_init_wait
