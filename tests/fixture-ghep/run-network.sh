@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r2 ]] || exit 1
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r3 ]] || exit 1
 [[ ${GITHUB_RUN_ID:-} =~ ^[0-9]+$ && ${GITHUB_RUN_ATTEMPT:-} =~ ^[0-9]+$ ]] || exit 1
 [[ ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ ]] || exit 1
 umask 077
@@ -25,7 +25,7 @@ export QC_FIXTURE="$root/overlay/tests/fixture-ghep" QC_FE="$root/fe"
 scratch=$(mktemp -d "$RUNNER_TEMP/qc-marker.XXXXXX")
 unset COMPOSE_FILE COMPOSE_PROFILES DOCKER_HOST DOCKER_CONTEXT
 export DOCKER_DEFAULT_PLATFORM=linux/amd64
-project="qc_markerr2_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+project="qc_markerr3_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
 compose() { docker compose -p "$project" --env-file /dev/null -f "$QC_FIXTURE/network.compose.yml" "$@"; }
 started=false
 cleanup() {
@@ -86,65 +86,116 @@ same_marker_image() {
   [[ $actual == "$caddy_image" ]]
 }
 
+gate_codes=(
+  unclassified unexpected_output inspect inspect_schema inspect_parse driver internal ipv6_network mode
+  bridge_name network_name ipam_schema ipam_subnet ipam_gateway ipam_extra members member_caddy_v4 member_peer_v4
+  member_v6_absent member_v6_set network_id host_ip_exec host_has_v4 host_has_v6_link_local host_has_v6_other host_ip_unparsed
+  netns capabilities dns_config published extra_hosts proxy binds shell_start runtime_caps forwarding
+  ipv6_runtime interfaces ipv4_address dns_runtime dns_listener rules_v4 rules_v6 routes_v4 peer_unreachable
+)
+gate_exit() {
+  local result i
+  if result=$("$@" 2>/dev/null); then
+    [[ -z $result ]] && return 0
+    return 41 # Unexpected output is a failure; the output remains private.
+  fi
+  for i in "${!gate_codes[@]}"; do
+    if [[ $result == "${gate_codes[i]}" ]]; then return "$((40+i))"; fi
+  done
+  return 40
+}
+gate() {
+  local stage=$1 rc=0
+  shift
+  note "START $stage"
+  gate_exit "$@" >/dev/null 2>&1 || rc=$?
+  if ((rc)); then fail "${stage}_${gate_codes[rc-40]:-unclassified}"; fi
+  note "OK $stage"
+}
+
 check_lan() {
-  local bridge
-  bridge=$(docker network inspect "$net" 2>/dev/null | jq -er --arg c "$caddy" --arg p "$peer" '
-    .[0] | select(.Driver == "bridge" and .Internal and (.EnableIPv6 | not)
-      and .Options["com.docker.network.bridge.gateway_mode_ipv4"] == "isolated"
-      and .Options["com.docker.network.bridge.name"] == null
-      and .IPAM.Config == [{"Subnet":"172.29.250.0/28","Gateway":"172.29.250.1"}]
-      and ((.Containers | keys | sort) == ([$c,$p] | sort))
-      and .Containers[$c].IPv4Address == "172.29.250.2/28"
-      and .Containers[$p].IPv4Address == "172.29.250.3/28"
-      and .Containers[$c].IPv6Address == "" and .Containers[$p].IPv6Address == "")
-    | .Id | select(test("^[0-9a-f]{64}$")) | "br-" + .[0:12]
-  ') || return 1
-  local addresses
-  addresses=$(ip -o address show dev "$bridge") || return 1 # Host read-only observation; never print addresses.
-  [[ -z $addresses ]]
+  local info result bridge addresses
+  info=$(docker network inspect "$net" 2>/dev/null) || { echo inspect; return 1; }
+  result=$(jq -er --arg c "$caddy" --arg p "$peer" --arg net "$net" '
+    if type != "array" or length != 1 or (.[0] | type) != "object" then "inspect_schema" else
+    .[0] | if .Driver != "bridge" then "driver"
+    elif .Internal != true then "internal"
+    elif .EnableIPv6 != false then "ipv6_network"
+    elif .Options["com.docker.network.bridge.gateway_mode_ipv4"] != "isolated" then "mode"
+    elif .Options["com.docker.network.bridge.name"] != null then "bridge_name"
+    elif .Name != $net then "network_name"
+    elif (.IPAM.Config | type) != "array" or (.IPAM.Config | length) != 1 then "ipam_schema"
+    elif .IPAM.Config[0].Subnet != "172.29.250.0/28" then "ipam_subnet"
+    elif .IPAM.Config[0].Gateway != "172.29.250.1" then "ipam_gateway"
+    elif .IPAM.Config != [{"Subnet":"172.29.250.0/28","Gateway":"172.29.250.1"}] then "ipam_extra"
+    elif ((.Containers | keys | sort) != ([$c,$p] | sort)) then "members"
+    elif .Containers[$c].IPv4Address != "172.29.250.2/28" then "member_caddy_v4"
+    elif .Containers[$p].IPv4Address != "172.29.250.3/28" then "member_peer_v4"
+    elif .Containers[$c].IPv6Address == null or .Containers[$p].IPv6Address == null then "member_v6_absent"
+    elif .Containers[$c].IPv6Address != "" or .Containers[$p].IPv6Address != "" then "member_v6_set"
+    elif (.Id | type) != "string" or (.Id | test("^[0-9a-f]{64}$") | not) then "network_id"
+    else "br-" + .Id[0:12] end end
+  ' <<< "$info" 2>/dev/null) || { echo inspect_parse; return 1; }
+  [[ $result =~ ^br-[0-9a-f]{12}$ ]] || { printf '%s\n' "$result"; return 1; }
+  bridge=$result
+  addresses=$(ip -o address show dev "$bridge") || { echo host_ip_exec; return 1; }
+  if [[ -n $addresses ]]; then
+    awk '
+      $3=="inet" {v4++}
+      $3=="inet6" && tolower($4) ~ /^fe[89ab][0-9a-f]:/ {ll++}
+      $3=="inet6" && tolower($4) !~ /^fe[89ab][0-9a-f]:/ {v6++}
+      {n++}
+      END {print (n!=v4+ll+v6 ? "host_ip_unparsed" : v4 ? "host_has_v4" : ll ? "host_has_v6_link_local" : "host_has_v6_other")}
+    ' <<< "$addresses"
+    return 1
+  fi
 }
 
 check_container() {
-  local id=$1 mode=$2 cap=$3 dns=$4 source=$5 dest=$6
-  docker inspect "$id" 2>/dev/null | jq -e --arg mode "$mode" --arg cap "$cap" --arg dns "$dns" --arg src "$source" --arg dst "$dest" '
+  local id=$1 mode=$2 cap=$3 dns=$4 source=$5 dest=$6 info result
+  info=$(docker inspect "$id" 2>/dev/null) || { echo inspect; return 1; }
+  result=$(jq -er --arg mode "$mode" --arg cap "$cap" --arg dns "$dns" --arg src "$source" --arg dst "$dest" '
+    if type != "array" or length != 1 or (.[0] | type) != "object" then "inspect_schema" else
     .[0] | .HostConfig as $h | .Config as $c
-    | $h.NetworkMode == $mode
-      and ($h.Privileged | not) and $h.CapDrop == ["ALL"]
-      and ($h.CapAdd // []) == (if $cap == "" then [] else [$cap] end)
-      and ($h.Dns // []) == (if $dns == "" then [] else [$dns] end)
-      and ($h.SecurityOpt // [] | any(. == "no-new-privileges:true"))
-      and ($h.PublishAllPorts | not) and ($h.PortBindings // {} | length) == 0
-      and ($h.ExtraHosts // [] | length) == 0
-      and ([$c.Env[]? | select(test("^(http_proxy|https_proxy|all_proxy|ftp_proxy)=.+$";"i"))] | length) == 0
-      and ([.Mounts[]? | select(.Type == "bind") | {Source, Destination, RW}]
-        == (if $src == "" then [] else [{"Source":$src,"Destination":$dst,"RW":false}] end))
-  ' >/dev/null
+    | if $h.NetworkMode != $mode then "netns"
+      elif $h.Privileged or $h.CapDrop != ["ALL"]
+        or ($h.CapAdd // []) != (if $cap == "" then [] else [$cap] end)
+        or ($h.SecurityOpt // [] | any(. == "no-new-privileges:true") | not) then "capabilities"
+      elif ($h.Dns // []) != (if $dns == "" then [] else [$dns] end) then "dns_config"
+      elif $h.PublishAllPorts or ($h.PortBindings // {} | length) != 0 then "published"
+      elif ($h.ExtraHosts // [] | length) != 0 then "extra_hosts"
+      elif ([$c.Env[]? | select(test("^(http_proxy|https_proxy|all_proxy|ftp_proxy)=.+$";"i"))] | length) != 0 then "proxy"
+      elif ([.Mounts[]? | select(.Type == "bind") | {Source, Destination, RW}]
+        != (if $src == "" then [] else [{"Source":$src,"Destination":$dst,"RW":false}] end)) then "binds"
+      else "ok" end end
+  ' <<< "$info" 2>/dev/null) || { echo inspect_parse; return 1; }
+  [[ $result == ok ]] || { printf '%s\n' "$result"; return 1; }
 }
 
 lan_inside() { docker exec -i "$1" /bin/sh -s -- "$2" "$3" < "$QC_FIXTURE/assert-lan.sh"; }
-step lan_topology check_lan
+gate lan_topology check_lan
 step caddy_image same_marker_image "$caddy"
 step peer_image same_marker_image "$peer"
-step caddy_runtime check_container "$caddy" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.network" /etc/caddy/Caddyfile
-step peer_runtime check_container "$peer" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.peer" /etc/caddy/Caddyfile
-step peer_lan_before lan_inside "$peer" peer before
-step caddy_lan_before lan_inside "$caddy" caddy before
+gate caddy_runtime check_container "$caddy" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.network" /etc/caddy/Caddyfile
+gate peer_runtime check_container "$peer" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.peer" /etc/caddy/Caddyfile
+gate peer_lan_before lan_inside "$peer" peer before
+gate caddy_lan_before lan_inside "$caddy" caddy before
 
 step route_init_create compose create --no-recreate --no-build --pull never route-init
 init=$(instance route-init) || fail route_init_inspect
 step route_init_image same_marker_image "$init"
-step route_init_caps check_container "$init" "container:$caddy" NET_ADMIN "" "" ""
+gate route_init_caps check_container "$init" "container:$caddy" NET_ADMIN "" "" ""
 step route_init_start docker start "$init"
 init_rc=$(timeout 12s docker wait "$init" 2>/dev/null) || fail route_init_wait
 [[ $init_rc == 0 ]] || fail route_init_exit
 step route_init_remove docker rm "$init"
-step isolated_route check_lan
-step peer_lan_after_init lan_inside "$peer" peer after
-step caddy_lan_after_init lan_inside "$caddy" caddy after
+gate isolated_route check_lan
+gate peer_lan_after_init lan_inside "$peer" peer after
+gate caddy_lan_after_init lan_inside "$caddy" caddy after
 
 step browser_create compose create --no-recreate --no-build --pull never browser
 browser=$(instance browser) || fail browser_inspect
-step browser_runtime check_container "$browser" "container:$caddy" "" "" "$QC_FIXTURE" /app/frontend/fixture
+gate browser_runtime check_container "$browser" "container:$caddy" "" "" "$QC_FIXTURE" /app/frontend/fixture
 note 'internal=true; host_bridge_ip=none; ipv6=false; peer_forward=false; shared_netns=true; published_ports=0'
 for service in caddy peer browser; do
   image=$(docker inspect "${!service}" --format '{{.Image}}' 2>/dev/null) || fail image_inspect
@@ -154,9 +205,9 @@ done
 
 step probe_start docker start "$browser"
 rc=$(timeout 130s docker wait "$browser" 2>/dev/null) || fail network_probe_wait
-step lan_after_probe check_lan
-step peer_lan_after_probe lan_inside "$peer" peer after
-step caddy_lan_after_probe lan_inside "$caddy" caddy after
+gate lan_after_probe check_lan
+gate peer_lan_after_probe lan_inside "$peer" peer after
+gate caddy_lan_after_probe lan_inside "$caddy" caddy after
 if ! docker logs "$browser" > "$scratch/probe.log" 2>/dev/null; then fail network_probe_logs; fi
 # Copy only numeric allowlisted telemetry, and reject missing, duplicate or out-of-order rows.
 if ! node "$QC_FIXTURE/report-network.mjs" "$scratch/probe.log" > "$out/network.txt" 2>/dev/null; then

@@ -1,8 +1,10 @@
 #!/bin/sh
 # Read-only check executed in the designated runtime container, not on the host netns.
 set -eu
-role=$1
-phase=$2
+failure=shell_start
+trap 'rc=$?; if [ "$rc" != 0 ]; then printf "%s\n" "$failure"; fi' EXIT
+role=${1:-}
+phase=${2:-}
 case "$role" in
   caddy) address=172.29.250.2 ;;
   peer) address=172.29.250.3 ;;
@@ -10,31 +12,37 @@ case "$role" in
 esac
 case "$phase" in before|after) ;; *) exit 1 ;; esac
 
+failure=runtime_caps
 grep -Eq '^CapEff:[[:space:]]+0+$' /proc/1/status
 grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/1/status
+failure=forwarding
 [ "$(cat /proc/sys/net/ipv4/ip_forward)" = 0 ]
+failure=ipv6_runtime
 [ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6)" = 1 ]
 v6_addresses=$(ip -6 addr show)
 v6_routes=$(ip -6 route show table all)
 if printf '%s\n' "$v6_addresses" | awk '$1=="inet6" {found=1} END {exit !found}'; then exit 1; fi
 [ -z "$v6_routes" ]
+failure=interfaces
 set -- /sys/class/net/*
 [ "$*" = '/sys/class/net/eth0 /sys/class/net/lo' ]
+failure=ipv4_address
 addresses=$(ip -4 addr show dev eth0)
 printf '%s\n' "$addresses" | awk -v ip="$address/28" '
   $1=="inet" {n++; if ($2!=ip) bad=1}
   END {exit (bad || n!=1)}
 '
+failure=dns_runtime
 [ "$(awk '$1=="nameserver" {print $2}' /etc/resolv.conf)" = 127.0.0.11 ]
 # No DNS listener at the configured upstream, loopback port 53; embedded DNS uses Docker's own socket.
+failure=dns_listener
 awk '$2 ~ /^0100007F:0035$|^00000000:0035$/ {bad=1} END {exit bad+0}' /proc/net/tcp /proc/net/udp
 
 need_default=0
 if [ "$role" = caddy ] && [ "$phase" = after ]; then need_default=1; fi
-rules_v4=$(ip -4 rule show)
-rules_v6=$(ip -6 rule show)
 for family in 4 6; do
-  if [ "$family" = 4 ]; then rules=$rules_v4; else rules=$rules_v6; fi
+  failure=rules_v$family
+  rules=$(ip "-$family" rule show)
   printf '%s\n' "$rules" | awk -v family="$family" '
     !NF && family==6 {next}
     NF!=5 || $2!="from" || $3!="all" || $4!="lookup" {bad=1; next}
@@ -45,6 +53,7 @@ for family in 4 6; do
     END {exit (bad || l>1 || m>1 || d>1 || (family==4 && (l!=1 || m!=1 || d!=1)))}
   '
 done
+failure=routes_v4
 routes=$(ip -4 route show table all)
 printf '%s\n' "$routes" | awk -v need="$need_default" -v ip="$address" '
   function tail_ok(start, table, scope, src,  i,seen) {
@@ -69,5 +78,6 @@ printf '%s\n' "$routes" | awk -v need="$need_default" -v ip="$address" '
   END {exit (bad || connected!=1 || d+0!=need)}
 '
 if [ "$role" = caddy ]; then
+  failure=peer_unreachable
   [ "$(wget -q -T 3 -O - http://172.29.250.3:8080/marker)" = QC_LAN_PEER ]
 fi
