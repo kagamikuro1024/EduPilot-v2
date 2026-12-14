@@ -10,9 +10,12 @@ import time
 
 
 def reply(root: Path, name: str, data: dict) -> None:
+    payload = json.dumps(data).encode()
+    if len(payload) > 16384 or any(root.iterdir()):
+        raise ValueError('mailbox reply limit')
     temp = root / ('.' + name)
-    with temp.open('x') as stream:
-        json.dump(data, stream)
+    with temp.open('xb') as stream:
+        stream.write(payload)
     temp.replace(root / name)
 
 

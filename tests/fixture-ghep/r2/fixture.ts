@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { readFile, rename, unlink, writeFile } from 'node:fs/promises';
+import { lstat, readFile, readdir, rename, unlink, writeFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { expect, type APIRequestContext, type Page } from '@playwright/test';
 
@@ -58,27 +58,37 @@ export async function login(api: APIRequestContext, role: 'gv' | 'ta' | 'a' | 'b
   return access_token as string;
 }
 
+let asking = false;
 async function ask<T extends object>(req: { side: Side } | { session: number } | { pause: boolean }): Promise<T> {
-  const nonce = randomUUID();
-  const dir = '/fixture/signals';
-  const temp = `${dir}/.out-${nonce}`;
-  const ack = `${dir}/ack-${nonce}`;
-  await writeFile(temp, JSON.stringify({ case: cell.name, nonce, ...req }), { flag: 'wx' });
-  await rename(temp, `${dir}/req-${nonce}`);
-  const until = Date.now() + 8000;
-  while (Date.now() < until) {
-    const data = await readFile(ack, 'utf8').catch((error: NodeJS.ErrnoException) => {
-      if (error.code !== 'ENOENT') throw error;
-    });
-    if (data) {
-      const response = JSON.parse(data);
-      await unlink(ack);
-      if (response.case !== cell.name || response.nonce !== nonce) throw new Error('wrong R2 receipt');
-      return response as T;
+  if (asking) throw new Error('R2 mailbox already in use');
+  asking = true;
+  try {
+    const nonce = randomUUID();
+    const dir = '/fixture/signals';
+    const temp = `${dir}/.out-${nonce}`;
+    const ack = `${dir}/ack-${nonce}`;
+    const message = JSON.stringify({ case: cell.name, nonce, ...req });
+    if ((await readdir(dir)).length !== 0 || Buffer.byteLength(message) > 384) throw new Error('R2 mailbox limit');
+    await writeFile(temp, message, { flag: 'wx' });
+    await rename(temp, `${dir}/req-${nonce}`);
+    const until = Date.now() + 8000;
+    while (Date.now() < until) {
+      const stat = await lstat(ack).catch((error: NodeJS.ErrnoException) => {
+        if (error.code !== 'ENOENT') throw error;
+      });
+      if (stat) {
+        if (!stat.isFile() || stat.size === 0 || stat.size > 16384) throw new Error('R2 receipt limit');
+        const response = JSON.parse(await readFile(ack, 'utf8'));
+        await unlink(ack);
+        if (response.case !== cell.name || response.nonce !== nonce) throw new Error('wrong R2 receipt');
+        return response as T;
+      }
+      await delay(50);
     }
-    await delay(50);
+    throw new Error('R2 controller did not acknowledge');
+  } finally {
+    asking = false;
   }
-  throw new Error('R2 controller did not acknowledge');
 }
 export async function switchFE(side: Side) {
   expect((await ask<{ side: Side }>({ side })).side).toBe(side);

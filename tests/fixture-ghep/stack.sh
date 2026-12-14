@@ -55,7 +55,11 @@ export DOCKER_DEFAULT_PLATFORM=linux/amd64
 compose_files=(-f "$QC_FIXTURE/compose.yml")
 if [[ ${QC_R2:-} == 1 ]]; then
   compose_files+=(-f "$QC_FIXTURE/r2/compose.yml")
-  mkdir -m 755 "$QC_GENERATED/control" "$QC_GENERATED/signals"
+  mkdir -m 755 "$QC_GENERATED/control"
+  mkdir -m 700 "$QC_GENERATED/signals"
+  export QC_RUNNER_UID QC_RUNNER_GID
+  QC_RUNNER_UID=$(id -u) QC_RUNNER_GID=$(id -g)
+  [[ $QC_RUNNER_UID =~ ^[1-9][0-9]*$ && $QC_RUNNER_GID =~ ^[0-9]+$ ]] || fail fe_extractor_user
 fi
 compose() { docker compose --env-file "$QC_GENERATED/env" "${compose_files[@]}" "$@"; }
 started=false
@@ -69,13 +73,13 @@ cleanup() {
     wait "$controller_pid" 2>/dev/null || true
   fi
   if $started; then
-    if ! compose down --volumes --remove-orphans >/dev/null 2>&1; then note 'FAIL compose_cleanup'; status=1; fi
+    if ! compose down --volumes --remove-orphans >/dev/null 2>&1; then note 'FAIL compose_cleanup'; exit 1; fi
   fi
   if [[ -n $vector_file ]]; then rm -f -- "$vector_file"; fi
-  if [[ -d "$QC_GENERATED/fe-ro" ]] && ! sudo -n rm -rf --one-file-system -- "$QC_GENERATED/fe-ro"; then
-    note 'FAIL fe_app_cleanup'; status=1
+  if ! python3 -B "$QC_FIXTURE/r2/app-owner.py" cleanup "$QC_GENERATED/fe-ro" >/dev/null 2>&1; then
+    note 'FAIL fe_app_cleanup'; exit 1
   fi
-  if ! rm -rf -- "$QC_GENERATED"; then note 'FAIL scratch_cleanup'; status=1; fi
+  if ! rm -rf --one-file-system -- "$QC_GENERATED"; then note 'FAIL scratch_cleanup'; status=1; fi
   exit "$status"
 }
 trap cleanup EXIT
@@ -128,12 +132,22 @@ if [[ ${QC_R2:-} == 1 ]]; then
   [[ $platform == 'linux amd64' ]] || fail fe_base_platform
   fe_base_id=$(docker image inspect "$QC_R2_BASE_IMAGE" --format '{{.Id}}' 2>/dev/null) || fail fe_base_inspect
   [[ $fe_base_id =~ ^sha256:[0-9a-f]{64}$ ]] || fail fe_base_id
+  node_identity=$(docker run --rm --pull never --network none --read-only --cap-drop ALL \
+    --security-opt no-new-privileges --user node --entrypoint node "$fe_base_id" -e '
+      console.log(process.getuid(), process.getgid(), ...process.getgroups().sort((a,b)=>a-b));
+    ' 2>/dev/null) || fail fe_node_identity
+  [[ $node_identity =~ ^[1-9][0-9]*\ [0-9]+(\ [0-9]+)+$ ]] || fail fe_node_identity
+  read -r -a node_ids <<< "$node_identity" # [uid, primary GID, supplementary groups ...]
+  note "fe_access owner=runner:$QC_RUNNER_UID:$QC_RUNNER_GID source_owner=provenance node=${node_ids[0]}:${node_ids[1]}"
+  mkdir -m 700 "$QC_GENERATED/fe-ro"
   for side in rollback target; do
     disk "app_${side}_before" 10
-    mkdir -p "$QC_GENERATED/fe-ro/$side"
-    # One extraction into the mounted tree, keeping verified file modes and numeric owners.
-    step "app_extract_$side" sudo -n tar --numeric-owner --same-permissions \
-      -xf "$fe_pair/$side/app.tar" -C "$QC_GENERATED/fe-ro/$side"
+    extracted="$QC_GENERATED/fe-ro/$side"
+    mkdir -m 700 "$extracted"
+    step "app_extract_$side" tar --no-same-owner --same-permissions --delay-directory-restore --no-acls --no-xattrs --no-selinux \
+      -xf "$fe_pair/$side/app.tar" -C "$extracted"
+    step "app_parity_$side" python3 -B "$QC_FIXTURE/r2/app-owner.py" \
+      "$extracted/app" "$fe_pair/$side/tree.json" "${node_ids[@]}"
     build_id=$(jq -er '.build_id' "$fe_pair/$side/provenance.json" 2>/dev/null) || fail "app_build_id_$side"
     [[ $build_id =~ ^[A-Za-z0-9_-]{1,127}$ ]] || fail "app_build_id_$side"
     case $side in
@@ -178,6 +192,12 @@ console.log(JSON.stringify({ recordings: [
 JS
 then fail fake_recordings; fi
 chmod 644 "$QC_GENERATED/demo.json" # Tổng hợp; distroless nonroot cần đọc được.
+
+probe_app() {
+  local container=$1 side=$2 build=$3
+  jq -cs '{app:.[0],static:.[1]}' "$fe_pair/$side/tree.json" "$QC_GENERATED/static.json" |
+    docker exec -i "$container" node --input-type=module -e "$(<"$QC_FIXTURE/r2/read-app-ro.mjs")" "$node_identity" "$build"
+}
 
 start_cell() {
 started=true
@@ -224,8 +244,8 @@ for service in postgres redis minio mailpit worker "${web_services[@]}"; do
   [[ $shape == '1 0' ]] || fail "unsafe_network_$service"
   if [[ $service == fe-rollback || $service == fe-target ]]; then
     side=${service#fe-}
-    rootfs=$(docker inspect "$container" --format '{{.HostConfig.ReadonlyRootfs}}' 2>/dev/null) || fail "rootfs_$service"
-    [[ $rootfs == true ]] || fail "rootfs_$service"
+    rootfs=$(docker inspect "$container" --format '{{.HostConfig.ReadonlyRootfs}} {{.Config.User}}' 2>/dev/null) || fail "rootfs_$service"
+    [[ $rootfs == 'true node' ]] || fail "rootfs_$service"
     app_mount=$(docker inspect "$container" --format '{{range .Mounts}}{{if eq .Destination "/app"}}{{.Type}} {{.RW}} {{.Source}}{{end}}{{end}}' 2>/dev/null) || fail "app_mount_$service"
     [[ $app_mount == "bind false $(realpath -- "$QC_GENERATED/fe-ro/$side/app")" ]] || fail "app_mount_$service"
     mount=$(docker inspect "$container" --format '{{range .Mounts}}{{if eq .Destination "/app/frontend/.next/static"}}{{.Type}} {{.RW}} {{.Source}}{{end}}{{end}}' 2>/dev/null) || fail "static_mount_$service"
@@ -242,13 +262,7 @@ for service in postgres redis minio mailpit worker "${web_services[@]}"; do
     *) note "$service image=$digest"; continue ;;
   esac
   [[ $digest == "$fe_base_id" ]] || fail "runtime_base_image_$service"
-  step "runtime_build_id_$service" docker exec "$container" node -e '
-    const assert = require("node:assert/strict");
-    const fs = require("node:fs");
-    assert.notEqual(process.getuid(), 0);
-    assert.equal(fs.readFileSync("/app/frontend/.next/BUILD_ID", "utf8").trim(), process.argv[1]);
-    fs.accessSync("/app/frontend/.next/static", fs.constants.R_OK | fs.constants.X_OK);
-  ' "$extracted_build"
+  step "runtime_app_read_$service" probe_app "$container" "$side" "$extracted_build"
   note "$service image=$digest build_id=$extracted_build"
 done
 note 'internal=true; published_ports=0; PG barrier is separate #146 evidence'

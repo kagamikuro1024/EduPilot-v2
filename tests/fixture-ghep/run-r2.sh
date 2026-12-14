@@ -24,13 +24,31 @@ for p in 0 1 2; do
         mv -- "$QC_GENERATED/control/.target" "$QC_GENERATED/control/target"
       fi
       start_cell
-      # 0755 mounted solely into the browser; switch state directory is not mounted there.
+      # 0700, shared by the controller and the browser running with the runner UID:GID.
+      if [[ $p == 0 && $from == rollback && $case_no == 1 ]]; then
+        printf 'host-to-browser' > "$QC_GENERATED/signals/probe"
+        step signals_permissions compose run --rm --no-deps --pull never browser node -e '
+          const assert = require("node:assert/strict");
+          const fs = require("node:fs");
+          const mailbox = "/fixture/signals/probe";
+          assert.equal(process.getuid(), Number(process.argv[1]));
+          assert.equal(process.getgid(), Number(process.argv[2]));
+          const scratch = fs.statfsSync("/tmp");
+          assert(scratch.blocks > 0 && scratch.blocks * scratch.bsize <= 256 * 1024 * 1024);
+          assert(scratch.files > 0 && scratch.files <= 32768);
+          assert.equal(fs.readFileSync(mailbox, "utf8"), "host-to-browser");
+          fs.writeFileSync(mailbox, "browser-to-host");
+          fs.writeFileSync("/tmp/qc-permission", "tmp", { flag: "wx" });
+        ' "$QC_RUNNER_UID" "$QC_RUNNER_GID"
+        [[ $(<"$QC_GENERATED/signals/probe") == browser-to-host ]] || fail signals_permissions
+        rm -f -- "$QC_GENERATED/signals/probe"
+      fi
       python3 "$QC_FIXTURE/r2/controller.py" "$QC_GENERATED" "$name" "$p" "$n" \
         docker compose --env-file "$QC_GENERATED/env" "${compose_files[@]}" exec -T postgres \
         psql -XAtq -w -v ON_ERROR_STOP=1 -U postgres -d qc >/dev/null 2>&1 &
       controller_pid=$!
       rc=0
-      compose run --rm --no-deps --pull never -e "QC_CELL=$name" browser \
+      (ulimit -f 8192; compose run --rm --no-deps --pull never -e "QC_CELL=$name" browser) \
         > "$QC_GENERATED/browser.json" 2>/dev/null || rc=$?
       filter_rc=0
       node "$QC_FIXTURE/r2/report.mjs" "$QC_GENERATED/browser.json" "$name" >> "$out/browser.txt" 2>/dev/null || filter_rc=$?

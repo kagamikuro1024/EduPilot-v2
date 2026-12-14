@@ -4,6 +4,8 @@ x-next: &next
   working_dir: /app
   command: [node, frontend/server.js]
   read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
   environment:
     NODE_ENV: production
     NEXT_TELEMETRY_DISABLED: "1"
@@ -31,7 +33,12 @@ services:
       - ${QC_FIXTURE:?}/r2/Caddyfile:/etc/caddy/Caddyfile:ro
       - ${QC_GENERATED:?}/control:/fixture/control:ro
   browser:
+    user: '${QC_RUNNER_UID:?}:${QC_RUNNER_GID:?}'
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=256m,nr_inodes=32768,mode=1777"]
     environment:
+      HOME: /tmp
+      TMPDIR: /tmp
       FE_SHA: ${FE_SHA:?}
       FE_TARGET_SHA: ${FE_TARGET_SHA:?}
     volumes:
