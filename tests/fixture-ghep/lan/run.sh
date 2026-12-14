@@ -143,18 +143,54 @@ lan_filter_marker() {
   ' "$2"
 }
 
+lan_marker_startup() {
+  # Forward only closed enums, never Docker/Node messages or assert dumps.
+  awk '
+    BEGIN {
+      passes[1]="marker_boot=shell"; passes[2]="marker_http=200"; passes[3]="marker_runtime=OK"
+      passes[4]="marker_boot=probe"; passes[5]="marker_import=ok"; passes[6]="marker_launch=chromium_ok"; passes[7]="marker_launch=webkit_ok"
+    }
+    /^(marker_boot=(shell|probe)|marker_http=200|marker_runtime=OK|marker_import=ok|marker_launch=(chromium|webkit)_ok)$/ {
+      print; if ($0 != passes[++i]) bad=1; next
+    }
+    /^marker_runtime=(proc|caps|nnp|uid|gid|cwd|fixture_read|tmp_(stat|bytes|inodes|write)|resolver(_read)?|expected_sha|signals_(read|value|write)|http_([2-5]xx|status|sha_(missing|wrong)|body|timeout|tls|connect))$/ ||
+    /^marker_import=(missing|failed)$/ || /^marker_launch=(chromium|webkit)_failed$/ { print; bad=1; next }
+    /ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND/ { missing=1 }
+    /EACCES|[Pp]ermission denied/ { permission=1 }
+    END {
+      if (missing) print "marker_startup=module_error"
+      if (permission) print "marker_startup=permission_error"
+      if (i != 7) print "marker_startup=incomplete"
+      exit (bad || i != 7 || missing || permission)
+    }
+  ' "$1"
+}
+
 lan_marker() {
-  local key=$1 cid parent attach_rc=0 filter_rc=0 raw="$QC_GENERATED/marker.raw" evidence
+  local key=$1 cid parent attach_rc=0 stop_rc=0 filter_rc=0 diag_rc=0 state_rc=0
+  local raw="$QC_GENERATED/marker.raw" evidence startup state
   evidence="$out/$key-network.txt"
   lan_create_shared browser-marker caddy
   cid=$lan_container parent=$lan_owner
-  (ulimit -f 8192; timeout 130s docker start -a "$cid") > "$raw" 2>/dev/null || attach_rc=$?
-  if ((attach_rc != 0)); then step "stop_marker_$key" docker stop --time 1 "$cid"; fi
+  (ulimit -f 8192; timeout 130s docker start -a "$cid") > "$raw" 2>&1 || attach_rc=$?
+  if ((attach_rc != 0)); then docker stop --time 1 "$cid" >/dev/null 2>&1 || stop_rc=$?; fi
+  startup=$(lan_marker_startup "$raw" 2>/dev/null) || diag_rc=$?
+  if [[ -n $startup ]]; then note "$startup"; fi
   lan_filter_marker "$raw" "$evidence" 2>/dev/null || filter_rc=$?
   rm -f -- "$raw"
+  if state=$(docker inspect --format '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}} {{if .State.Error}}true{{else}}false{{end}} {{len .Config.Entrypoint}} {{eq .Config.WorkingDir "/app/frontend"}} {{if eq (len .Config.Cmd) 3}}{{and (eq (index .Config.Cmd 0) "/bin/sh") (eq (index .Config.Cmd 1) "-ec")}}{{else}}false{{end}}' "$cid" 2>/dev/null) &&
+    [[ $state =~ ^(created|running|paused|restarting|exited|dead|removing)\ ([0-9]{1,3})\ (true|false)\ (true|false)\ ([0-9]{1,2})\ (true|false)\ (true|false)$ ]]; then
+    note "MARKER $key state=${BASH_REMATCH[1]} exit=${BASH_REMATCH[2]} oom=${BASH_REMATCH[3]} daemon_error=${BASH_REMATCH[4]} entrypoint_args=${BASH_REMATCH[5]} cwd_ok=${BASH_REMATCH[6]} cmd_shell=${BASH_REMATCH[7]}"
+    [[ $state =~ ^exited\ 0\ false\ false\ [0-9]{1,2}\ true\ true$ ]] || state_rc=1
+  else
+    note "MARKER $key state_unavailable"
+    state_rc=1
+  fi
+  note "MARKER $key attach=$attach_rc stop=$stop_rc startup=$diag_rc filter=$filter_rc state_check=$state_rc"
+  ((stop_rc == 0)) || fail "lan_marker_stop_$key"
   lan_phase full-after
   lan_get_exit browser-marker "$cid" "$parent"
-  [[ $attach_rc == 0 && $lan_exit == 0 && $filter_rc == 0 ]] || fail "lan_marker_$key"
+  ((attach_rc == 0 && lan_exit == 0 && filter_rc == 0 && diag_rc == 0 && state_rc == 0)) || fail "lan_marker_$key"
   step "remove_marker_$key" docker rm -v "$cid"
   note "OK lan_marker_$key"
 }

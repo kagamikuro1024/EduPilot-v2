@@ -115,4 +115,11 @@ services:
     shm_size: 1gb
     volumes:
       - ${QC_FIXTURE:?}/lan:/app/frontend/fixture:ro
-    command: ["/bin/sh", "-ec", "node fixture/marker-runtime.mjs; exec node fixture/network-preflight.mjs"]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        printf '%s\n' marker_boot=shell >&2
+        node fixture/marker-runtime.mjs
+        printf '%s\n' marker_boot=probe >&2
+        exec node fixture/network-preflight.mjs
