@@ -11,6 +11,11 @@ LAN = ipaddress.IPv4Network('172.29.250.0/28')
 LINK_LOCAL = ipaddress.IPv6Network('fe80::/64')
 
 
+def is_link_local(addr):
+    return (addr['scope'] == 'link' and addr['prefixlen'] == 64
+            and ipaddress.IPv6Address(addr['local']) in LINK_LOCAL)
+
+
 def check(bridge, sandbox_peers, links, addresses, proxy_arp_is_off):
     found = [link for link in links if link['ifname'] == bridge]
     if len(found) != 1 or found[0].get('linkinfo', {}).get('info_kind') != 'bridge' or found[0].get('master') is not None:
@@ -20,6 +25,8 @@ def check(bridge, sandbox_peers, links, addresses, proxy_arp_is_off):
             or any(link.get('linkinfo', {}).get('info_kind') != 'veth' for link in members)):
         return 'host_bridge_members'
     names = {link['ifindex']: link['ifname'] for link in links}
+    if len(names) != len(links) or len(set(names.values())) != len(links):
+        return 'host_addr_schema'
     by_index = {}
     for row in addresses:
         idx = row['ifindex']
@@ -28,8 +35,16 @@ def check(bridge, sandbox_peers, links, addresses, proxy_arp_is_off):
         by_index[idx] = row['addr_info']
     if by_index.keys() != names.keys():
         return 'host_addr_schema'
-    if any(by_index[link['ifindex']] for link in members):
-        return 'host_member_address'
+    for link in members:
+        addrs = by_index[link['ifindex']]
+        if any(addr['family'] == 'inet' for addr in addrs):
+            return 'host_member_has_v4'
+        if any(addr['family'] != 'inet6' for addr in addrs):
+            return 'host_member_addr_unknown'
+        if any(not is_link_local(addr) for addr in addrs):
+            return 'host_member_has_v6_other'
+        if len(addrs) > 1:
+            return 'host_member_multi_addr'
     for iface in addresses:
         for addr in iface['addr_info']:
             if addr['family'] == 'inet':
@@ -43,10 +58,8 @@ def check(bridge, sandbox_peers, links, addresses, proxy_arp_is_off):
     bridge_addrs = by_index[found[0]['ifindex']]
     if len(bridge_addrs) > 1:
         return 'host_bridge_multi_addr'
-    for addr in bridge_addrs:
-        if (addr['scope'] != 'link' or addr['prefixlen'] != 64
-                or ipaddress.IPv6Address(addr['local']) not in LINK_LOCAL):
-            return 'host_has_v6_other'
+    if any(not is_link_local(addr) for addr in bridge_addrs):
+        return 'host_has_v6_other'
     if not proxy_arp_is_off():
         return 'host_proxy_arp'
     return None

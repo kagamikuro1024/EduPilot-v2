@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r4 ]] || exit 1
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r5 ]] || exit 1
 [[ ${GITHUB_RUN_ID:-} =~ ^[0-9]+$ && ${GITHUB_RUN_ATTEMPT:-} =~ ^[0-9]+$ ]] || exit 1
 [[ ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ ]] || exit 1
 umask 077
@@ -25,7 +25,7 @@ export QC_FIXTURE="$root/overlay/tests/fixture-ghep" QC_FE="$root/fe"
 scratch=$(mktemp -d "$RUNNER_TEMP/qc-marker.XXXXXX")
 unset COMPOSE_FILE COMPOSE_PROFILES DOCKER_HOST DOCKER_CONTEXT
 export DOCKER_DEFAULT_PLATFORM=linux/amd64
-project="qc_markerr4_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+project="qc_markerr5_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
 compose() { docker compose -p "$project" --env-file /dev/null -f "$QC_FIXTURE/network.compose.yml" "$@"; }
 started=false
 cleanup() {
@@ -90,7 +90,8 @@ gate_codes=(
   unclassified unexpected_output inspect inspect_schema inspect_parse driver internal ipv6_network mode
   bridge_name network_name ipam_schema ipam_subnet ipam_gateway ipam_extra members member_caddy_v4 member_peer_v4
   member_v6_absent member_v6_set network_id host_ip_exec host_has_v4 host_has_v6_other
-  host_addr_schema host_bridge_shape host_bridge_members host_bridge_multi_addr host_member_address host_sandbox_iflink
+  host_addr_schema host_bridge_shape host_bridge_members host_bridge_multi_addr host_sandbox_iflink
+  host_member_has_v4 host_member_has_v6_other host_member_addr_unknown host_member_multi_addr
   host_v4_overlap host_proxy_arp host_proxy_arp_read
   netns capabilities dns_config published extra_hosts proxy binds sysctls_config endpoint_sysctls shell_start runtime_caps forwarding proxy_arp
   ipv6_sysctls ipv6_if_inet6 ipv6_address ipv6_route interfaces ipv4_address ipv4_loopback dns_runtime dns_listener
@@ -108,14 +109,18 @@ gate_exit() {
   done
   return 40
 }
-gate() {
+observe_gate() {
   local stage=$1 rc=0
   shift
   note "START $stage"
   gate_exit "$@" >/dev/null 2>&1 || rc=$?
-  if ((rc)); then fail "${stage}_${gate_codes[rc-40]:-unclassified}"; fi
+  if ((rc)); then
+    note "FAIL ${stage}_${gate_codes[rc-40]:-unclassified}"
+    return 1
+  fi
   note "OK $stage"
 }
+gate() { observe_gate "$@" || exit 1; }
 
 check_lan() {
   local info result bridge caddy_veth peer_veth
@@ -178,15 +183,29 @@ check_container() {
   [[ $result == ok ]] || { printf '%s\n' "$result"; return 1; }
 }
 
-lan_inside() { docker exec -i "$1" /bin/sh -s -- "$2" "$3" < "$QC_FIXTURE/assert-lan.sh"; }
+lan_inside() {
+  local container=$1
+  shift
+  docker exec -i "$container" /bin/sh -s -- "$@" < "$QC_FIXTURE/assert-lan.sh"
+}
 step caddy_image same_marker_image "$caddy"
 step peer_image same_marker_image "$peer"
 gate caddy_runtime check_container "$caddy" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.network" /etc/caddy/Caddyfile
 gate peer_runtime check_container "$peer" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.peer" /etc/caddy/Caddyfile
 step marker_health compose up --detach --no-recreate --no-build --pull never --wait --wait-timeout 45 caddy peer
-gate lan_topology check_lan
-gate peer_lan_before lan_inside "$peer" peer before
-gate caddy_lan_before lan_inside "$caddy" caddy before
+preflight_ok=true
+observe_gate lan_topology check_lan || preflight_ok=false
+for role in peer caddy; do
+  for scope in security ipv6 ipv4 dns sockets rules_v4 rules_v6 routes; do
+    observe_gate "${role}_before_${scope}" lan_inside "${!role}" "$role" before "$scope" || preflight_ok=false
+  done
+done
+for scope in tcp443 udp443; do
+  observe_gate "caddy_before_${scope}" lan_inside "$caddy" caddy before "$scope" || preflight_ok=false
+done
+# No peer HTTP or capabilities until the topology and every read-only check pass.
+$preflight_ok || fail lan_preinit
+gate caddy_peer_before lan_inside "$caddy" caddy before reachability
 
 step route_init_create compose create --no-recreate --no-build --pull never route-init
 init=$(instance route-init) || fail route_init_inspect
@@ -203,7 +222,7 @@ gate caddy_lan_after_init lan_inside "$caddy" caddy after
 step browser_create compose create --no-recreate --no-build --pull never browser
 browser=$(instance browser) || fail browser_inspect
 gate browser_runtime check_container "$browser" "container:$caddy" "" "" "$QC_FIXTURE" /app/frontend/fixture
-note 'internal=true; isolation=L3; host_bridge=empty_or_one_link_local; sandbox_ipv6=false; peer_forward=false; shared_netns=true; published_ports=0'
+note 'internal=true; isolation=L3; host_bridge_veth_each=empty_or_one_link_local; sandbox_ipv6=false; peer_forward=false; shared_netns=true; published_ports=0'
 for service in caddy peer browser; do
   image=$(docker inspect "${!service}" --format '{{.Image}}' 2>/dev/null) || fail image_inspect
   [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || fail image_id

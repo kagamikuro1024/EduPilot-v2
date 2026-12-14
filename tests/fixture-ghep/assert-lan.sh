@@ -11,7 +11,15 @@ case "$role" in
   *) exit 1 ;;
 esac
 case "$phase" in before|after) ;; *) exit 1 ;; esac
+scope=${3:-all}
+case "$scope" in
+  all|security|ipv6|ipv4|dns|sockets|rules_v4|rules_v6|routes) ;;
+  tcp443|udp443|reachability) [ "$role" = caddy ] ;;
+  *) exit 1 ;;
+esac
+check() { [ "$scope" = all ] || [ "$scope" = "$1" ]; }
 
+if check security; then
 failure=runtime_caps
 grep -Eq '^CapEff:[[:space:]]+0+$' /proc/1/status
 grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/1/status
@@ -25,6 +33,8 @@ for iface in all default lo eth0; do
   done
 done
 awk 'FNR>1 && tolower($3) ~ /[89a-f]$/ {bad=1} END {exit bad+0}' /proc/net/arp
+fi
+if check ipv6; then
 failure=ipv6_sysctls
 for iface in all default lo eth0; do
   value=$(cat "/proc/sys/net/ipv6/conf/$iface/disable_ipv6")
@@ -39,6 +49,8 @@ printf '%s\n' "$v6_addresses" | awk '$1=="inet6" {found=1} END {exit found+0}'
 failure=ipv6_route
 v6_routes=$(ip -6 route show table all)
 [ -z "$v6_routes" ]
+fi
+if check ipv4; then
 failure=interfaces
 set -- /sys/class/net/*
 [ "$*" = '/sys/class/net/eth0 /sys/class/net/lo' ]
@@ -54,11 +66,15 @@ printf '%s\n' "$addresses" | awk -v ip="$address/28" '
   $1=="inet" {n++; if ($2!=ip) bad=1}
   END {exit (bad || n!=1)}
 '
+fi
+if check dns; then
 failure=dns_runtime
 [ "$(awk '$1=="nameserver" {print $2}' /etc/resolv.conf)" = 127.0.0.11 ]
 # No DNS listener at the configured upstream, loopback port 53; embedded DNS uses Docker's own socket.
 failure=dns_listener
 awk '$2 ~ /^0100007F:0035$|^00000000:0035$/ {bad=1} END {exit bad+0}' /proc/net/tcp /proc/net/udp
+fi
+if check sockets; then
 failure=raw_packet_socket
 awk 'FNR>1 && NF {bad=1} END {exit bad+0}' /proc/net/raw /proc/net/raw6 /proc/net/packet
 failure=ipv6_socket
@@ -73,7 +89,8 @@ awk '
   FNR>1 && NF {if (!no_native($2) || !no_native($3)) bad=1}
   END {exit bad+0}
 ' /proc/net/tcp6 /proc/net/udp6
-if [ "$role" = caddy ]; then
+fi
+if [ "$role" = caddy ] && check tcp443; then
   failure=caddy_tcp443
   awk '
     FNR>1 && $2 ~ /:01BB$/ && $4=="0A" {
@@ -82,6 +99,8 @@ if [ "$role" = caddy ]; then
     }
     END {exit (bad || n!=1)}
   ' /proc/net/tcp /proc/net/tcp6
+fi
+if [ "$role" = caddy ] && check udp443; then
   failure=caddy_udp443
   awk '
     FNR>1 && $2 ~ /:01BB$/ {
@@ -95,6 +114,7 @@ fi
 need_default=0
 if [ "$role" = caddy ] && [ "$phase" = after ]; then need_default=1; fi
 for family in 4 6; do
+  check "rules_v$family" || continue
   failure=rules_v$family
   rules=$(ip "-$family" rule show)
   printf '%s\n' "$rules" | awk -v family="$family" '
@@ -110,6 +130,7 @@ for family in 4 6; do
     }
   '
 done
+if check routes; then
 failure=routes_v4
 routes=$(ip -4 route show table all)
 printf '%s\n' "$routes" | awk -v need="$need_default" -v ip="$address" '
@@ -134,7 +155,8 @@ printf '%s\n' "$routes" | awk -v need="$need_default" -v ip="$address" '
   {bad=1}
   END {exit (bad || connected!=1 || d+0!=need)}
 '
-if [ "$role" = caddy ]; then
+fi
+if [ "$role" = caddy ] && check reachability; then
   failure=peer_unreachable
   [ "$(wget -q -T 3 -O - http://172.29.250.3:8080/marker)" = QC_LAN_PEER ]
 fi
