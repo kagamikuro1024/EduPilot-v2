@@ -409,6 +409,13 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-330 | TL xác nhận `AssignmentDrawer` còn mở xác nhận xoá với dữ liệu trống khi chờ hoặc GET `500`; sau lỗi, cache có thể vẫn cho Lưu/Công bố. | Sửa/xem chỉ dựng nội dung và hành động khi GET thành công đúng lớp và bài. Chờ dùng `Skeleton`; lỗi dù có cache dùng `ApiErrorNotice`, «Thử lại» chỉ GET, giữ «Đóng». Không footer, gợi ý hay ghi mù; đóng xác nhận đang mở và không tự mở lại. Giữ chữ/nháp và version gốc, xử lý xung đột khi bản mới; khóa trạng thái theo lớp và bài. Không đổi tạo mới. | PR vá riêng thuộc F-17/F-104, chặn áp FE; không gộp #153. Dev `t1f` sau 09, trong lúc chờ 13, trước 11. QC2 kiểm độc lập GV/TA ở 390/1440 bằng fixture giả cục bộ; không thao tác web. | **CHẤP NHẬN** |
 
+## Neo kiểm đã chốt trước PR-13 và PR-15
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-331 | `panels.spec.ts:271,279–281` còn buộc hội thoại và Composer nằm trong `Panel`, trái S13-1. | Đổi tên ca cho đúng. Chỉ ở `/chat`, kiểm `chat-thread` và Composer hiện, cả hai ngoài `Panel`, và `main` có đúng 0 `Panel`. | PR-13, S13-1, §7.5, phiếu PR-13. Giữ nguyên kiểm của năm màn còn lại và helper dùng chung. | **CHẤP NHẬN** |
+| P-11-332 | `qc-landing-real.spec.ts` và `qc-uiux91-w6-real.spec.ts` còn ghim chữ, số, bố cục và nguồn ảnh cũ; thử lỗi ảnh có thể chặn nhầm tệp. | QC `t1h` chỉ sửa hai tệp theo S15. Dùng ngưỡng nguyên văn của AC13 hiện hành, không giữ trần 90 KB/ảnh đã bỏ ở AC6. Kiểm `currentSrc` ở nhiều bề rộng/DPR; chặn đúng nguồn trình duyệt chọn và xác nhận đã chặn. Giữ giảm chuyển động, không JS, quyền, video và bố cục khi lỗi. | PR-15, S15, §7.5, phiếu PR-15. Dev không sửa `qc-*`; quyết định này không cấp quyền chạy web thật. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
