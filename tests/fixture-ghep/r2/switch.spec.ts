@@ -356,7 +356,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await offline(page, false);
     await expect.poll(async () => (await readState()).marks).toEqual([{ studentId: userId(3), status: 'ABSENT', markedBy: userId(1), version: 1 }]);
     expect((await readState()).completeCount).toBe(0);
- 
+
     // A separate session isolates reacquisition with an unsent draft from the Back/flush proof.
     await openGrid(page, 2);
     await pauseMarks(true);
@@ -400,7 +400,16 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await mark(successor, 3, 'LATE', false);
     expect(await dirty(successor, 2)).toEqual(handedOff);
     expect((await readState(2)).marks).toEqual([]);
+    const ack = successor.waitForResponse(r => at(r, path, 'PUT') && r.status() === 200);
     await pauseMarks(false);
+    expect((await ack).request().postDataJSON()).toEqual({
+      complete: false, records: [{ student_id: userId(3), status: 'LATE' }],
+    });
+    await expect.poll(async () => (await readState(2)).marks).toEqual([
+      { studentId: userId(3), markedBy: userId(1), status: 'LATE', version: 1 },
+    ]);
+    expect(await readState(2)).toMatchObject({ completeCount: 0, doneAt: null, doneBy: null });
+    await expect.poll(() => dirty(successor, 2)).toEqual({});
   } finally {
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
     const rsc = calendar.map((r) => {

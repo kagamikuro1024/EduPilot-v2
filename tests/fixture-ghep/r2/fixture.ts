@@ -38,6 +38,8 @@ export async function openGrid(page: Page, n = 1, owner = true) {
   await expect(row(page, 3)).toBeVisible();
   await expect(row(page, 4)).toBeVisible();
   // The grid may be readable before acquiring the lock and refreshing the data for writes.
+  const writer = page.locator('[data-att-writer]').filter({ has: row(page, 3) });
+  await expect(writer).toHaveAttribute('data-att-writer', owner ? 'ready' : 'read-only');
   if (owner) await expect(writeControl(page)).toBeEnabled();
   else await expect(writeControl(page)).toBeDisabled();
   if (!response) throw new Error('missing attendance document response');
