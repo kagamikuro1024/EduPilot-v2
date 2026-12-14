@@ -17,7 +17,7 @@ from r2_fe_app_ro import GIT_SHA, LAYER_SHA, digest, require, verify_pair
 
 REPO = "kagamikuro1024/EduPilot-v2"
 BUILD_WORKFLOW = ".github/workflows/r2-fe-app-ro-build.yml"
-BUILD_TAG = "qc-fe-app-ro-11.5-build-r2"
+BUILD_TAG = "qc-fe-app-ro-11.5-build-r3"
 JOB = "build-public-app-pair"
 ZIP_FILES = {"pair.json"} | {f"{role}/{file}" for role in ("target", "rollback") for file in ("app.tar", "tree.json", "provenance.json")}
 ZIP_DIRS = {"target/", "rollback/"}
