@@ -72,6 +72,7 @@ export function ProviderSection({ providers, canEdit, envFallback, decision }: {
         {providers.map((p) => {
           const st = decision && p.id === decision.activeId ? decision.status : providerStatus(p);
           const t = tests[p.id];
+          const switchId = `provider-enabled-${p.id}`;
           return (
             <li key={p.id} className={s.item} data-part={decision ? part : "provider-row"}>
               <div className={s.providerGrid}>
@@ -87,7 +88,10 @@ export function ProviderSection({ providers, canEdit, envFallback, decision }: {
                 </div>
                 {canEdit && (
                   <div className={s.action} data-part="provider-action">
-                    <Switch label={<span className="ep-sr-only">Bật {p.name}</span>} checked={p.enabled} onChange={(v) => toggle(p, v)} />
+                    <div className={s.providerSwitch}>
+                      <label className="ep-sr-only" htmlFor={switchId}>Bật {p.name}</label>
+                      <Switch id={switchId} checked={p.enabled} onChange={(v) => toggle(p, v)} />
+                    </div>
                     <Button size="sm" variant="secondary" loading={t?.pending ?? false} onClick={() => void runTest(p)}>
                       {t?.pending ? "Đang kiểm tra…" : "Kiểm tra kết nối"}
                     </Button>

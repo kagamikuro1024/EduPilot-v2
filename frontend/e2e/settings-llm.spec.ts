@@ -473,6 +473,21 @@ test("S14: ở 720 và 1440, công tắc, kiểm tra và menu cùng hàng cả l
   }
 });
 
+test("S14-4: ở 390 px, công tắc thẳng mép tên và giữ nhãn truy cập cho cả hai loại", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLlm(page, "ADMIN", {
+    [`GET ${P}/providers`]: [{ body: providers([provider(), decisionProvider()]) }],
+  });
+  for (const [part, name] of [["provider-row", "OpenAI"], ["decision-provider", "Quyết định"]]) {
+    const row = page.locator(`[data-part="${part}"]`);
+    const toggle = row.getByRole("switch", { name: `Bật ${name}`, exact: true });
+    await expect(toggle).toBeVisible();
+    const [text, hit] = await Promise.all([row.getByText(name, { exact: true }).boundingBox(), toggle.boundingBox()]);
+    expect(Math.abs((text?.x ?? -1) - (hit?.x ?? -100))).toBeLessThanOrEqual(1);
+    expect(Math.min(hit?.width ?? 0, hit?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  }
+});
+
 test("copy: không có từ kỹ thuật, không toast Thành công (admin và giảng viên)", async ({ page }) => {
   for (const role of ["ADMIN", "TEACHER"] as const) {
       await openLlm(page, role);
