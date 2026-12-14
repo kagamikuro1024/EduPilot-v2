@@ -1,0 +1,9 @@
+{
+	admin off
+	auto_https off
+}
+
+http://172.29.250.3:8080 {
+	bind 172.29.250.3
+	respond /marker "QC_LAN_PEER" 200
+}

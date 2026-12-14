@@ -1,15 +1,15 @@
-name: QC WebKit marker-only 11.5
+name: QC WebKit trên LAN không uplink 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-marker-r1]
+    tags: [qc-fixture-ghep-11.5-marker-r2]
 
 permissions:
   contents: read
 
 jobs:
   fixture:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-marker-r1'
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-marker-r2'
     runs-on: ubuntu-24.04
     timeout-minutes: 19
     steps:
@@ -27,7 +27,7 @@ jobs:
       - uses: actions/upload-artifact@v5
         if: ${{ always() }}
         with:
-          name: fixture-ghep-network-marker-only
+          name: fixture-ghep-network-marker-r2
           path: |
             ${{ runner.temp }}/fixture-ghep-evidence/preflight.txt
             ${{ runner.temp }}/fixture-ghep-evidence/network.txt

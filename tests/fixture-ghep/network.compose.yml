@@ -1,10 +1,33 @@
 networks:
   default:
+    driver: bridge
     internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 172.29.250.0/28
+          gateway: 172.29.250.1
+
+x-runtime: &runtime
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+
+x-lan-node: &lan-node
+  <<: *runtime
+  image: caddy:2.11-alpine
+  dns: [127.0.0.1]
+  sysctls:
+    net.ipv4.ip_forward: '0'
+    net.ipv6.conf.all.disable_ipv6: '1'
+    net.ipv6.conf.default.disable_ipv6: '1'
 
 services:
   caddy:
-    image: caddy:2.11-alpine
+    <<: *lan-node
+    networks:
+      default: { ipv4_address: 172.29.250.2 }
     volumes:
       - ${QC_FIXTURE:?}/Caddyfile.network:/etc/caddy/Caddyfile:ro
     healthcheck:
@@ -12,7 +35,29 @@ services:
       interval: 2s
       timeout: 4s
       retries: 20
+  peer:
+    <<: *lan-node
+    networks:
+      default: { ipv4_address: 172.29.250.3 }
+    volumes:
+      - ${QC_FIXTURE:?}/Caddyfile.peer:/etc/caddy/Caddyfile:ro
+
+  route-init:
+    <<: *runtime
+    cap_add: [NET_ADMIN]
+    image: caddy:2.11-alpine
+    network_mode: service:caddy
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        grep -Eq '^CapEff:[[:space:]]+0000000000001000$$' /proc/self/status
+        grep -Eq '^CapBnd:[[:space:]]+0000000000001000$$' /proc/self/status
+        test -z "$$(ip -4 route show default)"
+        ip -4 route add default via 172.29.250.3 dev eth0
+    tmpfs: [/data, /config]
+
   browser:
+    <<: *runtime
     build:
       context: ${QC_FE:?}
       dockerfile: ${QC_FIXTURE:?}/Browser.Dockerfile
@@ -23,4 +68,10 @@ services:
     shm_size: 1gb
     volumes:
       - ${QC_FIXTURE:?}:/app/frontend/fixture:ro
-    command: [node, fixture/network-preflight.mjs]
+    command:
+      - /bin/sh
+      - -ec
+      - |
+        grep -Eq '^CapEff:[[:space:]]+0+$$' /proc/self/status
+        grep -Eq '^CapBnd:[[:space:]]+0+$$' /proc/self/status
+        exec node fixture/network-preflight.mjs

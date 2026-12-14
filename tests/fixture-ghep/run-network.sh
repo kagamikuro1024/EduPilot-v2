@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r1 ]] || exit 1
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r2 ]] || exit 1
 [[ ${GITHUB_RUN_ID:-} =~ ^[0-9]+$ && ${GITHUB_RUN_ATTEMPT:-} =~ ^[0-9]+$ ]] || exit 1
 [[ ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ ]] || exit 1
 umask 077
@@ -25,7 +25,7 @@ export QC_FIXTURE="$root/overlay/tests/fixture-ghep" QC_FE="$root/fe"
 scratch=$(mktemp -d "$RUNNER_TEMP/qc-marker.XXXXXX")
 unset COMPOSE_FILE COMPOSE_PROFILES DOCKER_HOST DOCKER_CONTEXT
 export DOCKER_DEFAULT_PLATFORM=linux/amd64
-project="qc_marker_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+project="qc_markerr2_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
 compose() { docker compose -p "$project" --env-file /dev/null -f "$QC_FIXTURE/network.compose.yml" "$@"; }
 started=false
 cleanup() {
@@ -67,25 +67,85 @@ esac
 disk after_browser 4
 
 started=true
-step marker_health compose up --detach --no-build --pull never --wait --wait-timeout 45 caddy
-internal=$(docker network inspect "${project}_default" --format '{{.Internal}}' 2>/dev/null) || fail network_inspect
-[[ $internal == true ]] || fail network_not_internal
-step browser_create compose create --no-build --pull never browser
-caddy=$(compose ps --all --quiet caddy 2>/dev/null) || fail caddy_inspect
-browser=$(compose ps --all --quiet browser 2>/dev/null) || fail browser_inspect
-[[ $caddy =~ ^[0-9a-f]{64}$ && $browser =~ ^[0-9a-f]{64}$ ]] || fail container_ids
-caddy_shape=$(docker inspect "$caddy" --format '{{len .NetworkSettings.Networks}} {{len .HostConfig.PortBindings}}' 2>/dev/null) || fail caddy_inspect
-browser_shape=$(docker inspect "$browser" --format '{{.HostConfig.NetworkMode}} {{len .HostConfig.PortBindings}}' 2>/dev/null) || fail browser_inspect
-[[ $caddy_shape == '1 0' && $browser_shape == "container:$caddy 0" ]] || fail netns_shape
-note 'internal=true; shared_netns=true; published_ports=0'
-for service in caddy browser; do
+step marker_health compose up --detach --no-build --pull never --wait --wait-timeout 45 caddy peer
+instance() {
+  local container
+  container=$(compose ps --all --quiet "$1" 2>/dev/null) || return 1
+  [[ $container =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s' "$container"
+}
+caddy=$(instance caddy) || fail caddy_inspect
+peer=$(instance peer) || fail peer_inspect
+net="${project}_default"
+
+check_lan() {
+  local bridge
+  bridge=$(docker network inspect "$net" 2>/dev/null | jq -er --arg c "$caddy" --arg p "$peer" '
+    .[0] | select(.Driver == "bridge" and .Internal and (.EnableIPv6 | not)
+      and .Options["com.docker.network.bridge.gateway_mode_ipv4"] == "isolated"
+      and .Options["com.docker.network.bridge.name"] == null
+      and .IPAM.Config == [{"Subnet":"172.29.250.0/28","Gateway":"172.29.250.1"}]
+      and ((.Containers | keys | sort) == ([$c,$p] | sort))
+      and .Containers[$c].IPv4Address == "172.29.250.2/28"
+      and .Containers[$p].IPv4Address == "172.29.250.3/28"
+      and .Containers[$c].IPv6Address == "" and .Containers[$p].IPv6Address == "")
+    | .Id | select(test("^[0-9a-f]{64}$")) | "br-" + .[0:12]
+  ') || return 1
+  local addresses
+  addresses=$(ip -o address show dev "$bridge") || return 1 # Host read-only observation; never print addresses.
+  [[ -z $addresses ]]
+}
+
+check_container() {
+  local id=$1 mode=$2 cap=$3 dns=$4 source=$5 dest=$6
+  docker inspect "$id" 2>/dev/null | jq -e --arg mode "$mode" --arg cap "$cap" --arg dns "$dns" --arg src "$source" --arg dst "$dest" '
+    .[0] | .HostConfig as $h | .Config as $c
+    | $h.NetworkMode == $mode
+      and ($h.Privileged | not) and $h.CapDrop == ["ALL"]
+      and ($h.CapAdd // []) == (if $cap == "" then [] else [$cap] end)
+      and ($h.Dns // []) == (if $dns == "" then [] else [$dns] end)
+      and ($h.SecurityOpt // [] | any(. == "no-new-privileges:true"))
+      and ($h.PublishAllPorts | not) and ($h.PortBindings // {} | length) == 0
+      and ($h.ExtraHosts // [] | length) == 0
+      and ([$c.Env[]? | select(test("^(http_proxy|https_proxy|all_proxy|ftp_proxy)=.+$";"i"))] | length) == 0
+      and ([.Mounts[]? | select(.Type == "bind") | {Source, Destination, RW}]
+        == (if $src == "" then [] else [{"Source":$src,"Destination":$dst,"RW":false}] end))
+  ' >/dev/null
+}
+
+lan_inside() { docker exec -i "$1" /bin/sh -s -- "$2" "$3" < "$QC_FIXTURE/assert-lan.sh"; }
+step lan_topology check_lan
+step caddy_runtime check_container "$caddy" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.network" /etc/caddy/Caddyfile
+step peer_runtime check_container "$peer" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.peer" /etc/caddy/Caddyfile
+step peer_lan_before lan_inside "$peer" peer before
+step caddy_lan_before lan_inside "$caddy" caddy before
+
+step route_init_create compose create --no-recreate --no-build --pull never route-init
+init=$(instance route-init) || fail route_init_inspect
+step route_init_caps check_container "$init" "container:$caddy" NET_ADMIN "" "" ""
+step route_init_start docker start "$init"
+init_rc=$(timeout 12s docker wait "$init" 2>/dev/null) || fail route_init_wait
+[[ $init_rc == 0 ]] || fail route_init_exit
+step route_init_remove docker rm "$init"
+step isolated_route check_lan
+step peer_lan_after_init lan_inside "$peer" peer after
+step caddy_lan_after_init lan_inside "$caddy" caddy after
+
+step browser_create compose create --no-recreate --no-build --pull never browser
+browser=$(instance browser) || fail browser_inspect
+step browser_runtime check_container "$browser" "container:$caddy" "" "" "$QC_FIXTURE" /app/frontend/fixture
+note 'internal=true; host_bridge_ip=none; ipv6=false; peer_forward=false; shared_netns=true; published_ports=0'
+for service in caddy peer browser; do
   image=$(docker inspect "${!service}" --format '{{.Image}}' 2>/dev/null) || fail image_inspect
   [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || fail image_id
   note "$service image=$image"
 done
 
 step probe_start docker start "$browser"
-rc=$(timeout 85s docker wait "$browser" 2>/dev/null) || fail network_probe_wait
+rc=$(timeout 130s docker wait "$browser" 2>/dev/null) || fail network_probe_wait
+step lan_after_probe check_lan
+step peer_lan_after_probe lan_inside "$peer" peer after
+step caddy_lan_after_probe lan_inside "$caddy" caddy after
 if ! docker logs "$browser" > "$scratch/probe.log" 2>/dev/null; then fail network_probe_logs; fi
 # Copy only numeric allowlisted telemetry, and reject missing, duplicate or out-of-order rows.
 if ! node "$QC_FIXTURE/report-network.mjs" "$scratch/probe.log" > "$out/network.txt" 2>/dev/null; then
@@ -94,4 +154,5 @@ if ! node "$QC_FIXTURE/report-network.mjs" "$scratch/probe.log" > "$out/network.
 fi
 cat "$out/network.txt"
 [[ $rc == 0 ]] || fail network_probe_exit
+[[ $(head -n 1 "$out/network.txt") == 'default_v4=true default_v6=false' ]] || fail network_probe_route
 note 'OK network_probe_measurement'
