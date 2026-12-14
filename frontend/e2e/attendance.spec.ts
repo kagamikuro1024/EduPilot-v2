@@ -19,6 +19,13 @@ const radio = (page: Page, i: number, label: string) => row(page, i).getByRole("
 const bodyOf = (c: { body: string }) => JSON.parse(c.body) as { records: Array<{ student_id: string; status: string; version?: number }>; complete: boolean };
 const desktopOnly = (info: { project: { name: string } }) => test.skip(info.project.name !== "desktop", "đo một lần");
 
+const dock = (page: Page) => page.locator("[data-part=att-save-bar]");
+const savedButton = (page: Page) => dock(page).getByRole("button", { name: /^Đã lưu(?: ·|$)/ });
+async function expectSaved(page: Page, timeout?: number) {
+  await expect(dock(page).getByRole("status")).toHaveText(/^Đã lưu \d{2}:\d{2}$/, { timeout });
+  await expect(savedButton(page)).toBeDisabled();
+}
+
 test("attendance session picker: mặc định buổi đang diễn ra, gần nhất trước, nhãn Đã điểm danh / Chưa điểm danh, ?session= chọn buổi", async ({ page, context }, info) => {
   desktopOnly(info);
   const list = [sessionRow(1, { attendance: { done_at: "2026-10-05T04:40:00Z", has_records: true } }), sessionRow(2), sessionRow(3)];
@@ -132,14 +139,13 @@ test("attendance 5xx keeps changes: PUT lỗi giữ lựa chọn, 'Chưa lưu đ
   expect(api.puts().length).toBeGreaterThanOrEqual(2);
 });
 
-test("attendance complete inline confirm: Lưu điểm danh gửi complete:true một lần, dòng 'Đã lưu điểm danh · 30 sinh viên · vắng 3', nút thành Đã lưu, không toast / hộp thoại", async ({ page, context }, info) => {
+test("attendance complete inline confirm: Lưu điểm danh gửi complete:true một lần, thanh đáy báo giờ lưu, nút Đã lưu khoá, không hộp thoại", async ({ page, context }, info) => {
   desktopOnly(info);
   const api = await open(page, context);
   for (const i of [3, 7, 9]) await radio(page, i, "Vắng").check();
   await radio(page, 11, "Muộn").check();
   await page.getByRole("button", { name: "Lưu điểm danh" }).click();
-  await expect(page.getByText("Đã lưu điểm danh · 30 sinh viên · vắng 3")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Đã lưu" })).toBeDisabled();
+  await expectSaved(page);
   await expect(page.getByRole("dialog")).toHaveCount(0);
   expect(api.puts()).toHaveLength(1); // một lời gọi ghi cả lưới
   const b = bodyOf(api.puts()[0]);
@@ -154,7 +160,7 @@ test("attendance complete không có thay đổi vẫn gửi complete:true cho c
   desktopOnly(info);
   const api = await open(page, context);
   await page.getByRole("button", { name: "Lưu điểm danh" }).click();
-  await expect(page.getByText("Đã lưu điểm danh · 30 sinh viên · vắng 0")).toBeVisible();
+  await expectSaved(page);
   expect(bodyOf(api.puts()[0]).records.every((r) => r.status === "PRESENT")).toBe(true);
   expect(bodyOf(api.puts()[0]).records).toHaveLength(30);
 });
@@ -250,10 +256,10 @@ test("attendance offline complete (AC13, TC-P5-02-33): Lưu điểm danh lúc m�
   await expect(page.locator("[data-part=att-save-state]")).toHaveText("Chờ mạng · 1 thay đổi");
   await expect(page.getByRole("button", { name: "Lưu điểm danh" }).first()).toBeEnabled({ timeout: 500 });
   await page.getByRole("button", { name: "Lưu điểm danh" }).first().click();
-  await expect(page.getByText(/^Đã lưu điểm danh/)).toHaveCount(0); // chưa lên máy chủ thì không báo đã lưu
+  await expect(savedButton(page)).toHaveCount(0); // chưa lên máy chủ thì không báo đã lưu
   down = false;
   await context.setOffline(false);
-  await expect(page.getByText("Đã lưu điểm danh · 30 sinh viên · vắng 1")).toBeVisible({ timeout: 15000 });
+  await expectSaved(page, 15000);
   expect(api.puts().some((c) => bodyOf(c).complete)).toBe(true);
 });
 
@@ -263,10 +269,10 @@ test("attendance offline complete không còn thay đổi chờ: bấm Lưu đi�
   await open(page, context, { h: { "PUT attendance": (r, dflt) => (down ? r.abort("internetdisconnected") : dflt(r)) } });
   await context.setOffline(true);
   await page.getByRole("button", { name: "Lưu điểm danh" }).first().click();
-  await expect(page.getByText(/^Đã lưu điểm danh/)).toHaveCount(0);
+  await expect(savedButton(page)).toHaveCount(0);
   down = false;
   await context.setOffline(false);
-  await expect(page.getByText("Đã lưu điểm danh · 30 sinh viên · vắng 0")).toBeVisible({ timeout: 15000 });
+  await expectSaved(page, 15000);
 });
 
 test("attendance logout asks first: còn thay đổi chưa lưu thì hỏi; Ở lại giữ nguyên, Đăng xuất xoá khoá attendance của người đó ở máy", async ({ page, context }, info) => {
@@ -359,7 +365,7 @@ test("attendance 375 scripted under 15s: 3 vắng, 1 muộn, 1 phát biểu rồ
   await mark(10, "Muộn");
   await rows.nth(12).getByRole("button", { name: /^Ghi phát biểu/ }).click();
   await page.getByRole("button", { name: "Lưu điểm danh" }).click();
-  await expect(page.getByText("Đã lưu điểm danh · 30 sinh viên · vắng 3")).toBeVisible();
+  await expectSaved(page);
   expect(Date.now() - t0).toBeLessThan(15000);
   const last = bodyOf(api.puts().at(-1)!); // tự lưu giữa chừng (nếu có) không tính: lời gọi CUỐI ghi cả lưới
   expect(last.complete).toBe(true);
@@ -367,6 +373,105 @@ test("attendance 375 scripted under 15s: 3 vắng, 1 muộn, 1 phát biểu rồ
   expect(last.records.filter((r) => r.status === "ABSENT")).toHaveLength(3);
   expect(api.puts().filter((c) => bodyOf(c).complete)).toHaveLength(1);
   expect(students().length).toBe(30);
+});
+
+test("S05: lô tự lưu đang gửi, bấm Lưu hai lần vẫn hoàn tất một lần đủ 30 hàng, 2 vắng", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const hold = Promise.withResolvers<void>();
+  const api = await open(page, context, { h: { "PUT attendance": async (r, send) => {
+    if (!JSON.parse(r.request().postData()!).complete) await hold.promise;
+    await send(r);
+  } } });
+  const start = Date.now();
+  try {
+    await radio(page, 3, "Vắng").check();
+    await radio(page, 7, "Vắng").check();
+    await expect.poll(() => api.puts().length).toBe(1);
+    expect(bodyOf(api.puts()[0]).complete).toBe(false);
+    await dock(page).getByRole("button", { name: "Lưu điểm danh" }).dblclick();
+  } finally {
+    hold.resolve();
+  }
+  await expectSaved(page);
+  const submissions = api.puts().map(bodyOf).filter((x) => x.complete);
+  expect(submissions).toHaveLength(1);
+  expect(submissions[0].records).toHaveLength(30);
+  expect(submissions[0].records.filter((r) => r.status === "ABSENT").map((r) => r.student_id)).toEqual([sid(3), sid(7)]);
+  expect(Date.now() - start).toBeLessThan(60_000);
+});
+
+test("S05-4: lỗi hoàn tất khi hàng đợi rỗng báo Chưa lưu, bấm lại vẫn gửi đủ hàng", async ({ page, context }, info) => {
+  desktopOnly(info);
+  let fail = true;
+  const api = await open(page, context, { h: {
+    "PUT attendance": (r, send) => fail ? r.fulfill(err(503, "SERVICE_UNAVAILABLE")) : send(r),
+  } });
+  const save = dock(page).getByRole("button", { name: "Lưu điểm danh" });
+  await save.click();
+  await expect(dock(page).getByRole("status")).toHaveText("Chưa lưu");
+  fail = false;
+  await save.click();
+  await expectSaved(page);
+  const requests = api.puts().map(bodyOf);
+  expect(requests).toHaveLength(2);
+  for (const request of requests) {
+    expect(request.complete).toBe(true);
+    expect(request.records).toHaveLength(30);
+  }
+});
+
+test("S05-1 @1440: 60 sinh viên cuộn theo trang, đầu bảng vẫn dính khi hàng cuối vào màn", async ({ page, context }, info) => {
+  desktopOnly(info);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, context, { grid: gridBody(2, students(60)) });
+  await expect(page.locator("[data-part=student-row]")).toHaveCount(60);
+  await expect(dock(page)).toHaveCount(1);
+  await expect(dock(page)).toBeInViewport();
+  const col = page.getByRole("columnheader", { name: "Sinh viên", exact: true });
+  await expect(page.getByRole("columnheader", { name: "Có mặt 1", exact: true })).toBeVisible();
+  const last = row(page, 60);
+  await last.evaluate((el) => {
+    const save = document.querySelector("[data-part=att-save-bar]")!.getBoundingClientRect();
+    window.scrollBy({ top: el.getBoundingClientRect().bottom - save.top + 8, behavior: "instant" });
+  });
+  await expect(last).toBeInViewport();
+  await expect.poll(() => col.evaluate((el) => {
+    const top = document.querySelector("[data-part=topbar]")!.getBoundingClientRect().bottom;
+    return Math.round(el.getBoundingClientRect().top - top);
+  })).toBe(0);
+  await expect.poll(() => last.evaluate((el) => {
+    const save = document.querySelector("[data-part=att-save-bar]")!.getBoundingClientRect().top;
+    return Math.round(el.getBoundingClientRect().bottom - save);
+  })).toBeLessThanOrEqual(0);
+  const innerScroll = await last.evaluate((el) => {
+    for (let n = el.parentElement; n && n !== document.body; n = n.parentElement) {
+      if (/auto|scroll/.test(getComputedStyle(n).overflowY) && n.scrollHeight > n.clientHeight + 1) return true;
+    }
+    return false;
+  });
+  expect(innerScroll).toBe(false);
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+});
+
+test("S05-3 @375: Tab vào hàng, mũi tên tới SV cuối và lối ghi vẫn trên dock", async ({ page, context }, info) => {
+  desktopOnly(info);
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page, context, { grid: gridBody(2, students(60)) });
+  const grid = page.locator("[data-part=attendance-grid]");
+  const head = (i: number) => grid.locator(`[data-part=att-row][data-student-id="${sid(i)}"] [data-att-focus]`);
+  await page.getByRole("combobox", { name: "Buổi", exact: true }).focus();
+  await page.keyboard.press("Tab");
+  await expect(grid).toBeFocused();
+  await page.keyboard.press("Tab");
+  await expect(head(1)).toBeFocused();
+  for (let i = 1; i < 60; i++) await page.keyboard.press("ArrowDown");
+  await expect(head(60)).toBeFocused();
+  const visibleAboveDock = (el: Element) => Math.round(el.getBoundingClientRect().bottom - document.querySelector("[data-part=att-save-bar]")!.getBoundingClientRect().top);
+  await expect.poll(() => head(60).evaluate(visibleAboveDock)).toBeLessThanOrEqual(0);
+  await page.keyboard.press("Tab");
+  const speak = grid.getByRole("button", { name: "Ghi phát biểu · Sinh Viên 60" });
+  await expect(speak).toBeFocused();
+  await expect.poll(() => speak.evaluate(visibleAboveDock)).toBeLessThanOrEqual(0);
 });
 
 // US-P6-05 AC4: công thức chưa xác nhận → MỘT dòng mỏng trên bảng + `Xem công thức`; không chặn điểm danh; CONFIRMED không hiện.

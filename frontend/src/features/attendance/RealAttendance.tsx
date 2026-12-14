@@ -2,7 +2,7 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AttendanceGrid, type AttendanceGridRow } from "@/shared/domain/AttendanceGrid";
 import { useUndoLine } from "@/shared/lib/useUndoLine";
 import { ActionList, ActionRow, Button, ButtonLink, ConfirmIrreversible, Drawer, EmptyState, FilterChips, InlineNotice, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Toolbar, type HeaderAction } from "@/shared/ui";
@@ -30,6 +30,25 @@ function defaultSession(list: SessionRow[], now = Date.now()): SessionRow | unde
   if (current) return current;
   const past = list.filter((x) => t(x.ends_at) < now).sort((a, b) => t(b.ends_at) - t(a.ends_at))[0];
   return past ?? [...list].sort((a, b) => t(a.starts_at) - t(b.starts_at))[0];
+}
+
+function SaveDock({ state, children }: { state?: ReactNode; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const dock = ref.current!;
+    const sheet = dock.parentElement!;
+    const size = () => sheet.style.setProperty("--ep-att-dock-height", `${dock.offsetHeight}px`);
+    const observer = new ResizeObserver(size);
+    size();
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className={s.saveBar} ref={ref} data-part="att-save-bar" data-ep-header-dock>
+      {state && <span role="status" data-part="att-save-state">{state}</span>}
+      <div className={s.saveButtons}>{children}</div>
+    </div>
+  );
 }
 
 export function RealAttendance({ courseId, userId, classCode }: { courseId: string; userId: string; classCode: string }) {
@@ -64,13 +83,8 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
     </label>
   );
 
-  // MỘT PageHeader cho mọi trạng thái (TL 14.6): nút cần dữ liệu hiện nhưng khoá; thanh dính đáy khoá nằm CUỐI trang để không chen giữa đầu trang và thân
-  const noData = <PageHeader title="Điểm danh" primary={{ label: "Lưu điểm danh", disabled: true, docked: true }} />;
-  const noDock = (
-    <div className={s.saveBar} data-part="att-save-bar" data-ep-header-dock>
-      <Button variant="primary" disabled>Lưu điểm danh</Button>
-    </div>
-  );
+  const noData = <PageHeader title="Điểm danh" />;
+  const noDock = <SaveDock><Button variant="primary" disabled>Lưu điểm danh</Button></SaveDock>;
   if (list.isPending) return <Page kind="work">{noData}<Panel><Skeleton lines={10} /></Panel>{noDock}</Page>;
   if (list.isError) return <Page kind="work">{noData}<PageState query={{ isPending: false, isError: true, error: list.error, data: null, refetch: list.refetch }}>{null}</PageState>{noDock}</Page>;
   if (!current) {
@@ -106,7 +120,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
           />
         )}
       </PageState>
-      {!grid.data && noDock}
+      {(!grid.data || !checkinReady || grid.isError || windowsFailed) && noDock}
     </Page>
   );
 }
@@ -272,17 +286,19 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   }, [qSavedAt, q.pending]);
 
   const saved = !a.changedSinceDone && a.doneAt != null && q.pending === 0;
+  const savedAt = saved ? a.doneAt : q.savedAt;
   const state =
     a.conflicts.length > 0 || a.fatal ? <StatusText tone="amber">Chưa lưu</StatusText>
-    : q.status === "offline" ? <StatusText tone="amber">Chờ mạng · {q.pending} thay đổi</StatusText>
-    : q.status === "pending" ? <StatusText tone="neutral">Đang lưu…</StatusText>
-    : q.savedAt ? <StatusText tone="green">Đã lưu {formatTime(new Date(q.savedAt))}</StatusText>
+    : q.status === "offline" || a.completion === "offline" ? <StatusText tone="amber">Chờ mạng · {q.pending} thay đổi</StatusText>
+    : a.completion === "failed" || q.retryInMs != null ? <StatusText tone="amber">Chưa lưu</StatusText>
+    : q.status === "pending" || a.completion === "saving" ? <StatusText tone="neutral">Đang lưu…</StatusText>
+    : savedAt ? <StatusText tone="green">Đã lưu {formatTime(new Date(savedAt))}</StatusText>
     : <StatusText tone="neutral">Chưa có thay đổi</StatusText>;
 
   const present = rows.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
   const absent = rows.length - present;
-  const barState = q.status === "offline" ? "Chờ mạng" : saved ? "Đã lưu" : "Lưu điểm danh";
-  const locked = saved || a.conflicts.length > 0;
+  const firstWindow = selfCheckin && !hasWindow;
+  const locked = saved || a.conflicts.length > 0 || a.completion === "saving";
   const moreActions: HeaderAction[] = [];
   if (hasWindow && !open && windows.length < 3) moreActions.push({ label: `Mở vòng ${(latest?.round ?? 0) + 1}`, onClick: () => void openWindow() });
   if (hasWindow) {
@@ -297,8 +313,6 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
       <PageHeader
         title="Điểm danh"
         meta={[`Buổi ${st.session_no} · ${formatFull(st.starts_at)}–${formatTime(st.ends_at)}${st.room ? ` · ${st.room}` : ""}`]}
-        primary={{ label: saved ? "Đã lưu" : "Lưu điểm danh", disabled: locked, onClick: () => void complete(), docked: true }}
-        secondary={[selfCheckin && !hasWindow ? { label: "Mở điểm danh", onClick: () => void openWindow(), busy: acts.open.isPending } : undefined]}
         more={moreActions}
       />
       <Panel>
@@ -307,7 +321,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
             Còn {a.unresolved} sinh viên chưa điểm danh
           </InlineNotice>
         )}
-        <Toolbar end={<span data-part="att-save-state">{state}</span>}>
+        <Toolbar>
           {picker}
           {hasWindow && (
             <FilterChips
@@ -365,19 +379,15 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
             Chưa lưu được. Thử lại
           </InlineNotice>
         )}
-        {a.completed && (
-          <InlineNotice tone="success" compact>
-            Đã lưu điểm danh · {a.completed.total} sinh viên · vắng {a.completed.absent}
-          </InlineNotice>
-        )}
-        <AttendanceGrid rows={gridRows} caption={`Điểm danh buổi ${st.session_no} lớp ${classCode}`} speakBonus={speakBonus} stickyHeight="calc(100dvh - 18rem)" onSet={setMark} onSpeak={speak} onResolve={a.resolve} />
+        <AttendanceGrid rows={gridRows} caption={`Điểm danh buổi ${st.session_no} lớp ${classCode}`} speakBonus={speakBonus} onSet={setMark} onSpeak={speak} onResolve={a.resolve} />
         {undo.node}
       </Panel>
-      <div className={s.saveBar} data-part="att-save-bar" data-ep-header-dock>
-        <Button variant="primary" disabled={locked} onClick={() => void complete()}>
-          {barState} · {present} có mặt · {absent} vắng
+      <SaveDock state={state}>
+        {firstWindow && <Button className={s.openWindow} variant="primary" loading={acts.open.isPending} onClick={() => void openWindow()}>Mở điểm danh</Button>}
+        <Button variant={firstWindow || open ? "secondary" : "primary"} disabled={locked} onClick={() => void complete()}>
+          <span>{saved ? "Đã lưu" : "Lưu điểm danh"}<span className={s.saveCounts}> · {present} có mặt · {absent} vắng</span></span>
         </Button>
-      </div>
+      </SaveDock>
       <ConfirmIrreversible
         open={absentOpen}
         onClose={() => setAbsentOpen(false)}

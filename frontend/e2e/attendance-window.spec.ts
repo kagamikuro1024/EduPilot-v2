@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { NOW, attApi, err, gridBody, json, sessionRow, sid, student, students, COURSE } from "./support/att-fixtures";
 import { asDemo } from "./support/session";
+import { measureFrame } from "./support/frame";
 
 // US-AS-04…07, 11: điểm danh bằng mã trên /attendance (DESIGN §14.8 «Self check-in on this route»). Gateway giả theo hợp đồng thật.
 const SESSION = sessionRow(2).id;
@@ -12,12 +13,12 @@ const mark = (i: number, status: string) => student(i, { record: { status, note:
 const crow = (i: number, over: Record<string, unknown> = {}) => ({ id: `00000000-0000-7000-8000-0000000008${String(i).padStart(2, "0")}`, window_id: WID, round: 1, student: { id: sid(i), full_name: `Sinh Viên ${String(i).padStart(2, "0")}`, student_code: `B22DCCN${100 + i}` }, created_at: "2026-10-07T00:03:00.000Z", channel: "WEB", assurance: 3, flags: [], cleared: false, ...over });
 
 type Calls = { absent: number; clear: string[]; opened: number; puts: string[]; patch: string[] };
-async function setup(page: Page, context: BrowserContext, o: { windows?: unknown[]; rows?: unknown[]; grid?: unknown; put?: (r: import("@playwright/test").Route) => Promise<void> | void } = {}) {
+async function setup(page: Page, context: BrowserContext, o: { selfCheckin?: boolean; windows?: unknown[]; rows?: unknown[]; grid?: unknown; put?: (r: import("@playwright/test").Route) => Promise<void> | void } = {}) {
   await asDemo(context, "teacher");
   await page.clock.setFixedTime(NOW);
   const calls: Calls = { absent: 0, clear: [], opened: 0, puts: [], patch: [] };
   await attApi(page, { grid: o.grid, h: o.put ? { "PUT attendance": (r) => o.put!(r) } : undefined });
-  await page.route(`${BASE}`, (r) => r.fulfill(json({ id: COURSE, class_code: "761988", settings: { escalation_threshold: "0.80", version: 1 }, attendance: policy })));
+  await page.route(`${BASE}`, (r) => r.fulfill(json({ id: COURSE, class_code: "761988", settings: { escalation_threshold: "0.80", version: 1 }, attendance: { ...policy, self_checkin: o.selfCheckin ?? true } })));
   await page.route(`${BASE}/sessions/${SESSION}/checkin-windows`, (r) => {
     if (r.request().method() === "POST") {
       calls.opened++;
@@ -45,6 +46,79 @@ async function setup(page: Page, context: BrowserContext, o: { windows?: unknown
 }
 const row = (page: Page, i: number) => page.locator(`[data-part=student-row][data-student-id="${sid(i)}"]`);
 const desktopOnly = (info: { project: { name: string } }) => test.skip(info.project.name !== "desktop", "đo một lần");
+
+for (const width of [1440, 375]) {
+  test(`S05-2/3 @${width}: một dock, đúng nút theo năm trạng thái của vòng`, async ({ page, context }, info) => {
+    desktopOnly(info);
+    await page.setViewportSize({ width, height: 900 });
+    const closed = win({ closed_at: new Date(NOW - 1000).toISOString() });
+    const cases = [
+      { options: { selfCheckin: false }, primary: "Lưu điểm danh", save: "primary" },
+      { options: {}, primary: "Mở điểm danh", save: "secondary" },
+      { options: { windows: [win()] }, primary: null, save: "secondary" },
+      { options: { windows: [closed] }, primary: "Lưu điểm danh", save: "primary" },
+      { options: { grid: gridBody(2, students(), new Date(NOW).toISOString()) }, primary: "Mở điểm danh", save: "secondary", done: true },
+    ];
+    for (const c of cases) {
+      await setup(page, context, c.options);
+      const dock = page.locator("[data-part=att-save-bar]");
+      const header = page.locator("[data-ep-page-header]");
+      await expect(dock).toHaveCount(1);
+      await expect(dock).toBeInViewport();
+      await expect(header.getByRole("button", { name: /^(Mở|Lưu) điểm danh/ })).toHaveCount(0);
+      const primary = dock.locator('[data-variant="primary"]');
+      if (c.primary) await expect(primary).toHaveAccessibleName(new RegExp(`^${c.primary}`));
+      else {
+        await expect(primary).toHaveCount(0);
+        await expect(page.locator("[data-part=window-line]").getByRole("button", { name: "Đóng", exact: true })).toBeVisible();
+      }
+      const save = dock.getByRole("button", { name: c.done ? /^Đã lưu/ : /^Lưu điểm danh/ });
+      await expect(save).toHaveAttribute("data-variant", c.save);
+      if (c.done) await expect(save).toBeDisabled();
+      if (width === 375) await expect(save).toHaveAccessibleName(/ · \d+ có mặt · \d+ vắng$/);
+      await expect(page.locator("[data-part=att-save-state]")).toHaveCount(1);
+      expect((await measureFrame(page, { wide: width === 1440 })).devs.filter((d) => d.code === "H6")).toEqual([]);
+    }
+  });
+}
+
+test("S05-4 @375: mất mạng không giấu lối mở vòng đầu; mở lúc đang gửi và Back không mất ô", async ({ page, context }, info) => {
+  desktopOnly(info);
+  await page.setViewportSize({ width: 375, height: 812 });
+  const hold = Promise.withResolvers<void>();
+  const started = Promise.withResolvers<void>();
+  const applied = Promise.withResolvers<void>();
+  const courseGrid = gridBody(2, students(3));
+  const calls = await setup(page, context, { grid: courseGrid, put: async (r) => {
+    started.resolve();
+    await hold.promise;
+    courseGrid.students[0] = mark(1, "ABSENT");
+    await r.fulfill(json({ records: [{ student_id: sid(1), status: "ABSENT", version: 1 }], done_at: null }));
+    applied.resolve();
+  } });
+  const dock = page.locator("[data-part=att-save-bar]");
+  const open = dock.getByRole("button", { name: "Mở điểm danh", exact: true });
+  const studentOne = page.locator(`[data-part=att-row][data-student-id="${sid(1)}"]`);
+  try {
+    await context.setOffline(true);
+    await studentOne.getByRole("button").first().click();
+    await page.getByRole("radio", { name: "Vắng", exact: true }).click();
+    await expect(dock.getByRole("status")).toHaveText("Chờ mạng · 1 thay đổi");
+    await expect(open).toBeEnabled();
+    await context.setOffline(false);
+    await started.promise;
+    await expect(dock.getByRole("status")).toHaveText("Đang lưu…");
+    await expect(open).toBeEnabled();
+    await open.click();
+    await expect(page).toHaveURL(new RegExp(`/attendance/display\\?course=${COURSE}&session=${SESSION}$`));
+    expect(calls.opened).toBe(1);
+  } finally {
+    hold.resolve();
+  }
+  await applied.promise;
+  await page.goBack();
+  await expect(studentOne.locator("[data-part=att-status]")).toHaveText("Vắng");
+});
 
 test("attendance checkin: lớp chưa mở cửa sổ → «Mở điểm danh» tạo cửa sổ rồi sang màn chiếu; lưới vẫn «Có mặt» mặc định", async ({ page, context }, info) => {
   desktopOnly(info);

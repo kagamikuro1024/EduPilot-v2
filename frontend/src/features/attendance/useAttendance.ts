@@ -66,16 +66,22 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
   const [unresolved, setUnresolved] = useState<number | null>(null);
   const [doneAt, setDoneAt] = useState<string | null>(grid.session.attendance_done_at);
   const [changedSinceDone, setChangedSinceDone] = useState(false);
-  const [completed, setCompleted] = useState<{ total: number; absent: number } | null>(null);
+  const [completion, setCompletion] = useState<"saving" | "offline" | "failed" | null>(null);
   const completeRef = useRef(false);
+  const sendingComplete = useRef(false);
   const speakIds = useRef(new Map<string, string>());
 
   const sender: Sender<Item> = async (items) => {
     const marks = items.flatMap((i) => (i.answer.kind === "mark" ? [{ id: i.item_id, status: i.answer.status }] : []));
     const speaks = items.flatMap((i) => (i.answer.kind === "speak" ? [{ eventId: i.item_id.slice("speak:".length), student: i.answer.student_id }] : []));
-    if (marks.length > 0 || completeRef.current) {
+    const complete = completeRef.current && !sendingComplete.current;
+    if (marks.length > 0 || complete) {
+      let failed = false;
+      if (complete) {
+        sendingComplete.current = true;
+        setCompletion("saving");
+      }
       try {
-        const complete = completeRef.current;
         // `Lưu điểm danh` ghi CẢ LƯỚI trong một lời gọi (hàng không đổi so với máy chủ bị bỏ qua, không xung đột); tự lưu chỉ gửi hàng đã đổi
         const overlay = new Map(marks.map((m) => [m.id, m.status]));
         const statusFor = (id: string) => overlay.get(id) ?? baseRef.current[id]?.status ?? fallback;
@@ -92,12 +98,11 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
         if (complete) {
           completeRef.current = false;
           setDoneAt(res.data.done_at);
-          const now = new Map(res.data.records.map((r) => [r.student_id, r.status]));
-          setCompleted({ total: grid.students.length, absent: grid.students.filter((x) => (now.get(x.id) ?? statusFor(x.id)) === "ABSENT").length });
           setChangedSinceDone(false);
         }
         setFatal(null);
       } catch (e) {
+        failed = true;
         if (e instanceof ApiError && e.code === "VERSION_CONFLICT") {
           const list = conflictsOf(e);
           if (list.length) {
@@ -118,6 +123,11 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
           return { ok: false, fatal: true };
         }
         return { ok: false };
+      } finally {
+        if (complete) {
+          sendingComplete.current = false;
+          setCompletion(!completeRef.current ? null : !navigator.onLine ? "offline" : failed ? "failed" : null);
+        }
       }
     }
     for (const sp of speaks) {
@@ -151,6 +161,8 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       queue.subscribe((s) => {
         setQState(s);
         notifyUnsaved();
+        // Người dùng có thể bấm hoàn tất trong khi lô tự lưu đang gửi và vừa rút hết hàng đợi.
+        if (s.pending === 0 && s.status !== "stopped" && completeRef.current && navigator.onLine) void senderRef.current([]);
       }),
     [queue],
   );
@@ -159,11 +171,11 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
   // còn phần chưa gửi từ lần trước (tải lại / sập trình duyệt): gửi tiếp; rời màn / đổi buổi: gửi ngay phần đang chờ
   useEffect(() => {
     if (queue.state.pending > 0) queue.resume();
-    const on = () => {
-      queue.setOnline(true);
-      if (completeRef.current && queue.state.pending === 0) void senderRef.current([]); // «Lưu điểm danh» bấm lúc offline không còn gì trong hàng: gửi complete:true khi có mạng
+    const on = () => queue.setOnline(true);
+    const off = () => {
+      queue.setOnline(false);
+      if (completeRef.current) setCompletion("offline");
     };
-    const off = () => queue.setOnline(false);
     const vis = () => document.visibilityState === "visible" && queue.resume();
     window.addEventListener("online", on);
     window.addEventListener("offline", off);
@@ -210,7 +222,6 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       if (currentStatus(id) === status) return;
       queue.set(id, { kind: "mark", status });
       setChangedSinceDone(true);
-      setCompleted(null);
       setUnresolved(null);
     },
     [queue, currentStatus],
@@ -272,7 +283,12 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
 
   /** `Lưu điểm danh`: gửi ngay mọi thay đổi đang chờ cùng `complete:true`; offline thì xếp hàng, có mạng tự gửi (AC13). */
   const complete = useCallback(async () => {
+    if (sendingComplete.current) return;
     completeRef.current = true;
+    if (!navigator.onLine) {
+      setCompletion("offline");
+      return;
+    }
     if (queue.state.pending > 0) await queue.flush();
     else if (queue.state.status !== "stopped") await sender([]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -284,5 +300,5 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
     queue.restart();
   }, [queue]);
 
-  return { unresolved, clearUnresolved, rows, qstate, conflicts, fatal, doneAt, changedSinceDone, completed, setMark, unmark, speak, undoSpeak, resolve, complete, retry: () => queue.resume() };
+  return { unresolved, clearUnresolved, rows, qstate, conflicts, fatal, doneAt, changedSinceDone, completion, setMark, unmark, speak, undoSpeak, resolve, complete, retry: () => queue.resume() };
 }

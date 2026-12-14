@@ -114,7 +114,6 @@ export function DataTable<T>({
   scrollHint = "Vuốt ngang để xem thêm",
   rowAttrs,
   virtual,
-  stickyHeight,
   cellNav,
   pagination,
   loading,
@@ -142,8 +141,6 @@ export function DataTable<T>({
   rowAttrs?: (row: T) => Record<string, string>;
   /** Danh sách dài cuộn theo trang. `{ height }` dành cho khung cuộn riêng của Sổ điểm và kết quả thi trước PR-10a. */
   virtual?: true | { height: number };
-  /** bảng thường (không ảo hoá) cao tối đa `stickyHeight` (vd. `calc(100dvh - 14rem)`): một vùng cuộn, tiêu đề cột và cột cố định dính trong vùng đó (chỉ bảng; danh sách ở điện thoại không đổi) */
-  stickyHeight?: string;
   /** chỉ với `virtual`: ô sửa được (Tab sang ô kế, Enter xuống ô dưới, Esc hoàn tác) — TLR-12 */
   cellNav?: CellNav<T>;
   pagination?: Pagination;
@@ -184,7 +181,7 @@ export function DataTable<T>({
   return (
     <div className={s.root}>
       {mobile === "scroll" && scrollHint && <p className={s.scrollHint}>{scrollHint}</p>}
-      <div className={[s.scroll, mobile === "list" ? s.tableOnly : ""].join(" ")} ref={scrollRef} aria-busy={loading ? true : undefined} data-sticky={stickyHeight ? "" : undefined} style={stickyHeight ? ({ "--sh": stickyHeight } as CSSProperties) : undefined}>
+      <div className={[s.scroll, mobile === "list" ? s.tableOnly : ""].join(" ")} ref={scrollRef} aria-busy={loading ? true : undefined}>
       <table className={[s.table, dense ? s.dense : ""].join(" ")}>
         <caption className="ep-sr-only">{caption}</caption>
         <thead>

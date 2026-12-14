@@ -6,15 +6,24 @@
 }
 .longText { display: inline; }
 .shortText { display: none; }
-.saveBar { display: none; }
+.saveBar {
+  position: sticky; inset-block-end: 0; z-index: var(--ep-z-topbar);
+  display: flex; flex-wrap: wrap; gap: var(--ep-space-2); align-items: center;
+  padding: var(--ep-space-2) var(--ep-space-4);
+  background: var(--ep-surface); border-top: 1px solid var(--ep-rule);
+}
+.saveButtons { margin-inline-start: auto; display: flex; gap: var(--ep-space-2); }
+.saveCounts { display: none; }
 @media (max-width: 719px) {
-  .sheet { padding-bottom: calc(var(--ep-space-20) + 56px); }
+  .sheet { padding-block-end: var(--ep-att-dock-height, 0px); }
   .longText { display: none; }
   .shortText { display: inline; }
   .warnAction { margin-block: calc(var(--ep-space-2) * -1); } /* vùng chạm 44 px không làm khối cảnh báo cao thêm: ≤ 56 px (AC7) */
-  /* thanh lưu dính trên thanh điều hướng đáy (56 px), không che hàng cuối nhờ .sheet có đệm (US-UX91-12 AC4) */
-  .saveBar { position: fixed; inset: auto 0 var(--ep-bottom-h) 0; z-index: var(--ep-z-topbar); display: grid; padding: var(--ep-space-2) var(--ep-space-4); background: var(--ep-surface); border-top: 1px solid var(--ep-rule); }
-  .saveBar button { min-height: 44px; width: 100%; }
+  .saveBar { position: fixed; inset: auto 0 var(--ep-bottom-h) 0; display: grid; }
+  .saveButtons { margin-inline-start: 0; flex-wrap: wrap; }
+  .saveButtons > :only-child, .openWindow { flex: 1 0 auto; }
+  .saveButtons > :not(:only-child):not(.openWindow) { flex: 0 1 12rem; }
+  .saveCounts { display: inline; }
 }
 
 /* Dòng cửa sổ điểm danh bằng mã (DESIGN §14.8): một dòng yên lặng dưới thanh công cụ; 375 px: chữ rồi hai nút 44 px */
