@@ -352,6 +352,8 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 
 **P-11-323, hiển thị theo pha:** PO duyệt sau đối chiếu ảnh `03-coordinate-acked-keep-or-discard`. «Chọn vị trí trước khi lưu bán kính.» chỉ hiện khi cần chọn. Khi đang lấy/đổi vị trí, chỉ dùng lý do khóa đã chốt; sau ACK đúng, chỉ còn «Giữ bán kính» và «Bỏ thay đổi», không lỗi vị trí, chưa báo «Đã lưu» cho bán kính. Hai nút cạnh nhau nếu đủ chỗ ở 390 px. Không thêm chữ.
 
+**P-11-323, sau khi bỏ nháp:** `class-join.spec.ts` ở `ccec2b03` còn đòi ô khóa sau khi người dùng đã bỏ nháp và ACK `200` muộn đã về. Chỉ đổi kỳ vọng trạng thái sạch: cặp hiện hành hợp lệ, không nháp, không chờ hay lỗi cần xử lý thì nhập mới theo cặp đó. GET không mở «Giữ bán kính»; không hồi hay gửi nháp cũ. Kiểm cả nhánh không có nháp từ đầu, ACK vị trí đã về rồi GET đổi cặp. Giữ chữ, các nhánh đang chờ/lỗi, API và quyền.
+
 ## P-11-322 — ACK của giao dịch lưu cài đặt lớp
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
@@ -364,11 +366,36 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-321 | `exam.spec.ts:1696` tại `a00d3cdb` tìm khung cha có `overflowY` rồi gán `scrollTop`, trái đường cuộn trang của S10-9. | Cuộn `window` tới cuối. Giữ nguyên tiêu đề, fixture 1.000 dòng, «Sinh viên 0000» hiện, < 120 dòng DOM ban đầu, «Sinh viên 0999» hiện sau cuộn. Thêm trần K6: ≤ 60 dòng dữ liệu trong DOM sau cuộn, không tính tiêu đề bảng. Không đổi ca `:1512`. | PR-10a, SRS §7.5 và `KIEM-PR09-12-14.md`. Không đổi test trong lô tài liệu. | **CHẤP NHẬN** |
 
+## P-11-324 — PR-10a: neo dùng chung của Sinh viên và Bài thi
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-324 | `a11y.spec.ts:179,193` ở `b25ad3d8` kiểm kết quả thi 1.000 dòng nhưng §7.5 còn xếp PR-03. CRM-360 còn gộp cột. Đổi `kind` Staff có thể kéo theo đổi nhóm/Panel ngoài phạm vi. | Chuyển neo axe sang 10a: chỉ `virtual-page` + cuộn `window`; giữ < 120, axe `critical`/`serious`, ArrowDown/End và `aria-activedescendant` trong/ngoài. Đồng bộ bốn cột CRM theo S10-1, chỉ bỏ Bài đăng ở bảng; giữ bảng `mobile="scroll"`, ngang `data-scroll-x` khi cần, dọc cùng trang và lối Enter/Back. Bài thi giữ nhóm, số Panel và rỗng cả hai vai; chỉ Staff đổi `kind`, hàng và ngày theo S10-8, SV giữ `read`. | SRS UI §6.8/7.5, CRM-360 US AC8/SRS, phiếu PR-09–12/14. Không đổi Sổ điểm, quyền, API, test hay helper trong lô tài liệu. | **CHẤP NHẬN** |
+
+## P-11-326 — PR-11: neo danh sách sinh viên, /me và thiết bị
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-326 | AC nền và test còn ghim CTA từng hàng ở Bài tập/Bài thi, nút «Xem» trong Thư viện, dấu chấm và suy số mặc định ở `/me`, bốn phiên gần nhất ở Bảo mật. | Bài tập: mỗi hàng đúng đích, một CTA toàn trang nếu có bài hợp lệ, không thì 0. Bài thi: giữ đích/nhóm/quyền, nút chính theo S11-6. Thư viện: canh mép `›` giữa hàng có/không menu, giữ bộ lọc và quyền. `/me`: bỏ dấu chấm; `weeks=[]` và 0 mặc định thì ẩn, có mẫu 0 không phải thiếu mẫu, số dương thật vẫn hiện; giữ gập ở 375 (US-UX91-20 AC8). Thiết bị này luôn đứng đầu, giữ IP che, số xác nhận và thu hồi phiên ẩn. | §7.5, phiếu PR-09–12/14 và AC nền liên quan. QC2 chỉ sửa phần đếm ở `qc-real-assignments`, giữ so DB. Không đổi API, quyền, thu hồi phiên hay `/take`. | **CHẤP NHẬN** |
+
 ## PR-10a — Neo cột Sinh viên và điểm đo kết quả thi
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-320 | `students.spec.ts:45–46` ghim cặp số gộp, `:52` cấm mọi cột chứa chữ «Điểm»; S10-1 tách bốn cột và có «Điểm cộng». Neo đo kết quả thi P-11-248 đã dời đến `exam.spec.ts:1512`. | Kiểm từng ô cùng hàng theo cột: Phát biểu `2`, Điểm cộng `+0,50`, Phút học `45`, Câu hỏi `3`. Cấm tiêu đề đúng «Điểm», đòi đúng một «Điểm cộng». Giữ quyền, Back, lọc/tìm, con trỏ; thêm kiểm `0`, `—` khi không đo, `title` theo S10-1 và canh phải. Ca kết quả thi chỉ đổi điểm đo sang `virtual-page`; giữ tiêu đề, 390 px không cuộn ngang và mở đúng chi tiết. | §7.5 và `KIEM-PR09-12-14.md`; không đổi API hoặc test trong lô tài liệu. | **CHẤP NHẬN** |
+
+## P-11-325 — PR-09: Hôm nay rỗng và ô nhập mã
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-325 | Hôm nay Staff/Admin có hai cách ghi tiêu đề 0 việc. Đặc tả nền của Hôm nay SV còn yêu cầu nút mở màn nhập mã, khác ô nhập tại chỗ đang dùng. | Sau GET thành công, 0 việc: «Không có việc cần xử lý hôm nay» không dấu chấm, không khung việc rỗng. Giữ «Sắp tới» và «Lớp cần chú ý» nếu GV/TA có dữ liệu; ADMIN chỉ tiêu đề. Giữ ca lỗi → «Thử lại» đúng một GET. SV giữ ô nhập tại chỗ, C-1, xác minh email trước khi cần, một nút chính tối đa, preview/URL; không thêm lối nhập thứ hai. | S09-11/12/14, §7.5, US-UIR-09 AC2, FEAT-course-foundation, FEAT-ui-panels và phiếu. Không đổi API, quyền, test trong lô docs. | **CHẤP NHẬN** |
+
+## PR-10b/10c — Neo ca QC Tài liệu và Hộp thư
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-327 | TC-UX18 trong `qc-uiux91-w5b-real.spec.ts` và `qc-uiux91-w5e-real.spec.ts` còn dùng công tắc hoặc hàng theo vị trí. | Định vị theo ID, thao tác «⋯» đúng tài liệu. Lỗi ghi phải hoàn nguyên; bấm «Thử lại» và kiểm kết quả. Sau 5 lần đổi thành công, trạng thái đảo vẫn đúng sau tải lại; khôi phục ban đầu. Giữ lớp gốc, lớp nhận và SV. | PR-10b, §7.5 và phiếu. QC (`t1h`) sửa ca; dev không sửa `qc-*`. Không cấp quyền chạy web thật. | **CHẤP NHẬN** |
+| P-11-328 | TC-UX05 trong `qc-uiux91-w2-real.spec.ts` còn ghim câu/nút cũ; ca 375 đo nút sắp bỏ. | Sau GET 200 rỗng, kiểm tiêu đề «Chưa có câu hỏi cần xử lý», không câu/nút cũ. Ở 375 px, giữ không tràn và đo vùng bấm của bộ lọc «Tất cả» ≥ 44 px. Giữ ca lỗi/«Thử lại» và phân biệt với lúc đang tải. | PR-10c, §7.5 và phiếu. QC (`t1h`) sửa ca; dev không sửa `qc-*`. Không cấp quyền chạy web thật. | **CHẤP NHẬN** |
 
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 

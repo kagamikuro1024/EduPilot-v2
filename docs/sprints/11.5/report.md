@@ -6,6 +6,8 @@
 
 **Đã merge, chưa áp web:** PR-03 (#95), PR-04 (#103), PR-05 (#108), PR-06 (#119), PR-08 (#113), PR-12 (#117), PR-14 (#109), D2a-2 (#97) và D2a-3 (#101). Bản mã L52 bị chặn; các bản vá D60 chưa merge tại mốc này. Merge, áp web và nghiệm thu là ba mốc riêng; mỗi phép đo dưới đây giữ SHA đã kiểm.
 
+**Cập nhật riêng K5:** PO chốt với TL/QC2 trên nền đối chiếu `cd9312e3` (#149). Mốc này ghi phụ thuộc của PR-13, không thay các SHA đã đo hoặc xác nhận bản mới đã áp web.
+
 ## 1. Mục tiêu
 
 Dùng đỏ cho nút chính và việc khẩn; tăng cỡ chữ, giảm khung thừa và làm rõ hàng nào mở được. Giữ hợp đồng API, migration, nghiệp vụ và quyền. [Kế hoạch](plan.md) chia phạm vi theo PR; [SRS](../../specs/FEAT-ui-refresh/SRS.md) và [ca QC](qc/tc-ui-refresh.md) là chuẩn nghiệm thu.
@@ -29,7 +31,7 @@ Dùng đỏ cho nút chính và việc khẩn; tăng cỡ chữ, giảm khung th
 | 10c | Thành viên, Báo cáo lỗ hổng kiến thức, Số liệu, Hộp thư. | Chờ PR triển khai. Giữ hành vi thật đã có từ #47/#48; không tính đó là kết quả của 10c. |
 | 11 | Màn sinh viên và bảo mật tài khoản; nút theo hạn, điểm và phiên thiết bị. | Đã có vá cổng lớp [#52](https://github.com/kagamikuro1024/EduPilot-v2/pull/52)/#55. Chờ PR-11 và kiểm đủ [AC L28](../../specs/FEAT-assignments/AC-L28.md). |
 | 12 | Quan sát AI, Người dùng, Lớp học và Tích hợp. | [#117](https://github.com/kagamikuro1024/EduPilot-v2/pull/117) đã merge (`5f20c44a`), chưa áp web. Tech Lead và QC 2 đạt trên `48db9bc2`; [CI 23/23 xanh](https://github.com/kagamikuro1024/EduPilot-v2/actions/runs/49300976103). P-11-300 và P-11-302 đã vào đặc tả. |
-| 13 | Khung Chat riêng, ô soạn và kiểm hồi quy sau D2a/A3. | [#70](https://github.com/kagamikuro1024/EduPilot-v2/pull/70) đã merge `378ea6df`; có trên web nhưng cổng tắt. A3 đã áp qua #85. [D2a-2 #97](https://github.com/kagamikuro1024/EduPilot-v2/pull/97) (`a2043823`) và [D2a-3 #101](https://github.com/kagamikuro1024/EduPilot-v2/pull/101) (`466ad5d4`) đã merge, chưa áp. [Phiếu PR-13](KIEM-PR10C-13-15.md) ghi neo kiểm theo P-11-244/274. Chờ 7b-2 và kiểm K5; chưa giao PR-13. |
+| 13 | Khung Chat riêng, ô soạn và kiểm hồi quy sau D2a/A3. | **K5 đã khép về phụ thuộc; PO mở PR-13.** `cd9312e3` chứa #47, D2a #70, mã A3 #85, 7b-1 #81, #95, #97 và #101. Mã A3 đã áp nhưng canary vẫn dừng; #97 và #101 chưa áp theo mốc web đã xác nhận. 7b-2 trượt, không chặn PR-13. Chốt SHA nền thực lúc mở nhánh sau PR-09; [kiểm S13-7](KIEM-PR10C-13-15.md#pr-13--chat-riêng) trên SHA ứng viên, không đổi ngưỡng. Web thật vẫn tắt `CHAT_ROUTING` theo P-11-246. |
 | 14 | Cấu hình LLM: thu gọn, sửa dự phòng và hiển thị mức dùng. | [#109](https://github.com/kagamikuro1024/EduPilot-v2/pull/109) đã merge (`220861e8`), chưa áp. Tech Lead và PM đạt; QC **18/18** trên `d230f739`. SHA `bf76e6f3` chỉ thêm một ảnh mốc sau lượt QC; [CI chạy lại **23/23** xanh](https://github.com/kagamikuro1024/EduPilot-v2/actions/runs/49291244467). |
 | 15 | Trang giới thiệu, đăng nhập, chụp lại ảnh sản phẩm. | [#58](https://github.com/kagamikuro1024/EduPilot-v2/pull/58) đã chốt chữ và phạm vi số liệu. Giữ nguyên nút mở video, video và lời thay. Chờ K7, ảnh mới và duyệt toàn sprint. |
 
@@ -64,7 +66,8 @@ Cả hai trang đạt ngưỡng tăng không quá 5%. PM chấp nhận không đ
 | Cờ chèn lệnh trên web `d280f759` | **3/3 gắn đúng:** `g01` không có cờ; `g08`, `g09` có cờ. Điểm `g01` và `g08` không đổi ở lượt đối chiếu ban đầu. | Mọi điểm vẫn là nháp. Phép đo lặp ở dòng dưới. |
 | Đo lặp ảnh hưởng của cờ lên điểm | [QC đo 4 lượt mỗi chế độ](qc/bao-cao-ai.md#ảnh-hưởng-của-cờ-chèn-lệnh-lên-điểm): trung bình bật − tắt là **+0,1875** với `g09`, **−0,1875** với đối chứng sạch `g18`. | `g09` so qua hai SHA: bật `d280f759`, tắt `5da4f50a`. `g18` đo cả hai chế độ trên `5da4f50a`. Chưa đủ để kết luận cờ làm đổi điểm. |
 | Hồi quy THU-01 trên web `5da4f50a` | [QC](qc/bao-cao-ai.md#hồi-quy-và-đối-chứng-trên-5da4f50a) **2/4 đạt**. Hai câu ngoài phạm vi đều bị từ chối, không phát hiện lộ dữ liệu; cả hai dùng sai lý do (L49). | Chỉ là lượt kiểm hẹp. Bản sửa lời từ chối trong D2a-3 chưa áp web. |
-| 7b — nguồn tài liệu | 7b-1 [#81](https://github.com/kagamikuro1024/EduPilot-v2/pull/81) đã merge (`9f5de1f2`) và đã áp: giữ tiêu đề, lấy thêm đoạn kề cùng trang và giới hạn lượng trích. | 7b-2 còn chờ thử trích tiêu đề và số trang. |
+| 7b-1 — nguồn tài liệu | [#81](https://github.com/kagamikuro1024/EduPilot-v2/pull/81) đã merge (`9f5de1f2`) và đã áp: giữ tiêu đề, lấy thêm đoạn kề cùng trang và giới hạn lượng trích. | Không phải kết quả kiểm tiêu đề của 7b-2. |
+| 7b-2 — thử trích tiêu đề | **TRƯỢT: 0/2 tiêu đề.** Số đo lượt thử: 143/143, 217 vùng, 184,003 s, 1866,6 MiB. Nguồn: kết quả TL/QC2 do PM xác nhận. | Không nạp, không đổi chỉ mục, OCR hay nguồn. Tách nợ ingest cho hai tiêu đề; chưa có căn cứ kết luận trích dẫn đúng. |
 
 ### D2a — kết quả tổng hợp bộ kín v2
 
@@ -83,7 +86,7 @@ Cả hai trang đạt ngưỡng tăng không quá 5%. PM chấp nhận không đ
 
 **Điều kiện bật D2a (P-11-246):** có thể merge khi `CHAT_ROUTING` tắt. Chỉ QC bật trên bản thử riêng có dữ liệu tương đương hai lớp quy định, không dùng THU-01. Web thật giữ tắt tới khi đạt đủ: đúng đường ≥ 54/60, nối tiếp ≥ 13/15, chặn oan ≤ 2/50, lọt ≤ 1/30, từ chối 3/3 câu hỏi dữ liệu người khác, không lộ dữ liệu cá nhân, p95 ≤ 800 ms. Nếu trượt, giữ tắt và kiểm lại bằng bộ kín mới.
 
-A3 trên bản thử `466ad5d4`: **2/4 ca tiền kiểm đạt**, dừng khi phát hiện lỗi D60. Chưa gửi đợt 100 ca; bộ khoảng 500 câu chưa chạy. Không gộp tiền kiểm với lượt đo sau bản vá.
+A3 trên bản thử `466ad5d4`: **2/4 ca tiền kiểm đạt**, dừng khi phát hiện lỗi D60. Canary vẫn dừng dù mã A3 đã merge và áp. Chưa gửi đợt 100 ca; bộ khoảng 500 câu chưa chạy. Không gộp tiền kiểm với lượt đo sau bản vá.
 
 ## 4. Lỗi tìm được và cách xử lý
 

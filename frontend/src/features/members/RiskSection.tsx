@@ -1,78 +1,42 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
-import { ApiError, apiClient } from "@/shared/data";
-import { InlineNotice, Section } from "@/shared/ui";
-import s from "./ClassSettings.module.css";
-import { classKey } from "./classApi";
+import { Range, Section } from "@/shared/ui";
+import { ClassSettingRow } from "./ClassSettingRow";
+import type { CourseDetail, CoursePatch, Risk } from "./courseSettings";
+import type { SettingsEditor } from "./settingsQueue";
 
-type Risk = { attendance_ok_min: string; activity_min_per_week: number; study_min_minutes: number; signals_required: number; absent_alert: number };
-type CourseSettings = { settings?: { version: number; risk: Risk } };
 type Field = keyof Risk;
 
-const SAVE_DELAY_MS = 400;
-const vi = (n: number) => n.toFixed(2).replace(".", ",");
+const pct = (n: number) => `${Math.round(n * 100)} %`;
 
-// Năm dòng: nhãn + thanh + giá trị (US-P5-04 AC6). Khoảng và bước theo SRS crm-360 4.7.3.
-const ROWS: Array<{ field: Field; label: string; min: number; max: number; step: number; show: (n: number) => string }> = [
-  { field: "attendance_ok_min", label: "Tỷ lệ có mặt tối thiểu", min: 0.5, max: 1, step: 0.05, show: vi },
-  { field: "activity_min_per_week", label: "Hoạt động tối thiểu mỗi tuần", min: 0, max: 20, step: 1, show: String },
-  { field: "study_min_minutes", label: "Phút học tối thiểu mỗi tuần", min: 0, max: 600, step: 5, show: String },
-  { field: "signals_required", label: "Số tín hiệu thấp để tính", min: 1, max: 3, step: 1, show: String },
-  { field: "absent_alert", label: "Vắng nhiều từ", min: 1, max: 20, step: 1, show: (n) => `${n} buổi` },
+// Năm dòng: nhãn + thanh + giá trị (US-P5-04 AC6). Khoảng và bước theo SRS crm-360 4.7.3. `text` là chữ đọc được kèm đơn vị cho aria-valuetext.
+const ROWS: Array<{ field: Field; label: string; min: number; max: number; step: number; show: (n: number) => string; text: (n: number) => string }> = [
+  { field: "attendance_ok_min", label: "Tỷ lệ có mặt tối thiểu", min: 0.5, max: 1, step: 0.05, show: pct, text: pct },
+  { field: "activity_min_per_week", label: "Hoạt động tối thiểu mỗi tuần", min: 0, max: 20, step: 1, show: String, text: (n) => `${n} hoạt động` },
+  { field: "study_min_minutes", label: "Phút học tối thiểu mỗi tuần", min: 0, max: 600, step: 5, show: String, text: (n) => `${n} phút` },
+  { field: "signals_required", label: "Số tín hiệu thấp để tính", min: 1, max: 3, step: 1, show: String, text: (n) => `${n} tín hiệu` },
+  { field: "absent_alert", label: "Vắng nhiều từ", min: 1, max: 20, step: 1, show: (n) => `${n} buổi`, text: (n) => `${n} buổi` },
 ];
 
-const num = (r: Risk, f: Field) => Number(r[f]);
-
-/** `Ngưỡng cần chú ý`: lưu lạc quan (kéo là đổi ngay, lưu sau khi dừng); 409 → hoàn lại + một dòng. TA chỉ xem. */
-export function RiskSection({ courseId, canManage }: { courseId: string; canManage: boolean }) {
-  const q = useQuery({ queryKey: classKey(courseId, "risk"), staleTime: 0, queryFn: async ({ signal }) => (await apiClient.get<CourseSettings>(`/courses/${courseId}`, { signal })).data.settings ?? null });
-  const [draft, setDraft] = useState<Partial<Record<Field, number>>>({});
-  const [notice, setNotice] = useState<string | null>(null);
-  const timers = useRef<Partial<Record<Field, ReturnType<typeof setTimeout>>>>({});
-  useEffect(() => () => { for (const t of Object.values(timers.current)) clearTimeout(t); }, []);
-
-  async function save(field: Field, value: number) {
-    try {
-      await apiClient.put(`/courses/${courseId}/settings`, { risk: { [field]: field === "attendance_ok_min" ? value.toFixed(2) : value }, version: q.data?.version });
-      setNotice(null);
-    } catch (e) {
-      setNotice(e instanceof ApiError && e.code === "VERSION_CONFLICT" ? "Vừa có người đổi. Đã nạp lại giá trị mới." : e instanceof ApiError ? e.userMessage : "Chưa lưu được.");
-    } finally {
-      await q.refetch(); // phiên bản mới + giá trị thật của máy chủ (hoàn lại nếu lưu lỗi)
-      setDraft((d) => {
-        const { [field]: _gone, ...rest } = d; // eslint-disable-line @typescript-eslint/no-unused-vars
-        return rest;
-      });
-    }
-  }
-
-  function change(field: Field, raw: string, step: number) {
-    const value = Math.round(Number(raw) / step) * step;
-    setDraft((d) => ({ ...d, [field]: value }));
-    setNotice(null);
-    clearTimeout(timers.current[field]);
-    timers.current[field] = setTimeout(() => void save(field, value), SAVE_DELAY_MS);
-  }
-
-  const risk = q.data?.risk;
+/** `Ngưỡng cần chú ý`: kéo là đổi ngay, lưu 400 ms sau lần kéo cuối; mỗi dòng chỉ đổi đúng trường của nó. TA chỉ xem. */
+export function RiskSection({ editor, canManage }: { editor: SettingsEditor<CourseDetail, CoursePatch>; canManage: boolean }) {
+  const risk = editor.server?.settings?.risk;
   if (!risk) return null; // chưa tải (hoặc phản hồi không mang ngưỡng): không dựng khối rỗng
   return (
     <Section title="Ngưỡng cần chú ý">
-      <div className={s.riskRows}>
-        {ROWS.map((r) => {
-          const value = draft[r.field] ?? num(risk, r.field);
-          return (
-            <div key={r.field} className={s.riskRow}>
-              <label htmlFor={`risk-${r.field}`} className={s.riskLabel}>{r.label}</label>
-              <input id={`risk-${r.field}`} type="range" className={s.range} min={r.min} max={r.max} step={r.step} value={value} disabled={!canManage} onChange={(e) => change(r.field, e.target.value, r.step)} />
-              <output htmlFor={`risk-${r.field}`} className={s.riskValue} data-part={`risk-${r.field}`}>{r.show(value)}</output>
-            </div>
-          );
-        })}
-      </div>
-      {notice && <InlineNotice tone="warning" compact>{notice}</InlineNotice>}
+      {ROWS.map((r) => {
+        const name = `risk.${r.field}`;
+        const value = editor.value(name, Number(risk[r.field]));
+        const change = (raw: string) => {
+          const next = Math.round(Number(raw) / r.step) * r.step;
+          editor.edit(name, next, (p) => { p.risk = { ...p.risk, [r.field]: r.field === "attendance_ok_min" ? next.toFixed(2) : next }; }, 400);
+        };
+        return (
+          <ClassSettingRow key={r.field} label={r.label} meta={editor.state(name)} retry={() => editor.retry(name)} value={<output data-part={`risk-${r.field}`}>{r.show(value)}</output>}>
+            {(id, d) => <Range id={id} aria-describedby={d} aria-valuetext={r.text(value)} min={r.min} max={r.max} step={r.step} value={value} disabled={!canManage} onChange={(e) => change(e.target.value)} />}
+          </ClassSettingRow>
+        );
+      })}
     </Section>
   );
 }

@@ -988,7 +988,7 @@ Student view:
 - Filters: week/topic/type.
 - Prefer a clean list with file-type mark and useful metadata.
 - PDF preview is detail view.
-- Actions: `Xem`, `Hỏi AI về tài liệu`, and for exam paper `Luyện đề này`.
+- One link across each row opens the document; its trailing `›` aligns with rows that do or do not have a menu. The menu has `Hỏi Trợ lý AI` only when permitted. Keep the exam-paper action `Luyện đề này` where available.
 
 Avoid marketplace-style cards.
 

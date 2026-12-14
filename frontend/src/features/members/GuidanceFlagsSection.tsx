@@ -3,9 +3,10 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { ApiError, useUndoableAction } from "@/shared/data";
-import { Section, Skeleton, StatusText, Switch } from "@/shared/ui";
+import { Section, Skeleton, Switch } from "@/shared/ui";
 import { flagsKey, setGuidanceFlag, useGuidanceFlags, type GuidanceFeature, type GuidanceFlag } from "@/features/assignments/guidanceApi";
-import s from "./ClassSettings.module.css";
+import { ClassSettingRow } from "./ClassSettingRow";
+import s from "./PolicyRows.module.css";
 
 // Nhãn và thứ tự theo US-GD-01 AC5.
 const LABEL: Record<GuidanceFeature, string> = {
@@ -45,23 +46,24 @@ function FlagRow({ courseId, flag }: { courseId: string; flag: GuidanceFlag }) {
     label: (next) => `${next ? "Đã bật" : "Đã tắt"} ${LABEL[flag.feature]}`,
   });
   return (
-    <div data-part="guidance-flag" data-feature={flag.feature}>
-      <div className={s.flagRow}>
-        <Switch
-          label={LABEL[flag.feature]}
-          checked={on}
-          disabled={!flag.can_edit || undo.pending}
-          title={!flag.can_edit ? "Chỉ quản trị viên bật" : undefined}
-          onChange={(next) => void undo.run(next).then(() => qc.invalidateQueries({ queryKey: flagsKey(courseId) }))}
-        />
-        <StatusText tone={on ? "green" : "neutral"}>{on ? "Bật" : "Tắt"}</StatusText>
-      </div>
+    <div className={s.flag} data-part="guidance-flag" data-feature={flag.feature}>
+      <ClassSettingRow label={LABEL[flag.feature]} locked={!flag.can_edit ? "Chỉ quản trị viên bật" : undefined}>
+        {(id, d) => (
+          <Switch
+            id={id}
+            aria-describedby={d}
+            checked={on}
+            disabled={!flag.can_edit || undo.pending}
+            onChange={(next) => void undo.run(next).then(() => qc.invalidateQueries({ queryKey: flagsKey(courseId) }))}
+          />
+        )}
+      </ClassSettingRow>
       {undo.node}
     </div>
   );
 }
 
-/** Nhóm «Học từ lần sửa» ở /class/settings: bốn công tắc có hiệu lực ngay (lạc quan + «Hoàn tác»), trạng thái 1–2 từ, không câu mô tả. Chỉ giảng viên / quản trị viên thấy. */
+/** Nhóm «Học từ lần sửa» ở /class/settings: bốn công tắc có hiệu lực ngay (lạc quan + «Hoàn tác»), không câu mô tả, không chữ «Bật / Tắt». Chỉ giảng viên / quản trị viên thấy. */
 export function GuidanceFlagsSection({ courseId, canManage }: { courseId: string; canManage: boolean }) {
   const q = useGuidanceFlags(courseId, canManage);
   if (!canManage || q.isError) return null;

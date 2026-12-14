@@ -205,9 +205,9 @@ Quy ước cột: **Vùng → Panel** = mỗi vùng một `Panel`; "ngoài panel
 
 | Route | Khung nhìn đầu (theo `DESIGN.md`) | Vùng → Panel | Ghi chú |
 | --- | --- | --- | --- |
-| `/` | §14.1 Student: lời chào + ngày, **một** hành động nên làm, dòng thời gian | "Việc nên làm tiếp" (1 hành động chính + lý do + thời gian ước lượng) · "Hôm nay" (timeline) · "Tiếp tục học" **chỉ khi có dữ liệu** (hợp đồng do P3 / P9 định nghĩa — góp ý #2) | ≤ 1 ô nhấn; chưa vào lớp: một panel + `EmptyState` + `Vào lớp bằng mã`; 375 |
-| `/assignments` (P-11-14) | `h1` «Bài tập»; ba nhóm `Cần nộp` / `Đã nộp, chờ điểm` / `Đã có điểm` | mỗi nhóm có dữ liệu một panel, hàng ngăn đường kẻ, mỗi hàng 1 hành động | kiểu `work`; rỗng «Chưa có bài tập» không nút; 375 |
-| `/exams` | nhóm `Đang mở` / `Sắp tới` / `Đã có điểm` | mỗi nhóm có dữ liệu một panel, hàng ngăn đường kẻ, mỗi hàng 1 hành động | 375; rỗng = một panel + `EmptyState` |
+| `/` | §14.1 Student: lời chào + ngày, **một** hành động nên làm, dòng thời gian | «Việc nên làm tiếp» (1 hành động chính + lý do + thời gian ước lượng) · «Hôm nay» (dòng thời gian) · «Tiếp tục học» **chỉ khi có dữ liệu** | ≤ 1 ô nhấn; chưa vào lớp: ô nhập mã tại chỗ với C-1 và lối xem trước (P-11-325); 375 |
+| `/assignments` (P-11-14, P-11-326) | `h1` «Bài tập»; ba nhóm `Cần nộp` / `Đã nộp, chờ điểm` / `Đã có điểm` | mỗi nhóm có dữ liệu một Panel; các hàng có liên kết chi tiết, chỉ bài hợp lệ theo S11-1 có nút chính, tối đa một toàn trang | kiểu `work`; rỗng «Chưa có bài tập» không nút; 375 |
+| `/exams` (P-11-326) | nhóm bài thi của sinh viên | mỗi nhóm có dữ liệu một Panel; hàng có đích là liên kết, nút chính chọn theo S11-6; không sinh liên kết cho hàng không có đích | 375; rỗng = một Panel + `EmptyState`; không đổi `/take` |
 | `/exams/[id]/take` | trước giờ / đang làm (trắc nghiệm, code) / đã nộp / đã công bố | trước giờ: 1 panel · trắc nghiệm: panel câu hiện tại (+ danh sách câu: cột ≥ 1100 px hoặc bảng trượt) · code ≥ 1024 px: 2 panel (đề + test mẫu \| soạn mã + kết quả) · đã công bố: 1 panel (≤ 3 ô nhấn: điểm, số đúng, trạng thái) | thanh trên cố định (`Câu i/n`, đồng hồ, lưu) là **thanh nền `--ep-surface`**, không `Panel`; 375 |
 | `/join`, `/join/[code]` | nhập mã / xác nhận | 1 panel, 1 nút chính | 375 |
 | `/settings` | Tài khoản và bảo mật | mỗi mục (Hồ sơ, Mật khẩu, Phiên…) một panel, trường nhiều tách bằng `PanelSection` | `Dialog` bảo vệ giữ; 375 |
