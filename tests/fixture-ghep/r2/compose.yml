@@ -1,0 +1,29 @@
+services:
+  fe-rollback:
+    image: ${COMPOSE_PROJECT_NAME:?}-fe-rollback
+    build:
+      context: ${QC_ROOT:?}/fe
+      dockerfile: frontend/Dockerfile
+      labels: { org.opencontainers.image.revision: '${FE_SHA:?}' }
+  fe-target:
+    image: ${COMPOSE_PROJECT_NAME:?}-fe-target
+    build:
+      context: ${QC_ROOT:?}/fe-target
+      dockerfile: frontend/Dockerfile
+      labels: { org.opencontainers.image.revision: '${FE_TARGET_SHA:?}' }
+  caddy:
+    environment:
+      FE_SHA: ${FE_SHA:?}
+      FE_TARGET_SHA: ${FE_TARGET_SHA:?}
+    volumes:
+      - ${QC_FIXTURE:?}/r2/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ${QC_GENERATED:?}/static:/srv/next-static:ro
+      - ${QC_GENERATED:?}/control:/fixture/control:ro
+  browser:
+    environment:
+      FE_SHA: ${FE_SHA:?}
+      FE_TARGET_SHA: ${FE_TARGET_SHA:?}
+    volumes:
+      - ${QC_GENERATED:?}/signals:/fixture/signals:rw
+      - ${QC_GENERATED:?}/static.json:/fixture/static.json:ro
+    command: ["./node_modules/.bin/playwright", test, -c, fixture/r2/playwright.config.ts]

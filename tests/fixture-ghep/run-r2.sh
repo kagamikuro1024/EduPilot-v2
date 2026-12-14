@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+set +x
+set -Eeuo pipefail
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-r2 ]] || exit 1
+[[ ${GATEWAY_SHA:?} == 28d8b5d5aec708668002d114253e6cb75a09eb4a ]]
+[[ ${WORKER_SHA:?} == 5da4f50ac997a00e9b71bfd609305b38ec200186 ]]
+[[ ${FE_SHA:?} == d60e1f72a9df401f12bcb05c1cdc21bf641336e0 ]]
+QC_R2=1
+source "$(dirname -- "${BASH_SOURCE[0]}")/stack.sh"
+
+for p in 0 1 2; do
+  projects=(chromium-1440 chromium-390 webkit-375)
+  project=${projects[p]}
+  for from in rollback target; do
+    for case_no in 1 2 3 4 5; do
+      n=$case_no
+      [[ $from != target ]] || n=$((case_no + 5))
+      name="$project-$from-RL$case_no"
+      note "START $name"
+      if [[ $from == target ]]; then
+        : > "$QC_GENERATED/control/.target"
+        mv -- "$QC_GENERATED/control/.target" "$QC_GENERATED/control/target"
+      fi
+      start_cell
+      # 0755 mounted solely into the browser; switch state directory is not mounted there.
+      python3 "$QC_FIXTURE/r2/controller.py" "$QC_GENERATED" "$name" "$p" "$n" \
+        docker compose --env-file "$QC_GENERATED/env" "${compose_files[@]}" exec -T postgres \
+        psql -XAtq -w -v ON_ERROR_STOP=1 -U postgres -d qc >/dev/null 2>&1 &
+      controller_pid=$!
+      rc=0
+      compose run --rm --no-deps --pull never -e "QC_CELL=$name" browser \
+        > "$QC_GENERATED/browser.json" 2>/dev/null || rc=$?
+      filter_rc=0
+      node "$QC_FIXTURE/r2/report.mjs" "$QC_GENERATED/browser.json" "$name" >> "$out/browser.txt" 2>/dev/null || filter_rc=$?
+      rm -f -- "$QC_GENERATED/browser.json"
+      ((rc == 0 && filter_rc == 0)) || fail "cell_$name"
+      kill "$controller_pid" 2>/dev/null || fail "controller_$name"
+      wait "$controller_pid" 2>/dev/null || true
+      controller_pid=
+      step "teardown_$name" compose down --volumes --remove-orphans
+      started=false
+      rm -f -- "$QC_GENERATED/control/target" "$QC_GENERATED/control/pause-mark"
+      disk "after_$name" 4
+    done
+  done
+done
+cat "$out/browser.txt"
