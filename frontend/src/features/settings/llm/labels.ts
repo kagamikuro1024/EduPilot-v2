@@ -72,7 +72,7 @@ export const TEST_MESSAGE: Record<string, string> = {
   TIMEOUT: "Nhà cung cấp trả lời quá chậm. Thử lại sau.",
   MODEL: "Nhà cung cấp không có mô hình này. Kiểm tra lại tên mô hình.",
 };
-export const testMessage = (kind?: string | null, server?: string) => server || (kind && TEST_MESSAGE[kind]) || "Test kết nối chưa thành công. Thử lại.";
+export const testMessage = (kind?: string | null, server?: string) => server || (kind && TEST_MESSAGE[kind]) || "Kiểm tra kết nối chưa thành công. Thử lại.";
 
 const vnd = new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 0 });
 /** "1240000.0000" → "1.240.000 đ" (chỉ để hiển thị; không tính toán tiền ở giao diện). */

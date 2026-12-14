@@ -34,7 +34,7 @@ export function Advanced({ gate, meta, canEdit, put, conflict }: { gate: Decisio
     <div className={s.advanced} data-part="decision-advanced">
       <div className={s.pair}>
         <Field label={`Ngưỡng ${meta.unit}`} error={errs.threshold}>
-          {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(errs.threshold)} inputMode="decimal" placeholder={meta.range} readOnly={!canEdit} title={`Từ ${meta.range}`} value={th} onChange={(e) => setTh(e.target.value)} />}
+          {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(errs.threshold)} inputMode="decimal" placeholder={meta.range} readOnly={!canEdit} value={th} onChange={(e) => setTh(e.target.value)} />}
         </Field>
         <Field label="Thời hạn (ms)" error={errs.timeout_ms}>
           {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(errs.timeout_ms)} inputMode="numeric" placeholder="200–5000" readOnly={!canEdit} value={to} onChange={(e) => setTo(e.target.value)} />}
@@ -107,7 +107,7 @@ export function CourseTable({ gate, canEdit }: { gate: DecisionGate; canEdit: bo
       {list.hasNextPage && (
         <div>
           <Button size="sm" variant="ghost" loading={list.isFetchingNextPage} onClick={() => void list.fetchNextPage()}>
-            Xem thêm
+            Tải thêm
           </Button>
         </div>
       )}

@@ -33,10 +33,20 @@ test("đỏ chỉ là tín hiệu: lúc đầu tối đa 1 nút chữ đỏ (Th�
   await expect(page.getByRole("heading", { name: "Mức dùng và ngân sách" })).toBeVisible();
   const red = await page.locator('main [data-variant="text"]:visible').allTextContents();
   expect(red.length).toBeLessThanOrEqual(1);
-  for (const name of ["Cài đặt nâng cao", "Theo lớp", "Đổi hạn mức"]) {
+  for (const name of ["Cài đặt nâng cao", "Đổi hạn mức"]) {
     await expect(page.locator("main").getByRole("button", { name }).first()).toBeVisible();
     const vs = await page.locator("main").getByRole("button", { name }).evaluateAll((bs) => bs.map((b) => b.getAttribute("data-variant")));
     expect(vs.every((v) => v === "ghost")).toBe(true);
+  }
+  const gate = page.locator('[data-part="decision-gate"][data-gate="THREADS_PRECHECK"]');
+  await expect(gate.getByRole("button", { name: "Theo lớp" })).toHaveCount(0);
+  await expect(gate.getByRole("button", { name: "Cài đặt nâng cao" })).toHaveCount(0);
+  await gate.getByRole("button", { name: "Thêm hành động cho Kiểm duyệt Hỏi đáp công khai" }).click();
+  const ink = await gate.evaluate((e) => getComputedStyle(e).color);
+  for (const name of ["Theo lớp", "Cài đặt nâng cao"]) {
+    const item = page.getByRole("menuitem", { name });
+    await expect(item).toBeVisible();
+    await expect(item).toHaveCSS("color", ink);
   }
 });
 
@@ -45,7 +55,7 @@ test("Test kết nối chậm 17 s (P-11-108: hạn 30 s): giữ «Đang kiểm 
   await openLlm(page, "ADMIN", { [`POST ${P}/providers/${IDS.openai}/test`]: [{ body: { ok: true, latency_ms: 17000 }, delay: 17_000 }] });
   await expect(page.locator("[data-part=provider-row]")).toHaveCount(2);
   const row = page.locator("[data-part=provider-row]").nth(0);
-  await row.getByRole("button", { name: "Test kết nối" }).click();
+  await row.getByRole("button", { name: "Kiểm tra kết nối" }).click();
   await expect(row.getByRole("button", { name: /Đang kiểm tra/ })).toBeVisible();
   await page.waitForTimeout(16_000);
   await expect(row.getByRole("button", { name: /Đang kiểm tra/ })).toBeVisible();
@@ -60,13 +70,13 @@ test("provider row: Test kết nối ở mỗi hàng, lỗi ngay dưới hàng, 
   });
   const rows = page.locator("[data-part=provider-row]");
   await expect(rows).toHaveCount(2);
-  await expect(rows.getByRole("button", { name: "Test kết nối" })).toHaveCount(2); // khối «Quyết định nhanh» có nút Test riêng (US-DM-06 AC2)
-  expect(await rows.getByRole("button", { name: "Test kết nối" }).evaluateAll((bs) => bs.every((b) => b.closest("[data-part=provider-row]") && b.getAttribute("data-variant") === "secondary"))).toBe(true);
+  await expect(rows.getByRole("button", { name: "Kiểm tra kết nối" })).toHaveCount(2); // khối «Quyết định nhanh» có nút Kiểm tra riêng (US-DM-06 AC2)
+  expect(await rows.getByRole("button", { name: "Kiểm tra kết nối" }).evaluateAll((bs) => bs.every((b) => b.closest("[data-part=provider-row]") && b.getAttribute("data-variant") === "secondary"))).toBe(true);
   await expect(rows.nth(0).locator("[data-part=provider-status]")).toContainText("Đã kết nối");
   await expect(rows.nth(1).locator("[data-part=provider-status]")).toContainText("Lỗi xác thực");
-  await rows.nth(1).getByRole("button", { name: "Test kết nối" }).click();
+  await rows.nth(1).getByRole("button", { name: "Kiểm tra kết nối" }).click();
   await expect(rows.nth(1).getByText("Khoá API không được nhà cung cấp chấp nhận. Kiểm tra lại khoá.")).toBeVisible();
-  await rows.nth(0).getByRole("button", { name: "Test kết nối" }).click();
+  await rows.nth(0).getByRole("button", { name: "Kiểm tra kết nối" }).click();
   await expect(rows.nth(0).getByText("Kết nối tốt · 420 ms")).toBeVisible();
   await expect(page.locator('[role="status"]:has-text("Thành công")')).toHaveCount(0);
 
@@ -252,11 +262,13 @@ test("usage|budget: 7 cột, số căn phải tabular-nums, cảnh báo 80 %, kh
   await openLlm(page, "ADMIN", { [`GET ${P}/budget`]: [{ body: budget({ state: "warn", pct_today: 84 }) }] });
   const table = page.getByRole("table", { name: "Mức dùng theo tác vụ" });
   await expect(table).toBeVisible();
-  expect(await table.locator("thead th").allTextContents()).toEqual(["Tác vụ", "Lượt gọi", "Token vào / ra", "Chi phí ước tính", "Độ trễ p95", "Lỗi", "Chạy rút gọn"]);
+  expect(await table.locator("thead th").allTextContents()).toEqual(["Tác vụ", "Lượt gọi", "Token vào / ra", "Chi phí ước tính", "Phản hồi (95 %)", "Lỗi", "Chạy rút gọn"]);
   const cell = table.locator("tbody tr").first().locator("td").nth(3);
   await expect(cell).toHaveText("1.240.000 đ");
   expect(await cell.evaluate((e) => [getComputedStyle(e).textAlign, getComputedStyle(e).fontVariantNumeric])).toEqual(["right", expect.stringContaining("tabular-nums")]);
-  await expect(page.getByText("Hôm nay 42.000 đ / 80.000 đ · tháng này 1.240.000 đ / 2.000.000 đ")).toBeVisible();
+  const limits = page.locator('[data-part="budget"] dl');
+  await expect(limits.locator("dt")).toHaveText(["Hôm nay", "Tháng này"]);
+  await expect(limits.locator("dd")).toHaveText(["42.000 đ / 80.000 đ", "1.240.000 đ / 2.000.000 đ"]);
   await expect(page.getByText("Đã dùng 80 % ngân sách ngày.")).toBeVisible();
   expect(await page.locator("[data-part=budget] svg circle, [data-part=budget] [role=progressbar], [data-part=usage-section] [role=progressbar]").count()).toBe(0);
   // rỗng
@@ -291,8 +303,9 @@ test("errors: tải lỗi 503 ⇒ thông báo chuẩn + Thử lại 1 request; L
   await script(page, base({ [`GET ${P}/providers`]: [{ body: { items: [], env_fallback: { active: true, providers: ["fake"] } } }] }));
   await page.reload(); // token ở bộ nhớ mất khi tải lại; phiên khôi phục bằng refresh (cookie httpOnly)
   await expect(page.getByText("Chưa có nhà cung cấp", { exact: true })).toBeVisible();
-  await expect(page.getByRole("button", { name: "Thêm nhà cung cấp" }).first()).toBeVisible();
-  await page.locator("[data-part=route-table], main").getByRole("button", { name: "Thêm nhà cung cấp" }).last().click();
+  const add = page.getByRole("button", { name: "Thêm nhà cung cấp", exact: true });
+  await expect(add).toHaveCount(1);
+  await add.click();
   await expect(page.locator("[data-part=provider-form]")).toBeVisible();
 });
 
@@ -345,15 +358,134 @@ test("roles: SV / TA bị chặn và 0 request admin/llm; GV chỉ xem; Admin đ
   await openLlm(page, "TEACHER");
   await expect(page.getByRole("heading", { name: "Kết nối nhà cung cấp", level: 2 })).toBeVisible();
   await expect(page.getByText("Chỉ quản trị viên được thay đổi cấu hình.")).toBeVisible();
-  await expect(page.locator("main").getByRole("button", { name: /Test kết nối|Xoá|Lưu|Thêm nhà cung cấp|Đổi hạn mức/ })).toHaveCount(0);
+  await expect(page.locator("main").getByRole("button", { name: /Test kết nối|Kiểm tra kết nối|Xoá|Lưu|Thêm nhà cung cấp|Đổi hạn mức/ })).toHaveCount(0);
   await expect(page.locator("main [role=switch]")).toHaveCount(0);
-  for (const sel of await page.locator("main select").all()) await expect(sel).toBeDisabled();
+  await expect(page.locator("main select")).toHaveCount(0);
   await expect(page.getByRole("table", { name: "Mức dùng theo tác vụ" })).toBeVisible();
 
   await openLlm(page, "ADMIN", { [`GET ${P}/providers`]: [{ body: providers([provider(), gemini(), decisionProvider()]) }] }); // máy chủ trả cả nhà «Quyết định» cho ADMIN
-  await expect(page.getByRole("button", { name: "Test kết nối" })).toHaveCount(3); // 2 nhà cung cấp + hàng «Quyết định» (US-DM-06 AC2)
+  await expect(page.getByRole("button", { name: "Kiểm tra kết nối" })).toHaveCount(3); // 2 nhà cung cấp + hàng «Quyết định» (US-DM-06 AC2)
   await expect(page.locator("main [role=switch], main input[type=checkbox]").first()).toBeVisible();
   await expect(page.getByRole("button", { name: "Đổi hạn mức" })).toBeVisible();
+});
+
+test("S14-1: bốn tổ hợp nhà cung cấp còn đúng một lối thêm riêng mỗi loại", async ({ page }) => {
+  for (const hasChat of [false, true]) {
+    for (const hasDecision of [false, true]) {
+      await openLlm(page, "ADMIN", {
+        [`GET ${P}/providers`]: [{ body: providers([...(hasChat ? [provider()] : []), ...(hasDecision ? [decisionProvider()] : [])]) }],
+      });
+      const block = page.locator('[data-part="decision-section"]');
+      await expect(page.getByText("Chưa có nhà cung cấp", { exact: true })).toHaveCount(hasChat ? 0 : 1);
+      await expect(block.getByText("Chưa cấu hình", { exact: true })).toHaveCount(hasDecision ? 0 : 1);
+      const chat = page.getByRole("button", { name: "Thêm nhà cung cấp", exact: true });
+      const decision = block.getByRole("button", { name: hasDecision ? "Thêm mô hình quyết định" : "Thêm", exact: true });
+      await expect(chat).toHaveCount(1);
+      await expect(decision).toHaveCount(1);
+      await chat.click();
+      const form = page.getByRole("form", { name: "Thêm nhà cung cấp" });
+      await expect(form.getByLabel("Loại nhà cung cấp").locator('option[value="decision"]')).toHaveCount(0);
+      await form.getByRole("button", { name: "Hủy" }).click();
+      await decision.click();
+      await expect(block.getByLabel("Phiên bản mô hình")).toBeVisible();
+      await expect(block.getByLabel("Khoá API")).toHaveValue("");
+    }
+  }
+});
+
+test("S14-2: gộp phần mặc định, giữ tất cả tác vụ chính và chọn được dự phòng đầu tiên; không có Jev", async ({ page }) => {
+  await openLlm(page, "ADMIN", {
+    [`GET ${P}/providers`]: [{ body: providers([provider(), gemini(), decisionProvider()]) }],
+    [`PUT ${P}/routes`]: [{ body: { task: "CLASSIFY", lane: "NEAR_REALTIME", chain: CHAIN3.slice(0, 2), params: {}, version: 2, reindex_required: false } }],
+  });
+  await expect(page.locator("[data-part=route-row]")).toHaveCount(6);
+  await expect(page.getByText("Các tác vụ khác dùng mặc định máy chủ", { exact: true })).toHaveCount(1);
+  const row = page.locator('[data-part="fallback-row"][data-task="CLASSIFY"]');
+  const select = row.getByLabel("Thêm dự phòng cho Phân loại câu hỏi");
+  await expect(select.getByRole("option", { name: /Quyết định|decision-fake|Jev/i })).toHaveCount(0);
+  await select.selectOption(IDS.m2);
+  await row.getByRole("button", { name: "Thêm", exact: true }).click();
+  await expect.poll(async () => (await putRoutes(page)).length).toBe(1);
+  expect(JSON.parse((await putRoutes(page))[0].body)).toMatchObject({ task: "CLASSIFY", chain: [IDS.m1, IDS.m2] });
+  await expect(row.getByRole("button", { name: "Bỏ gpt-4o khỏi dự phòng, Phân loại câu hỏi" })).toBeVisible();
+
+  await openLlm(page, "ADMIN", { [`GET ${P}/routes`]: [{ body: { items: [], embedding: null } }] });
+  await expect(page.locator("[data-part=route-row]")).toHaveCount(6);
+  await expect(page.getByText("Tất cả tác vụ dùng mặc định máy chủ", { exact: true })).toBeVisible();
+  await expect(page.locator("[data-part=fallback-row]")).toHaveCount(0);
+});
+
+test("S14-6: tỷ lệ chưa làm tròn quyết màu và trần chiều dài, không giới hạn thì không vẽ", async ({ page }) => {
+  const cases = [
+    { daily_limit: "100", monthly_limit: "100", spent_today: "79.999", spent_month: "110", pct_today: 80, width: 79.999, tone: "ink" },
+    { daily_limit: "100", monthly_limit: null, spent_today: "80", width: 80, tone: "amber" },
+    { daily_limit: "0.00", monthly_limit: "100.00", spent_today: "0.0000", spent_month: "1.0000", width: 100, tone: "red" },
+    { daily_limit: null, monthly_limit: "0.00", spent_month: "1.0000", width: 100, tone: "red" },
+    { daily_limit: null, monthly_limit: "5.65", spent_month: "4.5200", width: 80, tone: "amber" },
+    { daily_limit: null, monthly_limit: "5.65", spent_month: "4.5199", width: 4.5199 / 5.65 * 100, tone: "ink" },
+    { daily_limit: null, monthly_limit: "100", spent_month: "99.999", pct_month: 100, width: 99.999, tone: "amber" },
+    { daily_limit: null, monthly_limit: "100", spent_month: "100", width: 100, tone: "red" },
+    { daily_limit: "100", monthly_limit: "100", spent_today: "110", spent_month: "2", width: 100, tone: "red" },
+    { daily_limit: null, monthly_limit: null, width: 0, tone: null },
+  ];
+  for (const { width, tone, ...limits } of cases) {
+    await openLlm(page, "ADMIN", { [`GET ${P}/budget`]: [{ body: budget(limits) }] });
+    const box = page.locator('[data-part="budget"]');
+    await expect(box.getByRole("button", { name: "Đổi hạn mức" })).toBeVisible();
+    const meter = box.locator('[data-part="budget-meter"]');
+    if (tone === null) {
+      await expect(meter).toHaveCount(0);
+    } else {
+      await expect(meter).toHaveAttribute("data-tone", tone);
+      const painted = await meter.locator("span").evaluate((el) => Number.parseFloat(el.style.width));
+      expect(painted).toBeCloseTo(width, 4);
+    }
+  }
+});
+
+test("S14: ở 720 và 1440, công tắc, kiểm tra và menu cùng hàng cả lúc đang kiểm tra", async ({ page }) => {
+  for (const width of [720, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const decision = decisionProvider();
+    await openLlm(page, "ADMIN", {
+      [`GET ${P}/providers`]: [{ body: providers([provider(), decision]) }],
+      ...Object.fromEntries([IDS.openai, decision.id].map((id) => [
+        `POST ${P}/providers/${id}/test`, [{ body: { ok: true, latency_ms: 420 }, delay: 1200 }],
+      ])),
+    });
+    for (const part of ["provider-row", "decision-provider"]) {
+      const row = page.locator(`[data-part="${part}"]`);
+      const toggle = row.getByRole("switch");
+      const menu = row.getByRole("button", { name: /^Thêm hành động cho / });
+      const testButton = row.getByRole("button", { name: "Kiểm tra kết nối" });
+      const sameLine = async (button: typeof testButton) => {
+        const [a, b, c] = await Promise.all([toggle.boundingBox(), button.boundingBox(), menu.boundingBox()]);
+        expect(a && b && c && a.y < b.y + b.height && a.y + a.height > b.y && c.y < b.y + b.height && c.y + c.height > b.y &&
+          a.x + a.width <= b.x && b.x + b.width <= c.x, `${width} px, ${part}`).toBe(true);
+      };
+      await expect(testButton).toBeVisible();
+      await sameLine(testButton);
+      await testButton.click();
+      const busy = row.getByRole("button", { name: "Đang kiểm tra…" });
+      await expect(busy).toBeVisible();
+      await sameLine(busy);
+    }
+  }
+});
+
+test("S14-4: ở 390 px, công tắc thẳng mép tên và giữ nhãn truy cập cho cả hai loại", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await openLlm(page, "ADMIN", {
+    [`GET ${P}/providers`]: [{ body: providers([provider(), decisionProvider()]) }],
+  });
+  for (const [part, name] of [["provider-row", "OpenAI"], ["decision-provider", "Quyết định"]]) {
+    const row = page.locator(`[data-part="${part}"]`);
+    const toggle = row.getByRole("switch", { name: `Bật ${name}`, exact: true });
+    await expect(toggle).toBeVisible();
+    const [text, hit] = await Promise.all([row.getByText(name, { exact: true }).boundingBox(), toggle.boundingBox()]);
+    expect(Math.abs((text?.x ?? -1) - (hit?.x ?? -100))).toBeLessThanOrEqual(1);
+    expect(Math.min(hit?.width ?? 0, hit?.height ?? 0)).toBeGreaterThanOrEqual(44);
+  }
 });
 
 test("copy: không có từ kỹ thuật, không toast Thành công (admin và giảng viên)", async ({ page }) => {

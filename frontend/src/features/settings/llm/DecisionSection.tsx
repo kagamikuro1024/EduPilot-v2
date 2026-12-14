@@ -4,7 +4,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import dynamic from "next/dynamic";
 import { useState } from "react";
 import { ApiError, ApiErrorNotice, apiClient, useUndoableAction } from "@/shared/data";
-import { Button, InlineNotice, StatusText, Switch } from "@/shared/ui";
+import { InlineNotice, OverflowMenu, SettingRow, Skeleton, StatusText, Switch } from "@/shared/ui";
 import { DECISION_KEY, GATES, PROVIDER_STATUS, useDecision, type DecisionGate, type DecisionOverview, type DecisionProvider } from "./decisionApi";
 import { type Provider } from "./api";
 import { ProviderSection } from "./ProviderSection";
@@ -17,7 +17,7 @@ const CourseTable = dynamic(() => import("./DecisionExtras").then((m) => m.Cours
 /** Khối «Quyết định nhanh» (US-DM-06): danh sách mô hình quyết định rồi ba hàng cổng; Hoàn tác tại chỗ, không hộp xác nhận, không toast. */
 export function DecisionSection({ providers, canEdit }: { providers: Provider[]; canEdit: boolean }) {
   const q = useDecision();
-  if (q.isPending) return <p className={s.sub}>Đang tải…</p>;
+  if (q.isPending) return <Skeleton lines={3} />;
   if (q.isError) return <ApiErrorNotice error={q.error} title="Chưa tải được phần này." onRetry={() => void q.refetch()} />;
   return (
     <div className={s.rows} data-part="decision-section">
@@ -68,23 +68,21 @@ function GateRow({ gate, provider, canEdit }: { gate: DecisionGate; provider: De
   const state = gate.enabled ? `Bật ở ${gate.courses_enabled} lớp` : "Tắt";
 
   return (
-    <li className={s.item} data-part="decision-gate" data-gate={gate.gate}>
-      <div className={s.providerGrid}>
-        <div className={s.info}>
-          <Switch label={meta.label} checked={gate.enabled} disabled={!canEdit || toggle.pending} title={gate.enabled ? undefined : lockedTip} onChange={(v) => { setNote(null); void toggle.run(v); }} />
-        </div>
-        <div className={s.status} data-part="decision-gate-state">
-          <StatusText tone={gate.enabled ? (gate.courses_enabled > 0 ? "green" : "amber") : "neutral"}>{state}</StatusText>
-        </div>
-        <div className={s.action}>
-          <Button size="sm" variant="ghost" aria-expanded={adv} onClick={() => setAdv((v) => !v)}>
-            Cài đặt nâng cao
-          </Button>
-          <Button size="sm" variant="ghost" aria-expanded={courses} onClick={() => setCourses((v) => !v)}>
-            Theo lớp
-          </Button>
-        </div>
-      </div>
+    <li className={s.gate} data-part="decision-gate" data-gate={gate.gate}>
+      <SettingRow label={meta.label}>
+        {(id) => (
+          <>
+            <span data-part="decision-gate-state">
+              <StatusText tone={gate.enabled ? (gate.courses_enabled > 0 ? "green" : "amber") : "neutral"}>{state}</StatusText>
+            </span>
+            <Switch id={id} checked={gate.enabled} disabled={!canEdit || toggle.pending} title={gate.enabled ? undefined : lockedTip} onChange={(v) => { setNote(null); void toggle.run(v); }} />
+            <OverflowMenu label={`Thêm hành động cho ${meta.label}`} items={[
+              { label: "Cài đặt nâng cao", onSelect: () => setAdv((v) => !v) },
+              { label: "Theo lớp", onSelect: () => setCourses((v) => !v) },
+            ]} />
+          </>
+        )}
+      </SettingRow>
       {toggle.node}
       {note && <InlineNotice tone="warning" compact>{note}</InlineNotice>}
       {adv && <Advanced gate={gate} meta={meta} canEdit={canEdit} put={put} conflict={conflict} />}

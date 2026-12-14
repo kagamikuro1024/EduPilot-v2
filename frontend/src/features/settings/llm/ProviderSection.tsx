@@ -17,9 +17,9 @@ const ProviderForm = dynamic(() => import("./ProviderForm").then((m) => m.Provid
 type Test = { pending: boolean; result?: TestResult; error?: ApiError };
 
 /** Phần 1 — Kết nối nhà cung cấp (US-P1-05 AC2–AC4). Giảng viên chỉ xem. */
-export function ProviderSection({ providers, canEdit, envFallback, initialAdd = false, decision }: { providers: Provider[]; canEdit: boolean; /** danh sách mô hình quyết định: trạng thái của bản đang chạy lấy từ máy chủ */ decision?: { activeId?: string; status: { text: string; tone: Tone } }; envFallback: { active: boolean; providers: string[] }; /** mở sẵn form thêm (từ nút ở phần 2 khi chưa có nhà cung cấp) */ initialAdd?: boolean }) {
+export function ProviderSection({ providers, canEdit, envFallback, decision }: { providers: Provider[]; canEdit: boolean; /** danh sách mô hình quyết định: trạng thái của bản đang chạy lấy từ máy chủ */ decision?: { activeId?: string; status: { text: string; tone: Tone } }; envFallback: { active: boolean; providers: string[] } }) {
   const qc = useQueryClient();
-  const [form, setForm] = useState<{ mode: FormMode; id?: string } | null>(initialAdd && canEdit ? { mode: "add" } : null);
+  const [form, setForm] = useState<{ mode: FormMode; id?: string } | null>(null);
   const [del, setDel] = useState<Provider | null>(null);
   const [delError, setDelError] = useState<ApiError | null>(null);
   const [deleting, setDeleting] = useState(false);
@@ -62,14 +62,7 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
 
   return (
     <div className={s.rows}>
-      {(providers.length === 0 || envFallback.active) && providers.length === 0 && (
-        <InlineNotice
-          tone="info"
-          action={canEdit && form?.mode !== "add" ? <Button size="sm" onClick={() => setForm({ mode: "add" })}>{decision ? "Thêm" : "Thêm nhà cung cấp"}</Button> : undefined}
-        >
-          {decision ? "Chưa cấu hình" : "Chưa có nhà cung cấp"}
-        </InlineNotice>
-      )}
+      {providers.length === 0 && <p className={s.sub}>{decision ? "Chưa cấu hình" : "Chưa có nhà cung cấp"}</p>}
       {fromEnv.length > 0 && (
         <InlineNotice tone="info" compact>
           Đang dùng khoá trên máy chủ: {fromEnv.map((t) => TYPE_LABEL[t] ?? t).join(", ")}
@@ -79,6 +72,7 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
         {providers.map((p) => {
           const st = decision && p.id === decision.activeId ? decision.status : providerStatus(p);
           const t = tests[p.id];
+          const switchId = `provider-enabled-${p.id}`;
           return (
             <li key={p.id} className={s.item} data-part={decision ? part : "provider-row"}>
               <div className={s.providerGrid}>
@@ -94,9 +88,12 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
                 </div>
                 {canEdit && (
                   <div className={s.action} data-part="provider-action">
-                    <Switch label={p.enabled ? "Đang bật" : "Đang tắt"} checked={p.enabled} onChange={(v) => toggle(p, v)} />
+                    <div className={s.providerSwitch}>
+                      <label className="ep-sr-only" htmlFor={switchId}>Bật {p.name}</label>
+                      <Switch id={switchId} checked={p.enabled} onChange={(v) => toggle(p, v)} />
+                    </div>
                     <Button size="sm" variant="secondary" loading={t?.pending ?? false} onClick={() => void runTest(p)}>
-                      {t?.pending ? "Đang kiểm tra…" : "Test kết nối"}
+                      {t?.pending ? "Đang kiểm tra…" : "Kiểm tra kết nối"}
                     </Button>
                     <OverflowMenu
                       label={`Thêm hành động cho ${p.name}`}
@@ -124,10 +121,10 @@ export function ProviderSection({ providers, canEdit, envFallback, initialAdd = 
         })}
       </ul>
       {canEdit && form?.mode === "add" && <ProviderForm mode="add" initialType={decision ? "decision" : undefined} onClose={() => setForm(null)} />}
-      {canEdit && form?.mode !== "add" && providers.length > 0 && (
+      {canEdit && form?.mode !== "add" && (
         <div>
-          <Button variant="text" onClick={() => setForm({ mode: "add" })}>
-            {decision ? "Thêm mô hình quyết định" : "Thêm nhà cung cấp"}
+          <Button className={s.addProvider} variant={decision ? "ghost" : "text"} onClick={() => setForm({ mode: "add" })}>
+            {decision ? (providers.length ? "Thêm mô hình quyết định" : "Thêm") : "Thêm nhà cung cấp"}
           </Button>
         </div>
       )}
