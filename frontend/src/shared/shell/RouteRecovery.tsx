@@ -62,6 +62,8 @@ export function armRouteRecovery(path: string, reset: () => void) {
   let generation = 0;
   let visit: Visit | undefined;
   const owner = Symbol();
+  const inherited = active;
+  const inheritedOwner = inherited?.owner;
 
   async function heal() {
     const expected = ++generation;
@@ -105,8 +107,16 @@ export function armRouteRecovery(path: string, reset: () => void) {
     window.removeEventListener("pagehide", leave);
     window.removeEventListener("pageshow", resume);
     queueMicrotask(() => {
+      const candidate = visit ?? inherited;
+      const expectedOwner = visit ? owner : inheritedOwner;
+      const ready = () => candidate?.owner === expectedOwner && !document.querySelector("[data-ep-route-error]");
       // Absence of the fallback doesn't mean a preview has finished loading.
-      if (visit?.owner === owner && !visit.awaitsData && !document.querySelector("[data-ep-route-error]")) clear(visit);
+      if (!candidate || candidate.awaitsData || !ready()) return;
+      if (visit) clear(candidate);
+      // A manual retry can succeed before a remounted fallback finishes hashing.
+      else void keyFor(path).then(key => {
+        if (candidate.key === key && location.pathname === path && ready()) clear(candidate);
+      });
     });
   };
 }
