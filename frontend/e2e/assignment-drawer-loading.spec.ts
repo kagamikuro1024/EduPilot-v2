@@ -1,0 +1,136 @@
+import { expect, test, type Page } from "@playwright/test";
+import { A1, A2, COURSE, assignmentsApi, draftAssignment, j } from "./support/assignment-fixtures";
+import { asDemo } from "./support/session";
+
+const PATH = `/grading?tab=assignments&open=${A2}`;
+const COURSE_2 = "00000000-0000-7000-8000-00000000c002";
+const failed = j({ code: "INTERNAL", message: "INTERNAL", trace_id: "test" }, 500);
+const dialog = (page: Page) => page.getByRole("dialog");
+const blocked = async (page: Page) => {
+  await expect(dialog(page)).toHaveCount(1);
+  await expect(dialog(page).getByRole("button", { name: "Đóng", exact: true })).toBeEnabled();
+  await expect(dialog(page).getByLabel("Tiêu đề")).toHaveCount(0);
+  await expect(dialog(page).getByRole("button", { name: /^(Xoá|Công bố bài|Lưu|Gợi ý tiêu chí)$/ })).toHaveCount(0);
+};
+const detailPath = (course = COURSE) => `/courses/${course}/assignments/${A2}`;
+
+test.beforeEach(({}, info) => test.skip(info.project.name !== "desktop", "ca tự đặt bề rộng"));
+
+for (const width of [390, 1440]) for (const role of ["teacher", "ta"] as const) {
+  test(`P-11-330: ${role} ${width}, mở sâu pending → lỗi → Thử lại đúng bài`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 880 });
+    await asDemo(context, role);
+    const hold = Promise.withResolvers<void>();
+    let reads = 0;
+    const api = await assignmentsApi(page, { h: { "GET assignments/:id": async (r, next) => {
+      if (++reads === 1) {
+        await hold.promise;
+        return r.fulfill(failed);
+      }
+      if (reads === 2) return r.fulfill(j(draftAssignment({ id: A1 })));
+      return next(r);
+    } } });
+    await page.goto(PATH);
+    await expect(dialog(page).getByRole("group", { name: "Đang tải" })).toBeVisible();
+    await blocked(page);
+    hold.resolve();
+    const retry = dialog(page).getByRole("button", { name: "Thử lại", exact: true });
+    await expect(retry).toBeVisible();
+    await expect(dialog(page).getByRole("alert")).toContainText("Có lỗi xảy ra");
+    await blocked(page);
+    await retry.click(); // 200 của ID khác cũng không cấp quyền sửa/xem vào bài đang mở
+    await expect.poll(() => reads).toBe(2);
+    await expect(retry).toBeVisible();
+    await blocked(page);
+    await retry.click();
+    await expect(dialog(page).getByLabel("Tiêu đề")).toHaveValue(draftAssignment().title);
+    if (role === "teacher") await expect(dialog(page).getByRole("button", { name: "Lưu", exact: true })).toBeEnabled();
+    else await expect(dialog(page).getByLabel("Tiêu đề")).toBeDisabled();
+    await expect(dialog(page).getByRole("button", { name: "Gợi ý tiêu chí" })).toBeEnabled();
+    expect(api.calls.filter(c => c.method === "GET" && /\/assignments\/[^/]+$/.test(c.path)).map(c => c.path)).toEqual(Array(3).fill(detailPath()));
+    expect(api.calls.filter(c => c.method !== "GET")).toEqual([]);
+  });
+}
+
+for (const [width, action] of [[390, "Xoá"], [1440, "Công bố bài"]] as const) {
+  test(`P-11-330: cache → GET lỗi khi đang xác nhận ${action}, giữ nháp và hỏi về version mới`, async ({ page, context }) => {
+    await page.setViewportSize({ width, height: 880 });
+    await asDemo(context, "teacher");
+    const hold = Promise.withResolvers<void>();
+    const original = draftAssignment({ version: 7 });
+    const newer = { ...original, version: 8, description: "Bản khác vừa được ghi." };
+    let reads = 0;
+    const api = await assignmentsApi(page, { h: {
+      "GET assignments/:id": async (r) => {
+        const read = ++reads;
+        if (read === 2) { await hold.promise; return r.fulfill(failed); }
+        return r.fulfill(j(read === 1 ? original : newer));
+      },
+      "PUT assignments/:id": (r) => r.fulfill(j({ ...newer, ...r.request().postDataJSON(), version: 9 })),
+    } });
+    await page.goto(PATH);
+    const mine = "Bản mô tả đang gõ, không được mất khi GET lỗi.";
+    await dialog(page).getByLabel("Mô tả").fill(mine);
+    await dialog(page).getByRole("button", { name: action, exact: true }).click();
+    const confirm = page.getByRole("dialog", { name: action === "Xoá" ? "Xoá bài tập" : action, exact: true });
+    await expect(confirm).toBeVisible();
+    await page.evaluate(() => {
+      for (const value of ["hidden", "visible"]) {
+        Object.defineProperty(document, "visibilityState", { configurable: true, value });
+        document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+      }
+    });
+    await expect.poll(() => reads).toBe(2);
+    await expect(confirm).toBeHidden();
+    await expect(dialog(page).getByRole("group", { name: "Đang tải" })).toBeVisible();
+    await blocked(page);
+    hold.resolve();
+    await expect(dialog(page).getByRole("alert")).toBeVisible();
+    await blocked(page);
+    expect(api.calls.filter(c => c.method !== "GET")).toEqual([]);
+    await dialog(page).getByRole("button", { name: "Thử lại", exact: true }).click();
+    await expect(dialog(page).getByLabel("Mô tả")).toHaveValue(mine);
+    await expect(confirm).toBeHidden();
+    await expect(dialog(page).getByText("Bài tập vừa được người khác sửa")).toBeVisible();
+    await expect(dialog(page).getByRole("button", { name: "Lưu", exact: true })).toBeDisabled();
+    expect(reads).toBe(3);
+    expect(api.calls.filter(c => c.method !== "GET")).toEqual([]);
+    await dialog(page).getByRole("button", { name: "Giữ của tôi" }).click();
+    await expect.poll(() => api.puts().length).toBe(1);
+    expect(api.puts()[0].path).toBe(detailPath());
+    expect(JSON.parse(api.puts()[0].body)).toMatchObject({ description: mine, version: 8 });
+  });
+}
+
+test("P-11-330: đổi lớp không dùng dữ liệu hoặc nháp của lớp trước cho cùng khóa bài", async ({ page, context }) => {
+  await asDemo(context, "teacher");
+  const hold = Promise.withResolvers<void>();
+  const other = draftAssignment({ title: "Bài của lớp 761988", description: "Mô tả riêng lớp 761988." });
+  const api = await assignmentsApi(page, { h: { "GET assignments/:id": async (r, next) => {
+    if (r.request().url().includes(`/courses/${COURSE_2}/`)) {
+      await hold.promise;
+      return r.fulfill(j(other));
+    }
+    return next(r);
+  } } });
+  await page.goto(PATH);
+  const mine = "Nháp chỉ của lớp 761987.";
+  await dialog(page).getByLabel("Mô tả").fill(mine);
+  await dialog(page).getByRole("button", { name: "Đóng", exact: true }).click();
+  const pick = async (code: string) => {
+    await page.getByRole("button", { name: /^Chọn lớp, đang xem/ }).click();
+    await page.getByRole("menuitem", { name: new RegExp(`${code} ·`) }).click();
+  };
+  await pick("761988");
+  await page.locator(`[data-assignment-id="${A2}"]`).click();
+  await expect(dialog(page).getByRole("group", { name: "Đang tải" })).toBeVisible();
+  await blocked(page);
+  hold.resolve();
+  await expect(dialog(page).getByLabel("Tiêu đề")).toHaveValue(other.title);
+  await expect(dialog(page).getByLabel("Mô tả")).toHaveValue(other.description);
+  await dialog(page).getByRole("button", { name: "Đóng", exact: true }).click();
+  await pick("761987");
+  await page.locator(`[data-assignment-id="${A2}"]`).click();
+  await expect(dialog(page).getByLabel("Mô tả")).toHaveValue(mine);
+  expect(api.calls.filter(c => c.method !== "GET")).toEqual([]);
+});

@@ -87,7 +87,7 @@ export function AssignmentsTab({ courseId, teacher, creating, onCreatingChange }
 
       {open && (
         <AssignmentDrawer
-          key={open}
+          key={`${courseId}:${open}`}
           courseId={courseId}
           teacher={teacher}
           id={open}

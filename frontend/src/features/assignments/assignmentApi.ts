@@ -90,6 +90,7 @@ export const useAssignment = (course: string, id: string | null) =>
   useQuery({
     queryKey: [...assignmentsKey(course), id],
     enabled: Boolean(id),
+    staleTime: 0,
     queryFn: async ({ signal }) => (await apiClient.get<Assignment>(`${path(course)}/${id}`, { signal })).data,
   });
 
