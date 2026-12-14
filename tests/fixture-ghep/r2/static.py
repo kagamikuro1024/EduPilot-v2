@@ -54,9 +54,13 @@ def merge(root: Path, shas: list[str]) -> None:
             dest = tree / key
             dest.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, dest)
+            dest.chmod(0o644)
             with dest.open('rb') as data:
                 manifest[key] = {'sha256': hashlib.file_digest(data, 'sha256').hexdigest(),
                                  'size': dest.stat().st_size, 'fe': origins}
+        # Host scratch has umask 077. Runtime's non-root `node` must traverse and read the bind.
+        for directory, _, _ in os.walk(tree, onerror=raise_walk_error):
+            Path(directory).chmod(0o755)
         if (root / 'static').exists() or (root / 'static').is_symlink():
             raise ValueError('static output already exists')
         tree.rename(root / 'static')

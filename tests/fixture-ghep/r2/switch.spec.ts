@@ -256,16 +256,10 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     const headers = r.headers();
     expect(headers['content-type']).toMatch(/javascript/);
     expect(headers['cache-control']).toMatch(/immutable/);
-    expect(headers['x-qc-fe-sha']).toBeUndefined();
+    expect(headers['x-qc-fe-sha']).toBe(shaFor(side));
     const data = await r.body();
     expect(data.length).toBe(manifest[key].size);
     expect(createHash('sha256').update(data).digest('hex')).toBe(manifest[key].sha256);
-  };
-  const upstream = async (side: typeof cell.from) => {
-    const rsc = await request.get(`/calendar?_rsc=${randomUUID()}`, { headers: { RSC: '1' }, maxRedirects: 0 });
-    expect(rsc.status()).toBe(200);
-    expect(rsc.headers()['x-qc-fe-sha']).toBe(shaFor(side));
-    expect(rsc.headers()['content-type']).toContain('text/x-component');
   };
   const loaded = new Set<string>();
   const lazy: Response[] = [];
@@ -278,10 +272,10 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   });
   await login(page.request, 'gv');
   try {
-    await upstream(cell.from);
     for (const key of assets) await asset(key, cell.from);
     expect((await openGrid(page)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.from));
     const oldUrl = page.url();
+    const oldDocument = await page.evaluate(() => performance.timeOrigin);
     await offline(page, true);
     await mark(page, 3, 'ABSENT');
     const before = await dirty(page);
@@ -290,16 +284,22 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await switchFE(cell.to);
     await offline(page, false);
     expect(page.url()).toBe(oldUrl);
-    await upstream(cell.to);
     for (const key of assets) await asset(key, cell.to);
     const missing = '/_next/static/chunks/qc-r2-does-not-exist.js';
-    const wrong = await request.get(missing, { maxRedirects: 0 });
+    const wrong = await request.get(missing, { maxRedirects: 0, headers: { Accept: '*/*', 'Sec-Fetch-Dest': 'script' } });
     samples.push({ path: missing, side: cell.to, status: wrong.status() });
+    expect(wrong.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+    expect(wrong.headers()['location']).toBeUndefined();
     expect(wrong.status()).toBe(404);
-    expect(wrong.headers()['x-qc-fe-sha']).toBeUndefined();
     listen = true;
+    const calendarRsc = page.waitForResponse((r) => new URL(r.url()).pathname === '/calendar' && r.request().headers()['rsc'] === '1');
     await nav(page, 'Lịch');
+    const rsc = await calendarRsc;
+    expect(rsc.status()).toBe(200);
+    expect(rsc.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+    expect(rsc.headers()['content-type']).toContain('text/x-component');
     await expect(page.getByRole('heading', { name: 'Lịch', level: 1 })).toBeVisible();
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(oldDocument);
     await expect.poll(() => lazy.length).toBeGreaterThan(0);
     listen = false;
     for (const r of lazy) {
@@ -309,13 +309,15 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     }
     await page.goBack();
     await expect(page).toHaveURL(oldUrl);
+    expect(await page.evaluate(() => performance.timeOrigin)).toBe(oldDocument);
     await mark(page, 3, 'ABSENT', false);
     expect(await dirty(page)).toEqual(before);
     expect(await readState()).toMatchObject({ marks: [], completeCount: 0 });
-    const cold = await context.newPage();
-    expect((await openGrid(cold)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
-    await mark(cold, 3, 'ABSENT', false);
-    await cold.close();
+    // New document in the same browser context: cookies and HTTP cache are intentionally warm.
+    const freshDocument = await context.newPage();
+    expect((await openGrid(freshDocument)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+    await mark(freshDocument, 3, 'ABSENT', false);
+    await freshDocument.close();
     await pauseMarks(false);
     await offline(page, true);
     await offline(page, false);

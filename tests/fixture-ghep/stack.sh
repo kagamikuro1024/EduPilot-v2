@@ -125,6 +125,10 @@ if [[ ${QC_R2:-} == 1 ]]; then
     [[ -f "$QC_GENERATED/$expected.build" && ! -L "$QC_GENERATED/$expected.build" ]] || fail "static_build_id_$service"
     build_id=$(< "$QC_GENERATED/$expected.build")
     [[ $build_id =~ ^[A-Za-z0-9_-]{1,80}$ ]] || fail "static_build_id_$service"
+    case $service in
+      fe-rollback) rollback_image=$digest; rollback_build=$build_id ;;
+      fe-target) target_image=$digest; target_build=$build_id ;;
+    esac
     note "static_source $service sha=$expected image=$digest build_id=$build_id"
   done
   step static_merge python3 "$QC_FIXTURE/r2/static.py" "$QC_GENERATED" "$FE_SHA" "$FE_TARGET_SHA"
@@ -203,11 +207,29 @@ for service in postgres redis minio mailpit worker "${web_services[@]}"; do
   container=$(compose ps -q "$service" 2>/dev/null) || fail "inspect_$service"
   shape=$(docker inspect "$container" --format '{{len .NetworkSettings.Networks}} {{len .HostConfig.PortBindings}}' 2>/dev/null) || fail "inspect_$service"
   [[ $shape == '1 0' ]] || fail "unsafe_network_$service"
+  if [[ $service == fe-rollback || $service == fe-target ]]; then
+    mount=$(docker inspect "$container" --format '{{range .Mounts}}{{if eq .Destination "/app/frontend/.next/static"}}{{.Type}} {{.RW}} {{.Source}}{{end}}{{end}}' 2>/dev/null) || fail "static_mount_$service"
+    [[ $mount == "bind false $(realpath -- "$QC_GENERATED/static")" ]] || fail "static_mount_$service"
+    note "$service static_mount=shared_ro"
+  fi
   case $service in fe|fe-rollback) expected=$FE_SHA;; fe-target) expected=$FE_TARGET_SHA;; gateway) expected=$GATEWAY_SHA;; worker) expected=$WORKER_SHA;; *) continue;; esac
   label=$(docker inspect "$container" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}' 2>/dev/null) || fail "inspect_$service"
   digest=$(docker inspect "$container" --format '{{.Image}}' 2>/dev/null) || fail "inspect_$service"
   [[ $label == "$expected" && $digest =~ ^sha256:[a-f0-9]{64}$ ]] || fail "runtime_ref_$service"
-  note "$service image=$digest"
+  case $service in
+    fe-rollback) extracted_image=$rollback_image; extracted_build=$rollback_build ;;
+    fe-target) extracted_image=$target_image; extracted_build=$target_build ;;
+    *) note "$service image=$digest"; continue ;;
+  esac
+  [[ $digest == "$extracted_image" ]] || fail "runtime_extracted_image_$service"
+  step "runtime_build_id_$service" docker exec "$container" node -e '
+    const assert = require("node:assert/strict");
+    const fs = require("node:fs");
+    assert.notEqual(process.getuid(), 0);
+    assert.equal(fs.readFileSync("/app/frontend/.next/BUILD_ID", "utf8").trim(), process.argv[1]);
+    fs.accessSync("/app/frontend/.next/static", fs.constants.R_OK | fs.constants.X_OK);
+  ' "$extracted_build"
+  note "$service image=$digest build_id=$extracted_build"
 done
 note 'internal=true; published_ports=0; PG barrier is separate #146 evidence'
 }

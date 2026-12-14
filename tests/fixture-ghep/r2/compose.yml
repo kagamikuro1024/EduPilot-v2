@@ -5,19 +5,22 @@ services:
       context: ${QC_ROOT:?}/fe
       dockerfile: frontend/Dockerfile
       labels: { org.opencontainers.image.revision: '${FE_SHA:?}' }
+    volumes:
+      - ${QC_GENERATED:?}/static:/app/frontend/.next/static:ro
   fe-target:
     image: ${COMPOSE_PROJECT_NAME:?}-fe-target
     build:
       context: ${QC_ROOT:?}/fe-target
       dockerfile: frontend/Dockerfile
       labels: { org.opencontainers.image.revision: '${FE_TARGET_SHA:?}' }
+    volumes:
+      - ${QC_GENERATED:?}/static:/app/frontend/.next/static:ro
   caddy:
     environment:
       FE_SHA: ${FE_SHA:?}
       FE_TARGET_SHA: ${FE_TARGET_SHA:?}
     volumes:
       - ${QC_FIXTURE:?}/r2/Caddyfile:/etc/caddy/Caddyfile:ro
-      - ${QC_GENERATED:?}/static:/srv/next-static:ro
       - ${QC_GENERATED:?}/control:/fixture/control:ro
   browser:
     environment:

@@ -26,13 +26,6 @@ https://localhost {
         flush_interval -1
       }
     }
-    handle_path /_next/static/* {
-      root * /srv/next-static
-      header Cache-Control "public, max-age=31536000, immutable" {
-        match status 200 206 304
-      }
-      file_server
-    }
     handle @target {
       header X-QC-FE-SHA {$FE_TARGET_SHA}
       reverse_proxy fe-target:3000
