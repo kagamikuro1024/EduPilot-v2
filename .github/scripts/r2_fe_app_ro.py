@@ -288,12 +288,24 @@ def verify_pair(path, target, rollback, pair_digest):
 
 
 def git(repo, *args):
-    return subprocess.check_output(["git", "-C", str(repo), *args])
+    return subprocess.check_output(["git", "-C", str(repo), *args], stderr=subprocess.DEVNULL)
 
 
 def require_public_origin(repo):
     origin = git(repo, "remote", "get-url", "origin").decode().removesuffix("\n")
     require(origin in (PUBLIC, PUBLIC + ".git"), "Not a public EduPilot source checkout")
+
+
+def require_public_source(repo, revision, ref):
+    require(ref.startswith("refs/remotes/origin/"), "Use an approved public origin ref")
+    require(GIT_SHA.fullmatch(revision), "Source must pin a full Git SHA")
+    try:
+        tip = git(repo, "show-ref", "--verify", "--hash", ref).decode().strip()
+        require(GIT_SHA.fullmatch(tip), "Origin ref must resolve to a full Git SHA")
+        require(git(repo, "cat-file", "-t", revision) == b"commit\n", "Source SHA must name a commit")
+        git(repo, "merge-base", "--is-ancestor", revision, tip)
+    except subprocess.CalledProcessError:
+        raise ValueError("Literal origin ref missing or source commit is not reachable from it") from None
 
 
 def collect_revision(repo, revision, out, scratch):
@@ -346,9 +358,7 @@ def build_pair(args):
         pair = {"format": "edupilot-r2-fe-app-ro-v1"}
         sources = [("target", args.target, args.target_ref), ("rollback", args.rollback, args.rollback_ref)]
         for _, revision, ref in sources:
-            require(ref.startswith("refs/remotes/origin/"), "Use an approved public origin ref")
-            require(git(args.repo, "cat-file", "-t", revision) == b"commit\n", "Source SHA must name a commit")
-            git(args.repo, "merge-base", "--is-ancestor", revision, ref)
+            require_public_source(args.repo, revision, ref)
         for role, revision, _ in sources:
             with tempfile.TemporaryDirectory(dir=tmp, prefix="source-") as scratch:
                 collect_revision(args.repo, revision, publish / role, Path(scratch))

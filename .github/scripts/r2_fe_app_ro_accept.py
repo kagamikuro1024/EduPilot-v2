@@ -146,20 +146,19 @@ def accept(pins, scratch, token):
 
 
 def main():
-    require(sys.version_info >= (3, 12), "Python >= 3.12 required")
-    path, temp = map(Path, sys.argv[1:])
     try:
+        require(sys.version_info >= (3, 12), "Python >= 3.12 required")
+        path, temp = map(Path, sys.argv[1:])
         pins = json.loads(path.read_text())
         token = os.environ.pop("GH_TOKEN")
         require(token, "Missing read-only workflow token")
         with tempfile.TemporaryDirectory(prefix="r2-app-accept-", dir=temp) as scratch:
             accept(pins, Path(scratch), token)
-    except HTTPError as e:
-        raise SystemExit(f"Artifact verification failed (HTTP {e.code}); nothing accepted") from None
-    except URLError:
-        raise SystemExit("Artifact verification failed (network error); nothing accepted") from None
-    except (ValueError, TypeError, KeyError, OSError, zipfile.BadZipFile) as e:
-        raise SystemExit(f"Artifact verification failed ({e}); nothing accepted") from None
+    except (URLError, TimeoutError, ConnectionError):
+        raise SystemExit("R2_APP_RO_ACCEPT_NETWORK_ERROR") from None
+    except Exception:
+        # Never print exception text from the verifier: a storage redirect can contain a signed URL.
+        raise SystemExit("R2_APP_RO_ACCEPT_INVALID") from None
     print(json.dumps({"accepted": pins}, sort_keys=True))
 
 

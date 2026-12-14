@@ -154,6 +154,28 @@ class AppRO(unittest.TestCase):
                 git("remote", "set-url", "origin", url)
                 app.require_public_origin(self.root)
 
+    def test_source_reachability_requires_a_literal_remote_ref(self):
+        def git(*args):
+            return subprocess.check_output(["git", "-C", str(self.root), "-c", "user.name=Fixture",
+                                            "-c", "user.email=fixture@example.test", *args])
+        git("init", "-q")
+        git("commit", "-qm", "approved rollback", "--allow-empty")
+        rollback = git("rev-parse", "HEAD").decode().strip()
+        git("commit", "-qm", "approved tip", "--allow-empty")
+        tip = git("rev-parse", "HEAD").decode().strip()
+        ref = "refs/remotes/origin/main"
+        git("update-ref", ref, tip)
+        app.require_public_source(self.root, rollback, ref)
+        app.require_public_source(self.root, tip, ref)
+        for invalid in (ref + "^", ref + "~1", ref + "^{commit}", "refs/remotes/origin/absent"):
+            with self.subTest(ref=invalid), self.assertRaisesRegex(ValueError, "Literal origin ref missing"):
+                app.require_public_source(self.root, rollback, invalid)
+        git("update-ref", ref, rollback)
+        with self.assertRaisesRegex(ValueError, "not reachable"):
+            app.require_public_source(self.root, tip, ref)
+        with self.assertRaisesRegex(ValueError, "approved public origin"):
+            app.require_public_source(self.root, tip, "refs/heads/main")
+
     def test_altered_tree_hash_is_not_a_valid_manifest(self):
         self.bundle("target", "1" * 40)
         here = self.root / "target"

@@ -1,9 +1,12 @@
 import copy
 import io
+import json
 from pathlib import Path
 import stat
 import tempfile
 import unittest
+from unittest.mock import patch
+from urllib.error import URLError
 import zipfile
 
 import r2_fe_app_ro_accept as gate
@@ -68,6 +71,20 @@ class Accept(unittest.TestCase):
             gate.download(Storage(), url, self.root / "bad.zip", len(payload), sha(b"wrong bytes"))
         with self.assertRaisesRegex(ValueError, "signed download URL"):
             gate.download(Storage(), url.replace("https:", "http:"), self.root / "unsafe.zip", len(payload), sha(payload))
+
+    def test_errors_do_not_report_signed_url(self):
+        pins = self.root / "pins.json"
+        pins.write_text(json.dumps(self.pins))
+        signed = "https://storage.example/zip?signature=synthetic"
+        for exc, code in [
+            (URLError(signed), "R2_APP_RO_ACCEPT_NETWORK_ERROR"),
+            (ValueError(signed), "R2_APP_RO_ACCEPT_INVALID"),
+        ]:
+            with patch.object(gate.sys, "argv", ["accept", str(pins), str(self.root)]), \
+                 patch.dict(gate.os.environ, {"GH_TOKEN": "synthetic"}), \
+                 patch.object(gate, "accept", side_effect=exc), self.assertRaises(SystemExit) as caught:
+                gate.main()
+            self.assertEqual(caught.exception.code, code)
 
     def test_zip_envelope_allows_only_seven_regular_files(self):
         def create(extra=None, as_link=False):
