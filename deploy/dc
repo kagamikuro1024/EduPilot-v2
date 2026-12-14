@@ -1,6 +1,7 @@
 #!/bin/sh
 set -eu
 export LC_ALL=C PATH=/usr/bin:/bin
+unset CDPATH
 
 die() {
     printf '%s\n' "deploy/dc: $1" >&2
@@ -20,8 +21,11 @@ case "$home" in
     *) die "cần HOME tuyệt đối" ;;
 esac
 release=$home/.edupilot/frontend-release
-cd "$(dirname "$0")/.." || die "không mở được checkout"
-case "$release/" in "$(pwd -P)/"*) die "release phải nằm ngoài checkout" ;; esac
+script=$(realpath -e -- "$0") || die "không tìm được script vật lý"
+case "$script" in */deploy/dc) checkout=${script%/deploy/dc} ;; *) die "script phải nằm tại deploy/dc" ;; esac
+[ -n "$checkout" ] && cd -P "$checkout" && [ "$(pwd -P)" = "$checkout" ] ||
+    die "không mở được checkout vật lý"
+case "$release/" in "$checkout/"*) die "release phải nằm ngoài checkout" ;; esac
 
 snapshot_dirs() {
     path=$release
@@ -100,18 +104,21 @@ case "$verb" in
         verb=up
         set -- --no-start --no-deps --no-build --pull never --force-recreate frontend
         ;;
-    up|stop|restart|ps|logs|images)
+    restart)
+        die "không dùng Compose restart: có thể restart service phụ thuộc"
+        ;;
+    up|stop|ps|logs|images)
         has_service=no
         for arg do
             case "$verb:$arg" in
                 up:-d|up:--detach|up:--wait|up:--force-recreate|\
                 logs:--follow|logs:--timestamps|ps:--all|ps:-q) ;;
-                up:frontend|restart:frontend) die "frontend phải create, kiểm rồi start đúng ID" ;;
+                up:frontend) die "frontend phải create, kiểm rồi start đúng ID" ;;
                 *) service "$arg"; has_service=yes ;;
             esac
         done
         case "$verb:$has_service" in
-            up:no|stop:no|restart:no) die "cần nêu rõ service" ;;
+            up:no|stop:no) die "cần nêu rõ service" ;;
         esac
         [ "$verb" != up ] || set -- --no-deps --no-build --pull never "$@"
         ;;
