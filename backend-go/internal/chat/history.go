@@ -10,8 +10,9 @@ import (
 func historyAfterCrisis(rows []store.ChatHistoryRow) []store.ChatHistoryRow {
 	for i, row := range rows {
 		user := row.Role == store.ChatRoleUSER
-		if !row.Crisis && !row.UnlinkedAssistant && !(user && agent.DetectIntent(row.Content) == agent.IntentCrisis) &&
-			!(row.UnlabeledSource != "" && agent.DetectIntent(row.UnlabeledSource) == agent.IntentCrisis) {
+		boundary := row.Crisis || row.UnlinkedAssistant || (user && agent.DetectIntent(row.Content) == agent.IntentCrisis) ||
+			(row.UnlabeledSource != "" && agent.DetectIntent(row.UnlabeledSource) == agent.IntentCrisis)
+		if !boundary {
 			continue
 		}
 		if user { // phản hồi cũ thiếu nhãn/quan hệ rõ ràng: bỏ cả ASSISTANT sát ngay sau USER này
