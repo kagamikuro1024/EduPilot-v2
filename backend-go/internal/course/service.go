@@ -161,7 +161,10 @@ var ErrNotFound = errors.New("course: không có lớp này")
 
 // Get trả chi tiết lớp cho người đã qua guard. Sinh viên KHÔNG thấy danh sách thành viên hay mã tham gia; TA / Giảng viên thêm số đếm.
 func (s Service) Get(ctx context.Context, id uuid.UUID, myRole string, staff bool) (Detail, error) {
-	q := store.New(s.Pool)
+	return s.get(ctx, store.New(s.Pool), id, myRole, staff)
+}
+
+func (s Service) get(ctx context.Context, q *store.Queries, id uuid.UUID, myRole string, staff bool) (Detail, error) {
 	c, err := q.GetCourseBasic(ctx, id)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return Detail{}, ErrNotFound
