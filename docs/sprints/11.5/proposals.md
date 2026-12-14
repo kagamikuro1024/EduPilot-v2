@@ -460,6 +460,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-339 | `assignments-list.spec.ts:21–31` vẫn đòi «Nộp bài», «Nộp lại», «Xem» trên từng hàng. | Giữ nhóm, thứ tự, trạng thái, số hàng, đích và responsive. Mỗi hàng một liên kết tên bài, đúng ID và lớp; đúng một CTA «Nộp bài» toàn trang khi còn bài hợp lệ theo S11-1, 0 nếu hết. Đồng hạn chọn hàng đứng trước. Dùng đồng hồ giả trước/đúng/sau hạn; qua hạn hoặc khi tab hoạt động lại, chuyển CTA sang bài hợp lệ tiếp theo hoặc bỏ CTA, không GET lặp danh sách. | Bổ sung P-11-326 và neo §7.5 đã có theo P-11-204; phiếu PR-11. Giữ L28, quyền, chi tiết và luật nộp muộn. Dev không sửa `qc-*`. | **CHẤP NHẬN** |
 
+## P-11-340 — PR-11: neo Tiêu chí chấm và thông tin bài tập
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-340 | `assignment-lifecycle.spec.ts:276–277` bắt `dt`/`dd` đầu toàn `main`; S11-3 đặt danh sách thông tin trước Tiêu chí chấm. | Chỉ khoanh `dt`/`dd` đầu trong «Tiêu chí chấm»; giữ nguyên «Phát hiện dấu hiệu» / «6 điểm» và mọi kiểm khác. Ca riêng xác nhận danh sách ngay sau H1, đúng thứ tự Hạn → Điểm tối đa → Số lần nộp và đúng giá trị theo fixture. | PR-11 do dev triển khai; S11-3, §7.5, phiếu PR-11. Không sửa hợp đồng. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
