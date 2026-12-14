@@ -145,7 +145,8 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   const fe = fieldErrors(err);
   const apiErr = err instanceof ApiError ? err : null;
   const published = Boolean(detail?.published_at);
-  const ro = !teacher;
+  const creatingLocked = creating && phase !== "idle";
+  const ro = !teacher || creatingLocked;
   const rubricLocked = ro || Boolean(detail?.rubric_locked);
   const lateLocked = ro || Boolean(detail?.late_rule_locked);
   const total = sumUnits(rubricOf(f).map((r) => r.max_score));
@@ -153,6 +154,7 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   const answerOk = f.answer.trim().length >= MIN_ANSWER;
 
   function patch(next: Partial<Form>) {
+    if (creating && busy.current) return;
     const previous = latestEdit.current ?? f;
     latestEdit.current = { ...previous, ...next, baseVersion: version ?? undefined };
     setTouched(true);
@@ -192,6 +194,7 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
             return;
           }
           if (!retryable(e)) {
+            if (creating) idem.current = null;
             setErr(e);
             setPhase("idle");
             return;
@@ -207,15 +210,16 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   }
 
   function save(overwrite?: number) {
-    const expected = overwrite ?? version;
-    if (busy.current || (!creating && (!teacher || expected === null || (conflict && overwrite === undefined)))) return;
     const sent = latestEdit.current;
+    const fields = sent ?? f;
+    const expected = overwrite ?? (sent ? (sent.baseVersion ?? null) : version);
+    if (!teacher || busy.current || (!creating && (expected === null || (conflict && overwrite === undefined)))) return;
     stage.current = null;
     void run(async () => {
-      const body = bodyOf(f);
+      const body = bodyOf(fields);
       if (creating) {
         idem.current ??= newIdempotencyKey();
-        const out = await createAssignment(courseId, { ...body, submission_code: f.code.trim().toUpperCase(), rubric: rubricOf(f) }, idem.current);
+        const out = await createAssignment(courseId, { ...body, submission_code: fields.code.trim().toUpperCase(), rubric: rubricOf(fields) }, idem.current);
         if (!active.current) return;
         idem.current = null;
         clearDraft();
@@ -224,12 +228,12 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
       }
       let cur = stage.current;
       if (!cur) {
-        cur = await updateAssignment(courseId, id, { ...body, submission_code: f.code.trim().toUpperCase(), version: expected! });
+        cur = await updateAssignment(courseId, id, { ...body, submission_code: fields.code.trim().toUpperCase(), version: expected! });
         stage.current = cur;
       }
-      if (!sameRubric(f, cur)) {
+      if (!sameRubric(fields, cur)) {
         if (!canWrite()) return;
-        cur = await putRubric(courseId, id, cur.version, rubricOf(f));
+        cur = await putRubric(courseId, id, cur.version, rubricOf(fields));
       }
       if (!active.current) return;
       if (latestEdit.current !== sent) {
@@ -297,7 +301,7 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
                   Công bố bài
                 </Button>
               )}
-              <Button variant="primary" loading={phase === "saving"} onClick={() => save()} disabled={Boolean(conflict)}>
+              <Button variant="primary" loading={phase === "saving"} onClick={() => save()} disabled={creatingLocked || Boolean(conflict)}>
                 {creating ? "Tạo" : "Lưu"}
               </Button>
             </>

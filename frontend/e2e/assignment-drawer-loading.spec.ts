@@ -166,6 +166,75 @@ test("P-11-330: mở nháp phẳng của FE trước, chưa biết version thì 
   expect(api.puts()).toEqual([]);
 });
 
+for (const outcome of ["201", "queued", "422"] as const) {
+  test(`P-11-330: khóa form Tạo khi gửi; ${outcome} giữ đúng nháp và khóa chống trùng`, async ({ page, context }) => {
+    await asDemo(context, "teacher");
+    await page.clock.install();
+    const first = Promise.withResolvers<void>();
+    const last = Promise.withResolvers<void>();
+    let attempt = 0;
+    const api = await assignmentsApi(page, { h: { "POST assignments": async (r, next) => {
+      if (++attempt === 1) {
+        await first.promise;
+        if (outcome === "queued") return r.fulfill(failed);
+        if (outcome === "422") return r.fulfill(j({ code: "VALIDATION_FAILED", message: "x", trace_id: "test", details: { fields: { title: "Nhập tiêu đề khác." } } }, 422));
+      } else {
+        await last.promise;
+      }
+      return next(r);
+    } } });
+    await page.goto("/grading?tab=assignments");
+    await page.getByRole("button", { name: "Tạo bài tập", exact: true }).click();
+    const drawer = dialog(page);
+    const title = "Bài tập thử P330";
+    await drawer.getByLabel("Tiêu đề").fill(title);
+    await drawer.getByLabel("Mã nộp thư").fill("BT330");
+    await drawer.getByLabel("Hạn nộp").fill("2026-12-20T14:00");
+    await drawer.getByLabel("Mô tả").fill("Mô tả đã gõ trước khi tạo.");
+    await drawer.getByLabel("Tên tiêu chí 1").fill("Báo cáo đủ ý");
+    await drawer.getByLabel("Điểm tiêu chí 1").fill("10");
+    await drawer.getByRole("button", { name: "Tạo", exact: true }).evaluate((button) => {
+      (button as HTMLButtonElement).click();
+      (button as HTMLButtonElement).click(); // cùng task, trước khi React cập nhật disabled
+    });
+    await expect.poll(() => api.posts().length).toBe(1);
+    const locked = async () => {
+      const controls = drawer.locator("input, textarea, [role=switch]");
+      await expect.poll(() => controls.evaluateAll((es) => es.every(e => e.matches(":disabled")))).toBe(true);
+      await expect(drawer.getByRole("button", { name: "Thêm tiêu chí" })).toHaveCount(0);
+      await expect(drawer.getByRole("button", { name: "Gợi ý tiêu chí" })).toBeDisabled();
+      await expect(drawer.getByRole("button", { name: "Tạo", exact: true })).toBeDisabled();
+    };
+    await locked();
+    first.resolve();
+    let resultTitle = title;
+    if (outcome === "queued") {
+      await expect(drawer.getByText("Mất mạng. Sẽ gửi lại khi có mạng.")).toBeVisible();
+      await locked();
+      await page.clock.fastForward(3_100);
+      await expect.poll(() => api.posts().length).toBe(2);
+      expect(api.posts()[1].body).toBe(api.posts()[0].body);
+      expect(api.posts()[1].headers["idempotency-key"]).toBe(api.posts()[0].headers["idempotency-key"]);
+      last.resolve();
+    } else if (outcome === "422") {
+      await expect(drawer.getByLabel("Tiêu đề")).toBeEnabled();
+      await expect(drawer.getByLabel("Tiêu đề")).toHaveValue(title);
+      await expect(drawer.getByLabel("Mô tả")).toHaveValue("Mô tả đã gõ trước khi tạo.");
+      resultTitle = `${title} bản sửa`;
+      await drawer.getByLabel("Tiêu đề").fill(resultTitle);
+      await drawer.getByRole("button", { name: "Tạo", exact: true }).click();
+      await expect.poll(() => api.posts().length).toBe(2);
+      expect(api.posts()[1].headers["idempotency-key"]).not.toBe(api.posts()[0].headers["idempotency-key"]);
+      expect(JSON.parse(api.posts()[1].body)).toMatchObject({ title: resultTitle, description: "Mô tả đã gõ trước khi tạo." });
+      last.resolve();
+    }
+    await expect(drawer.getByRole("button", { name: "Lưu", exact: true })).toBeVisible();
+    await expect(drawer.getByLabel("Tiêu đề")).toHaveValue(resultTitle);
+    await expect(page.locator("[data-part=assignment-row]").filter({ hasText: resultTitle })).toHaveCount(1);
+    expect(api.posts()).toHaveLength(outcome === "201" ? 1 : 2);
+  });
+}
+
 test("P-11-330: đổi lớp không dùng dữ liệu hoặc nháp của lớp trước cho cùng khóa bài", async ({ page, context }) => {
   await asDemo(context, "teacher");
   const hold = Promise.withResolvers<void>();
