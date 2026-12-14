@@ -570,7 +570,7 @@ Nhận khung SSE `notification` qua `useSSE` (một kết nối dùng chung cả
 
 ### 7.6 `/observability` (ADMIN) — một mục
 
-Đầu trang: mục "Thư chưa gửi được" (`DataTable` cột: Mẫu · Người nhận (đã che) · Số lần thử · Lỗi · Lúc); rỗng "Không có thư lỗi." Phần còn lại giữ mock tới P10.
+Mục «Thư chưa gửi được» theo [S12-3 của FEAT-ui-refresh](../FEAT-ui-refresh/SRS.md) (P-11-302), chỉ dành cho ADMIN. GET thành công có dữ liệu: hiện `DataTable` với Mẫu · Người nhận (đã che) · Số lần thử · Lỗi · Lúc; không hiện thân thư hay payload. GET thành công nhưng rỗng: ẩn cả khối, kể cả tiêu đề. GET lỗi: hiện lỗi và nút «Thử lại», không coi là rỗng. Giảng viên không thấy khối này.
 
 ## 8. Phi chức năng áp dụng
 

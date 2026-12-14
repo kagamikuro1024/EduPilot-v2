@@ -287,3 +287,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-301 | Hai fixture ở #108 giả PUT thành công trả bản ghi về `version: 1` sau khi phản hồi xung đột đã cho biết bản máy chủ ở `version: 2`. | Chỉ sửa hai fixture để PUT thành công trả phiên bản theo hợp đồng: bản ghi vừa đổi từ v2 trả v3, không lùi về v1. Không đổi assertion hay tiêu chí; giữ ca phản hồi muộn. | PR-05 (#108), fixture Điểm danh; không đổi mã sản phẩm. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-12 — Khối Thư chưa gửi được
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-302 | `escalation.spec.ts:465–486` và AC9 cũ yêu cầu chữ «Không có thư lỗi» khi GET rỗng, trái S12-3 (F-87). | Theo S12-3: chỉ ẩn cả khối sau khi GET thành công và danh sách rỗng. GET lỗi phải hiện thông báo lỗi và «Thử lại». Giữ bảng khi ADMIN có dữ liệu, che người nhận, không lộ thân thư hay payload; giảng viên không thấy khối. | PR-12 (#117), SRS giao diện S12-3 và §7.5, SRS Thông báo §7.6 và US-P4-04 AC9. | **CHẤP NHẬN** 14/12/2026 |
