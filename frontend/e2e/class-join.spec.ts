@@ -1214,6 +1214,38 @@ test("class settings review: sửa tiếp ngưỡng đang PUT, 409 nạp bản m
   expect(api.st.cfg.escalation_threshold).toBe("0.90");
 });
 
+test("class settings review: 409 rồi GET lỗi giữ nháp, chặn rời; Thử lại chỉ GET", async ({ page }) => {
+  const g = gate();
+  const api = await openCourse(page, "TEACHER", { hook: holdFirst(g, "settings") });
+  const threshold = page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" });
+  await threshold.fill("0.65");
+  await expect.poll(() => api.settings().length).toBe(1);
+  const today = page.getByRole("link", { name: "Hôm nay", exact: true });
+  await today.click();
+  await threshold.fill("0.75");
+  api.st.version = 8;
+  api.st.cfg.escalation_threshold = "0.90";
+  let reads = 0;
+  await page.route(`**/api/v1/courses/${C1}`, (r) => ++reads === 1
+    ? fulfill(r, 500, apiErr("INTERNAL_ERROR"))
+    : r.fallback());
+  g.open();
+  await expect(failedRow(page)).toBeVisible();
+  await expect(page.getByText(STALE_MSG)).toHaveCount(0);
+  await expect(threshold).toHaveValue("0.75");
+  await today.click();
+  await expect(page).toHaveURL(/\/class\/settings$/);
+  await expect(threshold).toHaveValue("0.75");
+  expect(reads).toBe(1);
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(page.getByText(STALE_MSG)).toBeVisible();
+  await expect(threshold).toHaveValue("0.9");
+  expect(reads).toBe(2);
+  expect(api.settings()).toEqual([{ escalation_threshold: "0.65", version: 3 }]);
+  await today.click();
+  await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+});
+
 test("class settings review: 409 có sinh viên khoá đúng công tắc, không gửi lại dù vừa sửa; dòng cùng lô vẫn lưu", async ({ page }) => {
   const g = gate();
   const reject = gate();
@@ -1348,6 +1380,71 @@ test("class settings review: không ẩn bán kính sai hoặc CIDR lỗi; sửa
   await expect(cidrs).toHaveCount(0);
   await expect.poll(() => api.st.cfg.attendance.self_checkin).toBe(false);
 });
+
+test("class settings review: Vị trí chưa xác nhận thì chưa nhập bán kính", async ({ page, context }) => {
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 21.005, longitude: 105.843 });
+  const g = gate();
+  const api = await openCourse(page, "TEACHER", { attendance: { self_checkin: true }, hook: holdFirst(g, "settings") });
+  const radius = page.getByLabel("Bán kính (m)");
+  await page.getByRole("switch", { name: "Vị trí", exact: true }).click();
+  await expect.poll(() => api.settings().length).toBe(1);
+  await expect(radius).toBeDisabled();
+  api.st.version = 8;
+  g.open();
+  await expect(page.getByText(STALE_MSG)).toBeVisible();
+  await expect(radius).toHaveCount(0);
+  expect(api.settings()).toHaveLength(1);
+});
+
+for (const resolve of ["chọn lại", "bỏ nháp"] as const) {
+  test(`class settings review: vị trí bị gỡ giữ bán kính và chỉ gửi dòng còn hợp lệ; ${resolve}`, async ({ page, context }) => {
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: 21.006, longitude: 105.844 });
+    const g = gate();
+    const api = await openCourse(page, "TEACHER", {
+      attendance: { self_checkin: true, geofence: { lat: 21.005, lng: 105.843, radius_m: 150 } },
+      hook: holdFirst(g, "settings"),
+    });
+    const threshold = page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" });
+    const absent = page.getByRole("slider", { name: "Vắng nhiều từ" });
+    const radius = page.getByLabel("Bán kính (m)");
+    await threshold.fill("0.65");
+    await expect.poll(() => api.settings().length).toBe(1);
+    await radius.fill("200");
+    await radius.blur();
+    await absent.fill("5");
+    api.st.version = 8;
+    delete api.st.cfg.attendance.geofence;
+    g.open();
+    await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toBeVisible();
+    await expect(radius).toHaveValue("200");
+    await expect(radius).toBeDisabled();
+    await expect.poll(() => api.st.cfg.risk.absent_alert).toBe(5);
+    expect(api.settings()).toEqual([{ escalation_threshold: "0.65", version: 3 }, { risk: { absent_alert: 5 }, version: 8 }]);
+
+    const today = page.getByRole("link", { name: "Hôm nay", exact: true });
+    await today.click();
+    await expect(page).toHaveURL(/\/class\/settings$/);
+    await expect(radius).toHaveValue("200");
+    if (resolve === "bỏ nháp") {
+      await page.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
+      await expect(radius).toHaveCount(0);
+      expect(api.settings()).toHaveLength(2);
+    } else {
+      await page.getByRole("switch", { name: "Vị trí", exact: true }).click();
+      await expect(radius).toBeEnabled();
+      await expect(radius).toHaveValue("200");
+      expect(api.settings()[2]).toMatchObject({ version: 9, attendance: { geofence: { lat: 21.006, lng: 105.844, radius_m: 150 } } });
+      await page.getByRole("button", { name: "Giữ bán kính", exact: true }).click();
+      await expect.poll(() => api.st.cfg.attendance.geofence).toEqual({ lat: 21.006, lng: 105.844, radius_m: 200 });
+      expect(api.settings()[3]).toMatchObject({ version: 10, attendance: { geofence: { lat: 21.006, lng: 105.844, radius_m: 200 } } });
+      await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toHaveCount(0);
+    }
+    await today.click();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+  });
+}
 
 // --- Rời màn / đổi lớp khi còn thay đổi chưa ghi (S07-5) ---
 

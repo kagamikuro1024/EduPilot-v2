@@ -11,6 +11,7 @@ type Editor = SettingsEditor<CourseDetail, CoursePatch>;
 
 const vi4 = (n: number) => n.toFixed(4).replace(".", ",");
 const GEO_DENIED = "Chưa lấy được vị trí. Hãy cho phép trình duyệt dùng vị trí.";
+export const RADIUS_FIELD = "attendance.geofence.radius_m";
 
 // Hợp đồng thật: backend-go/api/openapi.yaml (`PUT /courses/{id}/settings {attendance}` thay TOÀN BỘ chính sách), nên mỗi dòng ghép trường của mình vào chính sách trong thân PUT.
 function put(p: CoursePatch, base: CourseDetail, change: Partial<Policy>) {
@@ -38,7 +39,10 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
   const geo = editor.value<Geofence | null>("attendance.geofence", server.geofence ?? null);
   const rotate = editor.value("attendance.rotate_seconds", String(server.rotate_seconds));
   const late = editor.value("attendance.late_after_min", String(server.late_after_min));
-  const radius = editor.value("attendance.geofence.radius_m", String(geo?.radius_m ?? ""));
+  const radius = editor.value(RADIUS_FIELD, String(geo?.radius_m ?? ""));
+  const radiusState = editor.state(RADIUS_FIELD);
+  const radiusBlocked = radiusState?.phase === "blocked";
+  const radiusLocked = !geo || !server.geofence;
   const cidrs = editor.value("attendance.campus_cidrs", (server.campus_cidrs ?? []).join("\n"));
   const bad = (name: string) => { const phase = editor.state(name)?.phase; return phase === "invalid" || phase === "reject"; };
   const unsaved = (name: string) => {
@@ -53,7 +57,10 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
     const t = v.trim();
     const n = /^\d+$/.test(t) ? Number(t) : NaN;
     if (!(n >= lo && n <= hi)) return editor.invalid(name, v, msg);
-    if (key === "radius_m") editor.edit(name, v, (p, b) => { const g = (p.attendance ?? b.attendance!).geofence; if (g) put(p, b, { geofence: { ...g, radius_m: n } }); }, 800);
+    if (key === "radius_m") editor.edit(name, v, (p, b) => {
+      const g = p.attendance?.geofence ?? b.attendance!.geofence!;
+      put(p, b, { geofence: { ...g, radius_m: n } });
+    }, 800);
     else editor.edit(name, v, (p, b) => put(p, b, { [key]: n }), 800);
   }
 
@@ -122,8 +129,17 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
               {(id, d) => <Switch id={id} aria-describedby={d} checked={Boolean(geo)} disabled={!canManage || locating || (Boolean(geo) && radiusPending)} onChange={(v) => (v ? locate() : editor.edit("attendance.geofence", null, (p, b) => put(p, b, { geofence: null })))} />}
             </Row>
             {(geo || radiusPending) && (
-              <Row editor={editor} name="attendance.geofence.radius_m" label="Bán kính (m)">
-                {(id, d) => <Input id={id} aria-describedby={d} invalid={bad("attendance.geofence.radius_m")} inputMode="numeric" value={radius} disabled={!canManage} onChange={(e) => setNum("attendance.geofence.radius_m", "radius_m", e.target.value, 20, 5000, "Bán kính là số nguyên từ 20 đến 5.000 mét.")} onBlur={() => editor.flushField("attendance.geofence.radius_m")} />}
+              <Row
+                editor={editor} name={RADIUS_FIELD} label="Bán kính (m)"
+                locked={canManage && geo && !server.geofence ? "Đang lưu vị trí." : undefined}
+                details={canManage && radiusBlocked && (
+                  <>
+                    {!radiusLocked && !radiusState.invalid && <Button size="sm" onClick={() => editor.retry(RADIUS_FIELD)}>Giữ bán kính</Button>}
+                    <Button size="sm" onClick={() => editor.discard(RADIUS_FIELD)}>Bỏ thay đổi</Button>
+                  </>
+                )}
+              >
+                {(id, d) => <Input id={id} aria-describedby={d} invalid={bad(RADIUS_FIELD) || radiusState?.invalid} inputMode="numeric" value={radius} disabled={!canManage || radiusLocked} onChange={(e) => setNum(RADIUS_FIELD, "radius_m", e.target.value, 20, 5000, "Bán kính là số nguyên từ 20 đến 5.000 mét.")} onBlur={() => editor.flushField(RADIUS_FIELD)} />}
               </Row>
             )}
             <Row editor={editor} name="attendance.campus_cidrs" label="Mạng trường">

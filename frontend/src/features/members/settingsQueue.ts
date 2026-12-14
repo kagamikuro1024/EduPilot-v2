@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ApiError, fieldErrors } from "@/shared/data";
 
-export type SettingMeta = { phase: "pending" | "saving" | "saved" | "invalid" | "error" | "reject" | "conflict" | "notice"; message?: string; invalid?: boolean; locked?: boolean };
+export type SettingMeta = { phase: "pending" | "saving" | "saved" | "invalid" | "error" | "reject" | "conflict" | "reload" | "blocked" | "notice"; message?: string; invalid?: boolean; locked?: boolean };
 export type SettingsEditor<S, B> = {
   server: S | undefined;
   value<T>(name: string, fallback: T): T;
@@ -53,6 +53,7 @@ type Options<S, B> = {
   onSaved(data: S): void;
   conflict?(error: ApiError): S | undefined;
   fields?(data: S): object;
+  blocked?(field: string, data: S): string | undefined;
 };
 
 function fieldValue(data: unknown, name: string): unknown {
@@ -66,6 +67,7 @@ function createQueue<S, B>(options: Options<S, B>) {
   const timers = new Map<string, ReturnType<typeof setTimeout>>();
   const listeners = new Set<() => void>();
   let running: Promise<void> | undefined;
+  let reloading: Promise<void> | undefined;
   let errorCount = 0;
   let revision = 0;
 
@@ -89,6 +91,16 @@ function createQueue<S, B>(options: Options<S, B>) {
   function sync(next: S | undefined) {
     if (next && next !== server && (!server || options.version(next) >= options.version(server))) {
       server = next;
+      if (options.blocked) {
+        for (const [field, row] of rows) {
+          if (row.phase === "saved" || row.phase === "notice" || row.phase === "blocked") continue;
+          const message = options.blocked(field, next);
+          if (message) {
+            cancelTimer(field);
+            rows.set(field, { ...row, phase: "blocked", message });
+          }
+        }
+      }
       publish();
     }
   }
@@ -107,19 +119,21 @@ function createQueue<S, B>(options: Options<S, B>) {
   function invalid<T>(field: string, value: T, message: string) {
     const prior = rows.get(field);
     revision++;
-    set(field, { base: prior?.base ?? server, value, phase: prior?.phase === "conflict" ? "conflict" : "invalid", invalid: true, message });
+    const phase = prior?.phase === "conflict" || prior?.phase === "reload" ? prior.phase : "invalid";
+    set(field, { base: prior?.base ?? server, value, phase, invalid: true, message });
   }
 
   function edit<T>(field: string, value: T, apply: (patch: B, base: S) => void, delay = 0) {
     const prior = rows.get(field);
     if (prior?.locked) return;
     revision++;
-    // Sửa tiếp không bỏ xung đột, kể cả sau một lần nhập sai rồi sửa lại.
-    if (prior?.phase === "conflict") {
+    // Sửa tiếp không bỏ xung đột hoặc lỗi nạp bản mới.
+    if (prior?.phase === "conflict" || prior?.phase === "reload") {
       set(field, { ...prior, value, apply, invalid: false, message: undefined });
       return;
     }
-    set(field, { base: prior?.base ?? server, value, apply, phase: "pending", ready: delay === 0 });
+    const base = prior?.phase === "blocked" ? server : prior?.base ?? server;
+    set(field, { base, value, apply, phase: "pending", ready: delay === 0 });
     if (delay) timers.set(field, setTimeout(() => flushField(field), delay));
     else void pump();
   }
@@ -133,9 +147,14 @@ function createQueue<S, B>(options: Options<S, B>) {
 
   function retry(field: string) {
     const row = rows.get(field);
-    if (!row?.apply || (row.phase !== "error" && row.phase !== "conflict")) return;
+    if (row?.phase === "reload") {
+      reloading ??= retryReload().finally(() => { reloading = undefined; });
+      return;
+    }
+    if (!row?.apply || (row.phase !== "error" && row.phase !== "conflict" && row.phase !== "blocked")) return;
+    if (row.phase === "blocked" && (row.invalid || !server || options.blocked?.(field, server))) return;
     revision++;
-    set(field, { ...row, base: row.phase === "conflict" ? server : row.base, phase: "pending", ready: true });
+    set(field, { ...row, base: row.phase === "error" ? row.base : server, phase: "pending", ready: true });
     void pump();
   }
 
@@ -147,11 +166,39 @@ function createQueue<S, B>(options: Options<S, B>) {
     void pump();
   }
 
-  const ready = (row: Change<S, B>): row is Change<S, B> & { base: S } => row.phase === "pending" && row.ready === true && row.base !== undefined && row.waitFor?.every((field) => {
+  const ready = (row: Change<S, B>): row is Change<S, B> & { base: S; apply: NonNullable<Change<S, B>["apply"]> } => row.phase === "pending" && row.ready === true && !!row.apply && row.base !== undefined && row.waitFor?.every((field) => {
     const blocker = rows.get(field);
     return !blocker || blocker.phase === "saved" || blocker.phase === "notice" || (blocker.phase === "pending" && blocker.ready);
   }) !== false;
   const dirty = () => !!running || Array.from(rows.values()).some(({ phase }) => phase !== "saved" && phase !== "notice");
+
+  function reconcileConflict(fresh: S, fields: ReadonlySet<string>) {
+    sync(fresh);
+    if (!server) return;
+    const now = options.fields?.(server) ?? server;
+    for (const [field, row] of rows) {
+      if (fields.has(field) || row.phase !== "pending" || !row.base) continue;
+      const old = options.fields?.(row.base) ?? row.base;
+      if (JSON.stringify(fieldValue(old, field)) === JSON.stringify(fieldValue(now, field))) rows.set(field, { ...row, base: server });
+    }
+  }
+
+  function finishReload(field: string, row: Change<S, B>) {
+    if (row.phase === "blocked") return;
+    rows.set(field, row.invalid
+      ? { ...row, phase: "invalid" }
+      : { phase: "notice", message: "Vừa có người đổi. Đã nạp lại giá trị mới." });
+  }
+
+  async function retryReload() {
+    const fresh = await options.reload();
+    if (!fresh) return;
+    const fields = new Set(Array.from(rows, ([field, row]) => row.phase === "reload" ? field : null).filter((field) => field !== null));
+    reconcileConflict(fresh, fields);
+    for (const field of fields) finishReload(field, rows.get(field)!);
+    publish();
+    void pump();
+  }
 
   async function writeBatch() {
     const base = Array.from(rows.values()).find(ready)?.base;
@@ -160,13 +207,18 @@ function createQueue<S, B>(options: Options<S, B>) {
     const patch = options.body(base);
     const sent = new Map<string, Change<S, B>>();
     for (const [field, row] of rows) {
-      if (!ready(row) || !row.apply || options.version(row.base) !== from) continue;
+      if (!ready(row) || options.version(row.base) !== from) continue;
+      const message = options.blocked?.(field, base);
+      if (message) {
+        rows.set(field, { ...row, phase: "blocked", message });
+        continue;
+      }
       row.apply(patch, base);
       sent.set(field, { ...row, phase: "saving", message: undefined });
     }
     for (const [field, row] of sent) rows.set(field, row);
-    if (!sent.size) return false;
     publish();
+    if (!sent.size) return true; // Lô này chỉ có hàng bị chặn; vẫn xử lý các base còn lại.
     try {
       const saved = await options.save(patch, base);
       const to = options.version(saved);
@@ -187,27 +239,21 @@ function createQueue<S, B>(options: Options<S, B>) {
       const fields = fieldErrors(error);
       const rejected = err?.status === 422 ? Array.from(sent.keys()).filter((field) => field in fields) : [];
       if (err?.status === 422 && rejected.length === 0) rejected.push(sent.keys().next().value!);
-      if (conflict || hasStudents) {
-        const current = err && (conflict ? options.conflict?.(err) : undefined);
-        const fresh = current ?? await options.reload();
-        sync(fresh);
-        if (conflict && fresh && server) {
-          // Chỉ lượt nạp có chủ đích sau 409 được ghép nháp chưa gửi, và chỉ nếu chính trường đó không đổi.
-          const now = options.fields?.(server) ?? server;
-          for (const [field, row] of rows) {
-            if (sent.has(field) || row.phase !== "pending" || !row.base) continue;
-            const old = options.fields?.(row.base) ?? row.base;
-            if (JSON.stringify(fieldValue(old, field)) === JSON.stringify(fieldValue(now, field))) rows.set(field, { ...row, base: server });
-          }
-        }
-      }
+      const fresh = conflict || hasStudents
+        ? (conflict ? options.conflict?.(err!) : undefined) ?? await options.reload()
+        : undefined;
+      // Chỉ lượt nạp sau 409 được ghép nháp chưa gửi, và chỉ khi chính trường đó không đổi.
+      if (conflict && fresh) reconcileConflict(fresh, new Set(sent.keys()));
+      else sync(fresh);
       for (const [field, row] of sent) {
         const latest = rows.get(field);
         if (!latest) continue;
         if (conflict) {
+          if (latest.phase === "blocked") continue;
           cancelTimer(field);
           if (options.conflict) rows.set(field, { ...latest, phase: "conflict" });
-          else if (latest.phase !== "invalid") rows.set(field, { phase: "notice", message: "Vừa có người đổi. Đã nạp lại giá trị mới." });
+          else if (fresh) finishReload(field, latest);
+          else rows.set(field, { ...latest, phase: "reload" });
         } else if (hasStudents && field === "allow_study_time_opt_out") {
           cancelTimer(field);
           rows.set(field, { phase: "notice", locked: true, message: "Lớp đã có sinh viên" });
@@ -243,9 +289,13 @@ function createQueue<S, B>(options: Options<S, B>) {
 
   function pump(): Promise<void> {
     if (running) return running;
-    if (!server || !Array.from(rows.values()).some(ready)) return Promise.resolve();
+    const canWrite = () => {
+      const drafts = Array.from(rows.values());
+      return drafts.some(ready) && !drafts.some(({ phase }) => phase === "reload");
+    };
+    if (!server || !canWrite()) return Promise.resolve();
     running = (async () => {
-      while (Array.from(rows.values()).some(ready) && await options.writes.run(writeBatch)) { /* lượt sau lấy bản mới trong khoá */ }
+      while (canWrite() && await options.writes.run(writeBatch)) { /* lượt sau lấy bản mới trong khoá */ }
     })().finally(() => { running = undefined; });
     return running;
   }
