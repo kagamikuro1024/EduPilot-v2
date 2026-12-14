@@ -235,6 +235,168 @@ test("attendance checkin: cửa sổ đã đóng — «Đã ghi a có mặt · b
   await expect.poll(() => calls.absent).toBe(1);
 });
 
+async function setPendingMark(page: Page, width: number, status: string) {
+  if (width < 720) {
+    const mobile = page.locator(`[data-part=att-row][data-student-id="${sid(1)}"]`);
+    await mobile.locator("[data-att-focus]").click();
+    await mobile.getByRole("radio", { name: status, exact: true }).click();
+  } else {
+    await row(page, 1).getByRole("radio", { name: `${status} — Sinh Viên 01`, exact: true }).check();
+  }
+}
+
+async function expectMark(page: Page, width: number, studentNo: number, status: string) {
+  if (width < 720) {
+    await expect(page.locator(`[data-part=att-row][data-student-id="${sid(studentNo)}"] [data-part=att-status]`)).toHaveText(status);
+  } else {
+    await expect(row(page, studentNo).getByRole("radio", { name: `${status} — Sinh Viên 0${studentNo}`, exact: true })).toBeChecked();
+  }
+}
+
+test("S05 ghép lưới @375: đánh vắng khi còn ô đang lưu, số và nút đúng ngay rồi chốt đủ", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const width = 375;
+  await page.setViewportSize({ width, height: 812 });
+  const ack = Promise.withResolvers<void>();
+  const sent: Array<{ complete: boolean; records: Array<{ student_id: string; status: string; version: number }> }> = [];
+  const initial = [mark(1, "PRESENT"), student(2), student(3)];
+  let bulk = false;
+  await setup(page, context, {
+    windows: [win({ closed_at: new Date(NOW - 1_000).toISOString() })],
+    grid: gridBody(2, initial),
+    put: async (r) => {
+      const body = r.request().postDataJSON();
+      sent.push(body);
+      if (!body.complete) await ack.promise;
+      return r.fulfill(json({ records: body.records.map((record: { version?: number }) => ({ ...record, version: (record.version ?? 0) + 1 })), done_at: body.complete ? new Date(NOW).toISOString() : null }));
+    },
+  });
+  await page.route(`${BASE}/sessions/${SESSION}/attendance`, (r) => r.request().method() === "GET"
+    ? r.fulfill(json(gridBody(2, bulk ? [initial[0], mark(2, "ABSENT"), mark(3, "ABSENT")] : initial))) : r.fallback());
+  await page.route(`${BASE}/sessions/${SESSION}/absent-unchecked`, (r) => {
+    bulk = true;
+    return r.fulfill(json({ marked: 2 }));
+  });
+  const save = page.locator("[data-part=att-save-bar]");
+  try {
+    await setPendingMark(page, width, "Muộn");
+    await expect.poll(() => sent.length).toBe(1);
+    await expect(save.getByRole("button", { name: "Lưu điểm danh · 1 có mặt · 0 vắng · 2 chưa", exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Đánh vắng 2 SV chưa điểm danh", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Đánh vắng", exact: true }).click();
+    await expectMark(page, width, 2, "Vắng");
+    await expectMark(page, width, 3, "Vắng");
+    await expectMark(page, width, 1, "Muộn");
+    await expect(page.locator("[data-part=window-summary]")).toHaveText("Đã ghi 0 có mặt · 1 muộn · 0 chưa điểm danh");
+    await expect(page.getByRole("button", { name: /^Đánh vắng \d/ })).toHaveCount(0);
+    await save.getByRole("button", { name: "Lưu điểm danh · 1 có mặt · 2 vắng", exact: true }).click();
+  } finally {
+    ack.resolve();
+  }
+  await expect(save.getByRole("status")).toHaveText(/^Đã lưu \d{2}:\d{2}$/);
+  expect(sent).toEqual([
+    { complete: false, records: [{ student_id: sid(1), status: "LATE", version: 1 }] },
+    { complete: true, records: [
+      { student_id: sid(1), status: "LATE", version: 2 },
+      { student_id: sid(2), status: "ABSENT", version: 1 },
+      { student_id: sid(3), status: "ABSENT", version: 1 },
+    ] },
+  ]);
+});
+
+for (const width of [375, 720, 1440]) {
+  test(`S05 ghép lưới @${width}: đóng vòng cập nhật em tự điểm danh dù giảng viên còn ô đang lưu`, async ({ page, context }, info) => {
+    desktopOnly(info);
+    await page.setViewportSize({ width, height: 900 });
+    const ack = Promise.withResolvers<void>();
+    const initial = [mark(1, "PRESENT"), student(2)];
+    const closed = win({ closed_at: new Date(NOW).toISOString() });
+    let finalized = false;
+    const sent: unknown[] = [];
+    await setup(page, context, { windows: [win()], rows: [crow(2)], grid: gridBody(2, initial), put: async (r) => {
+      const body = r.request().postDataJSON();
+      sent.push(body);
+      if (!body.complete) await ack.promise;
+      return r.fulfill(json({ records: body.records.map((record: { version: number }) => ({ ...record, version: record.version + 1 })), done_at: body.complete ? new Date(NOW).toISOString() : null }));
+    } });
+    await page.route(`${BASE}/sessions/${SESSION}/attendance`, (r) => r.request().method() === "GET"
+      ? r.fulfill(json(gridBody(2, finalized ? [initial[0], mark(2, "PRESENT")] : initial))) : r.fallback());
+    await page.route(`${BASE}/sessions/${SESSION}/checkin-windows`, (r) => r.fulfill(json({ items: [finalized ? closed : win()] })));
+    await page.route(`${BASE}/checkin-windows/${WID}/close`, (r) => {
+      finalized = true;
+      return r.fulfill(json({ window: closed, written: { present: 1, late: 0 }, unchecked: 0, skipped_existing: 1 }));
+    });
+    try {
+      await setPendingMark(page, width, "Vắng phép");
+      await expect.poll(() => sent.length).toBe(1);
+      await page.getByRole("button", { name: "Đóng", exact: true }).click();
+      await expect(page.locator("[data-part=window-summary]")).toHaveText("Đã ghi 1 có mặt · 0 muộn · 0 chưa điểm danh");
+      await expectMark(page, width, 2, "Có mặt");
+      await expectMark(page, width, 1, "Vắng phép");
+      await expect(page.getByRole("button", { name: /^Đánh vắng \d/ })).toHaveCount(0);
+    } finally {
+      ack.resolve();
+    }
+    const save = page.locator("[data-part=att-save-bar]");
+    await expect(save.getByRole("status")).toHaveText(/^Đã lưu \d{2}:\d{2}$/);
+    await save.getByRole("button", { name: /^Lưu điểm danh/ }).click();
+    await expect(save.getByRole("button", { name: /^Đã lưu/ })).toBeDisabled();
+    expect(sent).toEqual([
+      { complete: false, records: [{ student_id: sid(1), status: "EXCUSED", version: 1 }] },
+      { complete: true, records: [
+        { student_id: sid(1), status: "EXCUSED", version: 2 },
+        { student_id: sid(2), status: "PRESENT", version: 1 },
+      ] },
+    ]);
+  });
+}
+
+test("S05 ghép lưới: GET cũ về sau PUT vẫn nhận hàng mới nhưng không kéo lùi phiên bản đã lưu", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const ack = Promise.withResolvers<void>();
+  const staleGet = Promise.withResolvers<void>();
+  const getStarted = Promise.withResolvers<void>();
+  const initial = [mark(1, "PRESENT"), student(2)];
+  let bulk = false;
+  const sent: Array<{ records: Array<{ student_id: string; status: string; version: number }> }> = [];
+  await setup(page, context, { windows: [win({ closed_at: new Date(NOW - 1_000).toISOString() })], grid: gridBody(2, initial), put: async (r) => {
+    const body = r.request().postDataJSON();
+    sent.push(body);
+    if (sent.length === 1) await ack.promise;
+    return r.fulfill(json({ records: body.records.map((record: { version: number }) => ({ ...record, version: record.version + 1 })), done_at: null }));
+  } });
+  await page.route(`${BASE}/sessions/${SESSION}/attendance`, async (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    if (!bulk) return r.fulfill(json(gridBody(2, initial)));
+    getStarted.resolve();
+    await staleGet.promise;
+    return r.fulfill(json(gridBody(2, [initial[0], mark(2, "ABSENT")])));
+  });
+  await page.route(`${BASE}/sessions/${SESSION}/absent-unchecked`, (r) => {
+    bulk = true;
+    return r.fulfill(json({ marked: 1 }));
+  });
+  const one = row(page, 1);
+  try {
+    await one.getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true }).check();
+    await expect.poll(() => sent.length).toBe(1);
+    await page.getByRole("button", { name: "Đánh vắng 1 SV chưa điểm danh", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Đánh vắng", exact: true }).click();
+    await getStarted.promise;
+    ack.resolve();
+    await expect(page.locator("[data-part=att-save-state]")).toHaveText(/^Đã lưu \d{2}:\d{2}$/);
+    staleGet.resolve();
+    await expect(row(page, 2).getByRole("radio", { name: "Vắng — Sinh Viên 02", exact: true })).toBeChecked();
+    await expect(one.getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true })).toBeChecked();
+    await one.getByRole("radio", { name: "Vắng phép — Sinh Viên 01", exact: true }).check();
+    await expect.poll(() => sent.length).toBe(2);
+    expect(sent[1]).toEqual({ complete: false, records: [{ student_id: sid(1), status: "EXCUSED", version: 2 }] });
+  } finally {
+    ack.resolve();
+    staleGet.resolve();
+  }
+});
+
 test("attendance checkin: Lưu điểm danh bị 422 CHECKIN_UNRESOLVED → cảnh báo vàng đầu panel + nút đánh vắng; không gửi hàng ô trống; ô đã sửa còn nguyên", async ({ page, context }, info) => {
   desktopOnly(info);
   const list = [mark(1, "PRESENT"), ...students(30).slice(1).map((s, i) => student(i + 2))];

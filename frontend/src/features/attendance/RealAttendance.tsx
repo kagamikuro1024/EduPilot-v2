@@ -107,7 +107,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
       >
         {grid.data && checkinReady && (
           <Sheet
-            key={`${current.id}:${grid.dataUpdatedAt}:${selfCheckin && (windows.data?.length ?? 0) > 0}`}
+            key={`${userId}:${current.id}`}
             courseId={courseId}
             userId={userId}
             classCode={classCode}
@@ -124,7 +124,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
   );
 }
 
-/** Một buổi đã tải. `key` là mã buổi nên đổi buổi dựng lại hàng đợi riêng; phần đang chờ của buổi cũ vẫn được gửi (xem `useAttendance`). */
+/** Đổi người hoặc buổi dựng lại Sheet; tải lại lưới của cùng buổi giữ nguyên hàng đợi. */
 function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: Grid; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
   const qc = useQueryClient();
   const router = useRouter();

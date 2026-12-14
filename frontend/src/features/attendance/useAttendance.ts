@@ -22,6 +22,7 @@ type DraftState = {
   fatal: string | null;
   views: number;
   grid: Grid;
+  fallback: Status | null;
   dispose: (() => void) | null;
 };
 type Draft = {
@@ -38,8 +39,17 @@ function registryFor(client: QueryClient) {
   return registry;
 }
 
-function baseFrom(grid: Grid, fallback: Status | null): Base {
-  return Object.fromEntries(grid.students.map((s) => [s.id, { status: s.record?.status ?? fallback, version: s.record?.version ?? null }]));
+function baseFrom(grid: Grid, fallback: Status | null, previous?: Base, pending?: Dirty<Item>): Base {
+  const base: Base = {};
+  for (const { id, record } of grid.students) {
+    const old = previous?.[id];
+    if (old && (pending?.[id]?.kind === "mark" || (old.version !== null && old.version >= (record?.version ?? 0)))) {
+      base[id] = old;
+    } else {
+      base[id] = { status: record?.status ?? fallback, version: record?.version ?? null };
+    }
+  }
+  return base;
 }
 
 function restoredConflicts(grid: Grid, pending: Dirty<Item>): Conflict[] {
@@ -119,6 +129,7 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       fatal: null,
       views: 0,
       grid,
+      fallback,
       dispose: null,
     };
     return { queue, read: () => state, write: (change) => change(state) };
@@ -185,16 +196,20 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       }
       const newer = queue.pending();
       draft.write((state) => {
-        for (const r of res.data.records) state.base[r.student_id] = { status: r.status, version: r.version };
+        for (const { student_id: id, status, version } of res.data.records) {
+          if ((state.base[id]?.version ?? 0) <= version) state.base[id] = { status, version };
+        }
         if (complete) {
-          state.doneAt = res.data.done_at;
+          state.doneAt = res.data.done_at ?? state.doneAt;
           state.changedSinceDone = Object.entries(newer).some(([id, item]) => item.kind === "mark" && marks.get(id) !== item);
         }
         state.fatal = null;
       });
       for (const { student_id: id, version } of res.data.records) {
         const next = newer[id];
-        if (next?.kind === "mark" && next !== marks.get(id)) queue.replacePending(id, { ...next, version });
+        if (next?.kind === "mark" && next !== marks.get(id) && (next.version ?? 0) < version) {
+          queue.replacePending(id, { ...next, version });
+        }
       }
       if (complete) void qc.invalidateQueries({ queryKey: sessionsKey(course) });
       return { ok: true };
@@ -221,14 +236,23 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
   useEffect(() => {
     draft.write((state) => {
       state.views++;
-      if (state.grid !== grid && queue.state.status === "stopped") {
+      if (state.grid === grid && state.fallback === fallback) return;
+      const pending = queue.pending();
+      if (queue.state.status === "stopped") {
         const conflicts = new Map(state.conflicts.map((c) => [c.student_id, c]));
-        for (const c of restoredConflicts(grid, queue.pending())) conflicts.set(c.student_id, c);
+        for (const conflict of restoredConflicts(grid, pending)) {
+          const id = conflict.student_id;
+          if ((conflicts.get(id)?.current.version ?? state.base[id]?.version ?? 0) <= conflict.current.version) {
+            conflicts.set(id, conflict);
+          }
+        }
         state.conflicts = [...conflicts.values()];
-        state.base = baseFrom(grid, fallback);
-        state.doneAt = grid.session.attendance_done_at;
       }
+      // Lưới tải lại khi đóng vòng/đánh vắng có thể về trước hoặc sau PUT. Giữ bản mới hơn và ô còn chờ.
+      state.base = baseFrom(grid, fallback, state.base, pending);
+      state.doneAt = grid.session.attendance_done_at ?? state.doneAt; // máy chủ đặt một lần; GET cũ có thể chưa thấy
       state.grid = grid;
+      state.fallback = fallback;
     });
     const unsubscribeView = queue.subscribe(setQState);
     if (!draft.read().dispose) {
