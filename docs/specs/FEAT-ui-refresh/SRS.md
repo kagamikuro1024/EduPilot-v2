@@ -740,6 +740,8 @@ Không cho đổi vị trí khi nháp bán kính còn chờ ghi, kể cả chưa
 
 ACK muộn không mở lối giữ nếu GET mới hơn đã đổi cặp. Chỉ khi người dùng chọn «Giữ bán kính» mới dùng cặp vừa xác nhận cho lần lưu nháp; không tự gửi khi ACK vị trí về. «Bỏ thay đổi» dùng được ngay và chỉ bỏ nháp bán kính; phản hồi muộn không được khôi phục nháp. Khi đang lấy/đổi vị trí cả ngoài luồng nháp bị chặn, vẫn khóa ô bán kính đến ACK.
 
+Khi không còn nháp, cặp tọa độ hiện hành hợp lệ và không còn lượt lấy/lưu vị trí đang chờ hay lỗi cần xử lý, cho nhập bán kính mới theo cặp hiện hành. Áp dụng cả sau «Bỏ thay đổi» và khi không có nháp từ đầu. Cặp mới từ GET không phải ACK của lượt chọn, không mở «Giữ bán kính», không hồi hay gửi nháp cũ. Một ACK muộn không được giữ ô khóa khi đã về trạng thái sạch, cũng không được thay cặp mới hơn đã biết.
+
 Giữ: tooltip của «Cần giảng viên duyệt» (nói hệ quả), câu «Lớp này kiểm tra vị trí khi điểm danh.» (thông báo theo luật), hộp xác nhận tạo lại mã, «Dùng lại nội dung từ lớp khác».
 
 ### 6.6 PR-08: Nhật ký
