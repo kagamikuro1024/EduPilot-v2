@@ -7,6 +7,7 @@ const rl1 = {
   stage: 'initial_switch', session: 0,
   get: 0, put: 0, requestFailed: 0, put200: 0, put409: 0, httpOther: 0,
   taPutStatus: 0, heldStatus: 0, loginStatus: 0, windowStatus: 0, policyGet: 0, windowGet: 0, pollGet: 0, sameKey: 0, extraPut: 0,
+  heldPutFailed: 0, heldPutClockMs: 0, heldPutWallMs: 0,
   flightBefore: 'unseen', flightOnline: 'unseen', flightEdit: 'unseen', sent: 'unseen',
 };
 
@@ -63,7 +64,7 @@ async function putMark(api: APIRequestContext, token: string, n: number, records
 }
 const course = `/api/v1/courses/${courseId}`;
 const windowBase = (n: number) => `${course}/sessions/${sessionIdFor(n)}/checkin-windows`;
-const rotateSeconds = 60;
+const rotateSeconds = 5;
 async function windowAPI(api: APIRequestContext, token: string, method: string, path: string, expected: number, data?: object) {
   const r = await api.fetch(path, { method, data, maxRedirects: 0, maxRetries: 0,
     headers: { Authorization: `Bearer ${token}`, Origin: origin, 'Idempotency-Key': randomUUID() } });
@@ -157,8 +158,10 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
     if (method === 'GET') rl1.get++;
     else if (method === 'PUT') rl1.put++;
   });
+  let conflictPut: Request | undefined;
   page.on('requestfailed', (r) => {
     if (['GET', 'PUT'].includes(gridRequest(r))) rl1.requestFailed++;
+    if (r === conflictPut) rl1.heldPutFailed++;
   });
   page.on('response', (r) => {
     const method = gridRequest(r.request());
@@ -174,15 +177,18 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
   const gv = await login(page.request, 'gv', observeLogin);
   rl1.stage = 'window_policy';
   const detail = await (await windowAPI(request, gv, 'GET', course, 200)).json();
-  await windowAPI(request, gv, 'PUT', `${course}/settings`, 200, {
+  const configured = await windowAPI(request, gv, 'PUT', `${course}/settings`, 200, {
     version: detail.settings.version, attendance: { self_checkin: true, rotate_seconds: rotateSeconds, late_after_min: 15 },
   });
+  expect((await configured.json()).attendance).toMatchObject({ self_checkin: true, rotate_seconds: rotateSeconds });
   rl1.stage = 'clock';
   await page.clock.install();
   for (const n of [1, 2]) {
     rl1.session = n;
     rl1.heldStatus = rl1.taPutStatus = rl1.windowStatus = rl1.pollGet = rl1.sameKey = rl1.extraPut = 0;
     rl1.policyGet = rl1.windowGet = 0;
+    rl1.heldPutFailed = rl1.heldPutClockMs = rl1.heldPutWallMs = 0;
+    conflictPut = undefined;
     rl1.flightBefore = rl1.flightOnline = rl1.flightEdit = rl1.sent = 'unseen';
     rl1.stage = 'switch_from';
     await switchFE(cell.from);
@@ -281,15 +287,29 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
     expect(writes).toHaveLength(0);
     expect(flightLabel(await flight(page, n))).toBe('absent');
     rl1.stage = 'await_put';
-    const gate = await intercept(page, path, 'PUT', () => true, true);
+    let putWallStart = 0;
+    let putClockStart!: Promise<number>;
+    const gate = await intercept(page, path, 'PUT', async r => {
+      if (!conflictPut) {
+        conflictPut = r;
+        putWallStart = performance.now();
+        putClockStart = page.evaluate(() => performance.now());
+      }
+      await putClockStart;
+      return true;
+    }, true);
     await offline(page, false);
     await page.clock.fastForward(2100);
     const pending = await gate.pending;
+    expect(pending.request()).toBe(conflictPut);
     rl1.stage = 'put_payload';
     const payload = pending.request().postDataJSON();
     rl1.sent = flightShape(payload);
-    const sentKey = (await flight(page, n))?.key;
+    const originalFlight = await flight(page, n);
+    const sentKey = originalFlight?.key;
     if (sentKey) rl1.sameKey = Number(pending.request().headers()['idempotency-key'] === sentKey) + 1;
+    expect(rl1.sameKey).toBe(2);
+    expect(originalFlight?.body).toEqual(payload);
     expect(payload).toEqual({ complete: false, records: expect.arrayContaining([putBody(3, 'EXCUSED', 1), putBody(4, 'LATE', 1)]) });
     expect(payload.records).toHaveLength(2);
     rl1.stage = 'ta_update';
@@ -315,7 +335,17 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
     expect(conflict.status()).toBe(409);
     expect((await conflict.json()).code).toBe('VERSION_CONFLICT');
     rl1.stage = 'deliver_conflict';
-    await pending.fulfill({ response: conflict });
+    expect(await flight(page, n)).toEqual(originalFlight);
+    rl1.heldPutClockMs = Math.round(await page.evaluate(() => performance.now()) - await putClockStart);
+    rl1.heldPutWallMs = Math.round(performance.now() - putWallStart);
+    expect(rl1.heldPutFailed).toBe(0);
+    const [delivered] = await Promise.all([
+      page.waitForResponse(r => r.request() === conflictPut, { timeout: 8000 }),
+      pending.fulfill({ response: conflict }),
+    ]);
+    expect(delivered.status()).toBe(409);
+    expect(await delivered.finished()).toBeNull();
+    expect(rl1.heldPutFailed).toBe(0);
     await gate.off();
     if (n === 2) {
       rl1.stage = 'conflict_before_refresh';
@@ -347,6 +377,8 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
   // also safe; either way the next edit has to use v2, not the captured snapshot.
   const n = 3;
   rl1.session = n;
+  conflictPut = undefined;
+  rl1.heldPutFailed = rl1.heldPutClockMs = rl1.heldPutWallMs = 0;
   rl1.heldStatus = rl1.taPutStatus = rl1.windowStatus = rl1.pollGet = 0;
   rl1.flightBefore = rl1.flightOnline = rl1.flightEdit = rl1.sent = 'unseen';
   rl1.sameKey = rl1.extraPut = 0;

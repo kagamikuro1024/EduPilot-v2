@@ -51,6 +51,7 @@ function rl1Line(row) {
     `${fields(row, ['get', 'put', 'requestFailed', 'put200', 'put409', 'httpOther', 'pollGet', 'extraPut'])} ` +
     `ta_status=${httpStatus('taPutStatus')} held_status=${httpStatus('heldStatus')} login_status=${httpStatus('loginStatus')} window_status=${httpStatus('windowStatus')} ` +
     `policy_get=${httpStatus('policyGet')} window_get=${httpStatus('windowGet')} ` +
+    `held_put_failed=${count(row.heldPutFailed)} held_put_clock_ms=${count(row.heldPutClockMs, 180000)} held_put_wall_ms=${count(row.heldPutWallMs, 180000)} ` +
     `${flightFields} sameKey=${count(row.sameKey, 2)} mail=${mail} ${fields(row.mailbox, ['request', 'published', 'ack'])}`;
 }
 try {
