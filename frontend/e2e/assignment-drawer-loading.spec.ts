@@ -102,6 +102,70 @@ for (const [width, action] of [[390, "Xoá"], [1440, "Công bố bài"]] as cons
   });
 }
 
+test("P-11-330: ACK trễ chỉ chốt chữ A, giữ chữ B và version gốc sau GET lỗi/Thử lại", async ({ page, context }) => {
+  await asDemo(context, "teacher");
+  const hold = Promise.withResolvers<void>();
+  let reads = 0;
+  let server = draftAssignment({ version: 7 });
+  const api = await assignmentsApi(page, { h: {
+    "GET assignments/:id": (r) => r.fulfill(++reads === 2 ? failed : j(server)),
+    "PUT assignments/:id": async (r) => {
+      const input = r.request().postDataJSON();
+      await hold.promise;
+      server = { ...server, ...input, version: server.version + 1 };
+      return r.fulfill(j(server));
+    },
+  } });
+  await page.goto(PATH);
+  const description = dialog(page).getByLabel("Mô tả");
+  await description.fill("Bản A đã gửi.");
+  await dialog(page).getByRole("button", { name: "Lưu", exact: true }).click();
+  await expect.poll(() => api.puts().length).toBe(1);
+  expect(JSON.parse(api.puts()[0].body)).toMatchObject({ description: "Bản A đã gửi.", version: 7 });
+  const mine = "Bản B gõ thêm khi A đang được lưu.";
+  await description.fill(mine);
+  await page.evaluate(() => {
+    for (const value of ["hidden", "visible"]) {
+      Object.defineProperty(document, "visibilityState", { configurable: true, value });
+      document.dispatchEvent(new Event("visibilitychange", { bubbles: true }));
+    }
+  });
+  await expect(dialog(page).getByRole("alert")).toBeVisible();
+  await blocked(page);
+  await dialog(page).getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(description).toHaveValue(mine);
+  hold.resolve();
+  await expect(dialog(page).getByRole("button", { name: "Giữ của tôi" })).toBeVisible();
+  await expect(description).toHaveValue(mine);
+  await expect.poll(() => page.evaluate((key) => {
+    const storageKey = Object.keys(localStorage).find(k => k.endsWith(key));
+    return storageKey ? JSON.parse(JSON.parse(localStorage.getItem(storageKey)!).text) : null;
+  }, `assignment:${COURSE}:${A2}`)).toMatchObject({ description: mine, baseVersion: 7 });
+  expect(api.puts()).toHaveLength(1);
+  await page.reload();
+  await expect(description).toHaveValue(mine);
+  await expect(dialog(page).getByRole("button", { name: "Giữ của tôi" })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Giữ của tôi" }).click();
+  await expect.poll(() => api.puts().length).toBe(2);
+  expect(JSON.parse(api.puts()[1].body)).toMatchObject({ description: mine, version: 8 });
+});
+
+test("P-11-330: mở nháp phẳng của FE trước, chưa biết version thì không tự ghi đè", async ({ page, context }) => {
+  await asDemo(context, "teacher");
+  const base = draftAssignment();
+  const legacy = { title: base.title, description: "Nháp từ FE trước.", code: base.submission_code, due: "2026-12-01T14:00",
+    max: "10", allowLate: false, penalty: "0", lateDays: "1", appeal: "7", channels: ["IN_APP"],
+    teamsClass: "", teamsAssignment: "", answer: "", rubric: [] };
+  const draftKey = `ep:draft:00000000-0000-7000-8000-0000000000a0:assignment:${COURSE}:${A2}`;
+  await page.addInitScript(([key, value]) => localStorage.setItem(key, value), [draftKey, JSON.stringify({ v: 1, text: JSON.stringify(legacy), savedAt: Date.now() })]);
+  const api = await assignmentsApi(page);
+  await page.goto(PATH);
+  await expect(dialog(page).getByLabel("Mô tả")).toHaveValue(legacy.description);
+  await expect(dialog(page).getByRole("button", { name: "Lưu", exact: true })).toBeDisabled();
+  await expect(dialog(page).getByRole("button", { name: "Giữ của tôi" })).toBeVisible();
+  expect(api.puts()).toEqual([]);
+});
+
 test("P-11-330: đổi lớp không dùng dữ liệu hoặc nháp của lớp trước cho cùng khóa bài", async ({ page, context }) => {
   await asDemo(context, "teacher");
   const hold = Promise.withResolvers<void>();

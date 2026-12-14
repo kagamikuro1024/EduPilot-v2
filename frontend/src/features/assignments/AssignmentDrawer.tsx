@@ -22,14 +22,13 @@ type Form = {
   allowLate: boolean; penalty: string; lateDays: string; appeal: string;
   channels: Channel[]; teamsClass: string; teamsAssignment: string; answer: string; rubric: Row[];
 };
-type Draft = { form: Form; version: number | null };
+// Giữ Form phẳng để bản frontend trước đọc và tiếp tục sửa được chữ đã lưu.
+type Draft = Form & { baseVersion?: number };
 
 function readDraft(value: string): Draft | null {
   if (!value) return null;
   try {
-    const parsed = JSON.parse(value) as Draft | Form;
-    // Nháp cũ không có version: giữ chữ nhưng phải chọn cách xử lý xung đột trước khi lưu.
-    return "form" in parsed ? parsed : { form: parsed, version: null };
+    return JSON.parse(value) as Draft;
   } catch {
     return null;
   }
@@ -138,8 +137,8 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   const confirm = ready && confirmation?.readAt === q.dataUpdatedAt ? confirmation.kind : null;
   if (confirmation && !confirm) setConfirm(null);
 
-  const f = saved?.form ?? (detail ? fromDetail(detail) : blank());
-  const version = saved ? saved.version : (detail?.version ?? null);
+  const f = saved ?? (detail ? fromDetail(detail) : blank());
+  const version = saved ? (saved.baseVersion ?? null) : (detail?.version ?? null);
   const conflict = detail && (rejected || (saved && version !== detail.version))
     ? (rejected && rejected.version > detail.version ? rejected : detail)
     : null;
@@ -154,8 +153,8 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   const answerOk = f.answer.trim().length >= MIN_ANSWER;
 
   function patch(next: Partial<Form>) {
-    const previous = latestEdit.current ?? { form: f, version };
-    latestEdit.current = { form: { ...previous.form, ...next }, version: previous.version };
+    const previous = latestEdit.current ?? f;
+    latestEdit.current = { ...previous, ...next, baseVersion: version ?? undefined };
     setTouched(true);
     draft.setValue(JSON.stringify(latestEdit.current));
   }
@@ -210,6 +209,7 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   function save(overwrite?: number) {
     const expected = overwrite ?? version;
     if (busy.current || (!creating && (!teacher || expected === null || (conflict && overwrite === undefined)))) return;
+    const sent = latestEdit.current;
     stage.current = null;
     void run(async () => {
       const body = bodyOf(f);
@@ -232,6 +232,12 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
         cur = await putRubric(courseId, id, cur.version, rubricOf(f));
       }
       if (!active.current) return;
+      if (latestEdit.current !== sent) {
+        // ACK chỉ thuộc chữ đã gửi. Nháp mới giữ version đã đọc khi người dùng bắt đầu sửa.
+        setRejected(cur);
+        void qc.invalidateQueries({ queryKey: assignmentsKey(courseId), exact: true });
+        return;
+      }
       clearDraft();
       onSaved(cur);
     });
