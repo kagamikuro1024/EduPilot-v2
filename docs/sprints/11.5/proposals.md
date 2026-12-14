@@ -424,6 +424,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-333 | CI `49332107689`: `panels.spec.ts:764` đòi Panel khi Hôm nay ADMIN rỗng; `qc-uiux91-w3.spec.ts:347` còn tìm «Mở». | Chỉ ADMIN tại `/` sau GET 200 rỗng và hiện đúng heading «Không có việc cần xử lý hôm nay» mới có 0 Panel việc. Thêm đối chứng có việc: ≥ 1 Panel. Giữ mọi phép đo khác. Với Red Thread, giữ A1 `AI_PENDING`, tìm đúng một liên kết «Xem» trong hàng A1, có `href` `/inbox?x=a1`; bấm và kiểm đúng đích. `reduce=false`: Red Thread phải xuất hiện và < 300 ms; `reduce=true`: giữ ≤ 1 ms. | §7.5, phiếu PR-09. QC sửa `qc-*`. `qc-uiux91-w3.spec.ts:177` là lỗi sản phẩm, không đổi neo ≤ 320 px. P-11-314 giữ nguyên. | **CHẤP NHẬN** |
 
+## P-11-334 — PR-10b: giữ ca menu một hàng P-11-233
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-334 | `table-menu.spec.ts:7,30` còn đòi hai mục ở Tài liệu sau S10-16. | Chỉ đổi mảng kỳ vọng của `/documents`, vai GV, fixture `READY` `true/true`: đúng thứ tự «Đổi loại», «Ngừng dùng cho Trợ lý AI», «Ẩn với sinh viên», «Lập chỉ mục lại», «Xoá». Giữ so khớp chính xác, các ca ADMIN, Home/End, resize, Esc, focus, scroll và xác nhận Xoá. | PR-10b, S10-16, §7.5 và phiếu 10b. Không đổi fixture hay hành vi P-11-233. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
