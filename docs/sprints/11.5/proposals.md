@@ -256,3 +256,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-295 | Ngoài `practice.spec.ts` và `practice-flow.spec.ts`, còn năm locator ghim «Bắt đầu thi thử»: `practice-mock-reload.spec.ts:15,47`, `practice.real.spec.ts:92`, `qc-s10-real.spec.ts:62` và `quiz-integrity.spec.ts:35`. | Chỉ đổi locator nút ở tab «Thi thử» thành «Bắt đầu» (khớp chính xác) theo S06-7. Giữ nguyên mọi kiểm mất mạng, tải lại, đáp án, quyền và E2E thật. | PR-06, S06-7, SRS §7.5. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-14 — Kiểm menu Quyết định nhanh
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-296 | `settings-llm.spec.ts:31–41` còn đòi «Theo lớp», «Cài đặt nâng cao» của cổng hiện sẵn như nút, trái S14-3. | Chỉ đổi thao tác của cổng: mở «⋯» đúng dòng, kiểm hai mục hiện trong menu và không đỏ. Giữ trần ≤ 1 nút chữ đỏ khi mới mở trang, «Đổi hạn mức» `ghost`, «Cài đặt nâng cao» của tác vụ `ghost`. | PR-14, S14-3, SRS §7.5. Không đổi `decision-settings.spec.ts:168`: đó là nút nâng cao trong biểu mẫu nhà cung cấp Jev mở qua «Sửa». | **CHẤP NHẬN** 14/12/2026 |
