@@ -1,10 +1,10 @@
 "use client";
 
 import { useMemo } from "react";
-import { ApiErrorNotice } from "@/shared/data";
 import { withCourse } from "@/shared/lib/courseHref";
 import { CourseGate } from "@/shared/session/CourseGate";
-import { ActionList, ActionRow, ButtonLink, EmptyState, Page, PageHeader, Section } from "@/shared/ui";
+import { useSession } from "@/shared/session/session";
+import { ActionList, ActionRow, Button, ButtonLink, EmptyState, Page, PageHeader, PageState, Section } from "@/shared/ui";
 import { formatFull, formatWhen } from "@/shared/lib/datetime";
 import { useDeadlineClock } from "@/shared/lib/useDeadlineClock";
 import s from "./StudentAssignment.module.css";
@@ -33,14 +33,15 @@ const GROUPS: Array<{ title: string; part: string; of: (a: StudentListItem) => b
 
 /** `/assignments` của sinh viên (P-11-14, US-P7-03 AC11): ba nhóm, mỗi nhóm một Panel; dữ liệu của `GET …/assignments` (đã công bố, không rubric / đáp án). */
 export function StudentAssignmentList() {
+  const { realCourses } = useSession();
   return (
     <CourseGate title="Bài tập" kind="work" demo={null}>
-      {(courseId) => <List courseId={courseId} />}
+      {(courseId) => <List courseId={courseId} active={realCourses?.find((c) => c.id === courseId)?.status === "ACTIVE"} />}
     </CourseGate>
   );
 }
 
-function List({ courseId }: { courseId: string }) {
+function List({ courseId, active }: { courseId: string; active: boolean }) {
   const q = useMyAssignments(courseId, false);
   const groups = useMemo(() => GROUPS.map((g) => ({
     ...g, rows: q.items.filter(g.of).map((a) => ({ a, due: Date.parse(a.due_at) })).sort((x, y) => x.due - y.due),
@@ -49,18 +50,17 @@ function List({ courseId }: { courseId: string }) {
   const deadlines = useMemo(() => todo.map((x) => x.due), [todo]);
   const now = useDeadlineClock(deadlines);
   const today = new Date(now);
-  const next = todo.find((x) => x.due >= now)?.a.id;
+  const next = active ? todo.find((x) => x.due >= now)?.a.id : undefined;
   return (
     <Page kind="work">
       <PageHeader title="Bài tập" />
-      {q.isPending ? (
-        <Section title="Cần nộp" part="assignments-loading"><ActionList label="Bài tập" loading={3} /></Section>
-      ) : q.isError ? (
-        <ApiErrorNotice error={q.error} onRetry={() => void q.refetch()} />
-      ) : q.items.length === 0 ? (
-        <EmptyState title="Chưa có bài tập" />
-      ) : (
-        groups.map((g) => {
+      <PageState
+        query={q}
+        loading={<Section title="Cần nộp" part="assignments-loading"><ActionList label="Bài tập" loading={3} /></Section>}
+        isEmpty={() => q.items.length === 0}
+        empty={<EmptyState title="Chưa có bài tập" />}
+      >
+        {groups.map((g) => {
           if (g.rows.length === 0) return null;
           return (
             <Section key={g.part} title={g.title} part={`assignments-${g.part}`}>
@@ -85,8 +85,16 @@ function List({ courseId }: { courseId: string }) {
               </ActionList>
             </Section>
           );
-        })
-      )}
+        })}
+        {q.hasNextPage && (
+          <div className={s.more} data-part="load-more">
+            {q.isFetchNextPageError && <span role="alert">Chưa tải được</span>}
+            <Button variant="secondary" loading={q.isFetchingNextPage} onClick={() => void q.fetchNextPage({ cancelRefetch: false })}>
+              {q.isFetchNextPageError ? "Thử lại" : "Tải thêm"}
+            </Button>
+          </div>
+        )}
+      </PageState>
     </Page>
   );
 }

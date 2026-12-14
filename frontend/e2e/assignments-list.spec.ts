@@ -187,6 +187,109 @@ test("Bài tập: chọn lớp A → B, tải lại vẫn chỉ thấy bài củ
   expect(calls).toEqual([classB]);
 });
 
+test("S11-1: cùng sinh viên, lớp lưu trữ còn hạn chỉ có link; lớp hoạt động có một CTA", async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === "mobile" ? 375 : 1440, height: 900 });
+  await page.clock.setFixedTime(new Date("2026-11-01T07:00:00Z"));
+  await asJwt(page, "STUDENT", { expIn: 366 * 86400 });
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill(j({
+    items: [myClasses[0], { ...myClasses[1], course: { ...myClasses[1].course, status: "ARCHIVED" } }],
+    next_cursor: null,
+  })));
+  const calls: string[] = [];
+  await page.route("**/api/v1/courses/*/assignments**", (r) => {
+    const classId = new URL(r.request().url()).pathname.split("/")[4];
+    calls.push(classId);
+    const item = scopedAssignments.get(classId);
+    return r.fulfill(item ? j({ items: [{ ...item, due_at: "2026-11-20T07:00:00Z" }], next_cursor: null }) : e(404, "NOT_FOUND"));
+  });
+  const main = page.getByRole("main");
+  const cta = main.getByRole("link", { name: "Nộp bài", exact: true });
+  await page.goto(`/assignments?course=${classB}`);
+  await expect(main.getByRole("link", { name: "Bài chỉ có ở lớp B" })).toHaveAttribute("href", `/assignments/${A2}?course=${classB}`);
+  await expect(main.getByText("Chưa nộp")).toBeVisible();
+  await expect(cta).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Bài chỉ có ở lớp A" })).toHaveCount(0);
+  expect(calls).toEqual([classB]);
+
+  await page.getByRole("button", { name: /^Chọn lớp, đang xem KC107/ }).click();
+  await page.getByRole("menuitem", { name: /Lớp A thật/ }).click();
+  await expect(main.getByRole("link", { name: "Bài chỉ có ở lớp A" })).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  await expect(cta).toHaveCount(1);
+  await expect(cta).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  await expect(main.getByRole("link", { name: "Bài chỉ có ở lớp B" })).toHaveCount(0);
+  expect(calls).toEqual([classB, COURSE]);
+});
+
+for (const withFirst of [true, false]) test(`P-11-342: tải theo cursor, ${withFirst ? "đổi CTA sang hạn gần hơn ở trang 2 sau khi thử lại" : "chỉ trang 2 có bài hợp lệ"}`, async ({ page, context }) => {
+  await page.clock.install({ time: new Date("2026-11-20T06:58:00Z") });
+  await asDemo(context, "student", { expIn: 366 * 86400 });
+  const first = studentItem({ id: A1, title: "Bài hạn sau ở trang đầu", due_at: "2026-11-20T07:01:00Z" });
+  const nearest = studentItem({ id: A2, title: "Bài hạn sớm ở trang hai", due_at: "2026-11-20T07:00:00Z" });
+  const done = Array.from({ length: 50 - Number(withFirst) }, (_, i) => studentItem({
+    id: `00000000-0000-7000-8000-${String(i + 1).padStart(12, "0")}`,
+    title: `Bài đã chấm ${i + 1}`,
+    my: { state: "GRADED", late_days: 0, submitted_at: "2026-11-19T00:00:00Z" },
+  }));
+  const items = withFirst ? [first, ...done] : done;
+  const cursor = "trang+2/opaque";
+  const held = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  const calls: Array<[string | null, string | null]> = [];
+  await studentApi(page, { items: [] });
+  await page.route(`**/api/v1/courses/${COURSE}/assignments?**`, async (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    const at = q.get("cursor");
+    calls.push([at, q.get("limit")]);
+    if (at === null) return r.fulfill(j({ items, next_cursor: cursor }));
+    if (at !== cursor) return r.fulfill(e(422, "INVALID_CURSOR"));
+    if (withFirst && calls.length === 2) {
+      requested.resolve();
+      await held.promise;
+      return r.fulfill(e(500, "INTERNAL"));
+    }
+    return r.fulfill(j({ items: [done.at(-1), nearest], next_cursor: null }));
+  });
+  await page.goto("/assignments");
+  const main = page.getByRole("main");
+  const cta = main.getByRole("link", { name: "Nộp bài", exact: true });
+  const rows = main.locator("[data-part=assignment-row]");
+  const more = main.getByRole("button", { name: "Tải thêm", exact: true });
+  await expect(rows).toHaveCount(50);
+  await expect(cta).toHaveCount(Number(withFirst));
+  if (withFirst) await expect(cta).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  await expect(more).toHaveAttribute("data-variant", "secondary");
+  expect(calls).toEqual([[null, "50"]]);
+
+  await more.click();
+  if (withFirst) {
+    await requested.promise;
+    try { await expect(more).toBeDisabled(); }
+    finally { held.resolve(); }
+    await expect(main.getByRole("alert")).toHaveText("Chưa tải được");
+    await expect(rows).toHaveCount(50);
+    await expect(cta).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+    await main.getByRole("button", { name: "Thử lại", exact: true }).click();
+  }
+  await expect(rows).toHaveCount(51);
+  await expect(main.getByRole("link", { name: done.at(-1)!.title, exact: true })).toHaveCount(1);
+  await expect(cta).toHaveCount(1);
+  await expect(cta).toHaveAttribute("href", `/assignments/${A2}?course=${COURSE}`);
+  await expect(more).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Thử lại", exact: true })).toHaveCount(0);
+
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+  await page.clock.fastForward(Date.parse(nearest.due_at) - await page.evaluate(() => Date.now()));
+  await expect(cta).toHaveAttribute("href", `/assignments/${A2}?course=${COURSE}`);
+  await page.clock.runFor(1);
+  await expect(cta).toHaveCount(Number(withFirst));
+  if (withFirst) await expect(cta).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  await page.clock.setSystemTime(new Date(Date.parse(first.due_at) + 1));
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(cta).toHaveCount(0);
+  await expect(main.getByRole("link", { name: nearest.title, exact: true })).toHaveAttribute("href", `/assignments/${A2}?course=${COURSE}`);
+  expect(calls).toEqual(withFirst ? [[null, "50"], [cursor, "50"], [cursor, "50"]] : [[null, "50"], [cursor, "50"]]);
+});
+
 test("L28: mở thẳng /assignments khi chưa có lớp, không đọc bài lớp", async ({ page }, info) => {
   await page.setViewportSize({ width: info.project.name === "mobile" ? 375 : 1440, height: 900 });
   await asJwt(page, "STUDENT");

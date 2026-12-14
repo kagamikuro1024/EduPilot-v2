@@ -9,6 +9,7 @@
 .prompt { max-width: 72ch; font-size: var(--ep-text-item); }
 .overdue { color: var(--ep-red); }
 .chevron { color: var(--ep-ink-3); font-size: var(--ep-text-item); }
+.more { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ep-space-2); padding-block-start: var(--ep-space-3); }
 .picker { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .pick { font-size: var(--ep-text-label); color: var(--ep-ink-2); overflow-wrap: anywhere; }
 .error { font-size: var(--ep-text-label); color: var(--ep-red); }

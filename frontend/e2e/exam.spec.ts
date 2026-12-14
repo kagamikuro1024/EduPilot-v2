@@ -823,7 +823,7 @@ async function studentSetup(page: Page, rows: SV[]) {
   await page.route("**/api/v1/me/courses**", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ items: [{ course, role_in_course: "STUDENT", enrollment_status: "ACTIVE" }], next_cursor: null }) }));
   await page.route("**/api/v1/me/today**", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ no_course: false, email_verified: true, recommended: null, timeline: [], continue: [] }) }));
   await page.route("**/api/v1/notifications**", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ items: [], next_cursor: null, unread_count: 0 }) }));
-  await page.route(/\/api\/v1\/courses\/[^/]+\/exams/, (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ items: rows, next_cursor: null }) }));
+  await page.route(/\/api\/v1\/courses\/[^/]+\/exams(\?|$)/, (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ items: rows, next_cursor: null }) }));
 }
 
 test("student exam list: một CTA, từng bài giữ đúng đích, nhóm theo trạng thái; 375 px không tràn và vùng chạm ≥ 44 px", async ({ page }, info) => {
@@ -895,6 +895,10 @@ test("S11-6: chọn A→B→A chỉ đọc bài lớp hiện hành; lớp lưu t
     role_in_course: "STUDENT", enrollment_status: "ACTIVE",
   })), next_cursor: null })));
   const titles = ["Bài riêng lớp A", "Bài riêng lớp B", "Bài đã lưu trữ"];
+  await page.route(new RegExp(`/api/v1/courses/${C1}/exams/exam-0/attempts/mine(?:\\?|$)`), (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    return r.fulfill(chatJson({ attempt: null, exam: { ...open, id: "exam-0", title: titles[0] } }));
+  });
   const ids = [C1, C2, archived];
   const reads: string[] = [];
   const posts: string[] = [];
@@ -926,12 +930,41 @@ test("S11-6: chọn A→B→A chỉ đọc bài lớp hiện hành; lớp lưu t
   expect(reads.slice(2).every((id) => id === C1)).toBe(true);
   await row(0).click();
   await expect(page).toHaveURL(/\/exams\/exam-0\/take$/);
+  await expect(main.getByRole("heading", { name: titles[0], level: 1 })).toBeVisible();
+  await expect(main.getByText(/^Bạn có 45 phút\. Đồng hồ chạy ngay/)).toBeVisible();
   expect(posts).toEqual([]);
   reads.length = 0;
   await page.goto(`/exams?course=${archived}`);
   await expect(row(2)).toHaveAttribute("href", "/exams/exam-2/take");
   await expect(main.locator('[data-variant="primary"]')).toHaveCount(0);
   expect(reads).toEqual([archived]);
+  expect(posts).toEqual([]);
+});
+
+test("S11-6: đúng 60 giây vẫn mở được Intro theo link tên, không tự gửi POST", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-01T02:00:00Z"));
+  const [open] = studentRows();
+  const cutoff = { ...open, id: "cutoff", title: "Còn đúng 60 giây", closes_at: "2026-12-01T02:01:00Z" };
+  const next = { ...open, id: "next", title: "Còn hơn 60 giây" };
+  await studentSetup(page, [cutoff, next]);
+  await page.route(new RegExp(`/api/v1/courses/${C1}/exams/${cutoff.id}/attempts/mine(?:\\?|$)`), (r) => {
+    if (r.request().method() !== "GET") return r.fallback();
+    return r.fulfill(chatJson({ attempt: null, exam: cutoff }));
+  });
+  const posts: string[] = [];
+  page.on("request", (r) => {
+    if (r.method() === "POST" && new URL(r.url()).pathname.includes("/exams/")) posts.push(r.url());
+  });
+  await page.goto("/exams");
+  const main = page.getByRole("main");
+  const cta = main.locator('[data-variant="primary"]');
+  await expect(cta).toHaveCount(1);
+  await expect(cta).toHaveAttribute("href", "/exams/next/take");
+  const link = main.getByRole("link", { name: cutoff.title, exact: true });
+  await expect(link).toHaveAttribute("href", "/exams/cutoff/take");
+  await link.click();
+  await expect(main.getByRole("heading", { name: cutoff.title, level: 1 })).toBeVisible();
+  await expect(main.getByText("Bài thi đóng lúc 09:01, bạn chỉ còn 1 phút.", { exact: true })).toBeVisible();
   expect(posts).toEqual([]);
 });
 
