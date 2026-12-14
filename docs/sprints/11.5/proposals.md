@@ -418,6 +418,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | P-11-331 | `panels.spec.ts:271,279–281` còn buộc hội thoại và Composer nằm trong `Panel`, trái S13-1. | Đổi tên ca cho đúng. Chỉ ở `/chat`, kiểm `chat-thread` và Composer hiện, cả hai ngoài `Panel`, và `main` có đúng 0 `Panel`. | PR-13, S13-1, §7.5, phiếu PR-13. Giữ nguyên kiểm của năm màn còn lại và helper dùng chung. | **CHẤP NHẬN** |
 | P-11-332 | `qc-landing-real.spec.ts` và `qc-uiux91-w6-real.spec.ts` còn ghim chữ, số, bố cục và nguồn ảnh cũ; thử lỗi ảnh có thể chặn nhầm tệp. | QC `t1h` chỉ sửa hai tệp theo S15. Dùng ngưỡng nguyên văn của AC13 hiện hành, không giữ trần 90 KB/ảnh đã bỏ ở AC6. Kiểm `currentSrc` ở nhiều bề rộng/DPR; chặn đúng nguồn trình duyệt chọn và xác nhận đã chặn. Giữ giảm chuyển động, không JS, quyền, video và bố cục khi lỗi. | PR-15, S15, §7.5, phiếu PR-15. Dev không sửa `qc-*`; quyết định này không cấp quyền chạy web thật. | **CHẤP NHẬN** |
 
+## P-11-333 — Bổ sung neo CI PR-09 (#155)
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-333 | CI `49332107689`: `panels.spec.ts:764` đòi Panel khi Hôm nay ADMIN rỗng; `qc-uiux91-w3.spec.ts:347` còn tìm «Mở». | Chỉ ADMIN tại `/` sau GET 200 rỗng và hiện đúng heading «Không có việc cần xử lý hôm nay» mới có 0 Panel việc. Thêm đối chứng có việc: ≥ 1 Panel. Giữ mọi phép đo khác. Với Red Thread, giữ A1 `AI_PENDING`, tìm đúng một liên kết «Xem» trong hàng A1, có `href` `/inbox?x=a1`; bấm và kiểm đúng đích. `reduce=false`: Red Thread phải xuất hiện và < 300 ms; `reduce=true`: giữ ≤ 1 ms. | §7.5, phiếu PR-09. QC sửa `qc-*`. `qc-uiux91-w3.spec.ts:177` là lỗi sản phẩm, không đổi neo ≤ 320 px. P-11-314 giữ nguyên. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
