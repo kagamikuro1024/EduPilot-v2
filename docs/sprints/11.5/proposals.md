@@ -344,6 +344,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | P-11-310 | **10b.** AC nền ghim vùng thả trên bảng, công tắc và hai dòng đáp án; lối tải quy chế vốn mở trình chọn. | Tải chung/thả mặc định Bài giảng. Lối «Tải quy chế môn học» giữ trình chọn và loại Quy chế môn học chỉ cho lượt đó, cả khi huỷ rồi tải chung. Dùng chữ và menu theo S10-15…18; giữ phím, rollback/thử lại, vùng chạm, quyền từng lệnh và đủ hai nội dung đáp án trên một dòng. | FEAT-docs-calendar, FEAT-uiux-91, DESIGN §14.14 và §7.5 `course policy reminder`. Không đổi API, giới hạn tải hay luồng trạng thái. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-311 | **10c.** AC nền còn ghim tab «Điểm thi» và U10C-01 chưa phân biệt khung trang với từng biểu đồ. | Giữ «Theo bài / Theo tuần», không tab, mỗi biểu đồ một khung. P-11-288: nhãn trục không chồng, xem đủ khi trỏ/chạm; bảng 390 không cuộn ngang; UI lọc `wrong_rate > 0` theo số gốc. Không còn câu phù hợp thì chỉ khối đó rỗng. | US-P10-06/SRS §7, U10C-01, S10-23/plan/phiếu. Giữ API, số, thứ tự, con trỏ, AC4/AC8, L41, lọc thành viên và quyền «Gỡ». | **CHẤP NHẬN** 14/12/2026 |
 
+## PR-10a — Cuộn bảng kết quả thi 1.000 dòng
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-321 | `exam.spec.ts:1696` tại `a00d3cdb` tìm khung cha có `overflowY` rồi gán `scrollTop`, trái đường cuộn trang của S10-9. | Cuộn `window` tới cuối. Giữ nguyên tiêu đề, fixture 1.000 dòng, «Sinh viên 0000» hiện, < 120 dòng DOM ban đầu, «Sinh viên 0999» hiện sau cuộn. Thêm trần K6: ≤ 60 dòng dữ liệu trong DOM sau cuộn, không tính tiêu đề bảng. Không đổi ca `:1512`. | PR-10a, SRS §7.5 và `KIEM-PR09-12-14.md`. Không đổi test trong lô tài liệu. | **CHẤP NHẬN** |
+
 ## PR-10a — Neo cột Sinh viên và điểm đo kết quả thi
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
