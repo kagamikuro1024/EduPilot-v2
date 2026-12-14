@@ -100,60 +100,30 @@ def mounts(text):
     return result
 
 
-def covering(table, path):
-    candidates = [m for m in table.values() if path == m.path or path.startswith(m.path.rstrip('/') + '/')]
-    check(candidates, 'mount_unresolved')
-    longest = max(len(m.path) for m in candidates)
-    winner = [m for m in candidates if len(m.path) == longest]
-    # Do not guess visibility through stacked mounts or a hidden shorter prefix.
-    check(len(winner) == 1 and len({m.path for m in candidates}) == len(candidates), 'mount_stacked')
-    return winner[0]
-
-
-def overlay_path_device(proc, path):
-    # mountinfo prints the supplied upper/work option, not a canonical kernel path.
-    # Check each component in the owning PID's own root or fail on EPERM/symlinks.
-    base = os.O_PATH | os.O_DIRECTORY
-    fd = os.open(f'/proc/{proc}/root', base)
-    try:
-        for component in Path(path).parts[1:]:
-            next_fd = os.open(component, base | os.O_NOFOLLOW, dir_fd=fd)
-            os.close(fd)
-            fd = next_fd
-        return device(os.fstat(fd))
-    finally:
-        os.close(fd)
-
-
 def device(s):
     return f'{os.major(s.st_dev)}:{os.minor(s.st_dev)}'
 
 
-def layout_devices(tables, procs):
-    disk, memory = set(), set()
-    for role, table in tables.items():
+def layout_devices(tables):
+    disk, memory, overlays, loops = set(), set(), set(), set()
+    for table in tables.values():
         for m in table.values():
-            check(not m.source.startswith('/dev/loop') and not m.dev.startswith('7:'), 'mount_loop')
-            if not m.writable or m.fs in PSEUDO:
+            if m.source.startswith('/dev/loop') or m.dev.startswith('7:'):
+                check(not m.writable, 'mount_loop_writable')
+                loops.add(m.dev)
+            elif not m.writable or m.fs in PSEUDO:
                 continue
-            if m.fs in ('tmpfs', 'devtmpfs'):
+            elif m.fs in ('tmpfs', 'devtmpfs'):
                 memory.add(m.dev)
             elif m.fs == 'ext4':
                 check('prjquota' not in m.super.split(','), 'mount_project_quota')
                 disk.add(m.dev)
             elif m.fs == 'overlay':
-                opts = {k: v for opt in m.super.split(',') if '=' in opt for k, v in [opt.split('=', 1)]}
-                upper, work = (unescape(opts.get(key, '')) for key in ('upperdir', 'workdir'))
-                check(all(os.path.isabs(p) and os.path.normpath(p) == p and '\\' not in p for p in (upper, work)),
-                      'overlay_paths')
-                u, w = covering(table, upper), covering(table, work)
-                check(u.fs == w.fs == 'ext4' and u.dev == w.dev and u.writable and w.writable, 'overlay_backing')
-                check(overlay_path_device(procs[role], upper) == overlay_path_device(procs[role], work) == u.dev,
-                      'overlay_scope')
+                overlays.add((m.id, m.dev))
             else:
                 check(False, 'mount_writable_unsupported')
     check(disk and not disk.intersection(memory), 'mount_device_conflict')
-    return sorted(disk), sorted(memory)
+    return sorted(disk), sorted(memory), {'rw_overlay_mounts': len(overlays), 'ro_loop_devices': len(loops)}
 
 
 def processes():
@@ -207,14 +177,19 @@ def observe_mounts(expected=None, settled=False):
     tables = {}
     procs = {'host': 1, 'runner': 'self', **{name: v[0] for name, v in sorted(tasks.items())}}
     for role, proc in procs.items():
-        tables[role] = mounts(Path(f'/proc/{proc}/mountinfo').read_text(errors='surrogateescape'))
+        try:
+            tables[role] = mounts(Path(f'/proc/{proc}/mountinfo').read_text(errors='surrogateescape'))
+        except PermissionError:
+            check(False, 'mountinfo_permission')
+        except (FileNotFoundError, ProcessLookupError):
+            check(False, 'mountinfo_missing')
     for table in tables.values():
         for m in table.values():
             if m.fs == 'proc':
                 check(not any(opt.startswith('hidepid=') and opt not in ('hidepid=off', 'hidepid=0')
                               for opt in m.super.split(',')), 'proc_hidden')
     check(processes() == tasks and sock == socket_identity(), 'daemon_changed')
-    # Overlay mount lifetimes may differ across samples; only their resolved backing is allowed to vary.
+    # Overlay is reported separately; it never supplies disk counters or backing proof.
     steady = {role: sorted((m for m in table.values() if m.fs != 'overlay'), key=lambda m: m.id)
               for role, table in tables.items()}
     fingerprint = hashlib.sha256(json.dumps(steady, sort_keys=True).encode('ascii')).hexdigest()
@@ -225,13 +200,13 @@ def observe_mounts(expected=None, settled=False):
         if settled:
             check(lifetimes == expected['overlays'], 'mount_overlay_not_cleaned')
         lifetimes = expected['overlays']
-    return tables, procs, {'identity': identity, 'steady': fingerprint, 'overlays': lifetimes}
+    return tables, {'identity': identity, 'steady': fingerprint, 'overlays': lifetimes}
 
 
 def counters(mount, block_size=None):
     try:
         fd = os.open(mount.path, os.O_PATH | os.O_NOFOLLOW)
-    except (PermissionError, FileNotFoundError):
+    except FileNotFoundError:
         return None
     try:
         s = os.fstat(fd)
@@ -264,23 +239,31 @@ def system_memory():
 
 
 def read_layout(block_size, expected=None, settled=False):
-    tables, procs, evidence = observe_mounts(expected, settled)
-    disk, tmpfs = layout_devices(tables, procs)
-    free, memory = {}, {}
+    tables, evidence = observe_mounts(expected, settled)
+    disk, tmpfs, observed = layout_devices(tables)
+    free, memory, aliases = {}, {}, {}
     for devices, data, block in ((disk, free, block_size), (tmpfs, memory, None)):
         for dev in devices:
+            denied = False
             for m in sorted(tables['runner'].values(), key=lambda m: (len(m.path), m.path)):
-                if m.dev == dev and m.fs in ('ext4', 'devtmpfs', 'tmpfs'):
+                if m.dev != dev or m.fs not in ('ext4', 'devtmpfs', 'tmpfs'):
+                    continue
+                if expected is not None and m.path != expected['aliases'].get(dev):
+                    continue
+                try:
                     value = counters(m, block)
-                    if value is not None:
-                        data[dev] = value[0] if block else value[1]
-                        break
+                except PermissionError:
+                    denied = True
+                    continue
+                if value is not None:
+                    data[dev] = value[0] if block else value[1]
+                    aliases[dev] = m.path
+                    break
             else:
-                check(False, 'mount_no_accessible_alias')
-    evidence['disk'] = disk
-    evidence['tmp_limits'] = {dev: list(v[:2]) for dev, v in memory.items()}
+                check(False, 'mount_alias_permission' if denied else 'mount_no_accessible_alias')
+    evidence.update(disk=disk, aliases=aliases, tmp_limits={dev: list(v[:2]) for dev, v in memory.items()})
     check(expected is None or evidence == expected, 'mount_counter_layout_changed')
-    return free, {'tmpfs': memory, 'memory': system_memory()}, evidence
+    return free, {'tmpfs': memory, 'memory': system_memory(), **observed}, evidence
 
 
 def growth_from(initial, free):
@@ -391,6 +374,9 @@ def summarize(config, rows):
         result.append(f'ram min_available_bytes={min(m["memory"][0] for m in ram)} '
                       f'swap capacity_bytes={ram[0]["memory"][1]} '
                       f'max_used_bytes={max(m["memory"][1] - m["memory"][2] for m in ram)}')
+        result.append(f'overlays snapshots_with_rw={sum(m["rw_overlay_mounts"] > 0 for m in ram)} '
+                      f'max_mounts_per_snapshot={max(m["rw_overlay_mounts"] for m in ram)} backing=unproven')
+        result.append(f'loops ro_devices_max={max(m["ro_loop_devices"] for m in ram)} not_counted_as_disk=true')
     start = None
     for i, (_, edge, slug, *_) in enumerate(rows):
         if edge == 'before':
@@ -438,7 +424,7 @@ def runner_layout(pins):
     check(re.fullmatch(r'[0-9.]+', ENV.get('ImageVersion', '')) is not None, 'su_runner_version')
     return (f'S+U runner={ENV["ImageVersion"]} engine={version} buildx={buildx[1]} builder={pins["builder"]} '
             f'platform={pins["platform"]} storage={driver} fs={pins["filesystem"]} block={pins["block_bytes"]} '
-            'layout=observed_mountinfo spool_path=unverified\n')
+            'layout=observed_superblocks spool_path=unverified whole_system=unverified bootstrap_bound=false\n')
 
 
 def support():
@@ -617,6 +603,10 @@ if __name__ == '__main__':
         if ENV.get('GITHUB_REF') == SU_TAG and 'QC_PILOT_CONFIG' not in ENV:
             print('pilot: INCOMPLETE', flush=True)
         raise
+    except PermissionError:
+        if ENV.get('GITHUB_REF') == SU_TAG and 'QC_PILOT_CONFIG' not in ENV:
+            print('pilot: INCOMPLETE', flush=True)
+        raise SystemExit('pilot: measurement_permission') from None
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
         if ENV.get('GITHUB_REF') == SU_TAG and 'QC_PILOT_CONFIG' not in ENV:
             print('pilot: INCOMPLETE', flush=True)

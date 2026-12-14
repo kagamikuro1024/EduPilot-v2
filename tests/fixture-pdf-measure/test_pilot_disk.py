@@ -67,7 +67,8 @@ class PilotTest(unittest.TestCase):
             position += 1_000_000_000
             growth = (20 if name.startswith('u-') and name != 'u-mailpit' else 17) * pilot.GIB
             free = 58 * pilot.GIB - growth, 600_000
-            memory = {'tmpfs': {'0:99': [4096, 8, 1024, 2]}, 'memory': (2048, 1024, 512)}
+            memory = {'tmpfs': {'0:99': [4096, 8, 1024, 2]}, 'memory': (2048, 1024, 512),
+                      'rw_overlay_mounts': int(name == 'gateway'), 'ro_loop_devices': 1}
             rows.extend(([position, 'tick', '-', growth, free[0], free, memory],
                          [position + 1, edge, name, growth, free[0], free, memory]))
         report = pilot.summarize(cfg, rows)
@@ -76,6 +77,8 @@ class PilotTest(unittest.TestCase):
         self.assertIn(f'U fs=0 dev=3 initial_bytes={41 * pilot.GIB} min_bytes={38 * pilot.GIB}', report)
         self.assertIn('tmpfs=0 dev=0:99 capacity_bytes=4096 capacity_inodes=8 max_used_bytes=1024 max_used_inodes=2', report)
         self.assertIn('ram min_available_bytes=2048 swap capacity_bytes=1024 max_used_bytes=512', report)
+        self.assertIn('overlays snapshots_with_rw=4 max_mounts_per_snapshot=1 backing=unproven', report)
+        self.assertIn('loops ro_devices_max=1 not_counted_as_disk=true', report)
         with self.assertRaisesRegex(SystemExit, 'incomplete_checkpoints'):
             pilot.summarize(cfg, rows[:-1])
         with self.assertRaisesRegex(SystemExit, 'sampling_gap'):
@@ -122,52 +125,59 @@ class PilotTest(unittest.TestCase):
             seen.append(mount.path)
             return None if mount.path == '/mnt' else expected
 
-        with (patch.object(pilot, 'observe_mounts', return_value=(tables, {'runner': 'self'}, {})),
-              patch.object(pilot, 'counters', side_effect=counter),
+        with (patch.object(pilot, 'observe_mounts', side_effect=lambda *_: (tables, {})),
+              patch.object(pilot, 'counters', side_effect=counter) as counters,
               patch.object(pilot, 'system_memory', return_value=[10, 0, 0])):
             free, ram, layout = pilot.read_layout(4096)
             self.assertEqual(seen, ['/', '/mnt', '/bind dir', '/run'])
             self.assertEqual(free, {'8:1': expected[0], '8:2': expected[0]})
             self.assertEqual(ram['tmpfs'], {'0:99': expected[1]})
             self.assertEqual(layout['tmp_limits'], {'0:99': [8192, 9]})
+            self.assertEqual(layout['aliases']['8:2'], '/bind dir')
 
-    def test_different_daemon_device_requires_readable_alias_and_rejects_loop(self):
+            def inaccessible(mount, block):
+                if mount.path == '/bind dir':
+                    raise PermissionError()
+                return counter(mount, block)
+
+            counters.side_effect = inaccessible
+            with self.assertRaisesRegex(SystemExit, 'mount_alias_permission'):
+                pilot.read_layout(4096, layout)
+
+    def test_different_daemon_device_requires_readable_alias(self):
         tables = {'runner': pilot.mounts(ROOT), 'dockerd': pilot.mounts(ROOT + MNT)}
-        observed = tables, {'runner': 'self', 'dockerd': 21}, {}
+        observed = tables, {}
         good = ((70 * pilot.GIB, 900_000), (0, 0, 0, 0))
         with (patch.object(pilot, 'observe_mounts', return_value=observed),
               patch.object(pilot, 'counters', return_value=good),
               self.assertRaisesRegex(SystemExit, 'mount_no_accessible_alias')):
             pilot.read_layout(4096)
-        tables['dockerd'] = pilot.mounts(ROOT + '30 20 7:0 / /mnt ro - squashfs /dev/loop0 ro\n')
-        with self.assertRaisesRegex(SystemExit, 'mount_loop'):
-            pilot.layout_devices(tables, observed[1])
 
-    def test_overlay_proves_both_paths_in_owning_pid(self):
-        tables = {'dockerd': pilot.mounts(ROOT + MNT + OVERLAY)}
-        procs = {'dockerd': 22}
-        with patch.object(pilot, 'overlay_path_device', return_value='8:2') as resolve:
-            self.assertEqual(pilot.layout_devices(tables, procs), (['8:1', '8:2'], []))
-            self.assertEqual([call.args for call in resolve.call_args_list], [(22, '/mnt/upper'), (22, '/mnt/work')])
-        with (patch.object(pilot, 'overlay_path_device', side_effect=('8:2', '8:1')),
-              self.assertRaisesRegex(SystemExit, 'overlay_scope')):
-            pilot.layout_devices(tables, procs)
-        with (patch.object(pilot, 'overlay_path_device', side_effect=PermissionError()),
-              self.assertRaises(PermissionError)):
-            pilot.layout_devices(tables, procs)
-        tables['dockerd'] = pilot.mounts(ROOT + MNT + OVERLAY + '32 30 8:1 /different /mnt/work rw - ext4 /dev/sda1 rw\n')
-        with self.assertRaisesRegex(SystemExit, 'overlay_backing'):
-            pilot.layout_devices(tables, procs)
+    def test_overlay_and_readonly_loop_are_reported_but_not_used_for_disk(self):
+        loop = '30 20 7:0 / /snap ro - squashfs /dev/loop0 ro\n'
+        overlay = OVERLAY.replace('/mnt/upper', '/inaccessible/or/namespace/private')
+        tables = {role: pilot.mounts(ROOT + loop + overlay) for role in ('host', 'dockerd')}
+        self.assertEqual(pilot.layout_devices(tables),
+                         (['8:1'], [], {'rw_overlay_mounts': 1, 'ro_loop_devices': 1}))
+        tables['dockerd'] = pilot.mounts(ROOT + loop.replace(' ro', ' rw'))
+        with self.assertRaisesRegex(SystemExit, 'mount_loop_writable'):
+            pilot.layout_devices(tables)
+        tables['dockerd'] = pilot.mounts(ROOT + '30 20 8:2 / /mnt rw - vfat /dev/sda2 rw\n')
+        with self.assertRaisesRegex(SystemExit, 'mount_writable_unsupported'):
+            pilot.layout_devices(tables)
 
     def test_systemd_socket_peer_and_pid_ticks_survive_no_substitution(self):
         tasks = {'dockerd': [22, 100], 'containerd': [23, 200], 'buildkitd': [24, 300]}
 
         mount_text = ROOT
+        fault = None
 
         def proc_read(path, **_):
             if path.name == 'boot_id':
                 return '12345678-aaaa-4321-ba11-1234567890ab\n'
             self.assertEqual(path.name, 'mountinfo')
+            if fault and path.parent.name == '22':
+                raise fault
             return mount_text
 
         units = {('docker.service', 'MainPID'): '22', ('docker.socket', 'Triggers'): 'docker.service',
@@ -180,13 +190,18 @@ class PilotTest(unittest.TestCase):
               patch.object(pilot.socket, 'SO_PEERCRED', 17, create=True)):
             peer = sock.return_value.__enter__.return_value
             peer.getsockopt.return_value = struct.pack('3i', 1, 0, 0)
-            tables, _, expected = pilot.observe_mounts()
+            tables, expected = pilot.observe_mounts()
             self.assertEqual(set(tables), {'host', 'runner', 'dockerd', 'containerd', 'buildkitd'})
             pilot.observe_mounts(expected)
             proc.return_value = {**tasks, 'dockerd': [22, 101]}
             with self.assertRaisesRegex(SystemExit, 'daemon_changed'):
                 pilot.observe_mounts(expected)
             proc.return_value = tasks
+            for fault, reason in [(PermissionError(), 'mountinfo_permission'),
+                                  (FileNotFoundError(), 'mountinfo_missing')]:
+                with self.assertRaisesRegex(SystemExit, reason):
+                    pilot.observe_mounts(expected)
+            fault = None
             mount_text = ROOT + MNT
             with self.assertRaisesRegex(SystemExit, 'mount_layout_changed'):
                 pilot.observe_mounts(expected)
