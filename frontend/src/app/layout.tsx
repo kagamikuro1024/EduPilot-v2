@@ -5,6 +5,7 @@ import "@/shared/styles/base.css";
 import { OfflineBanner } from "@/shared/data/OfflineBanner";
 import { QueryProvider } from "@/shared/data/queryClient";
 import { AuthProvider } from "@/shared/session/AuthProvider";
+import { RouteRecovery } from "@/shared/shell/RouteRecovery";
 import { EARLY_REFRESH_SCRIPT } from "@/shared/data/earlyRefresh";
 import { EARLY_PAINT_SCRIPT } from "@/shared/data/earlyPaint";
 import { BRAND } from "@/shared/styles/brand";
@@ -51,6 +52,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <script dangerouslySetInnerHTML={{ __html: EARLY_PAINT_SCRIPT }} />
         <QueryProvider>
           <OfflineBanner />
+          <RouteRecovery />
           <AuthProvider>{children}</AuthProvider>
         </QueryProvider>
       </body>

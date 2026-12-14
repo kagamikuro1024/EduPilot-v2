@@ -2,8 +2,9 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, apiClient } from "@/shared/data";
+import { routeDataReady, scrubRecoveryPath } from "@/shared/shell/RouteRecovery";
 import { Button, ButtonLink, Field, InlineNotice, Input, Page, PageHeader, Section } from "@/shared/ui";
 import s from "./Join.module.css";
 
@@ -39,6 +40,7 @@ function clock(secs: number) {
 export function JoinScreen({ initialCode }: { initialCode?: string }) {
   const qc = useQueryClient();
   const [code, setCode] = useState(cleanCode(initialCode ?? ""));
+  const [autoPreviewPending, setAutoPreviewPending] = useState(() => cleanCode(initialCode ?? "").length === 7);
   const [preview, setPreview] = useState<Preview | null>(null);
   const [done, setDone] = useState<Joined | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,10 +102,14 @@ export function JoinScreen({ initialCode }: { initialCode?: string }) {
   useEffect(() => {
     if (!initialCode || started.current) return;
     started.current = true;
-    window.history.replaceState(null, "", "/join");
-    void look(cleanCode(initialCode));
+    scrubRecoveryPath("/join", initialCode);
+    void look(cleanCode(initialCode)).finally(() => setAutoPreviewPending(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+
+  useLayoutEffect(() => {
+    if (!autoPreviewPending) return routeDataReady();
+  }, [autoPreviewPending]);
 
   const blocked = wait > 0;
   const teachers = preview?.teachers.map((t) => t.full_name).join(", ");
