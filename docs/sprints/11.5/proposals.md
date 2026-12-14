@@ -403,6 +403,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-329 | `documents.spec.ts:34` (DEF-R6-U11) còn ghim chữ «Sẵn sàng», trái S10-16. | Chỉ thay neo sau `runFor(6000)`: kiểm đã nhận `READY` cho đúng ID; hàng còn, ô Trạng thái tồn tại và rỗng, không còn «Đang xử lý». Giữ tên ca, các mốc 5/35 s, hàng mới và polling. Cho phép `MenuList` hỗ trợ một tầng menu con và `PageHeader` giữ nút «⋯» mở ICS ở 375 px cho Lịch; mặc định caller khác không đổi. | §6.8, §7.5, phiếu PR-10b. Giữ kiểm phím, lý do khóa, không PATCH khi khóa và hồi quy caller khác. Dev không sửa `qc-*`. | **CHẤP NHẬN** 14/12/2026 |
 
+## P-11-330 — Điều kiện tải trước khi sửa/xem bài tập
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-330 | TL xác nhận `AssignmentDrawer` còn mở xác nhận xoá với dữ liệu trống khi chờ hoặc GET `500`; sau lỗi, cache có thể vẫn cho Lưu/Công bố. | Sửa/xem chỉ dựng nội dung và hành động khi GET thành công đúng lớp và bài. Chờ dùng `Skeleton`; lỗi dù có cache dùng `ApiErrorNotice`, «Thử lại» chỉ GET, giữ «Đóng». Không footer, gợi ý hay ghi mù; đóng xác nhận đang mở và không tự mở lại. Giữ chữ/nháp và version gốc, xử lý xung đột khi bản mới; khóa trạng thái theo lớp và bài. Không đổi tạo mới. | PR vá riêng thuộc F-17/F-104, chặn áp FE; không gộp #153. Dev `t1f` sau 09, trong lúc chờ 13, trước 11. QC2 kiểm độc lập GV/TA ở 390/1440 bằng fixture giả cục bộ; không thao tác web. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |

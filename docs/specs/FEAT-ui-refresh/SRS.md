@@ -1068,7 +1068,7 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Soạn đề, xem trước | nháp, đã lên lịch, đang mở | `exam/Exam{Editor,Items,Info,Preview}.tsx` | 10a |
 | Làm bài luyện, kết quả luyện | đúng, sai, câu cuối | `practice/PracticeRun.tsx`, `practice/PracticeResult.tsx` | 06 |
 | Hồ sơ sinh viên | Mở đủ năm tab hiện có: «Tổng quan», «Chuyên cần», «Điểm», «Hoạt động học», «Ghi chú». Chụp ca có ghi chú và ca có cảnh báo; không bỏ tab (P-11-212). | `students/RealProfile.tsx`, `ProfileNotes.tsx`, `ProfileOutreach.tsx` | 10a |
-| Tạo và sửa bài tập | mới, có lỗi ô, có bộ test (nếu màn có phần đó) | `assignments/AssignmentDrawer.tsx`; phần quản lý bộ test câu lập trình ở `questions/CodePanel.tsx` | 10a |
+| Tạo, sửa và xem bài tập | mới, có lỗi ô, có bộ test (nếu có); sửa/xem: chờ, lỗi và tải lại theo P-11-330 | `assignments/AssignmentDrawer.tsx`; phần quản lý bộ test câu lập trình ở `questions/CodePanel.tsx` | 10a; riêng P-11-330 không gộp #153 |
 | Duyệt bài | có cờ chèn lệnh, hai lượt lệch điểm, đã duyệt | `grading/SubmissionReview.tsx` | 10a |
 | Sổ điểm có dữ liệu | thiếu điểm, xung đột ô, đã chốt | `gradebook/*` | 10b |
 | Lỗ hổng có báo cáo | có chủ đề, có so sánh | `insights/KnowledgeGap.tsx` | 10c |
@@ -1079,6 +1079,8 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Không tìm thấy | Đăng nhập vai giảng viên, mở `/khong-co-trang`. Chụp «Không tìm thấy trang» và «Về Hôm nay» (P-11-212). | `app/(app)/[...slug]/page.tsx`, `app/not-found.tsx` | 09 |
 | Không có quyền | Dùng phiên sinh viên mở thẳng `/settings/llm`. Chụp «Bạn không có quyền xem màn này», «Trang này dành cho giảng viên và quản trị viên.» và «Về Hôm nay» (P-11-212). | `shared/shell/AppShell.tsx`, `shared/shell/nav.ts` | 09 |
 | Đang tải và lỗi của mọi màn | chặn API, trả 500 | – | PR của màn |
+
+**P-11-330 — Sửa/xem bài tập.** Chỉ dựng nội dung và hành động sau GET thành công đúng cặp lớp và bài đang mở. Đang chờ: `Skeleton`. GET lỗi, kể cả có cache: `ApiErrorNotice` và «Thử lại» chỉ GET đúng bài trong lớp hiện tại; vẫn có «Đóng». Không dựng footer hành động hay gợi ý; đóng mọi xác nhận đang mở, không tự mở lại sau khi tải được. Không gửi yêu cầu ghi khi chưa có dữ liệu hợp lệ. Giữ nguyên chữ, nháp và version gốc của nháp đã nhập; nếu bản tải lại mới hơn, dùng luồng xử lý xung đột hiện có, không nâng version nháp ngầm. Khóa trạng thái theo cặp lớp + bài; phản hồi cũ không mở hành động cho cặp mới. Không đổi tạo mới hoặc quyền GV/TA.
 
 **Lớp phủ — ảnh mốc `ee84742f`, Chromium, API giả.** Mỗi tên ảnh dưới đây có hậu tố `-1440.png` và `-375.png`, trừ khi ghi riêng. PR-02 kiểm thành phần chung và ba menu một hàng theo 5.9; PR của từng màn kiểm lại các lớp phủ của màn đó.
 
