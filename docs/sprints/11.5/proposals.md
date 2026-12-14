@@ -537,6 +537,17 @@ Giữ tuple R3 với đúng SHA đích sau P-11-348 và bản lùi `13163965`. G
 | --- | --- | --- | --- | --- |
 | P-11-349 | Fixture từng không khôi phục nháp khi đổi bản với hai tab cùng khóa. Chưa xác nhận có sự cố trên web hoặc đã kiểm kê hết tab. | Theo quyết định của chủ dự án, chỉ bỏ bước kiểm chuyển bản với tab cũ `5da4f50a` trước áp R3. Dừng chuẩn bị và kiểm cầu nối này, giữ nguyên phần việc dở. Không tính cầu nối đạt. Trước áp, mỗi người lưu nháp rồi đóng tab web của mình và báo riêng PO. Nếu chưa lưu được, giữ tab và báo PO; không ép tải lại, xóa RAM hay nháp. PO nhắc chủ dự án trước áp. | Nếu còn tab cũ, nháp chưa lưu có thể không khôi phục được sau đổi bản. Xác nhận cá nhân không chứng minh mọi tab đã đóng. Giữ 18/18 mỗi FE, 30/30 đúng cặp, sao lưu, đường lùi, hậu kiểm, K7, AC13 và kiểm tay. Không đổi gói, AC hay tiêu chí khác. Không cấp lượt chạy, áp hoặc chụp. | **CHẤP NHẬN** — PO chuyển quyết định của chủ dự án |
 
+## P-11-350 — Nguồn ảnh mô phỏng cho cảnh thiếu sau áp
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-350 | Sau khi PR-04…13 lên web, dữ liệu mô phỏng có thể chưa đủ sáu cảnh để chụp bộ ảnh Landing. Cùng SHA không tự chứng minh cảnh thiếu khớp bản đã áp. | Chỉ cảnh thiếu mới được dùng bản production tách biệt, sau áp và hậu kiểm, theo các điều kiện bên dưới. PO mở riêng từng cảnh. Không cho chụp trước áp, không dùng nháp B, không thay ảnh mốc CI. | Làm rõ nguồn ảnh tại plan K7/§5, US-UIR-15 AC4 và SRS S15-7. Giữ U15-03, AC13, kiểm tay, CI và các điều kiện merge. | **CHẤP NHẬN** — PO và Tech Lead; từng cảnh vẫn cần lệnh riêng |
+
+1. **Xác nhận cảnh thiếu sau áp.** Ghi mốc triển khai, hậu kiểm web và lý do cảnh chưa có dữ liệu mô phỏng phù hợp. Không tạo dữ liệu trên web để đủ cảnh. PO duyệt phần không thể so trực tiếp và bằng chứng thay thế **trước khi** cấp lượt chụp cảnh đó.
+2. **Dùng đúng gói và luồng thật.** Phương án để dev2 đánh giá: dùng nguyên `app.tar` của FE đã áp và gateway #146 thật, với Postgres, Redis và blob riêng chỉ chứa dữ liệu tổng hợp. Ghi SHA, hash `app.tar` và `BUILD_ID` của gói đang phục vụ web; đối chiếu khớp với bản production tách biệt. Giữ cấu hình, cờ, vai/quyền và hợp đồng API liên quan. Tài khoản thử đăng nhập qua luồng thật; không thay xác thực bằng JWT giả. Dữ liệu giả đi qua luồng nghiệp vụ thật. Không dựng UI, sửa DOM, dùng ảnh mock hay ảnh cũ thay, hoặc gửi thao tác ghi lên web thật.
+3. **Giữ biên nhận cho từng cảnh.** Ghi route, vai, trạng thái, SHA/hash/`BUILD_ID`, phiên bản API, cờ và quyền liên quan; kèm kết quả so bố cục, chữ và hành vi với web. Tách rõ phần so trực tiếp được với phần dùng bằng chứng thay thế đã duyệt. Lưu lệnh của PO, ảnh trước/sau, cỡ/DPR và checksum từng tệp. Nếu bất kỳ điều kiện nào trượt, web bị lùi hoặc đổi SHA, dừng dùng ảnh và đối chiếu lại trước khi tiếp tục.
+4. **Không đổi cổng.** Vẫn đủ 6 cảnh và 14 tệp, kiểm `currentSrc` theo bề rộng/DPR, giữ nguyên video. PO duyệt trước/sau trên SHA cuối và lưu hồ sơ để chủ dự án xem lại. Giữ hậu kiểm web, K7, AC13, kiểm tay và CI. Proposal không cấp quyền chụp, áp hay merge.
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |

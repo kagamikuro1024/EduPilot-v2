@@ -18,7 +18,7 @@ Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.2), `proposals.md`, b�
 | K4b | #52 có nhánh lỗi L28; [#55](https://github.com/kagamikuro1024/EduPilot-v2/pull/55) làm tiêu đề và khung xương khi chờ danh sách lớp. Sau khi #55 vào `main`, PR-02 chỉ kiểm lại, không làm lại. PR-11 kiểm đủ AC L28 (P-11-211). | PR-02, PR-11 |
 | K5 | **Đã khép về phụ thuộc; PO mở PR-13.** Nền đối chiếu `cd9312e3` đã chứa #47, D2a #70, mã A3 #85, 7b-1 #81, #95, #97 và #101. Canary A3 vẫn dừng; 7b-2 trượt, tách nợ ingest hai tiêu đề. Web thật vẫn tắt `CHAT_ROUTING` theo P-11-246. | – |
 | K6 | #43 đã lên `main`: **xong** (`4ea50e8a`) | – |
-| K7 | PR-04…PR-13 đã lên web trước khi chụp ảnh sản phẩm. PM duyệt ảnh trước/sau trước merge theo ủy quyền, lưu để chủ dự án xem lại. | Phần ảnh và merge PR-15; ngoại lệ chỉ rà Draft ở §3 (P-11-347). |
+| K7 | PR-04…PR-13 đã lên web và qua hậu kiểm trước khi chụp ảnh sản phẩm. Chỉ cảnh thiếu được dùng nguồn mô phỏng riêng theo P-11-350, khi PO cấp lượt cho cảnh đó. PM duyệt ảnh trước/sau trước merge theo ủy quyền, lưu để chủ dự án xem lại. | Phần ảnh và merge PR-15. P-11-347 chỉ cho rà Draft ở §3, không cấp chụp. |
 
 ## 2. Soát mã trước khi code
 
@@ -170,7 +170,7 @@ US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 | B | 02, 03 | khoảng 20 | dev tự lọc → PM xem | Khung, đệm, bảng: 1440 còn một viền; 390 hết khung, chữ cách mép 16. Không thanh cuộn thứ hai |
 | C | 04…12 | 1–4 mỗi PR | dev → PM | Đúng bảng của màn ở SRS 6 |
 | D | 13, 14 | 4 | PM | như trên; chat so thêm với #33 |
-| E | 15 | không có ảnh mốc; chụp trước/sau và làm mới mọi nguồn ảnh S15-7 | **PM duyệt theo ủy quyền** (`BAN-GIAO-PM.md`); lưu ảnh và biên bản để chủ dự án xem lại | Q-UI-11, P-11-347; ảnh chat sau PR-13 lên web, `currentSrc` ở các bề rộng và DPR phải là ảnh mới. Duyệt trên SHA cuối trước merge. |
+| E | 15 | không có ảnh mốc; chụp trước/sau và làm mới mọi nguồn ảnh S15-7 | **PM duyệt theo ủy quyền** (`BAN-GIAO-PM.md`); lưu ảnh và biên bản để chủ dự án xem lại | Q-UI-11, P-11-347, P-11-350. Ảnh Chat sau PR-13 lên web; cảnh thiếu dùng nguồn riêng sau hậu kiểm, có biên nhận đối chiếu theo P-11-350. Giữ đủ 6 cảnh, 14 tệp và `currentSrc` theo bề rộng/DPR. Duyệt trên SHA cuối trước merge. |
 
 Luật duyệt:
 
