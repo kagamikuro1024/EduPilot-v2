@@ -1,0 +1,5 @@
+.ends { display: grid; grid-template-columns: 1fr 1fr; flex: 1 1 0; min-width: 0; }
+.ends > input { grid-column: 1 / -1; }
+.ends > span { color: var(--ep-ink-3); font-size: var(--ep-text-meta); }
+.ends > span:last-child { text-align: end; }
+.flag:not(:last-child) > :first-child { border-bottom: 1px solid var(--ep-rule); }

@@ -13,7 +13,8 @@
 .error { color: var(--ep-red); }
 .control { display: flex; align-items: center; justify-content: flex-end; gap: var(--ep-space-2); grid-column: 3; position: relative; min-width: 0; }
 .value { flex: 0 0 64px; text-align: end; font-size: var(--ep-text-label); font-variant-numeric: tabular-nums; }
-.control > [role="tooltip"] { left: auto; right: 0; }
+.control [role="tooltip"] { left: auto; right: 0; }
+.details { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ep-space-2); grid-column: 1 / -1; font-size: var(--ep-text-meta); }
 .row[data-locked]:not([data-hide-reason]):focus-within [role="tooltip"] { opacity: 1; }
 @media (hover: hover) and (pointer: fine) { .row[data-locked]:not([data-hide-reason]):hover [role="tooltip"] { opacity: 1; } }
 @media (max-width: 719px) {

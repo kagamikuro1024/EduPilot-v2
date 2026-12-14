@@ -10,6 +10,7 @@ import { useDemoMode } from "@/shared/session/CourseGate";
 import { useSession } from "@/shared/session/session";
 import { useEnsureClock, useSimNow } from "@/shared/state/clock";
 import { unsavedCount } from "@/shared/lib/unsavedWork";
+import { holdAppNavigation, navigateAfterSave } from "@/shared/lib/appNavigation";
 import { ConfirmIrreversible, Drawer, Kbd, MenuDivider, MenuList, Page, PageHeader, Popover } from "@/shared/ui";
 import { useRealNotifications } from "@/shared/session/notifications";
 import { MOBILE_PRIMARY, canOpen, mockBackend, navFor, needsCourse, whoCanOpen, type NavItem } from "./nav";
@@ -84,6 +85,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const { role, user, course, courses, isAll, hasCourse, realCourses, realPending, realCourseId, setCourse, identity, logout } = useSession();
   const pathname = usePathname();
   const router = useRouter();
+  const pickCourse = (id: string) => navigateAfterSave(() => setCourse(id));
+  const go = (href: string) => navigateAfterSave(() => router.push(href));
   const groups = useMemo(() => navFor(role, hasCourse), [role, hasCourse]);
   const flat = useMemo(() => groups.flatMap((g) => g.items), [groups]);
   const [prefCollapsed, setPrefCollapsed] = useSidebarCollapsed();
@@ -133,16 +136,20 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // Link nội bộ của khung (thanh đáy, «Thêm», thanh bên) giữ trang hiện tại; dải mất mạng là phản hồi.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (navigator.onLine || !(e.target instanceof Element)) return;
+      if (!(e.target instanceof Element) || e.defaultPrevented) return;
       const a = e.target.closest("a[href]");
-      if (a instanceof HTMLAnchorElement && a.origin === location.origin && !a.target && !a.hasAttribute("download") && a.pathname + a.search !== location.pathname + location.search) {
-        e.preventDefault();
-        e.stopPropagation();
+      if (!(a instanceof HTMLAnchorElement) || a.origin !== location.origin || a.target || a.hasAttribute("download") || a.pathname + a.search === location.pathname + location.search) return;
+      if (navigator.onLine) {
+        if (e.button !== 0 || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+        const href = a.pathname + a.search + a.hash;
+        if (!holdAppNavigation(() => router.push(href))) return;
       }
+      e.preventDefault();
+      e.stopPropagation();
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -247,7 +254,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             </span>
                           ),
                           icon: !isAll && c.id === realCourseId ? <Check aria-hidden /> : <span className={s.iconGap} />,
-                          onSelect: () => setCourse(c.id) }))
+                          onSelect: () => pickCourse(c.id) }))
                       : courses.map((c) => ({
                           label: (
                             <span className={s.courseOpt}>
@@ -259,13 +266,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                             </span>
                           ),
                           icon: !isAll && c.id === course.id ? <Check aria-hidden /> : <span className={s.iconGap} />,
-                          onSelect: () => setCourse(c.id) }))),
+                          onSelect: () => pickCourse(c.id) }))),
                     ...(canAll
                       ? [
                           {
                             label: "Tất cả lớp của tôi",
                             icon: isAll ? <Check aria-hidden /> : <span className={s.iconGap} />,
-                            onSelect: () => setCourse(ALL_COURSES) },
+                            onSelect: () => pickCourse(ALL_COURSES) },
                         ]
                       : []),
                   ]}
@@ -275,11 +282,11 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                   onPicked={close}
                   items={
                     role === "student"
-                      ? [{ label: "Tham gia lớp bằng mã", icon: <KeyRound aria-hidden />, onSelect: () => router.push("/join") }]
+                      ? [{ label: "Tham gia lớp bằng mã", icon: <KeyRound aria-hidden />, onSelect: () => go("/join") }]
                       : [
-                          { label: "Quản lý lớp này", icon: <Users aria-hidden />, onSelect: () => router.push("/class/members") },
+                          { label: "Quản lý lớp này", icon: <Users aria-hidden />, onSelect: () => go("/class/members") },
                           ...(role === "teacher"
-                            ? [{ label: "Mời trợ giảng", icon: <UserPlus aria-hidden />, onSelect: () => router.push("/class/members?tab=staff") }]
+                            ? [{ label: "Mời trợ giảng", icon: <UserPlus aria-hidden />, onSelect: () => go("/class/members?tab=staff") }]
                             : []),
                         ]
                   }
@@ -337,9 +344,9 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                 <MenuList
                   onPicked={close}
                   items={[
-                    { label: "Tài khoản và bảo mật", icon: <ShieldCheck aria-hidden />, onSelect: () => router.push("/settings") },
+                    { label: "Tài khoản và bảo mật", icon: <ShieldCheck aria-hidden />, onSelect: () => go("/settings") },
                     ...(role === "teacher" || role === "admin"
-                      ? [{ label: "Cài đặt hệ thống", icon: <Settings aria-hidden />, onSelect: () => router.push("/settings/llm") }]
+                      ? [{ label: "Cài đặt hệ thống", icon: <Settings aria-hidden />, onSelect: () => go("/settings/llm") }]
                       : []),
                     {
                       label: "Đăng xuất",
