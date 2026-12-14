@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { attApi, COURSE, NOW, sessionRow, sid } from "./support/att-fixtures";
+import { attApi, conflict, COURSE, err, gridBody, json, NOW, sessionRow, sid, student } from "./support/att-fixtures";
 import { asDemo } from "./support/session";
 
 test("P-11-345: cùng buổi chỉ một tab ghi, đổi buổi và nhận lại khóa phải GET mới", async ({ page, context }, info) => {
@@ -159,5 +159,99 @@ test("P-11-345: thiếu Web Locks chỉ đọc, không khởi tạo kho nháp", 
   await expect(dock(page).getByRole("button", { name: "Lưu điểm danh" })).toBeDisabled();
   await page.keyboard.press("4");
   expect(await page.evaluate((key) => localStorage.getItem(key), v2)).toBeNull();
+  expect(api.puts()).toHaveLength(0);
+});
+
+test("P-11-345: đăng xuất ở tab chỉ xem hỏi một lần cho nháp cùng người từ cả hai namespace", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "chạy một lần theo engine");
+  await asDemo(context, "teacher");
+  const reader = await context.newPage();
+  await Promise.all([page.clock.setFixedTime(NOW), reader.clock.setFixedTime(NOW)]);
+  const api = await attApi(page, { h: { "PUT attendance": (r) => r.abort("internetdisconnected") } });
+  const readApi = await attApi(reader);
+  const other = "ep:draft:00000000-0000-7000-8000-0000000000a1:attendance:c:s";
+  const clean = `ep:draft:${uid}:attendance:v2:${COURSE}:${sessionRow(3).id}`;
+  const oldKey = legacyKey(2);
+  await page.goto("/attendance");
+  await page.getByRole("radio", { name: "Vắng — Sinh Viên 01", exact: true }).check();
+  await page.evaluate(({ oldKey, other, clean, id }) => {
+    const value = JSON.stringify({ savedAt: Date.now(), dirty: { [id]: { kind: "mark", status: "ABSENT" } } });
+    localStorage.setItem(oldKey, value);
+    localStorage.setItem(other, value);
+    localStorage.setItem(clean, JSON.stringify({ savedAt: Date.now(), dirty: {} }));
+  }, { oldKey, other, clean, id: sid(1) });
+  await reader.goto("/attendance");
+  await expect(reader.locator('[data-att-writer="read-only"]')).toBeVisible();
+  const signOut = async () => {
+    await reader.getByRole("button", { name: /Tài khoản|teacher|Người Thử/i }).first().click();
+    await reader.getByRole("menuitem", { name: "Đăng xuất" }).click();
+    await expect(reader.getByRole("dialog").getByText(/^1 thay đổi chưa lên máy chủ/)).toBeVisible();
+  };
+  await signOut();
+  await reader.getByRole("button", { name: "Ở lại" }).click();
+  const keys = [v2, oldKey, clean, other];
+  const snapshot = () => reader.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), keys);
+  expect((await snapshot()).every(Boolean)).toBe(true);
+  await signOut();
+  const anotherUsersDraft = (await snapshot())[3];
+  await reader.getByRole("dialog").getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(reader).toHaveURL(/\/login/);
+  expect(await snapshot()).toEqual([null, null, null, anotherUsersDraft]);
+  await expect(page.locator('[data-att-writer="read-only"]')).toBeVisible();
+  expect(readApi.puts()).toHaveLength(0);
+  expect(api.puts().every((p) => p.path.includes(sessionRow(2).id))).toBe(true);
+});
+
+test("P-11-345: 409 đã nhận giữ chặn sau reload dù GET v3 trùng lựa chọn", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "chạy một lần theo engine");
+  await asDemo(context, "teacher");
+  await page.clock.setFixedTime(NOW);
+  let rejected = false;
+  const row = (status: string, version: number, name: string) => student(1, { record: {
+    ...conflict(1, "EXCUSED", status, name).current, version,
+  } });
+  const api = await attApi(page, { h: {
+    "GET attendance": (r) => r.fulfill(json(gridBody(2, [rejected ? row("EXCUSED", 3, "Cô Lan") : row("PRESENT", 1, "Thầy Nam")]))),
+    "PUT attendance": (r) => {
+      if (rejected) return r.fulfill(json({ records: [{ student_id: sid(1), status: "LATE", version: 4 }], done_at: null }));
+      rejected = true;
+      return r.fulfill(json({ code: "VERSION_CONFLICT", message: "Xung đột", details: { conflicts: [conflict(1, "EXCUSED", "ABSENT")] } }, 409));
+    },
+  } });
+  await page.goto("/attendance");
+  await page.getByRole("radio", { name: "Vắng phép — Sinh Viên 01", exact: true }).check();
+  await expect(page.getByRole("button", { name: "Lấy của Thầy Nam", exact: true })).toBeVisible();
+  await page.reload();
+  const take = page.getByRole("button", { name: "Lấy của Cô Lan", exact: true });
+  await expect(take).toBeVisible();
+  await expect(page.getByRole("button", { name: "Giữ của tôi", exact: true })).toBeVisible();
+  await expect(page.locator("[data-part=att-save-state]")).toHaveText("Chưa lưu");
+  expect(api.puts()).toHaveLength(1);
+  expect(await page.evaluate(({ key, id }) => JSON.parse(localStorage.getItem(key) ?? "{}").dirty[id], { key: v2, id: sid(1) }))
+    .toMatchObject({ status: "EXCUSED", version: 1 });
+  await take.click();
+  expect(api.puts()).toHaveLength(1);
+  await page.getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true }).check();
+  await expect.poll(() => api.puts().length).toBe(2);
+  expect(JSON.parse(api.puts()[1].body)).toEqual({ complete: false, records: [{ student_id: sid(1), status: "LATE", version: 3 }] });
+});
+
+test("P-11-345: GET cấp quyền 500 giữ chỉ xem, Thử lại đúng một GET", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "desktop", "chạy một lần theo engine");
+  await asDemo(context, "teacher");
+  await page.clock.setFixedTime(NOW);
+  let gets = 0;
+  const api = await attApi(page, { h: {
+    "GET attendance": (r, pass) => ++gets === 2 ? r.fulfill(err(500, "INTERNAL_ERROR")) : pass(r),
+  } });
+  await page.goto("/attendance");
+  await expect(page.getByText("Chưa mở được quyền ghi")).toBeVisible();
+  const mark = page.getByRole("radio", { name: "Vắng — Sinh Viên 01", exact: true });
+  await expect(mark).toBeDisabled();
+  expect(gets).toBe(2);
+  expect(await page.evaluate((key) => localStorage.getItem(key), v2)).toBeNull();
+  await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(mark).toBeEnabled();
+  expect(gets).toBe(3);
   expect(api.puts()).toHaveLength(0);
 });

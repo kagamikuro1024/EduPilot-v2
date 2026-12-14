@@ -53,13 +53,14 @@ export function AttendanceDisplay() {
       </main>
     );
   }
-  return <Live course={course} session={session} uid={identity.sub} />;
+  return <Live key={`${identity.sub}:${course}:${session}`} course={course} session={session} uid={identity.sub} />;
 }
 
 function Live({ course, session, uid }: { course: string; session: string; uid: string }) {
   const router = useRouter();
   const d = useDisplay(course, session);
-  const writer = useAttendanceWriter(uid, course, session)?.writer;
+  const grant = useAttendanceWriter(uid, course, session);
+  const writer = grant?.ready?.writer;
   const actions = useCheckinActions(course, session, writer);
   const back = `/attendance?course=${course}&session=${session}`;
   const [closeError, setCloseError] = useState<string | null>(null);
@@ -132,6 +133,7 @@ function Live({ course, session, uid }: { course: string; session: string; uid: 
         )}
         {st.kind === "closed" && round >= 2 && <p className={s.meta}>Vòng {round}</p>}
         {closeError && <p className={s.metaWarn} role="alert">{closeError}</p>}
+        {grant?.retry && <InlineNotice tone="danger" action={<Button onClick={grant.retry}>Thử lại</Button>}>Chưa mở được quyền ghi</InlineNotice>}
         <div className={s.actions}>
           {st.kind === "live" && <Button onClick={() => void close()} disabled={!writer || actions.close.pending}>Đóng điểm danh</Button>}
           <Button variant="ghost" onClick={exit}>Thoát</Button>

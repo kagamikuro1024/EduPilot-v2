@@ -4,12 +4,10 @@ import { useEffect, useState } from "react";
 import { apiClient } from "@/shared/data";
 import { authStore } from "@/shared/data/authSession";
 import { tokenStore } from "@/shared/data/tokenStore";
-import { DRAFTS_WIPING } from "@/shared/lib/unsavedWork";
+import { DRAFT_MAX_AGE, DRAFTS_WIPING } from "@/shared/lib/unsavedWork";
 import { newUuid } from "@/shared/lib/compat";
 import { readSessionId } from "@/shared/session/jwt";
 import { attendancePath, queueKey, type Grid, type GridSnapshot } from "./attendanceApi";
-
-export const DRAFT_MAX_AGE = 30 * 24 * 3600 * 1000;
 
 function currentSession(uid: string) {
   return authStore.get().user?.id === uid ? readSessionId(tokenStore.get()) : null;
@@ -42,7 +40,7 @@ export class AttendanceWriter {
       if (Date.now() - savedAt <= DRAFT_MAX_AGE) return;
     }
     // Giữ dấu hiện diện cả khi queue rỗng: wipe ở tab 5da không thể bị ACK muộn dựng lại.
-    this.write(JSON.stringify({ savedAt: Date.now(), dirty: {} }));
+    this.write({ savedAt: Date.now(), dirty: {} });
   }
 
   valid() {
@@ -57,9 +55,9 @@ export class AttendanceWriter {
 
   read() { return this.raw; }
 
-  write(raw: string) {
+  write(data: object) {
     if (!this.valid()) throw stale();
-    const value = JSON.stringify({ ...JSON.parse(raw), writer: this.tag });
+    const value = JSON.stringify({ ...data, writer: this.tag });
     localStorage.setItem(this.key, value);
     if (localStorage.getItem(this.key) !== value) throw new Error("Chưa lưu được nháp");
     this.raw = value;
@@ -100,22 +98,24 @@ export class AttendanceWriter {
 }
 
 type Ready = { writer: AttendanceWriter; grid: GridSnapshot };
-type Listen = (ready: Ready | null) => void;
+type Listen = (ready: Ready | null, retry?: () => void) => void;
 const entries = new Map<string, { subscribe: (listen: Listen) => () => void }>();
 let generation = 0;
 
 function createEntry(uid: string, course: string, session: string, key: string) {
   const listeners = new Set<Listen>();
   let ready: Ready | null = null;
+  let failed = false;
   let request: AbortController | null = null;
   let releasing: (() => void) | undefined;
   let hidden = false;
   let revoked = false;
   let sid = currentSession(uid);
 
-  function publish(next: Ready | null) {
+  function publish(next: Ready | null, retry = false) {
     ready = next;
-    listeners.forEach((f) => f(next));
+    failed = retry;
+    listeners.forEach((f) => f(next, retry ? acquire : undefined));
   }
 
   function release() {
@@ -145,6 +145,7 @@ function createEntry(uid: string, course: string, session: string, key: string) 
     if (!listeners.size || request || hidden || revoked || !navigator.locks || !sid || !navigator.onLine) return;
     const attempt = new AbortController();
     request = attempt;
+    publish(null);
     // Chờ hàng native, không steal/lease. Trong lúc chờ, tab chỉ dựng lưới đọc.
     void navigator.locks.request(key, { signal: attempt.signal }, async () => {
       if (attempt.signal.aborted || !listeners.size || currentSession(uid) !== sid) return;
@@ -152,7 +153,8 @@ function createEntry(uid: string, course: string, session: string, key: string) 
       try {
         const requestedAt = performance.now();
         const { data } = await apiClient.get<Grid>(attendancePath(course, session), { signal: attempt.signal });
-        if (attempt.signal.aborted || currentSession(uid) !== sid || data.session.id !== session) return;
+        if (attempt.signal.aborted || currentSession(uid) !== sid) return;
+        if (data.session.id !== session) throw new Error("Sai buổi điểm danh");
         writer.prepare();
         await new Promise<void>((resolve) => {
           releasing = resolve;
@@ -162,7 +164,7 @@ function createEntry(uid: string, course: string, session: string, key: string) 
         writer.stop();
       }
     }).catch(() => {
-      // Offline, kho lỗi hoặc browser không cấp khoá: vẫn xem được bằng GET của trang.
+      if (!attempt.signal.aborted && request === attempt) publish(null, true);
     }).finally(() => {
       if (request === attempt) request = null;
     });
@@ -208,7 +210,7 @@ function createEntry(uid: string, course: string, session: string, key: string) 
   const entry = {
     subscribe(listen: Listen) {
       listeners.add(listen);
-      listen(ready);
+      listen(ready, failed ? acquire : undefined);
       acquire();
       return () => {
         listeners.delete(listen);
@@ -220,12 +222,12 @@ function createEntry(uid: string, course: string, session: string, key: string) 
 }
 
 export function useAttendanceWriter(uid: string, course: string, session: string) {
-  const [ready, setReady] = useState<Ready | null>(null);
+  const key = queueKey(uid, course, session);
+  const [state, setState] = useState<{ key: string; ready: Ready | null; retry?: () => void }>();
   useEffect(() => {
-    const key = queueKey(uid, course, session);
     let entry = entries.get(key);
     if (!entry) entries.set(key, entry = createEntry(uid, course, session, key));
-    return entry.subscribe(setReady);
-  }, [uid, course, session]);
-  return ready?.writer.key === queueKey(uid, course, session) ? ready : null;
+    return entry.subscribe((ready, retry) => setState({ key, ready, retry }));
+  }, [key, uid, course, session]);
+  return state?.key === key ? state : undefined;
 }

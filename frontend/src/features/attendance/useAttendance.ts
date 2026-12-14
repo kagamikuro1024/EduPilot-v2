@@ -7,7 +7,7 @@ import { SaveQueue, type Dirty, type QueueState, type Sender } from "@/shared/li
 import { notifyUnsaved, registerUnsaved } from "@/shared/lib/unsavedWork";
 import { sessionsKey } from "../calendar/sessionsApi";
 import { attendancePath, legacyQueueKey, type Conflict, type Grid, type GridSnapshot, type PutResult, type SpeakCreated, type Status } from "./attendanceApi";
-import { attendanceDraft, sameItem, type Item, type PutFlight } from "./attendanceDraft";
+import { attendanceDraft, sameItem, type Item, type Mark, type PutFlight } from "./attendanceDraft";
 import type { AttendanceWriter } from "./useAttendanceWriter";
 import { newUuid } from "../../shared/lib/compat";
 
@@ -57,10 +57,11 @@ function baseFrom(grid: Grid, fallback: Status | null, previous?: Base): Base {
   return base;
 }
 
-function restoredConflicts(grid: Grid, pending: Dirty<Item>): Conflict[] {
+function restoredConflicts(grid: Grid, pending: Dirty<Item>, blocked: readonly string[]): Conflict[] {
   return grid.students.flatMap(({ id, record }) => {
     const mark = pending[id];
-    if (!record || mark?.kind !== "mark" || mark.status === record.status || mark.version === record.version) return [];
+    if (!record || mark?.kind !== "mark") return [];
+    if (!blocked.includes(id) && (mark.status === record.status || mark.version === record.version)) return [];
     // Kho trước đây không có version vẫn hỏi nếu trạng thái khác. Trùng trạng thái: máy chủ bỏ qua ghi lại.
     return [{ student_id: id, mine: { status: mark.status }, current: record }];
   });
@@ -87,7 +88,7 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
   const legacyKey = legacyQueueKey(userId, course, session);
   const qc = useQueryClient();
   const drafts = registryFor(qc);
-  const [storageRevision, bumpRevision] = useState(0);
+  const [, bumpRevision] = useState(0);
   const [draft] = useState<Draft>(() => {
     const active = drafts.get(writer);
     if (active) return active;
@@ -101,8 +102,8 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
     );
     const pending = queue.pending();
     const request = pending[COMPLETE];
-    const conflicts = restoredConflicts(grid, pending);
-    if (conflicts.length || (request?.kind === "complete" && request.unresolved !== undefined)) queue.stop();
+    const conflicts = restoredConflicts(grid, pending, storage.blocked());
+    if (conflicts.length || storage.blocked().length || (request?.kind === "complete" && request.unresolved !== undefined)) queue.stop();
     const state: DraftState = {
       base: baseFrom(grid, fallback),
       doneAt: grid.session.attendance_done_at,
@@ -139,7 +140,7 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
   }, [draft]);
 
   const sender: Sender<Item> = async (items) => {
-    if (!writer.valid()) return { ok: false, fatal: true };
+    if (!writer.valid() || storage.blocked().length) return { ok: false, fatal: true };
     if (!navigator.onLine || !storage.commit()) return { ok: false };
     try {
       // Gửi phát biểu trước, để lỗi ở lối này không khiến một PUT hoàn tất đã thành công bị gửi lại.
@@ -207,18 +208,22 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
           const list = conflictsOf(e);
           if (list.length) {
             // Chốt có cả ô không sửa. Nếu ô đó xung đột, giữ phiên bản đã gửi để reload vẫn phải hỏi.
-            storage.setFlight(undefined);
             const waiting = queue.pending();
             const { base: latest } = draft.read();
             const conflicts: Conflict[] = [];
+            const blocked: Record<string, Mark> = Object.create(null);
             for (const conflict of list) {
               const { student_id: id, mine } = conflict;
               const record = latest[id]?.record;
               const current = record && record.version > conflict.current.version ? record : conflict.current;
               latest[id] = { status: current.status, version: current.version, record: current };
               const mark = waiting[id];
-              if (mark?.kind !== "mark") queue.set(id, { kind: "mark", status: mine.status, version: records.find((r) => r.student_id === id)?.version ?? null, op: newUuid() });
+              blocked[id] = mark?.kind === "mark" ? mark : { kind: "mark", status: mine.status, version: records.find((r) => r.student_id === id)?.version ?? null, op: newUuid() };
               conflicts.push({ ...conflict, current });
+            }
+            storage.block(blocked);
+            for (const [id, mark] of Object.entries(blocked)) {
+              if (waiting[id] !== mark) queue.set(id, mark);
             }
             draft.write((state) => { state.conflicts = conflicts; });
             return { ok: false, fatal: true };
@@ -279,12 +284,12 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
         for (const { id, record } of grid.students) {
           const mark = pending[id];
           if (!record || mark?.kind !== "mark" || record.version < (conflicts.get(id)?.current.version ?? state.base[id]?.version ?? 0)) continue;
-          if (conflicts.has(id) || (record.status !== mark.status && mark.version !== record.version)) {
+          if (conflicts.has(id) || storage.blocked().includes(id) || (record.status !== mark.status && mark.version !== record.version)) {
             conflicts.set(id, { student_id: id, mine: { status: mark.status }, current: record });
           }
         }
         state.conflicts = [...conflicts.values()];
-        if (hadConflicts && conflicts.size === 0 && !(pending[COMPLETE]?.kind === "complete" && pending[COMPLETE].unresolved !== undefined)) queue.restart();
+        if (hadConflicts && conflicts.size === 0 && !storage.blocked().length && !(pending[COMPLETE]?.kind === "complete" && pending[COMPLETE].unresolved !== undefined)) queue.restart();
       }
       // Phiên bản gốc nằm trong mark, không phải base. Base giữ bản máy chủ mới nhất kể cả khi hàng còn đang gửi.
       state.base = baseFrom(grid, fallback, state.base);
@@ -295,7 +300,7 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
     const unsubscribeView = queue.subscribe(setQState);
     if (!draft.read().dispose) {
       drafts.set(writer, draft);
-      const releaseCount = registerUnsaved(key, () => Math.max(queue.state.pending, Number(storage.failed())));
+      const releaseCount = registerUnsaved(key, () => Math.max(queue.state.pending, Number(storage.failed())), () => Object.keys(queue.pending()));
       const on = () => { if (writer.valid() && storage.commit()) queue.setOnline(true); };
       const off = () => queue.setOnline(false);
       const observed = (e: StorageEvent) => { if (e.key === legacyKey) storage.observeLegacy(); };
@@ -336,7 +341,7 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
       retain();
     }
     const { fatal, conflicts } = draft.read();
-    if (fatal && conflicts.length === 0) {
+    if (fatal && conflicts.length === 0 && !storage.blocked().length) {
       draft.write((state) => { state.fatal = null; });
       queue.restart(); // Lỗi 4xx khác đã bỏ mục chốt; chỉ thử lại những ô còn dở khi quay lại.
     }
@@ -469,12 +474,13 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
         state.conflicts = left;
       });
       if (storage.flight()?.sent[studentId]) storage.clearFlightOnNextQueueWrite();
+      storage.unblock(studentId);
       if (choice === "theirs") queue.discard(studentId);
       else {
         const mark = queue.pending()[studentId];
         if (mark?.kind === "mark") queue.replacePending(studentId, { ...mark, version: c.current.version, op: newUuid() });
       }
-      if (left.length === 0 && !rejectedCompletion) queue.restart();
+      if (left.length === 0 && !storage.blocked().length && !rejectedCompletion) queue.restart();
     },
     [conflicts, queue, draft, rejectedCompletion, storage, writer],
   );
@@ -498,10 +504,10 @@ export function useAttendance({ course, userId, grid, writer, blank = false }: {
       if (storage.flight()?.sent[COMPLETE]) storage.clearFlightOnNextQueueWrite();
       queue.discard(COMPLETE);
     }
-    if (draft.read().conflicts.length === 0) queue.restart();
+    if (draft.read().conflicts.length === 0 && !storage.blocked().length) queue.restart();
   }, [queue, draft, storage, writer]);
 
-  const legacy = useMemo(() => storage.legacy(), [storage, storageRevision]);
+  const legacy = storage.legacy();
   return {
     unresolved, canRetryCompletion, clearUnresolved, rows, qstate, conflicts, fatal, doneAt, changedSinceDone,
     completing: request?.kind === "complete" && !rejectedCompletion, setMark, unmark, speak, undoSpeak, resolve, complete,

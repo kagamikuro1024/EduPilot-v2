@@ -1,6 +1,7 @@
 import type { Dirty, Store } from "@/shared/lib/saveQueue";
 import type { Status } from "./attendanceApi";
-import { DRAFT_MAX_AGE, type AttendanceWriter } from "./useAttendanceWriter";
+import { DRAFT_MAX_AGE } from "@/shared/lib/unsavedWork";
+import type { AttendanceWriter } from "./useAttendanceWriter";
 
 export type Mark = { kind: "mark"; status: Status; version?: number | null; op?: string };
 export type Item = Mark | { kind: "speak"; student_id: string } | { kind: "complete"; unresolved?: number; op?: string };
@@ -8,7 +9,7 @@ type RecordIn = { student_id: string; status: Status; version?: number };
 export type PutFlight = { key: string; sent: Dirty<Item>; body: { records: RecordIn[]; complete: boolean } };
 type QueueData = { dirty: Dirty<Item>; rev_local?: number; saved_at?: number | null; savedAt: number };
 type Legacy = { id: string; item: Item; savedAt: number; reviewed?: boolean };
-type Envelope = QueueData & { flight?: PutFlight; legacy?: Legacy[] };
+type Envelope = QueueData & { flight?: PutFlight; legacy?: Legacy[]; blocked?: string[] };
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isStatus = (v: unknown): v is Status => v === "PRESENT" || v === "LATE" || v === "EXCUSED" || v === "ABSENT";
@@ -66,6 +67,7 @@ export function attendanceDraft(writer: AttendanceWriter, legacyKey: string, cha
   let data: Envelope = queueOf(parsed) ?? { dirty: {}, savedAt: Date.now() };
   if (isObject(parsed)) {
     data.flight = putOf(parsed.flight);
+    if (Array.isArray(parsed.blocked)) data.blocked = parsed.blocked.filter((v): v is string => typeof v === "string" && data.dirty[v]?.kind === "mark");
     if (Array.isArray(parsed.legacy)) {
       data.legacy = [];
       for (const raw of parsed.legacy) {
@@ -96,7 +98,7 @@ export function attendanceDraft(writer: AttendanceWriter, legacyKey: string, cha
           ops[id] = op;
         }
       }
-      writer.write(JSON.stringify({ ...data, dirty, ops }));
+      writer.write({ ...data, dirty, ops });
       failed = false;
     } catch {
       failed = true;
@@ -119,7 +121,7 @@ export function attendanceDraft(writer: AttendanceWriter, legacyKey: string, cha
     remove: () => {
       if (!writer.valid()) return;
       clearFlight = false;
-      data = { ...data, dirty: {}, flight: undefined, savedAt: Date.now() };
+      data = { ...data, dirty: {}, flight: undefined, blocked: undefined, savedAt: Date.now() };
       commit();
     },
   };
@@ -128,6 +130,17 @@ export function attendanceDraft(writer: AttendanceWriter, legacyKey: string, cha
     store,
     failed: () => failed,
     commit,
+    blocked: () => data.blocked ?? [],
+    block: (marks: Record<string, Mark>) => {
+      // Dấu nhận 409 và giá trị gốc đi cùng một write, kể cả dòng chưa chạm trong lượt chốt.
+      data.blocked = Object.keys(marks);
+      data.dirty = { ...data.dirty, ...marks };
+      data.flight = undefined;
+      return commit();
+    },
+    unblock: (id: string) => {
+      data.blocked = data.blocked?.filter((x) => x !== id);
+    },
     flight: () => data.flight,
     clearFlightOnNextQueueWrite: () => { clearFlight = true; },
     setFlight: (flight: PutFlight | undefined) => {
