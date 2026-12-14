@@ -171,6 +171,8 @@ test('02 offline điểm danh giữ đủ hai ô, chốt đúng một lượt', 
     await expect(page.locator('[data-part=att-session-select]')).toHaveValue(id(20));
     await expect(row(3)).toBeVisible();
     await expect(row(4)).toBeVisible();
+    const writer = page.locator('[data-att-writer]').filter({ has: row(3) });
+    await expect(writer).toHaveAttribute('data-att-writer', 'ready');
     await expect(row(3).getByRole('button', { name: /^Ghi phát biểu/ })).toBeEnabled();
   });
   type Mark = { complete: boolean; records: Array<{ student_id: string; status: string }> };
