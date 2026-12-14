@@ -2,8 +2,9 @@
 
 import { AuthPanel } from "@/shared/shell/AuthShell";
 import { useParams, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { ApiError, acceptSession, apiClient, fieldErrors, type SessionPayload } from "@/shared/data";
+import { routeDataReady, scrubRecoveryPath } from "@/shared/shell/RouteRecovery";
 import { Button, Field, InlineNotice, PasswordInput, Skeleton } from "@/shared/ui";
 import s from "@/app/login/login.module.css";
 
@@ -29,7 +30,7 @@ export function InviteAccept() {
   useEffect(() => {
     if (!token.current || started.current) return;
     started.current = true;
-    window.history.replaceState(null, "", "/invite/%C2%B7"); // thay token bằng dấu giữ chỗ "·": không lọt vào lịch sử, Referer, ảnh chụp
+    scrubRecoveryPath("/invite/%C2%B7", token.current); // dấu giữ chỗ "·", không để token trong lịch sử hay Referer
     apiClient
       .post<Preview>("/auth/tokens/preview", { kind: "INVITE", token: token.current })
       .then(({ data }) => {
@@ -41,6 +42,10 @@ export function InviteAccept() {
         setState("invalid");
       });
   }, []);
+
+  useLayoutEffect(() => {
+    if (state !== "checking") return routeDataReady();
+  }, [state]);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
