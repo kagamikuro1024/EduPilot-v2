@@ -281,3 +281,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-300 | §7.5 thiếu `account.spec.ts:720–751` ghim nút gửi lại trên hàng ở 375 px và `contrast.spec.ts:94–109` dựa vào «Đang dùng» để đủ 3 nhãn. Neo P-11-265 đã dịch dòng. | **(a)** Kiểm không còn nút «Gửi lại lời mời» trên hàng. Mở menu hàng được mời và đo mục đó một dòng; giữ ba menu và vị trí, «Lần cuối:» cùng dòng, POST đúng người. **(b)** Thêm một hàng «Đã khoá» vào fixture riêng của ca tương phản; giữ ≥ 3 nhãn và tỷ lệ từng nhãn ≥ 4,5:1. Các neo P-11-265 nay là `account.spec.ts:781,784,799`, không đổi tiêu chí. | PR-12, S12-6, S12-8, SRS §7.5. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-05 — Phiên bản trong fixture Điểm danh
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-301 | Hai fixture ở #108 giả PUT thành công trả bản ghi về `version: 1` sau khi phản hồi xung đột đã cho biết bản máy chủ ở `version: 2`. | Chỉ sửa hai fixture để PUT thành công trả phiên bản theo hợp đồng: bản ghi vừa đổi từ v2 trả v3, không lùi về v1. Không đổi assertion hay tiêu chí; giữ ca phản hồi muộn. | PR-05 (#108), fixture Điểm danh; không đổi mã sản phẩm. | **CHẤP NHẬN** 14/12/2026 |
