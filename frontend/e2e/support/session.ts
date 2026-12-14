@@ -29,14 +29,14 @@ export const idleEvents = (cors: Record<string, string>) => ({ status: 200, head
  * Đăng nhập GIẢ bằng JWT cho màn mô phỏng (thay bộ đổi vai bằng cookie đã bị xoá — US-P2-12 AC10): `POST /auth/refresh` trả phiên của
  * tài khoản seed tương ứng vai / người, `GET /me/courses` trả lớp thật tương ứng. Gateway không chạy: mọi lời gọi khác bị bỏ qua.
  */
-export async function asDemo(context: BrowserContext, role: DemoRole, opts: { person?: string; expIn?: number } = {}) {
+export async function asDemo(context: BrowserContext, role: DemoRole, opts: { person?: string; expIn?: number; sub?: string; sid?: string } = {}) {
   await context.addInitScript(() => localStorage.setItem("ep_returning", "1")); // máy đã từng đăng nhập: `/` vẽ khung "Hôm nay" thay vì trang giới thiệu (OPS-VPS landing)
   const person = role === "student" ? (opts.person ?? "sv-2") : role;
   const email = SEED_EMAIL[person];
   const jwtRole: JwtRole = role === "student" ? "STUDENT" : (role.toUpperCase() as JwtRole);
   const cors = { "Access-Control-Allow-Origin": BASE_URL, "Access-Control-Allow-Credentials": "true", Vary: "Origin" };
   const json = (body: unknown) => ({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify(body) });
-  await context.route("**/api/v1/auth/refresh", async (r) => r.fulfill(json(sessionBody(jwtRole, { email, expIn: opts.expIn, now: await pageNowSec(r) }))));
+  await context.route("**/api/v1/auth/refresh", async (r) => r.fulfill(json(sessionBody(jwtRole, { email, expIn: opts.expIn, sub: opts.sub, sid: opts.sid, now: await pageNowSec(r) }))));
   await context.route("**/api/v1/auth/logout", (r) => r.fulfill({ status: 204, headers: cors }));
   const items =
     role === "student" ? (STUDENT_CLASSES[person] ?? []).map((c) => mineItem(c, "STUDENT"))
@@ -117,20 +117,20 @@ export async function pageNowSec(route: Route): Promise<number> {
   }
 }
 
-export function makeJwt(role: JwtRole | string, opts: { email?: string; expIn?: number; sid?: string; now?: number } = {}) {
+export function makeJwt(role: JwtRole | string, opts: { email?: string; expIn?: number; sub?: string; sid?: string; now?: number } = {}) {
   const now = opts.now ?? Math.floor(Date.now() / 1000);
   const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
   return `${b64({ alg: "HS256", typ: "JWT" })}.${b64({
-    sub: "00000000-0000-7000-8000-0000000000a0", role, email: opts.email ?? "admin@ptit.edu.vn", sid: opts.sid ?? "00000000-0000-7000-8000-0000000000b0",
+    sub: opts.sub ?? "00000000-0000-7000-8000-0000000000a0", role, email: opts.email ?? "admin@ptit.edu.vn", sid: opts.sid ?? "00000000-0000-7000-8000-0000000000b0",
     iat: now, exp: now + (opts.expIn ?? 900),
   })}.c2ln`;
 }
 
-export const sessionBody = (role: JwtRole, opts: { email?: string; fullName?: string; expIn?: number; now?: number } = {}) => {
+export const sessionBody = (role: JwtRole, opts: { email?: string; fullName?: string; expIn?: number; sub?: string; sid?: string; now?: number } = {}) => {
   const email = opts.email ?? `${role.toLowerCase()}@ptit.edu.vn`;
   return {
-    access_token: makeJwt(role, { email, expIn: opts.expIn, now: opts.now }), token_type: "Bearer", expires_in: 900,
-    user: { id: "00000000-0000-7000-8000-0000000000a0", email, full_name: opts.fullName ?? "Người Thử", role, status: "ACTIVE", email_verified: true },
+    access_token: makeJwt(role, { email, expIn: opts.expIn, sub: opts.sub, sid: opts.sid, now: opts.now }), token_type: "Bearer", expires_in: 900,
+    user: { id: opts.sub ?? "00000000-0000-7000-8000-0000000000a0", email, full_name: opts.fullName ?? "Người Thử", role, status: "ACTIVE", email_verified: true },
   };
 };
 

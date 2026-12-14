@@ -7,10 +7,10 @@ export type Answer = { option_ids: string[] } | { value: boolean };
 /** Giá trị đang chờ gửi theo khoá. Mặc định là câu trả lời bài thi; điểm danh (US-P5-02) dùng kiểu riêng. */
 export type Dirty<V = Answer> = Record<string, V>;
 
-export type Store = { read(): string | null; write(v: string): void; remove(): void };
+export type Store = { read(): string | null; write(v: string): void; remove(): void; maxBytes?: number };
 export type Timers = { set(fn: () => void, ms: number): unknown; clear(h: unknown): void };
 /** Gửi một lô; trả `ok` khi máy chủ nhận. Lỗi KHÔNG thử lại được (vd. 409 hết hạn / người ghi khác) báo qua `fatal` để hàng đợi dừng và giữ nguyên chữ. */
-export type Sender<V = Answer> = (items: Array<{ item_id: string; answer: V }>) => Promise<{ ok: true } | { ok: false; fatal?: boolean }>;
+export type Sender<V = Answer> = (items: Array<{ item_id: string; answer: V }>) => Promise<{ ok: true; acknowledged?: readonly string[] } | { ok: false; fatal?: boolean }>;
 
 export type QueueState = { status: "saved" | "pending" | "offline" | "stopped"; pending: number; savedAt: number | null; retryInMs: number | null };
 
@@ -79,7 +79,7 @@ export class SaveQueue<V = Answer> {
 
   private persist() {
     const body = JSON.stringify({ rev_local: this.rev, dirty: this.dirty, saved_at: this.savedAt, savedAt: this.now() } satisfies Persisted<V>);
-    if (body.length <= MAX_BYTES) this.store.write(body);
+    if (body.length <= (this.store.maxBytes ?? MAX_BYTES)) this.store.write(body);
     // vượt 64 KiB: giữ trong bộ nhớ (vẫn gửi được); mỗi câu tối đa 4 KiB nên bài thật không bao giờ tới mức này
   }
 
@@ -170,7 +170,7 @@ export class SaveQueue<V = Answer> {
     }
     this.inflight = false;
     if (res.ok) {
-      for (const k of keys) if (this.dirty[k] === sent[k]) delete this.dirty[k]; // câu đổi trong lúc gửi thì giữ lại
+      for (const k of res.acknowledged ?? keys) if (this.dirty[k] === sent[k]) delete this.dirty[k]; // câu đổi trong lúc gửi thì giữ lại
       this.fails = 0;
       this.savedAt = this.now();
       this.persist();

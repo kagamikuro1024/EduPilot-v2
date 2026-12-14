@@ -27,6 +27,7 @@ export type Conflict = {
 export type SpeakCreated = { id: string };
 
 export const gridKey = (course: string, session: string) => ["attendance", course, session] as const;
+export const attendancePath = (course: string, session: string) => `/courses/${course}/sessions/${session}/attendance`;
 
 /** Lưới của một buổi. Chỉ đọc một lần khi mở (không tự tải lại: phần đang sửa ở máy là bản mới nhất, cập nhật phiên bản lấy từ phản hồi `PUT`). */
 export const useGrid = (course: string, session: string | undefined) =>
@@ -38,10 +39,11 @@ export const useGrid = (course: string, session: string | undefined) =>
     refetchOnWindowFocus: false,
     queryFn: async ({ signal }): Promise<GridSnapshot> => {
       const requestedAt = performance.now();
-      const { data } = await apiClient.get<Grid>(`/courses/${course}/sessions/${session}/attendance`, { signal });
+      const { data } = await apiClient.get<Grid>(attendancePath(course, session ?? ""), { signal });
       return { ...data, requestedAt };
     },
   });
 
 /** Khoá ở máy: có người dùng (máy dùng chung không lẫn của người trước). */
-export const queueKey = (userId: string, course: string, session: string) => `ep:draft:${userId}:attendance:${course}:${session}`;
+export const queueKey = (userId: string, course: string, session: string) => `ep:draft:${userId}:attendance:v2:${course}:${session}`;
+export const legacyQueueKey = (userId: string, course: string, session: string) => `ep:draft:${userId}:attendance:${course}:${session}`;
