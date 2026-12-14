@@ -93,9 +93,12 @@ lan_create_shared() {
 }
 
 lan_get_exit() {
-  local role=$1 cid=$2 parent=$3 status
-  status=$(python3 -B "$QC_FIXTURE/lan/inspect.py" exited "$role" "$cid" "$parent" 2>/dev/null) || fail "lan_exit_state_$role"
-  [[ $status =~ ^EXIT:([0-9]{1,3})$ ]] || fail "lan_exit_sentinel_$role"
+  local role=$1 cid=$2 parent=$3 status rc=0
+  status=$(python3 -B "$QC_FIXTURE/lan/inspect.py" exited "$role" "$cid" "$parent" 2>/dev/null) || rc=$?
+  if ((rc != 0)) && [[ $status =~ ^FAIL:[a-z_0-9]+$ ]]; then
+    fail "lan_exit_${role//-/_}_${status#FAIL:}"
+  fi
+  ((rc == 0)) && [[ $status =~ ^EXIT:([0-9]{1,3})$ ]] || fail "lan_exit_sentinel_${role//-/_}"
   lan_exit=${BASH_REMATCH[1]}
 }
 

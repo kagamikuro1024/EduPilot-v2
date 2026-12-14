@@ -91,7 +91,12 @@ def config(obj, role, cid, host_net):
                     '/app/frontend/smoke-source' if os.environ.get('QC_PAIR_SMOKE') == '1' else '/fixture/signals'},
         'browser-marker': {'/app/frontend/fixture'},
     }
-    binds = {m['Destination']: m for m in obj['Mounts'] if m['Type'] == 'bind'}
+    mounts = obj.get('Mounts')
+    require(isinstance(mounts, list) and all(isinstance(m, dict) and {'Type', 'Destination', 'RW'} <= m.keys()
+            and type(m['Destination']) is str and type(m['RW']) is bool for m in mounts), 'container_mounts_shape')
+    binds = {m['Destination']: m for m in mounts if m['Type'] == 'bind'}
+    if role in SIDEKICKS:
+        require(len(binds) == len(mounts), 'shared_mount_type_or_duplicate')
     require(binds.keys() == bind_targets.get(role, set())
             and all(m['RW'] is (dest == '/fixture/signals') for dest, m in binds.items()), 'container_untrusted_mount')
     if '/fixture/signals' in binds:
@@ -101,10 +106,12 @@ def config(obj, role, cid, host_net):
     if role == 'redis':
         require(c['User'] == '', 'redis_bootstrap_user')
     if role == 'route-init':
-        require(hc['ReadonlyRootfs'] is True and hc['Tmpfs'] == {p: 'ro,nosuid,nodev,noexec' for p in ('/data', '/config')}, 'init_scratch')
+        require(hc['ReadonlyRootfs'] is True and hc.get('Tmpfs') == {p: 'ro,nosuid,nodev,noexec' for p in ('/data', '/config')}, 'init_scratch')
     if role in ('browser', 'browser-marker'):
         require(c['User'] == f"{os.environ['QC_RUNNER_UID']}:{os.environ['QC_RUNNER_GID']}" and hc['ReadonlyRootfs'] is True
-                and hc['Tmpfs'] == {'/tmp': 'rw,nosuid,nodev,size=256m,nr_inodes=32768,mode=1777'}, 'browser_scratch')
+                and hc.get('Tmpfs') == {'/tmp': 'rw,nosuid,nodev,size=256m,nr_inodes=32768,mode=1777'}, 'browser_scratch')
+    if role == 'gateway-migrate':
+        require(hc.get('Tmpfs', {}) == {}, 'migrate_tmpfs')
     if role in ('gateway', 'worker', 'gateway-migrate'):
         vars_ = dict(v.split('=', 1) for v in c['Env'])
         db = urlsplit(vars_['DATABASE_URL'])
@@ -117,10 +124,15 @@ def config(obj, role, cid, host_net):
                     and vars_['BLOB_ENDPOINT'] == 'minio:9000', 'backend_internal_services')
         require(db.scheme == 'postgres' and db.port == 5432 and db.path == '/qc', 'backend_database')
     if role in OWNERS:
-        require(hc['Dns'] == ['127.0.0.1'] and hc['Sysctls'] == SYSC, 'owner_dns_sysctls')
-        require(set(ns['Networks']) == {NETWORK} and ns['Networks'][NETWORK]['DriverOpts'] == ENDPOINT, 'owner_endpoint')
+        require('Dns' in hc and hc['Dns'] == ['127.0.0.1'], 'owner_dns')
+        require('Sysctls' in hc and hc['Sysctls'] == SYSC, 'owner_sysctls')
+        require(isinstance(ns.get('Networks'), dict) and set(ns['Networks']) == {NETWORK}
+                and ns['Networks'][NETWORK]['DriverOpts'] == ENDPOINT, 'owner_endpoint')
     else:
-        require(hc['Dns'] in (None, []) and hc['Sysctls'] in (None, {}) and ns['Networks'] in (None, {}), 'shared_endpoint')
+        require('Dns' in hc and hc['Dns'] in (None, []), 'shared_dns')
+        # Moby v28 HostConfig.Sysctls is omitted when empty; other shapes are not equivalent.
+        require(hc.get('Sysctls', {}) == {}, 'shared_sysctls')
+        require(ns.get('Networks') == {}, 'shared_networks')
 
 
 def proc_status(pid):
@@ -338,9 +350,12 @@ def main(argv):
                 require(st['Status'] == 'created' and st['Pid'] == 0, 'shared_started_early')
             else:
                 require(st['Status'] == 'exited' and not st['OOMKilled'] and st['Pid'] == 0, 'shared_exit_state')
-                require(obj['ResolvConfPath'] == parent_obj['ResolvConfPath'] and obj['ResolvConfPath'].startswith('/'),
+                resolver = obj.get('ResolvConfPath')
+                require(isinstance(resolver, str) and resolver.startswith('/') and resolver == parent_obj.get('ResolvConfPath'),
                         'shared_dns_path')
-                print(f"EXIT:{st['ExitCode']}")
+                code = st.get('ExitCode')
+                require(type(code) is int and 0 <= code <= 255, 'shared_exit_code')
+                print(f"EXIT:{code}")
                 return
     else:
         raise Reject('input')
