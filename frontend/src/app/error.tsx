@@ -4,28 +4,30 @@ import { usePathname } from "next/navigation";
 import { startTransition, useEffect } from "react";
 import { Button, ButtonLink, Page, PageHeader, Toolbar } from "@/shared/ui";
 
-// BFCache giữ document và lượt thử này, dù đã bỏ dấu của document khỏi sessionStorage.
-let attempted: string | undefined;
+// React có thể gắn lại boundary khi reset thất bại; BFCache cũng giữ cùng lượt.
+let attempted: { pathname: string; key: string; owner: symbol } | undefined;
 
 export default function AppError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
   const pathname = usePathname();
   useEffect(() => {
     let generation = 0;
-    let key: string | undefined;
+    const owner = Symbol();
+    let visit = attempted?.pathname === pathname ? attempted : undefined;
+    if (visit) visit.owner = owner;
     const clear = () => {
-      if (!key) return;
-      try { sessionStorage.removeItem(key); } catch { /* sessionStorage có thể bị chặn */ }
+      if (visit?.owner !== owner) return;
+      try { sessionStorage.removeItem(visit.key); } catch { /* sessionStorage có thể bị chặn */ }
     };
     const heal = async () => {
+      if (visit) return;
       const attempt = ++generation;
       try {
         const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pathname));
         if (attempt !== generation || location.pathname !== pathname) return;
-        key = `ep:auto-heal:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
-        if (attempted === key) return;
+        const key = `ep:auto-heal:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
         const spent = sessionStorage.getItem(key) === "1";
         if (!spent) sessionStorage.setItem(key, "1");
-        attempted = key;
+        attempted = visit = { pathname, key, owner };
         if (!spent) startTransition(reset);
       } catch {
         // Không ghi được dấu thì không tự thử, tránh lặp.
@@ -42,8 +44,9 @@ export default function AppError({ reset }: { error: Error & { digest?: string }
       window.removeEventListener("pageshow", onReturn);
       // React có thể gắn lại màn lỗi ngay khi thử lại thất bại.
       queueMicrotask(() => {
-        if (location.pathname === pathname && document.querySelector("[data-ep-route-error]")) return;
-        if (attempted === key) attempted = undefined;
+        if (visit?.owner !== owner ||
+          (location.pathname === pathname && document.querySelector("[data-ep-route-error]"))) return;
+        if (attempted === visit) attempted = undefined;
         clear();
       });
     };
