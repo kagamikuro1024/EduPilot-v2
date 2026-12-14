@@ -74,6 +74,7 @@ test("flat sections: ba khối phẳng trong một panel, không thẻ lồng th
 
 test("states: bốn trạng thái, lời test kết nối, đồng bộ ngay 202 rồi 429", async ({ page, context }, info) => {
   desktopOnly(info);
+  await page.clock.setFixedTime(new Date("2026-11-02T05:00:00Z"));
   // 1) Đã kết nối / Chưa kết nối / Lỗi
   await open(page, context, "admin", {
     imap: imapView({ status: "ERROR", last_error: "UNREACHABLE", error_since: "2026-10-23T02:12:00.000Z" }),
@@ -83,9 +84,15 @@ test("states: bốn trạng thái, lời test kết nối, đồng bộ ngay 202
   await expect(section(page, "smtp").locator("[data-part=integration-status]")).toHaveText("Đã kết nối");
   await expect(section(page, "imap").locator("[data-part=integration-status]")).toHaveText("Lỗi");
   await expect(section(page, "teams").locator("[data-part=integration-status]")).toHaveText("Chưa kết nối");
-  // giờ theo formatWhen (§4.2): ngày đã qua hơn 6 ngày ⇒ «Thứ, dd/mm[/yyyy] · hh:mm» (năm chỉ hiện khi khác năm hiện tại)
-  await expect(block(page, "imap").locator("[data-part=integration-error]")).toHaveText(/^Không kết nối được từ Thứ Sáu, 23\/10(\/2026)? · 09:12$/);
-  await expect(block(page, "imap").locator("[data-part=imap-last-sync]")).toHaveText(/^Lần đồng bộ cuối Thứ Sáu, 23\/10(\/2026)? · 08:10$/);
+  // §4.2: ngày đã qua hơn 6 ngày, chỉ ghi năm nếu khác năm hiện tại.
+  const errorSince = block(page, "imap").locator("[data-part=integration-error]");
+  const lastSync = block(page, "imap").locator("[data-part=imap-last-sync]");
+  await expect(errorSince).toHaveText("Không kết nối được từ Thứ Sáu, 23/10 · 09:12");
+  await expect(lastSync).toHaveText("Lần đồng bộ cuối Thứ Sáu, 23/10 · 08:10");
+  await page.clock.setFixedTime(new Date("2027-01-04T05:00:00Z"));
+  await page.reload();
+  await expect(errorSince).toHaveText("Không kết nối được từ Thứ Sáu, 23/10/2026 · 09:12");
+  await expect(lastSync).toHaveText("Lần đồng bộ cuối Thứ Sáu, 23/10/2026 · 08:10");
 
   await block(page, "imap").getByRole("button", { name: "Kiểm tra kết nối" }).click();
   await expect(page.locator("[data-part=imap-test]")).toHaveText("Tài khoản hoặc mật khẩu không đúng");
