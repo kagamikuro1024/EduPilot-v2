@@ -15,11 +15,11 @@ test("home: lượt đang dở, khuyến nghị, chủ đề, chủ đề ít c�
   await expect(page.getByRole("heading", { name: "Luyện đề", level: 1 })).toBeVisible();
   await expect(page.getByText("Luyện Mật mã khối")).toBeVisible();
   const row = page.getByRole("listitem").filter({ hasText: "Ít câu" });
-  await expect(row.getByRole("button")).toBeDisabled();
-  await expect(row.getByRole("button")).toHaveAttribute("title", "Cần ít nhất 5 câu");
+  await expect(row.getByText("Chưa đủ câu", { exact: true })).toBeVisible();
+  await expect(row.getByRole("button")).toHaveCount(0);
   await page.getByRole("tab", { name: /Thi thử/ }).click();
   await page.getByLabel("Số câu").fill("3");
-  await expect(page.getByRole("button", { name: "Bắt đầu thi thử" })).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Bắt đầu", exact: true })).toBeDisabled();
 });
 
 test("giải thích thêm khi đang thi: báo tạm khóa, không có nút thử lại, phản hồi đúng / sai còn nguyên", async ({ page }) => {
@@ -71,7 +71,7 @@ test("topic run: chấm ngay, khoá câu đã trả lời, giải thích thêm, 
 async function startMock(page: Page, api: Awaited<ReturnType<typeof practiceApi>>) {
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Thi thử/ }).click();
-  await page.getByRole("button", { name: "Bắt đầu thi thử" }).click();
+  await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
   await page.waitForURL(/\/practice\/att-1/);
   await expect(page.locator("[data-part=practice-mock]")).toBeVisible();
   return api;

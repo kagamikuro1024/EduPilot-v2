@@ -132,11 +132,27 @@ function ClsDemo() {
   );
 }
 
+function ActionRowFixture() {
+  const [opening, setOpening] = useState(false);
+  return (
+    <main className={s.wrap}>
+      <Section title="Thao tác cả hàng">
+        <ActionList label="Luyện tập">
+          <ActionRow title="Hàm băm" context="Có 9 câu" trailing={opening ? "Đang mở…" : "Luyện 9 câu"} onSelect={() => setOpening(true)} buttonProps={{ disabled: opening, "aria-busy": opening || undefined, "aria-label": "Luyện Hàm băm, 9 câu" }} />
+          <ActionRow title="Mật mã khối" context="Có 5 câu" trailing="Luyện 5 câu" onSelect={() => setOpening(true)} buttonProps={{ disabled: opening, "aria-label": "Luyện Mật mã khối, 5 câu" }} />
+          <ActionRow title="Ít câu" meta="Chưa đủ câu" />
+        </ActionList>
+      </Section>
+    </main>
+  );
+}
+
 export default function DevUi() {
   const role = useQueryParam("as") ?? "teacher";
   const fixture = useQueryParam("fixture");
   const [w, setW] = useState<(typeof WIDTHS)[number]>("1440");
   const long = [FIX.title120, FIX.nameLong, FIX.diacritics, FIX.urlLong, FIX.bigNumber];
+  if (fixture === "action-row") return <ActionRowFixture />;
   if (fixture === "strong4" || fixture === "wall") {
     return (
       <main className={s.wrap}>

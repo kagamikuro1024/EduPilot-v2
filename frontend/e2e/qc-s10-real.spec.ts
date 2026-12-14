@@ -59,7 +59,7 @@ for (const w of [1440, 375]) {
     await page.screenshot({ path: `${OUT}/home-${w}.png` }); await layout(page, "/ (Hôm nay)", notes);
     // thi thử
     await page.goto("/practice"); await page.getByRole("tab", { name: /Thi thử/ }).click();
-    await page.getByRole("button", { name: "Bắt đầu thi thử" }).click();
+    await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
     await page.waitForURL(/\/practice\/[0-9a-f-]{36}/); await page.waitForTimeout(1200);
     await page.screenshot({ path: `${OUT}/mock-${w}.png` }); await layout(page, "mock câu 1", notes);
     await pick(page); await page.waitForTimeout(1500);
