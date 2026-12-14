@@ -436,6 +436,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-335 | `panels.spec.ts:764` (#155 `33f079d4`) đo ADMIN `/observability` sau một khoảng chờ cố định, nhưng `adminSetup` chưa giả ba GET nuôi các khối chính. | Chỉ ở nhánh `/observability` của ca này, giả GET 200 đúng hợp đồng cho ba đích `/api/v1/admin/observability/{summary,decision,requests}`. Cho dữ liệu tổng hợp khác 0, một cổng có lời gọi, một yêu cầu và `next_cursor: null`. Chờ nội dung fixture của cả ba khối hiện trước khi đo, không dựa vào thời gian ngủ. Giữ ≥ 1 Panel ở trạng thái có dữ liệu. | §7.5, phiếu PR-09. Giữ fixture thư lỗi đang có, không nới `regionFault`, không áp ngoại lệ Hôm nay rỗng cho `/observability`; giữ mọi phép đo và route khác. | **CHẤP NHẬN** |
 
+## P-11-336 — PR-10c: neo QC ghim câu hỏi
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-336 | `qc-real-insights.spec.ts:32,61–62,203–204,218–219` còn ghim tên nút/nhóm «Tạo thread ghim» ngoài §7.5. | Chỉ QC đổi bộ dò dương sang đúng tên «Ghim câu hỏi cho lớp» theo S10-21. Khi cấm hoặc ẩn thao tác, bộ dò phải bắt cả tên cũ lẫn tên mới; bổ sung đối chứng ở ca quyền INS-3, không bỏ kiểm menu hay nút tạo báo cáo. INS-2 kiểm thành công bằng bản ghi đã ghim, không ghim chữ báo thành công; không đổi kiểm này. | Bổ sung P-11-261, §7.5 và phiếu PR-10c. Giữ POST, `202`, khoá chống ghi lặp, nháp, quyền, tải báo cáo và dữ liệu. Dev không sửa `qc-*`; không cấp quyền chạy web thật. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
