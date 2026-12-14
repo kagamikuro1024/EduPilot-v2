@@ -3,7 +3,7 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { ApiError, fieldErrors } from "@/shared/data";
 
-export type SettingMeta = { phase: "pending" | "saving" | "saved" | "invalid" | "error" | "reject" | "conflict" | "notice"; message?: string };
+export type SettingMeta = { phase: "pending" | "saving" | "saved" | "invalid" | "error" | "reject" | "conflict" | "notice"; message?: string; invalid?: boolean; locked?: boolean };
 export type SettingsEditor<S, B> = {
   server: S | undefined;
   value<T>(name: string, fallback: T): T;
@@ -16,7 +16,13 @@ export type SettingsEditor<S, B> = {
   discard(name: string): void;
 };
 
-type Change<S, B> = SettingMeta & { value?: unknown; apply?: (patch: B, base: S) => void; ready?: boolean };
+type Change<S, B> = SettingMeta & {
+  value?: unknown;
+  base?: S;
+  apply?: (patch: B, base: S) => void;
+  ready?: boolean;
+  waitFor?: string[];
+};
 
 /** Hai địa chỉ dùng chung courses.version. Nháp riêng, chỉ tuần tự đoạn ghi theo lớp. */
 export function createSettingsWrites() {
@@ -46,7 +52,13 @@ type Options<S, B> = {
   reload(): Promise<S | undefined>;
   onSaved(data: S): void;
   conflict?(error: ApiError): S | undefined;
+  fields?(data: S): object;
 };
+
+function fieldValue(data: unknown, name: string): unknown {
+  for (const key of name.split(".")) data = (data as Record<string, unknown> | null | undefined)?.[key];
+  return data;
+}
 
 function createQueue<S, B>(options: Options<S, B>) {
   let server = options.initial;
@@ -55,6 +67,7 @@ function createQueue<S, B>(options: Options<S, B>) {
   const listeners = new Set<() => void>();
   let running: Promise<void> | undefined;
   let errorCount = 0;
+  let revision = 0;
 
   function publish() {
     const shown = new Map(rows);
@@ -92,17 +105,21 @@ function createQueue<S, B>(options: Options<S, B>) {
   }
 
   function invalid<T>(field: string, value: T, message: string) {
-    set(field, { value, phase: "invalid", message });
+    const prior = rows.get(field);
+    revision++;
+    set(field, { base: prior?.base ?? server, value, phase: prior?.phase === "conflict" ? "conflict" : "invalid", invalid: true, message });
   }
 
   function edit<T>(field: string, value: T, apply: (patch: B, base: S) => void, delay = 0) {
     const prior = rows.get(field);
-    // Xung đột chỉ tiếp tục bằng lựa chọn rõ ràng, kể cả khi người dùng sửa tiếp ở chính dòng đó.
+    if (prior?.locked) return;
+    revision++;
+    // Sửa tiếp không bỏ xung đột, kể cả sau một lần nhập sai rồi sửa lại.
     if (prior?.phase === "conflict") {
-      set(field, { ...prior, value, apply });
+      set(field, { ...prior, value, apply, invalid: false, message: undefined });
       return;
     }
-    set(field, { value, apply, phase: "pending", ready: delay === 0 });
+    set(field, { base: prior?.base ?? server, value, apply, phase: "pending", ready: delay === 0 });
     if (delay) timers.set(field, setTimeout(() => flushField(field), delay));
     else void pump();
   }
@@ -116,72 +133,112 @@ function createQueue<S, B>(options: Options<S, B>) {
 
   function retry(field: string) {
     const row = rows.get(field);
-    if (!row?.apply || !["error", "reject", "conflict"].includes(row.phase)) return;
-    set(field, { ...row, phase: "pending", ready: true });
+    if (!row?.apply || (row.phase !== "error" && row.phase !== "conflict")) return;
+    revision++;
+    set(field, { ...row, base: row.phase === "conflict" ? server : row.base, phase: "pending", ready: true });
     void pump();
   }
 
   function discard(field: string) {
+    revision++;
     cancelTimer(field);
     rows.delete(field);
     publish();
+    void pump();
   }
 
-  const ready = (row: Change<S, B>) => row.phase === "pending" && row.ready;
+  const ready = (row: Change<S, B>): row is Change<S, B> & { base: S } => row.phase === "pending" && row.ready === true && row.base !== undefined && row.waitFor?.every((field) => {
+    const blocker = rows.get(field);
+    return !blocker || blocker.phase === "saved" || blocker.phase === "notice" || (blocker.phase === "pending" && blocker.ready);
+  }) !== false;
   const dirty = () => !!running || Array.from(rows.values()).some(({ phase }) => phase !== "saved" && phase !== "notice");
 
   async function writeBatch() {
-    const base = server;
+    const base = Array.from(rows.values()).find(ready)?.base;
     if (!base) return false;
+    const from = options.version(base);
     const patch = options.body(base);
     const sent = new Map<string, Change<S, B>>();
     for (const [field, row] of rows) {
-      if (!ready(row) || !row.apply) continue;
+      if (!ready(row) || !row.apply || options.version(row.base) !== from) continue;
       row.apply(patch, base);
-      const inFlight: Change<S, B> = { ...row, phase: "saving", message: undefined };
-      rows.set(field, inFlight);
-      sent.set(field, inFlight);
+      sent.set(field, { ...row, phase: "saving", message: undefined });
     }
+    for (const [field, row] of sent) rows.set(field, row);
     if (!sent.size) return false;
     publish();
     try {
-      const from = options.version(base);
       const saved = await options.save(patch, base);
       const to = options.version(saved);
-      sync(saved);
-      if (to > from) options.writes.advance(from, to);
-      options.onSaved(server ?? saved);
       for (const [field, row] of sent) {
         if (rows.get(field) === row) rows.set(field, { phase: "saved" });
       }
+      sync(saved);
+      if (to > from) {
+        advance(from, to, saved);
+        options.writes.advance(from, to);
+      }
+      options.onSaved(server ?? saved);
     } catch (error) {
       errorCount++;
       const err = error instanceof ApiError ? error : undefined;
       const conflict = err?.code === "VERSION_CONFLICT";
-      const keepConflict = conflict && !!options.conflict;
-      const ownMessage = err?.code === "COURSE_HAS_STUDENTS" ? "Lớp đã có sinh viên" : err?.userMessage;
+      const hasStudents = err?.code === "COURSE_HAS_STUDENTS" && sent.has("allow_study_time_opt_out");
       const fields = fieldErrors(error);
-      if (conflict || err?.code === "COURSE_HAS_STUDENTS") {
-        const current = err && options.conflict?.(err);
-        sync(current ?? await options.reload());
+      const rejected = err?.status === 422 ? Array.from(sent.keys()).filter((field) => field in fields) : [];
+      if (err?.status === 422 && rejected.length === 0) rejected.push(sent.keys().next().value!);
+      if (conflict || hasStudents) {
+        const current = err && (conflict ? options.conflict?.(err) : undefined);
+        const fresh = current ?? await options.reload();
+        sync(fresh);
+        if (conflict && fresh && server) {
+          // Chỉ lượt nạp có chủ đích sau 409 được ghép nháp chưa gửi, và chỉ nếu chính trường đó không đổi.
+          const now = options.fields?.(server) ?? server;
+          for (const [field, row] of rows) {
+            if (sent.has(field) || row.phase !== "pending" || !row.base) continue;
+            const old = options.fields?.(row.base) ?? row.base;
+            if (JSON.stringify(fieldValue(old, field)) === JSON.stringify(fieldValue(now, field))) rows.set(field, { ...row, base: server });
+          }
+        }
       }
       for (const [field, row] of sent) {
         const latest = rows.get(field);
-        if (latest !== row && (!keepConflict || latest?.phase !== "pending")) continue;
-        cancelTimer(field);
-        if (keepConflict) rows.set(field, { ...latest, phase: "conflict" });
-        else if (conflict) rows.set(field, { phase: "notice", message: "Vừa có người đổi. Đã nạp lại giá trị mới." });
-        else if (err?.status === 422) rows.set(field, { ...row, phase: "reject", message: fields[field] ?? ownMessage });
-        else if (err?.status === 409) rows.set(field, { phase: "notice", message: ownMessage });
-        else rows.set(field, { ...row, phase: "error" });
+        if (!latest) continue;
+        if (conflict) {
+          cancelTimer(field);
+          if (options.conflict) rows.set(field, { ...latest, phase: "conflict" });
+          else if (latest.phase !== "invalid") rows.set(field, { phase: "notice", message: "Vừa có người đổi. Đã nạp lại giá trị mới." });
+        } else if (hasStudents && field === "allow_study_time_opt_out") {
+          cancelTimer(field);
+          rows.set(field, { phase: "notice", locked: true, message: "Lớp đã có sinh viên" });
+        } else if (latest !== row) {
+          continue;
+        } else if (rejected.includes(field)) {
+          rows.set(field, { ...row, phase: "reject", message: fields[field] ?? Object.values(fields)[0] ?? err?.userMessage });
+        } else if (rejected.length || hasStudents) {
+          rows.set(field, { ...row, phase: "pending", waitFor: rejected });
+        } else if (err?.status === 409) {
+          rows.set(field, { phase: "notice", message: err.userMessage });
+        } else {
+          rows.set(field, { ...row, phase: "error" });
+        }
       }
     }
     publish();
     return true;
   }
 
-  function advance(from: number, to: number) {
-    if (server && options.version(server) === from) sync(options.withVersion(server, to));
+  function advance(from: number, to: number, own?: S) {
+    const moved = server !== undefined && options.version(server) === from;
+    if (moved) server = own ?? options.withVersion(server!, to);
+    let changed = moved;
+    for (const [field, row] of rows) {
+      if (row.base && options.version(row.base) === from) {
+        rows.set(field, { ...row, base: own ?? options.withVersion(row.base, to) });
+        changed = true;
+      }
+    }
+    if (changed) publish();
   }
 
   function pump(): Promise<void> {
@@ -207,7 +264,7 @@ function createQueue<S, B>(options: Options<S, B>) {
   return {
     get: () => snapshot,
     subscribe(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    sync, advance, flush, dirty,
+    sync, advance, flush, dirty, revision: () => revision,
     dispose() { for (const field of timers.keys()) cancelTimer(field); },
   };
 }

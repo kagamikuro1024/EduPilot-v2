@@ -28,7 +28,7 @@ function Row({ editor, name, label, children }: { editor: Editor; name: Name; la
       details={meta?.phase === "conflict" ? (
         <>
           {!meta.message && <span>{CONFLICT}</span>}
-          <Button size="sm" onClick={() => editor.retry(name)}>Giữ thay đổi của tôi</Button>
+          <Button size="sm" disabled={meta.invalid} onClick={() => editor.retry(name)}>Giữ thay đổi của tôi</Button>
           <Button size="sm" variant="ghost" onClick={() => editor.discard(name)}>Dùng bản mới</Button>
         </>
       ) : undefined}
@@ -41,7 +41,7 @@ function Row({ editor, name, label, children }: { editor: Editor; name: Name; la
 /** Năm cài đặt tham gia, mỗi cài đặt một dòng tự lưu; mỗi dòng chỉ đổi đúng trường của nó trong thân PUT. */
 export function JoinSettingsRows({ editor, canManage }: { editor: Editor; canManage: boolean }) {
   const server = editor.server;
-  const bad = (name: Name) => { const p = editor.state(name)?.phase; return p === "invalid" || p === "reject"; };
+  const bad = (name: Name) => { const meta = editor.state(name); return meta?.invalid || meta?.phase === "reject"; };
 
   const enabled = editor.value("enabled", server?.enabled ?? false);
   const approval = editor.value("require_approval", server?.require_approval ?? false);

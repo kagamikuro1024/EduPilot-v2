@@ -41,6 +41,13 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
   const radius = editor.value("attendance.geofence.radius_m", String(geo?.radius_m ?? ""));
   const cidrs = editor.value("attendance.campus_cidrs", (server.campus_cidrs ?? []).join("\n"));
   const bad = (name: string) => { const phase = editor.state(name)?.phase; return phase === "invalid" || phase === "reject"; };
+  const unsaved = (name: string) => {
+    const phase = editor.state(`attendance.${name}`)?.phase;
+    return phase !== undefined && phase !== "saved" && phase !== "notice";
+  };
+  const radiusPending = unsaved("geofence.radius_m");
+  const policyPending = radiusPending || ["rotate_seconds", "late_after_min", "require", "geofence", "campus_cidrs"].some(unsaved);
+  const pendingReason = "Còn thay đổi chưa lưu.";
 
   function setNum(name: string, key: "rotate_seconds" | "late_after_min" | "radius_m", v: string, lo: number, hi: number, msg: string) {
     const t = v.trim();
@@ -76,10 +83,10 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
   return (
     <Section title="Điểm danh bằng mã">
       <div data-part="attendance-settings">
-        <Row editor={editor} name="attendance.self_checkin" label="Điểm danh bằng mã">
-          {(id, d) => <Switch id={id} aria-describedby={d} checked={on} disabled={!canManage} onChange={(v) => editor.edit("attendance.self_checkin", v, (p, b) => put(p, b, { self_checkin: v }))} />}
+        <Row editor={editor} name="attendance.self_checkin" label="Điểm danh bằng mã" locked={canManage && on && policyPending ? pendingReason : undefined}>
+          {(id, d) => <Switch id={id} aria-describedby={d} checked={on} disabled={!canManage || (on && policyPending)} onChange={(v) => editor.edit("attendance.self_checkin", v, (p, b) => put(p, b, { self_checkin: v }))} />}
         </Row>
-        {on && (
+        {(on || policyPending) && (
           <>
             <Row editor={editor} name="attendance.rotate_seconds" label="Chu kỳ mã (giây)">
               {(id, d) => <Input id={id} aria-describedby={d} invalid={bad("attendance.rotate_seconds")} inputMode="numeric" value={rotate} disabled={!canManage} onChange={(e) => setNum("attendance.rotate_seconds", "rotate_seconds", e.target.value, 5, 60, "Chu kỳ mã là số nguyên từ 5 đến 60 giây.")} onBlur={() => editor.flushField("attendance.rotate_seconds")} />}
@@ -103,6 +110,7 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
               editor={editor}
               name="attendance.geofence"
               label="Vị trí"
+              locked={canManage && geo && radiusPending ? pendingReason : undefined}
               details={geo && (
                 <>
                   <span data-part="geo-notice">Lớp này kiểm tra vị trí khi điểm danh.</span>
@@ -111,9 +119,9 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
                 </>
               )}
             >
-              {(id, d) => <Switch id={id} aria-describedby={d} checked={Boolean(geo)} disabled={!canManage || locating} onChange={(v) => (v ? locate() : editor.edit("attendance.geofence", null, (p, b) => put(p, b, { geofence: null })))} />}
+              {(id, d) => <Switch id={id} aria-describedby={d} checked={Boolean(geo)} disabled={!canManage || locating || (Boolean(geo) && radiusPending)} onChange={(v) => (v ? locate() : editor.edit("attendance.geofence", null, (p, b) => put(p, b, { geofence: null })))} />}
             </Row>
-            {geo && (
+            {(geo || radiusPending) && (
               <Row editor={editor} name="attendance.geofence.radius_m" label="Bán kính (m)">
                 {(id, d) => <Input id={id} aria-describedby={d} invalid={bad("attendance.geofence.radius_m")} inputMode="numeric" value={radius} disabled={!canManage} onChange={(e) => setNum("attendance.geofence.radius_m", "radius_m", e.target.value, 20, 5000, "Bán kính là số nguyên từ 20 đến 5.000 mét.")} onBlur={() => editor.flushField("attendance.geofence.radius_m")} />}
               </Row>

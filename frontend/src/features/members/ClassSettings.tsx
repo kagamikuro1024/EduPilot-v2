@@ -47,7 +47,10 @@ function Settings({ courseId, code, canManage }: { courseId: string; code: strin
     writes,
     body: ({ enabled, require_approval, expires_at, capacity, allowed_email_domain }) => ({ enabled, require_approval, expires_at, capacity, allowed_email_domain }),
     save: async (patch, old) => (await apiClient.put<JoinInfo>(`${base}/join-settings`, { ...patch, version: old.version })).data,
-    reload: async () => (await q.refetch()).data,
+    reload: async () => {
+      const loaded = await q.refetch();
+      return loaded.isSuccess ? loaded.data : undefined;
+    },
     onSaved: (data) => qc.setQueryData(key, data),
     conflict: (error) => error.conflict?.current as JoinInfo | undefined,
   });
@@ -61,13 +64,24 @@ function Settings({ courseId, code, canManage }: { courseId: string; code: strin
       const { data } = await apiClient.put<CourseDetail>(`${base}/settings`, { ...patch, version: old.settings?.version });
       return { ...old, ...data };
     },
-    reload: async () => (await course.refetch()).data,
+    reload: async () => {
+      const loaded = await course.refetch();
+      return loaded.isSuccess ? loaded.data : undefined;
+    },
     onSaved: (data) => qc.setQueryData(courseKey, data),
+    fields: (d) => ({ ...d.settings, attendance: d.attendance, allow_study_time_opt_out: d.allow_study_time_opt_out }),
   });
   const info = join.server ?? q.data;
   useEffect(() => {
     const dirty = () => joinWrites.dirty() || settingWrites.dirty();
-    const unguard = guardAppNavigation(() => !dirty() || Promise.all([joinWrites.flush(), settingWrites.flush()]).then((results) => results.every(Boolean)));
+    const unguard = guardAppNavigation(() => {
+      if (!dirty()) return true;
+      const joinRev = joinWrites.revision();
+      const settingsRev = settingWrites.revision();
+      return Promise.all([joinWrites.flush(), settingWrites.flush()]).then(([joinOK, settingsOK]) =>
+        joinOK && settingsOK && !dirty() && joinRev === joinWrites.revision() && settingsRev === settingWrites.revision(),
+      );
+    });
     const unload = (e: BeforeUnloadEvent) => {
       if (dirty()) { e.preventDefault(); e.returnValue = ""; }
     };
@@ -104,7 +118,7 @@ function Settings({ courseId, code, canManage }: { courseId: string; code: strin
         const { data } = await apiClient.post<Pick<JoinInfo, "join_code" | "join_url" | "version">>(`${base}/join-code/regenerate`);
         if (before && data.version === before.version + 1) {
           const saved = { ...before, ...data };
-          joinWrites.sync(saved);
+          joinWrites.advance(before.version, data.version, saved);
           qc.setQueryData(key, saved);
           writes.advance(before.version, data.version);
         }

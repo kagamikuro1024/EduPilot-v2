@@ -797,8 +797,9 @@ const holdFirst = (g: { wait: Promise<void> }, lane?: Lane): Hook => async (l, n
  * Máy chủ giả của một lớp. `join-settings` và `/settings` dùng CHUNG `courses.version`: ghi đúng version thì +1, lệch thì 409 VERSION_CONFLICT.
  * `log.overlap` đếm PUT chạy chồng nhau cùng lớp; `other()` là người khác ghi xen giữa.
  */
-async function courseApi(page: Page, id: string, o: { version?: number; join?: Partial<Info>; hook?: Hook } = {}) {
-  const st = { version: o.version ?? 3, join: info(o.join), cfg: { escalation_threshold: "0.80", risk: { ...RISK0 } as Json, attendance: { self_checkin: false, rotate_seconds: 10, late_after_min: 15, require: "WEB" } as Json, allow_study_time_opt_out: false } };
+type CourseFixture = { version?: number; join?: Partial<Info>; attendance?: Json; hook?: Hook };
+async function courseApi(page: Page, id: string, o: CourseFixture = {}) {
+  const st = { version: o.version ?? 3, join: info(o.join), cfg: { escalation_threshold: "0.80", risk: { ...RISK0 } as Json, attendance: { self_checkin: false, rotate_seconds: 10, late_after_min: 15, require: "WEB", ...o.attendance } as Json, allow_study_time_opt_out: false } };
   const log = { puts: [] as { lane: Lane; body: Json }[], conflicts: 0, running: 0, overlap: 0 };
   const joinView = () => ({ ...st.join, version: st.version });
   const detail = () => ({ id, class_code: "761988", settings: { escalation_threshold: st.cfg.escalation_threshold, version: st.version, risk: st.cfg.risk }, attendance: st.cfg.attendance, allow_study_time_opt_out: st.cfg.allow_study_time_opt_out, counts: { students_active: 0, students_pending: 0 } });
@@ -836,7 +837,7 @@ async function courseApi(page: Page, id: string, o: { version?: number; join?: P
 }
 
 /** Mở `/class/settings`; `items` có hai lớp thì lớp thứ hai (C2, version 20, mã ZZ9ZZ99) cũng có máy chủ giả, trả ở `second`. */
-async function openCourse(page: Page, role: "TEACHER" | "TA", o: { version?: number; join?: Partial<Info>; hook?: Hook; items?: unknown[] } = {}) {
+async function openCourse(page: Page, role: "TEACHER" | "TA", o: CourseFixture & { items?: unknown[] } = {}) {
   await login(page, role, o.items ?? [item(C1, "761988", role)]);
   const api = await courseApi(page, C1, o);
   const second = o.items ? await courseApi(page, C2, { version: 20, join: { join_code: "ZZ9ZZ99", join_url: "https://localhost/join/ZZ9ZZ99" } }) : undefined;
@@ -1118,6 +1119,236 @@ for (const choice of ["Giữ thay đổi của tôi", "Dùng bản mới"] as co
   });
 }
 
+for (const lane of ["join", "settings"] as const) {
+  test(`class settings review: GET ngoài v7 không nâng base ${lane} đang gõ (P-11-319)`, async ({ page }) => {
+    await page.clock.install();
+    const api = await openCourse(page, "TEACHER");
+    const threshold = page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" });
+    await expect(threshold).toBeEnabled();
+    await page.clock.pauseAt(new Date(Date.now() + 2000));
+    await (lane === "join" ? capacityBox(page).fill("40") : threshold.fill("0.65"));
+    api.st.version = 7;
+    api.st.join = { ...api.st.join, capacity: 900, require_approval: true };
+    api.st.cfg.escalation_threshold = "0.90";
+    api.st.cfg.risk.absent_alert = 6;
+    const refreshed = page.waitForResponse((r) => r.url().endsWith(lane === "join" ? `/courses/${C1}/join-code` : `/courses/${C1}`));
+    await page.evaluate(() => {
+      window.dispatchEvent(new Event("offline"));
+      window.dispatchEvent(new Event("online"));
+    });
+    await refreshed;
+    await page.clock.runFor(20);
+    if (lane === "join") await expect(approval(page)).toBeChecked();
+    else await expect(page.getByRole("slider", { name: "Vắng nhiều từ" })).toHaveValue("6");
+    expect(api.log.puts).toEqual([]);
+    await page.clock.runFor(800);
+    await expect(page.getByText(lane === "join" ? CONFLICT_MSG : STALE_MSG)).toBeVisible();
+    expect(api.log.puts).toHaveLength(1);
+    expect(api.log.puts[0]).toMatchObject({ lane, body: { version: 3 } });
+    expect(api.st.join.capacity).toBe(900);
+    expect(api.st.cfg.escalation_threshold).toBe("0.90");
+  });
+}
+
+test("class settings review: GET khi nháp đang xếp sau địa chỉ kia không lách 409", async ({ page }) => {
+  const g = gate();
+  const api = await openCourse(page, "TEACHER", { hook: holdFirst(g, "settings") });
+  await studyTime(page).click();
+  await expect.poll(() => api.settings().length).toBe(1);
+  await capacityBox(page).fill("40");
+  await capacityBox(page).blur();
+  api.st.version = 7;
+  api.st.join = { ...api.st.join, capacity: 900, require_approval: true };
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await expect(approval(page)).toBeChecked();
+  expect(api.log.puts).toHaveLength(1);
+  g.open();
+  await expect(page.getByText(CONFLICT_MSG)).toBeVisible();
+  expect(api.join()).toHaveLength(1);
+  expect(api.join()[0]).toMatchObject({ capacity: 40, version: 3 });
+  expect(api.st.join.capacity).toBe(900);
+  expect(api.log.conflicts).toBe(2);
+});
+
+test("class settings review: join 409 → sai → sửa hợp lệ không tự ghi, Giữ gửi đúng nháp mới", async ({ page }) => {
+  const g = gate();
+  const api = await openCourse(page, "TEACHER", { hook: holdFirst(g, "join") });
+  await capacityBox(page).fill("40");
+  await capacityBox(page).blur();
+  await expect.poll(() => api.join().length).toBe(1);
+  api.other({ capacity: 90 });
+  g.open();
+  const keep = page.getByRole("button", { name: "Giữ thay đổi của tôi" });
+  await expect(keep).toBeEnabled();
+  await capacityBox(page).fill("abc");
+  await expect(page.getByText(CAP_MSG)).toBeVisible();
+  await expect(keep).toBeDisabled();
+  await capacityBox(page).fill("60");
+  await capacityBox(page).blur();
+  await expect(keep).toBeEnabled();
+  await expect(capacityBox(page)).toHaveValue("60");
+  expect(api.join()).toHaveLength(1);
+  await keep.click();
+  await expect.poll(() => api.join().length).toBe(2);
+  expect(api.join()[1]).toMatchObject({ capacity: 60, version: 4 });
+  await expect.poll(() => api.st.join.capacity).toBe(60);
+});
+
+test("class settings review: sửa tiếp ngưỡng đang PUT, 409 nạp bản mới nhưng không gửi lại ngưỡng", async ({ page }) => {
+  const g = gate();
+  const api = await openCourse(page, "TEACHER", { hook: holdFirst(g, "settings") });
+  const threshold = page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" });
+  await threshold.fill("0.65");
+  await expect.poll(() => api.settings().length).toBe(1);
+  await threshold.fill("0.75");
+  api.st.version = 8;
+  api.st.cfg.escalation_threshold = "0.90";
+  g.open();
+  await expect(page.getByText(STALE_MSG)).toBeVisible();
+  await expect(threshold).toHaveValue("0.9");
+  await page.waitForTimeout(450);
+  expect(api.settings()).toEqual([{ escalation_threshold: "0.65", version: 3 }]);
+  expect(api.st.cfg.escalation_threshold).toBe("0.90");
+});
+
+test("class settings review: 409 có sinh viên khoá đúng công tắc, không gửi lại dù vừa sửa; dòng cùng lô vẫn lưu", async ({ page }) => {
+  const g = gate();
+  const reject = gate();
+  const api = await openCourse(page, "TEACHER", {
+    hook: async (lane, n, body) => {
+      if (lane === "join") await g.wait;
+      if (lane === "settings" && body.allow_study_time_opt_out !== undefined) {
+        if (n === 1) await reject.wait;
+        return { status: 409, body: apiErr("COURSE_HAS_STUDENTS") };
+      }
+    },
+  });
+  await approval(page).click();
+  await expect.poll(() => api.join().length).toBe(1);
+  await studyTime(page).click();
+  await page.getByRole("slider", { name: "Vắng nhiều từ" }).fill("5");
+  await page.waitForTimeout(450);
+  g.open();
+  await expect.poll(() => api.settings().length).toBe(1);
+  expect(api.settings()[0]).toEqual({ allow_study_time_opt_out: true, risk: { absent_alert: 5 }, version: 4 });
+  await studyTime(page).click();
+  reject.open();
+  await expect(page.getByRole("alert").filter({ hasText: "Lớp đã có sinh viên" })).toHaveCount(1);
+  await expect(studyTime(page)).toBeDisabled();
+  await expect(studyTime(page)).not.toBeChecked();
+  await expect.poll(() => api.st.cfg.risk.absent_alert).toBe(5);
+  expect(api.settings()).toEqual([
+    { allow_study_time_opt_out: true, risk: { absent_alert: 5 }, version: 4 },
+    { risk: { absent_alert: 5 }, version: 4 },
+  ]);
+});
+
+for (const lane of ["join", "settings"] as const) {
+  test(`class settings review: một trường 422 trong lô ${lane}, dòng còn lại chờ sửa rồi lưu cùng`, async ({ page }) => {
+    const g = gate();
+    const join = lane === "join";
+    const message = join ? "Sĩ số không được nhỏ hơn số sinh viên đang học." : "Mạng không hợp lệ: khong-hop-le.";
+    const api = await openCourse(page, "TEACHER", {
+      attendance: { self_checkin: true },
+      hook: async (dest, n) => {
+        if (dest !== lane) await g.wait;
+        else if (n === 1) return { status: 422, body: apiErr("VALIDATION_FAILED", [{ field: join ? "capacity" : "attendance.campus_cidrs", code: "INVALID", message }]) };
+      },
+    });
+    const invalidBox = join ? capacityBox(page) : page.getByLabel("Mạng trường");
+    const other = join ? domainBox(page) : page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" });
+    const wrong = join ? "3" : "khong-hop-le";
+    const fixed = join ? "40" : "10.0.0.0/8";
+    const valid = join ? "ptit.edu.vn" : "0.65";
+    await (join ? studyTime(page) : approval(page)).click();
+    await expect.poll(() => api.log.puts.length).toBe(1);
+    await invalidBox.fill(wrong);
+    await invalidBox.blur();
+    await other.fill(valid);
+    if (join) await other.blur();
+    else await page.waitForTimeout(450);
+    g.open();
+    await expect(page.getByRole("alert").filter({ hasText: message })).toHaveCount(1);
+    await expect(invalidBox).toHaveValue(wrong);
+    await expect(other).toHaveValue(valid);
+    await expect(other).not.toHaveAttribute("aria-invalid", "true");
+    expect(api.log.puts).toHaveLength(2);
+    await invalidBox.fill(fixed);
+    await invalidBox.blur();
+    await expect.poll(() => api.st.version).toBe(5);
+    const sent = join ? api.join() : api.settings();
+    expect(sent).toHaveLength(2);
+    expect(sent[1]).toMatchObject(join
+      ? { capacity: 40, allowed_email_domain: valid, version: 4 }
+      : { attendance: { campus_cidrs: [fixed] }, escalation_threshold: valid, version: 4 });
+    await expect(page.getByText(message)).toHaveCount(0);
+    await page.reload();
+    await expect(invalidBox).toHaveValue(fixed);
+    await expect(other).toHaveValue(valid);
+  });
+}
+
+test("class settings review: 422 không chỉ trường vẫn báo lỗi; không tự gửi lại lô", async ({ page }) => {
+  const g = gate();
+  const api = await openCourse(page, "TEACHER", {
+    hook: async (lane) => {
+      if (lane === "join") return { status: 422, body: apiErr("VALIDATION_FAILED") };
+      await g.wait;
+    },
+  });
+  await studyTime(page).click();
+  await expect.poll(() => api.settings().length).toBe(1);
+  await capacityBox(page).fill("40");
+  await capacityBox(page).blur();
+  await domainBox(page).fill("ptit.edu.vn");
+  await domainBox(page).blur();
+  g.open();
+  await expect(capacityBox(page)).toHaveAttribute("aria-invalid", "true");
+  await expect(domainBox(page)).not.toHaveAttribute("aria-invalid", "true");
+  await expect(page.locator("main").getByRole("alert")).toHaveText(["Một số thông tin chưa hợp lệ. Kiểm tra các ô được đánh dấu."]);
+  await expect(domainBox(page)).toHaveValue("ptit.edu.vn");
+  expect(api.join()).toHaveLength(1);
+  expect(api.st.join).toMatchObject({ capacity: null, allowed_email_domain: null });
+});
+
+test("class settings review: không ẩn bán kính sai hoặc CIDR lỗi; sửa được rồi tắt", async ({ page }) => {
+  const api = await openCourse(page, "TEACHER", {
+    attendance: { self_checkin: true, geofence: { lat: 21.005, lng: 105.843, radius_m: 150 } },
+    hook: (_lane, _n, body) => ((body.attendance as Json | undefined)?.campus_cidrs as string[] | undefined)?.includes("sai")
+      ? { status: 422, body: apiErr("VALIDATION_FAILED", [{ field: "attendance.campus_cidrs", code: "CIDR", message: "Mạng không hợp lệ: sai." }]) }
+      : undefined,
+  });
+  const radius = page.getByLabel("Bán kính (m)");
+  const cidrs = page.getByLabel("Mạng trường");
+  const geo = page.getByRole("switch", { name: "Vị trí", exact: true });
+  const on = page.getByRole("switch", { name: "Điểm danh bằng mã", exact: true });
+  await radius.fill("1");
+  await expect(geo).toBeDisabled();
+  await geo.click({ force: true });
+  await expect(radius).toHaveValue("1");
+  expect(api.settings()).toHaveLength(0);
+  await radius.fill("100");
+  await radius.blur();
+  await expect(geo).toBeEnabled();
+  await geo.click();
+  await expect(radius).toHaveCount(0);
+  await cidrs.fill("sai");
+  await cidrs.blur();
+  await expect(page.getByText("Mạng không hợp lệ: sai.")).toBeVisible();
+  await expect(on).toBeDisabled();
+  await on.click({ force: true });
+  await expect(cidrs).toHaveValue("sai");
+  await cidrs.fill("10.0.0.0/8");
+  await cidrs.blur();
+  await expect(on).toBeEnabled();
+  await on.click();
+  await expect(cidrs).toHaveCount(0);
+  await expect.poll(() => api.st.cfg.attendance.self_checkin).toBe(false);
+});
+
 // --- Rời màn / đổi lớp khi còn thay đổi chưa ghi (S07-5) ---
 
 for (const how of ["route", "course"] as const) {
@@ -1128,6 +1359,36 @@ for (const how of ["route", "course"] as const) {
   const stays = (page: Page) => (how === "route" ? expect.poll(() => new URL(page.url()).pathname).toBe("/class/settings") : expect(picker(page)).toContainText("761988"));
   const left = (page: Page) => (how === "route" ? expect.poll(() => new URL(page.url()).pathname).toBe("/") : expect(picker(page)).toContainText("761987"));
   const where = how === "route" ? "đổi màn" : "đổi lớp";
+
+  for (const first of ["join", "settings"] as const) {
+    test(`class settings review ${where}: nháp phát sinh sau flush (${first}) huỷ lượt chuyển cũ dù đã lưu xong`, async ({ page }) => {
+      await page.clock.install();
+      const g = gate();
+      const api = await openCourse(page, "TEACHER", { items: TWO, attendance: { self_checkin: true }, hook: holdFirst(g, first) });
+      const late = first === "join" ? page.getByLabel("Chu kỳ mã (giây)") : capacityBox(page);
+      await expect(late).toBeEnabled();
+      await page.clock.pauseAt(new Date(Date.now() + 2000));
+      await (first === "join" ? approval(page) : studyTime(page)).click();
+      await expect.poll(() => api.log.puts.length).toBe(1);
+      await away(page);
+      await late.fill("25");
+      expect(api.log.puts).toHaveLength(1);
+      g.open();
+      await expect(page.getByRole("status").filter({ hasText: "Đã lưu" })).toBeVisible();
+      await stays(page);
+      await expect(late).toHaveValue("25");
+      await page.clock.runFor(801);
+      await expect.poll(() => api.log.puts.length).toBe(2);
+      await expect.poll(() => api.st.version).toBe(5);
+      await stays(page);
+      expect(api.second.log.puts).toEqual([]);
+      expect(api.log.puts[1]).toMatchObject(first === "join"
+        ? { lane: "settings", body: { version: 4, attendance: { rotate_seconds: 25 } } }
+        : { lane: "join", body: { version: 4, capacity: 25 } });
+      await away(page);
+      await left(page);
+    });
+  }
 
   test(`class settings ${where}: nháp hợp lệ chưa hết mốc → ghi vào lớp cũ xong mới đi`, async ({ page }) => {
     const g = gate();
@@ -1165,6 +1426,64 @@ for (const how of ["route", "course"] as const) {
     await stays(page);
     expect(api.log.puts).toEqual([]);
     expect(api.second.log.puts).toEqual([]);
+  });
+}
+
+test("class settings review: sửa thêm khiến ý định rời hết hiệu lực ngay cả khi cả hai PUT đã lưu", async ({ page }) => {
+  const first = gate();
+  const second = gate();
+  const api = await openCourse(page, "TEACHER", { items: TWO, hook: async (lane, n) => {
+    if (lane === "join") await (n === 1 ? first.wait : second.wait);
+    return undefined;
+  } });
+  await approval(page).click();
+  await expect.poll(() => api.join().length).toBe(1);
+  const switchCourse = async () => (await options(page)).getByRole("menuitem", { name: /761987 · An ninh mạng/ }).click();
+  await switchCourse();
+  await capacityBox(page).fill("45");
+  await capacityBox(page).blur();
+  first.open();
+  await expect.poll(() => api.join().length).toBe(2);
+  await expect(picker(page)).toContainText("761988");
+  second.open();
+  await expect.poll(() => api.st.join.capacity).toBe(45);
+  await expect(capacityBox(page)).toHaveValue("45");
+  await expect(picker(page)).toContainText("761988");
+  expect(api.second.log.puts).toEqual([]);
+  await switchCourse();
+  await expect(picker(page)).toContainText("761987");
+});
+
+for (const how of ["AppShell", "Palette"] as const) {
+  test(`class settings review: ${how} giữ màn nếu nhập sai sau khi yêu cầu rời; thử lại thì đi`, async ({ page }) => {
+    const g = gate();
+    const api = await openCourse(page, "TEACHER", { hook: holdFirst(g, "settings") });
+    const today = async () => {
+      if (how === "AppShell") await page.getByRole("link", { name: "Hôm nay", exact: true }).click();
+      else {
+        await page.getByRole("button", { name: /Tìm nhanh hoặc đi đến/ }).click();
+        const query = page.getByRole("combobox", { name: "Tìm nhanh hoặc đi đến" });
+        await query.fill("Hôm nay");
+        await expect(page.getByRole("option", { name: "Hôm nay" })).toBeVisible();
+        await query.press("Enter");
+        await expect(query).toBeHidden();
+      }
+    };
+    await studyTime(page).click();
+    await expect.poll(() => api.settings().length).toBe(1);
+    await today();
+    await capacityBox(page).fill("abc");
+    g.open();
+    await expect(page.getByText(CAP_MSG)).toBeVisible();
+    await expect(page.getByRole("status").filter({ hasText: "Đã lưu" })).toBeVisible();
+    await expect(capacityBox(page)).toHaveValue("abc");
+    await expect(page).toHaveURL(/\/class\/settings$/);
+    expect(api.join()).toEqual([]);
+    await capacityBox(page).fill("45");
+    await today();
+    await expect.poll(() => new URL(page.url()).pathname).toBe("/");
+    expect(api.join()).toHaveLength(1);
+    expect(api.st.join.capacity).toBe(45);
   });
 }
 

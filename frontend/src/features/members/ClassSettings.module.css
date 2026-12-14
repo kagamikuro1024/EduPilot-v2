@@ -7,4 +7,3 @@
 .sources { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ep-space-4); }
 .source { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ep-space-3); }
 .source b { font-weight: 600; }
-
