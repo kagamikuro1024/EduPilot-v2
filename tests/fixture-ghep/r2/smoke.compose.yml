@@ -2,4 +2,8 @@ services:
   browser:
     volumes:
       - ${QC_SMOKE_SOURCE:?}:/app/frontend/smoke-source:ro
-    command: ["./node_modules/.bin/playwright", test, -c, smoke-source/playwright.config.ts]
+    environment:
+      QC_EXPECTED_FE_SHA: ${QC_EXPECTED_FE_SHA:-none}
+      QC_RUNNER_UID: ${QC_RUNNER_UID:?}
+      QC_RUNNER_GID: ${QC_RUNNER_GID:?}
+    command: ["/bin/sh", "-ec", "node fixture/lan/marker-runtime.mjs; exec ./node_modules/.bin/playwright test -c smoke-source/playwright.config.ts"]

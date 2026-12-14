@@ -2,7 +2,7 @@ name: QC sáu đường trên mỗi FE RO 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-pair-smoke-r2]
+    tags: [qc-fixture-ghep-11.5-pair-smoke-lan-r1]
 
 permissions:
   actions: read
@@ -15,7 +15,7 @@ env:
 
 jobs:
   pair-smoke:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-r2'
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-lan-r1'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -78,5 +78,6 @@ jobs:
             ${{ runner.temp }}/fixture-ghep-r2-evidence/static.json
             ${{ runner.temp }}/fixture-ghep-r2-evidence/*-browser.txt
             ${{ runner.temp }}/fixture-ghep-r2-evidence/*-audit.txt
+            ${{ runner.temp }}/fixture-ghep-r2-evidence/*-network.txt
           if-no-files-found: ignore
           retention-days: 7

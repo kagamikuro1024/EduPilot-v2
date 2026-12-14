@@ -4,6 +4,7 @@
 }
 
 https://localhost {
+  bind 127.0.0.1
   tls internal
   @target file {
     root /fixture/control
@@ -18,6 +19,11 @@ https://localhost {
     }
   }
   route {
+    handle /__qc/preflight {
+      header Cache-Control "no-store"
+      header X-QC-Network-Probe "v1"
+      respond "<!doctype html><title>Network probe</title>" 200
+    }
     handle @pause_mark {
       respond 503
     }

@@ -1,13 +1,13 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r2 ]] || exit 1
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-lan-r1 ]] || exit 1
 [[ ${FE_SHA:?} == 1316396521834e3ac8e1ec3de437eae7318d0557 && ${FE_TARGET_SHA:?} == 92b73b0c8f7cee6c173806ac93cc6ed0194e9156 ]] || exit 1
 [[ ${QC_FE_PAIR_SHA256:?} == sha256:622430f838ee2599e718b285ff1d341ffb02e5907d6171c4784bcac7b5e4d3bc ]]
 [[ ${GATEWAY_SHA:?} == 28d8b5d5aec708668002d114253e6cb75a09eb4a ]]
 [[ ${WORKER_SHA:?} == 5da4f50ac997a00e9b71bfd609305b38ec200186 ]]
 QC_R2=1
-QC_PAIR_SMOKE=1
+export QC_PAIR_SMOKE=1
 source "$(dirname -- "${BASH_SOURCE[0]}")/stack.sh"
 
 for side in target rollback; do
@@ -18,31 +18,23 @@ for side in target rollback; do
     : > "$QC_GENERATED/control/.target"
     mv -- "$QC_GENERATED/control/.target" "$QC_GENERATED/control/target"
   fi
+  export QC_EXPECTED_FE_SHA=$selected
   start_cell
-  # No controller or marker changes during these six tests. Verify which FE is serving before any app action.
-  step "upstream_$side" compose run --rm --no-deps --pull never browser node -e '
-    const assert = require("node:assert/strict");
-    const fs = require("node:fs");
-    assert.equal(process.getuid(), Number(process.argv[2]));
-    assert.equal(process.getgid(), Number(process.argv[3]));
-    const scratch = fs.statfsSync("/tmp");
-    assert(scratch.blocks > 0 && scratch.blocks * scratch.bsize <= 256 * 1024 * 1024);
-    assert(scratch.files > 0 && scratch.files <= 32768);
-    fs.writeFileSync("/tmp/qc-permission", "tmp", { flag: "wx" });
-    const req = require("node:https").get("https://localhost/login", { rejectUnauthorized: false, timeout: 5000 }, res => {
-      res.resume();
-      if (res.statusCode !== 200 || res.headers["x-qc-fe-sha"] !== process.argv[1]) process.exitCode = 1;
-    });
-    req.on("timeout", () => req.destroy(new Error("fixture timeout")));
-    req.on("error", () => { process.exitCode = 1; });
-  ' "$selected" "$QC_RUNNER_UID" "$QC_RUNNER_GID"
-
+  lan_marker "$side"
+  lan_create_shared browser caddy
+  browser_cid=$lan_container browser_parent=$lan_owner
   browser_rc=0
-  (ulimit -f 8192; compose run --rm --no-deps --pull never browser) > "$QC_GENERATED/browser.json" 2>/dev/null || browser_rc=$?
+  (ulimit -f 8192; timeout 15m docker start -a "$browser_cid") > "$QC_GENERATED/browser.json" 2>/dev/null || browser_rc=$?
+  if ((browser_rc != 0)); then step "stop_browser_$side" docker stop --time 1 "$browser_cid"; fi
   filter_rc=0
   printf 'fe_sha=%s\n' "$selected" > "$out/$side-browser.txt"
   node "$QC_SMOKE_SOURCE/report.mjs" "$QC_GENERATED/browser.json" >> "$out/$side-browser.txt" 2>/dev/null || filter_rc=$?
   rm -f -- "$QC_GENERATED/browser.json"
+  lan_phase full-after
+  lan_check_peer
+  lan_get_exit browser "$browser_cid" "$browser_parent"
+  [[ $lan_exit == "$browser_rc" ]] || fail "lan_browser_exit_$side"
+  step "remove_browser_$side" docker rm -v "$browser_cid"
   cat "$out/$side-browser.txt"
   note "$side browser_exit=$browser_rc filter_exit=$filter_rc"
 
@@ -53,7 +45,8 @@ for side in target rollback; do
     state=$(docker inspect "$container" --format '{{.State.Status}} {{.State.ExitCode}} {{.State.OOMKilled}}' 2>/dev/null) || fail "drain_$service"
     [[ $state == 'exited 0 false' ]] || fail "drain_$service"
   done
-  counts=$(compose exec -T postgres psql -XAtq -w -v ON_ERROR_STOP=1 -U postgres -d qc 2>/dev/null <<'SQL'
+  lan_phase drained
+  counts=$(compose exec --user postgres -T postgres psql -XAtq -w -v ON_ERROR_STOP=1 -U postgres -d qc 2>/dev/null <<'SQL'
 WITH tested_chat AS (
   SELECT a.course_id
   FROM llm_audit a JOIN courses c ON c.id=a.course_id
@@ -83,6 +76,7 @@ SQL
   step "teardown_$side" compose down --volumes --remove-orphans
   started=false
   rm -f -- "$QC_GENERATED/control/target"
+  lan_reset
   disk "after_$side" 4
 done
 for side in target rollback; do
