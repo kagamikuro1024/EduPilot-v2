@@ -454,6 +454,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-338 | `escalation.spec.ts:676` dừng ở `409` người khác đã nhận; ca danh sách nhiều lớp ở :259 chưa kiểm liên kết đang mở khi đổi lớp. | Sau `409`, đóng xác nhận cũ, giữ đúng phiếu. Khi người đang giữ bấm «Bỏ nhận» và GET báo `OPEN` với version mới, hiện lại «Nhận»; không tự POST. Bấm «Nhận» gửi đúng một POST cho phiếu đó với version mới. Đổi từ lớp A đang mở `?ticket=a` sang lớp B không có `a`: bỏ `ticket=a` khỏi URL và trạng thái chọn, không GET chi tiết `a` dưới B, giữ lối về danh sách B. | S10-24 / §7.5, phiếu PR-10c. Giữ báo người nhận khi còn `CLAIMED`, các ca quyền, nháp, lỗi/thử lại và hợp đồng API. | **CHẤP NHẬN** |
 
+## P-11-339 — PR-11: neo danh sách Bài tập sinh viên
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-339 | `assignments-list.spec.ts:21–31` vẫn đòi «Nộp bài», «Nộp lại», «Xem» trên từng hàng. | Giữ nhóm, thứ tự, trạng thái, số hàng, đích và responsive. Mỗi hàng một liên kết tên bài, đúng ID và lớp; đúng một CTA «Nộp bài» toàn trang khi còn bài hợp lệ theo S11-1, 0 nếu hết. Đồng hạn chọn hàng đứng trước. Dùng đồng hồ giả trước/đúng/sau hạn; qua hạn hoặc khi tab hoạt động lại, chuyển CTA sang bài hợp lệ tiếp theo hoặc bỏ CTA, không GET lặp danh sách. | Bổ sung P-11-326 và neo §7.5 đã có theo P-11-204; phiếu PR-11. Giữ L28, quyền, chi tiết và luật nộp muộn. Dev không sửa `qc-*`. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
