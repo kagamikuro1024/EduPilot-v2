@@ -5,9 +5,9 @@ set -Eeuo pipefail
   && ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_RUN_ATTEMPT:-} == 1 ]] || exit 1
 [[ ${GATEWAY_SHA:?} == 28d8b5d5aec708668002d114253e6cb75a09eb4a ]]
 [[ ${WORKER_SHA:?} == 5da4f50ac997a00e9b71bfd609305b38ec200186 ]]
-# A separate lock commit supplies the approved R3 tuple before the tag can run.
-[[ ${FE_SHA:?} == 1316396521834e3ac8e1ec3de437eae7318d0557 && ${FE_TARGET_SHA:?} =~ ^[0-9a-f]{40}$ && $FE_TARGET_SHA != "$FE_SHA" && $FE_TARGET_SHA != 92b73b0c8f7cee6c173806ac93cc6ed0194e9156 ]]
-[[ ${QC_FE_PAIR_SHA256:?} =~ ^sha256:[0-9a-f]{64}$ && $QC_FE_PAIR_SHA256 != sha256:622430f838ee2599e718b285ff1d341ffb02e5907d6171c4784bcac7b5e4d3bc ]]
+# Approved R3 inputs: never derive the expected sources or digest from the bundle.
+[[ ${FE_SHA:?} == 1316396521834e3ac8e1ec3de437eae7318d0557 && ${FE_TARGET_SHA:?} == 21581de814ebfbd8bb9df28a80d0e6d862f46b6c ]] || exit 1
+[[ ${QC_FE_PAIR_SHA256:?} == sha256:c95a2aaafb81670f0d0e2aa687026f39b94b3b5b9a4b0a098a506f1c6f096237 ]] || exit 1
 QC_R2=1
 source "$(dirname -- "${BASH_SOURCE[0]}")/stack.sh"
 
