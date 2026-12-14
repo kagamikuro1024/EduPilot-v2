@@ -4,20 +4,14 @@
 .form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ep-space-4) var(--ep-space-6); align-items: start; }
 .formActions { display: flex; align-items: center; gap: var(--ep-space-3); flex-wrap: wrap; }
 
-.searchField { width: 280px; }
-.search { position: relative; display: block; }
+.search { position: relative; display: block; width: 280px; }
 .search svg { position: absolute; left: var(--ep-space-3); top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--ep-ink-3); }
 .search input { padding-left: var(--ep-space-8); }
 
 @media (max-width: 719px) {
   .form { grid-template-columns: 1fr; }
-  .searchField { width: 100%; }
-}
-.rowActions { display: inline-flex; align-items: center; justify-content: flex-end; gap: var(--ep-space-2); }
-.rowActions > button { flex: none; white-space: nowrap; }
-@media (max-width: 719px) {
+  .search { width: 100%; }
   .lastSeen { display: inline; white-space: nowrap; }
-  .rowActions { gap: 0; }
 }
 
 .group { border: 0; padding: 0; margin: 0; display: grid; gap: var(--ep-space-2); align-content: start; }

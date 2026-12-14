@@ -47,8 +47,8 @@ export function DecisionTable() {
               { key: "fast", header: "Nhanh", align: "end", render: (r) => num(r, pct(r.fast_pct)) },
               { key: "fb", header: "Dự phòng", align: "end", render: (r) => num(r, pct(r.fallback_pct)) },
               { key: "fc", header: "Chặn an toàn", align: "end", render: (r) => num(r, pct(r.fail_closed_pct)) },
-              { key: "p50", header: "p50", align: "end", render: (r) => num(r, ms(r.p50_ms)) },
-              { key: "p95", header: "p95", align: "end", render: (r) => num(r, ms(r.p95_ms)) },
+              { key: "p50", header: "Phản hồi (50 %)", align: "end", render: (r) => num(r, ms(r.p50_ms)) },
+              { key: "p95", header: "Phản hồi (95 %)", align: "end", render: (r) => num(r, ms(r.p95_ms)) },
               { key: "err", header: "Lỗi", align: "end", render: (r) => num(r, pct(r.error_pct)) },
               { key: "cost", header: "Chi phí", align: "end", render: (r) => num(r, vnd(r.cost_vnd)) },
             ]}

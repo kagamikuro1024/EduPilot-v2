@@ -717,23 +717,32 @@ async function openUsers(page: Page, handlers: { patch?: (id: string, body: Reco
   return log;
 }
 
-test("PR-03: Người dùng 375 giữ action một dòng và menu cố định ở đầu hàng", async ({ page }, info) => {
+test("PR-03: Người dùng 375 giữ lệnh gửi lại một dòng trong menu hàng được mời, menu cố định ở đầu hàng", async ({ page }, info) => {
   test.skip(!info.project.name.startsWith("desktop"), "đo ở 375");
   await page.setViewportSize({ width: 375, height: 844 });
   const log = await openUsers(page);
-  const resend = page.getByRole("button", { name: "Gửi lại lời mời" });
+  const menus = page.getByRole("button", { name: /^Thao tác cho / });
+  await expect(menus).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Gửi lại lời mời" })).toHaveCount(0);
+  await page.getByRole("button", { name: "Thao tác cho Lê Thu Hà" }).click();
+  await expect(page.getByRole("menuitem", { name: "Khoá tài khoản" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Gửi lại lời mời" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
+  await page.getByRole("button", { name: "Thao tác cho Phạm Quốc Bảo" }).click();
+  const resend = page.getByRole("menuitem", { name: "Gửi lại lời mời" });
   await expect(resend).toBeVisible();
   await expect.poll(() => resend.evaluate((button) => {
     const range = document.createRange();
-    range.selectNodeContents(button);
+    range.selectNodeContents(button.querySelector("span")!);
     const rects = Array.from(range.getClientRects()).filter(({ width, height }) => width > 0 && height > 0);
     const css = getComputedStyle(button);
     const single = Math.max(parseFloat(css.minHeight), rects[0].height + parseFloat(css.paddingTop) + parseFloat(css.paddingBottom) + parseFloat(css.borderTopWidth) + parseFloat(css.borderBottomWidth));
     return { lines: new Set(rects.map((r) => r.y)).size, excess: Math.max(0, Math.round(button.getBoundingClientRect().height - single)) };
   })).toEqual({ lines: 1, excess: 0 });
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menuitem")).toHaveCount(0);
 
-  const menus = page.getByRole("button", { name: /^Thao tác cho / });
-  await expect(menus).toHaveCount(3);
   const positions = await menus.evaluateAll((buttons) => buttons.map((button) => {
     const box = button.getBoundingClientRect();
     const row = button.closest("li")!.getBoundingClientRect();
@@ -747,6 +756,7 @@ test("PR-03: Người dùng 375 giữ action một dòng và menu cố định �
   const valueBox = (await last.boundingBox())!;
   expect(valueBox.x).toBeGreaterThanOrEqual(labelBox.x + labelBox.width);
   expect(Math.abs(valueBox.y - labelBox.y)).toBeLessThanOrEqual(3);
+  await page.getByRole("button", { name: "Thao tác cho Phạm Quốc Bảo" }).click();
   await resend.click();
   await expect.poll(() => log.resend).toEqual(["gv2"]);
 });
@@ -778,16 +788,19 @@ test("admin users page: bảng, một nút chính, lọc theo vai, tìm, khung m
 
   // gửi lại lời mời chỉ ở hàng INVITED
   const bao = page.locator("table tbody tr").filter({ hasText: "Phạm Quốc Bảo" }).first();
-  await bao.getByRole("button", { name: "Gửi lại lời mời" }).click();
+  await expect(page.getByRole("button", { name: "Gửi lại lời mời" })).toHaveCount(0);
+  await bao.getByRole("button", { name: /Thao tác cho Phạm Quốc Bảo/ }).click();
+  await page.getByRole("menuitem", { name: "Gửi lại lời mời" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Đã gửi lại lời mời" })).toBeVisible();
   expect(log.resend).toEqual(["gv2"]);
-  await expect(page.getByRole("button", { name: "Gửi lại lời mời" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Gửi lại lời mời" })).toHaveCount(0);
 
   // không có menu ở hàng của chính mình; khoá hàng khác: lạc quan ngay + Hoàn tác = mở khoá
   const me = page.locator("table tbody tr").filter({ hasText: "Quản Trị Thử" }).first();
   await expect(me.getByRole("button", { name: /Thao tác cho/ })).toHaveCount(0);
   const ha = page.locator("table tbody tr").filter({ hasText: "Lê Thu Hà" }).first();
   await ha.getByRole("button", { name: /Thao tác cho Lê Thu Hà/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Gửi lại lời mời" })).toHaveCount(0); // hàng đang dùng không có lệnh gửi lại
   await page.getByRole("menuitem", { name: "Khoá tài khoản" }).click();
   await expect(page.getByRole("status").filter({ hasText: "Đã khoá Lê Thu Hà" })).toBeVisible();
   await expect(page.getByRole("dialog")).toHaveCount(0); // không hộp thoại xác nhận
@@ -796,7 +809,8 @@ test("admin users page: bảng, một nút chính, lọc theo vai, tìm, khung m
   await page.getByRole("button", { name: "Hoàn tác" }).click();
   await expect.poll(() => log.patch.length).toBe(2);
   expect(log.patch[1]).toBe('gv1 {"status":"ACTIVE","version":2}');
-  await expect(ha.getByText("Đang dùng")).toBeVisible();
+  await expect(ha.getByText("Đã khoá")).toHaveCount(0);
+  await expect(ha.getByText("Đang dùng")).toHaveCount(0);
 });
 
 test("admin users page: khung mời mở tại chỗ (không dialog), gửi xong có dòng tĩnh, không từ kỹ thuật; 375 px sạch", async ({ page }, info) => {

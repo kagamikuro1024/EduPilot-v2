@@ -3,7 +3,7 @@
 import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { ApiError, ApiErrorNotice, fieldErrors, newIdempotencyKey, useJob } from "@/shared/data";
-import { Button, DefinitionList, EmptyState, Field, InlineNotice, Input, Page, PageHeader, Panel, PanelSection, PasswordInput, Select, Skeleton, StatusText, Switch } from "@/shared/ui";
+import { Button, DefinitionList, EmptyState, Field, InlineNotice, Input, Page, PageHeader, Panel, PanelSection, PasswordInput, Select, SettingRow, Skeleton, StatusText, Switch } from "@/shared/ui";
 import { useSession } from "@/shared/session/session";
 import { formatWhen } from "@/shared/lib/datetime";
 import {
@@ -284,9 +284,13 @@ function ImapBlock({ courseId, v, admin }: { courseId: string; v: IntegrationVie
   return (
     <div data-part="integration-block" data-kind="imap">
       {canEdit ? (
+        <>
+        <div className={s.enableSetting}>
+          <SettingRow label="Bật">{(id) => <Switch id={id} checked={f.enabled} onChange={(next) => setF({ ...f, enabled: next })} />}</SettingRow>
+        </div>
         <div className={s.grid}>
           <Field label="Máy chủ" error={fe.host}>
-            {(id) => <Input id={id} value={f.host} invalid={Boolean(fe.host)} placeholder="imap.ptit.edu.vn" onChange={(e) => setF({ ...f, host: e.target.value })} />}
+            {(id) => <Input id={id} value={f.host} invalid={Boolean(fe.host)} placeholder="imap.truong.edu.vn" onChange={(e) => setF({ ...f, host: e.target.value })} />}
           </Field>
           <Field label="Cổng" error={fe.port}>
             {(id) => <Input id={id} value={f.port} inputMode="numeric" invalid={Boolean(fe.port)} onChange={(e) => setF({ ...f, port: e.target.value })} />}
@@ -324,8 +328,8 @@ function ImapBlock({ courseId, v, admin }: { courseId: string; v: IntegrationVie
           <Field label="Chu kỳ (giây)" error={fe.poll_seconds}>
             {(id) => <Input id={id} value={f.poll} inputMode="numeric" invalid={Boolean(fe.poll_seconds)} onChange={(e) => setF({ ...f, poll: e.target.value })} />}
           </Field>
-          <Switch label="Bật" checked={f.enabled} onChange={(next) => setF({ ...f, enabled: next })} />
         </div>
+        </>
       ) : (
         <DefinitionList
           items={[
@@ -344,17 +348,17 @@ function ImapBlock({ courseId, v, admin }: { courseId: string; v: IntegrationVie
 
       <div className={s.inlineFormActions}>
         {canEdit && (
-          <Button size="sm" loading={busy} onClick={save}>
+          <Button variant="primary" loading={busy} onClick={save}>
             Lưu
           </Button>
         )}
         {admin && (
-          <Button size="sm" disabled={busy || !v.configured} title={v.configured ? undefined : "Chưa có cấu hình để thử"} onClick={check}>
-            Test kết nối
+          <Button disabled={busy || !v.configured} title={v.configured ? undefined : "Chưa có cấu hình để thử"} onClick={check}>
+            Kiểm tra kết nối
           </Button>
         )}
         {!admin && (
-          <Button size="sm" disabled={busy || wait > 0 || running} title={wait > 0 ? `Chờ ${wait} giây nữa` : undefined} onClick={syncNow}>
+          <Button disabled={busy || wait > 0 || running} title={wait > 0 ? `Chờ ${wait} giây nữa` : undefined} onClick={syncNow}>
             Đồng bộ ngay
           </Button>
         )}
@@ -446,6 +450,10 @@ function TeamsBlock({ courseId, v, admin }: { courseId: string; v: IntegrationVi
   return (
     <div data-part="integration-block" data-kind="teams">
       {canEdit ? (
+        <>
+        <div className={s.enableSetting}>
+          <SettingRow label="Bật">{(id) => <Switch id={id} checked={enabled} onChange={setEnabled} />}</SettingRow>
+        </div>
         <div className={s.grid}>
           <Field label="Tenant" error={fe.tenant_id}>
             {(id) => <Input id={id} value={tenant} invalid={Boolean(fe.tenant_id)} onChange={(e) => setTenant(e.target.value)} />}
@@ -466,8 +474,8 @@ function TeamsBlock({ courseId, v, admin }: { courseId: string; v: IntegrationVi
               />
             )}
           </Field>
-          <Switch label="Bật" checked={enabled} onChange={setEnabled} />
         </div>
+        </>
       ) : (
         <DefinitionList
           items={[
@@ -483,12 +491,12 @@ function TeamsBlock({ courseId, v, admin }: { courseId: string; v: IntegrationVi
       {(canEdit || admin) && (
         <div className={s.inlineFormActions}>
           {canEdit && (
-            <Button size="sm" loading={busy} disabled={off} title={off ? "Trường chưa bật Teams" : undefined} onClick={save}>
+            <Button variant="primary" loading={busy} disabled={off} title={off ? "Trường chưa bật Teams" : undefined} onClick={save}>
               Lưu
             </Button>
           )}
           {admin && (
-            <Button size="sm" disabled={busy || off || !v.configured} title={off ? "Trường chưa bật Teams" : v.configured ? undefined : "Chưa có cấu hình để thử"} onClick={check}>
+            <Button disabled={busy || off || !v.configured} title={off ? "Trường chưa bật Teams" : v.configured ? undefined : "Chưa có cấu hình để thử"} onClick={check}>
               Kiểm tra kết nối
             </Button>
           )}

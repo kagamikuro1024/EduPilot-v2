@@ -74,6 +74,7 @@ test("flat sections: ba khối phẳng trong một panel, không thẻ lồng th
 
 test("states: bốn trạng thái, lời test kết nối, đồng bộ ngay 202 rồi 429", async ({ page, context }, info) => {
   desktopOnly(info);
+  await page.clock.setFixedTime(new Date("2026-11-02T05:00:00Z"));
   // 1) Đã kết nối / Chưa kết nối / Lỗi
   await open(page, context, "admin", {
     imap: imapView({ status: "ERROR", last_error: "UNREACHABLE", error_since: "2026-10-23T02:12:00.000Z" }),
@@ -83,10 +84,17 @@ test("states: bốn trạng thái, lời test kết nối, đồng bộ ngay 202
   await expect(section(page, "smtp").locator("[data-part=integration-status]")).toHaveText("Đã kết nối");
   await expect(section(page, "imap").locator("[data-part=integration-status]")).toHaveText("Lỗi");
   await expect(section(page, "teams").locator("[data-part=integration-status]")).toHaveText("Chưa kết nối");
-  await expect(block(page, "imap").locator("[data-part=integration-error]")).toHaveText("Không kết nối được từ Thứ Sáu, 23/10 · 09:12");
-  await expect(block(page, "imap").locator("[data-part=imap-last-sync]")).toHaveText("Lần đồng bộ cuối Thứ Sáu, 23/10 · 08:10");
+  // §4.2: ngày đã qua hơn 6 ngày, chỉ ghi năm nếu khác năm hiện tại.
+  const errorSince = block(page, "imap").locator("[data-part=integration-error]");
+  const lastSync = block(page, "imap").locator("[data-part=imap-last-sync]");
+  await expect(errorSince).toHaveText("Không kết nối được từ Thứ Sáu, 23/10 · 09:12");
+  await expect(lastSync).toHaveText("Lần đồng bộ cuối Thứ Sáu, 23/10 · 08:10");
+  await page.clock.setFixedTime(new Date("2027-01-04T05:00:00Z"));
+  await page.reload();
+  await expect(errorSince).toHaveText("Không kết nối được từ Thứ Sáu, 23/10/2026 · 09:12");
+  await expect(lastSync).toHaveText("Lần đồng bộ cuối Thứ Sáu, 23/10/2026 · 08:10");
 
-  await block(page, "imap").getByRole("button", { name: "Test kết nối" }).click();
+  await block(page, "imap").getByRole("button", { name: "Kiểm tra kết nối" }).click();
   await expect(page.locator("[data-part=imap-test]")).toHaveText("Tài khoản hoặc mật khẩu không đúng");
   await expect(page.getByRole("status").filter({ hasText: "Thành công" })).toHaveCount(0);
 
@@ -111,7 +119,12 @@ test("states: bốn trạng thái, lời test kết nối, đồng bộ ngay 202
   await expect(block(p2, "imap")).toBeVisible();
   await expect(block(p2, "imap").getByLabel("Mật khẩu", { exact: true })).toHaveCount(0);
   await expect(block(p2, "imap").getByRole("button", { name: "Lưu" })).toHaveCount(0);
-  await expect(block(p2, "imap").getByRole("button", { name: "Test kết nối" })).toHaveCount(0);
+  for (const kind of ["imap", "teams"] as const) {
+    await expect(block(p2, kind).getByRole("button", { name: /^(Test|Kiểm tra) kết nối$/ })).toHaveCount(0);
+    await expect(block(p2, kind).getByRole("switch")).toHaveCount(0);
+  }
+  await expect(block(p2, "teams").getByRole("button", { name: "Lưu" })).toHaveCount(0);
+  await expect(block(p2, "teams").getByLabel("Client secret")).toHaveCount(0);
   await p2.getByRole("button", { name: "Đồng bộ ngay" }).click();
   await expect(p2.locator("[data-part=sync-result]")).toHaveText("Nhận 5 · tạo 3 · khớp 2 · chưa khớp 1 · bỏ qua 1 · lỗi 0");
   expect(api.of("POST", "/integrations/imap/sync-now")[0].headers["idempotency-key"]).toBeTruthy();
@@ -122,6 +135,28 @@ test("states: bốn trạng thái, lời test kết nối, đồng bộ ngay 202
   await expect(sync).toBeDisabled();
   await expect(sync).toHaveAttribute("title", "Chờ 24 giây nữa");
   await p2.close();
+});
+
+test("S12-10: IMAP và Teams có «Bật» đầu khối gắn với công tắc, «Lưu» là nút chính, «Kiểm tra kết nối» nút phụ; SMTP không form", async ({ page, context }, info) => {
+  desktopOnly(info);
+  await open(page, context, "admin");
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const kind of ["imap", "teams"] as const) {
+      const b = block(page, kind);
+      const sw = b.getByRole("switch", { name: "Bật" });
+      await expect(sw).toHaveCount(1);
+      expect(await b.evaluate((el, sel) => el.querySelector(sel) === el.firstElementChild?.querySelector(sel), "[role=switch]")).toBe(true);
+      const label = await b.locator("label", { hasText: /^Bật$/ }).boundingBox();
+      const toggle = await sw.boundingBox();
+      expect(toggle!.x - (label!.x + label!.width), `${kind} @${width}`).toBeLessThan(128);
+      await expect(b.getByRole("button", { name: "Lưu" })).toHaveAttribute("data-variant", "primary");
+      await expect(b.getByRole("button", { name: "Kiểm tra kết nối" })).toHaveAttribute("data-variant", "secondary");
+    }
+  }
+  await expect(block(page, "imap").getByLabel("Máy chủ")).toHaveAttribute("placeholder", "imap.truong.edu.vn");
+  await expect(block(page, "smtp").getByRole("switch")).toHaveCount(0);
+  await expect(block(page, "smtp").getByRole("textbox")).toHaveCount(0);
 });
 
 test("save conflicts: 422 lỗi dưới ô, 409 báo bằng chữ rồi nạp lại giá trị mới", async ({ page, context }, info) => {

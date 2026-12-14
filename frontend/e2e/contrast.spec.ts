@@ -1,6 +1,8 @@
 import { expect, test } from "@playwright/test";
 import { COLOR_TOOLS } from "./support/colors";
 import { settleGoto } from "./support/hydrate";
+import { BASE_URL } from "./support/env";
+import { asDemo } from "./support/session";
 
 // US-UI-02 AC6 — tương phản chữ × nền của "panel có kỷ luật" (D59). Mọi ô chữ ≥ 4,5 : 1; amber (viền / chấm / biểu tượng, không phải chữ) ≥ 3 : 1 trên panel.
 // Tính từ màu đã giải ở /dev/ui (bản build có /dev/*). Bảng số in ra bằng test.info().attach để dán vào handoff.
@@ -90,13 +92,27 @@ test("sidebar: chữ nav và nhãn nhóm ≥ 4,5 : 1 trên nền của chính ch
   for (const r of rows) expect(r.ratio, r.name).toBeGreaterThanOrEqual(4.5);
 });
 
-// US-UI-06 AC5 — chữ của `StatusText` (xanh / hổ phách / đỏ / trung tính) ≥ 4,5 : 1 trên nền panel THẬT của bảng Admin có dữ liệu.
-test("status text trên panel: ≥ 4,5 : 1 ở /admin/users (đang dùng, chờ nhận lời mời, đã khoá)", async ({ page, context }, info) => {
+// US-UI-06 AC5 — chữ của `StatusText` ≥ 4,5 : 1 trên nền panel THẬT của bảng Admin có dữ liệu.
+test("status text trên panel: ≥ 4,5 : 1 ở /admin/users (chờ nhận lời mời, đã khoá)", async ({ page, context }, info) => {
   test.skip(info.project.name !== "desktop", "đo một lần");
-  const { asDemo } = await import("./support/session");
-  const { mockAdminApi } = await import("./support/staffMock");
   await asDemo(context, "admin");
-  await mockAdminApi(page);
+  await page.route(/\/api\/v1\/admin\/users(?:\?|$)/, (r) => r.fulfill({
+    json: {
+      items: [
+        { id: "u1", email: "ha.lt@edupilot.test", full_name: "Lê Thu Hà", role: "TEACHER", status: "ACTIVE", last_login_at: "2026-10-09T02:00:00Z", version: 1 },
+        { id: "u2", email: "bao.pq@edupilot.test", full_name: "Phạm Quốc Bảo", role: "TA", status: "INVITED", last_login_at: null, version: 1 },
+        { id: "u3", email: "kh@edupilot.test", full_name: "Người bị khoá", role: "STUDENT", status: "DISABLED", last_login_at: "2026-09-01T02:00:00Z", version: 2 },
+        { id: "u4", email: "kh.2@edupilot.test", full_name: "Người bị khoá thứ hai", role: "TEACHER", status: "DISABLED", last_login_at: null, version: 1 },
+      ],
+      next_cursor: null,
+    },
+    headers: {
+      "Access-Control-Allow-Origin": BASE_URL,
+      "Access-Control-Allow-Credentials": "true",
+      "Access-Control-Allow-Headers": "*",
+      "Access-Control-Allow-Methods": "GET",
+    },
+  }));
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/admin/users");
   await page.locator("main [data-ep-panel] table").first().waitFor();
@@ -106,5 +122,7 @@ test("status text trên panel: ≥ 4,5 : 1 ở /admin/users (đang dùng, chờ 
     t.done(); return out; })()`)) as Array<{ text: string; ratio: number }>;
   console.log(rows.map((r) => `${r.text}: ${r.ratio.toFixed(2)}`).join(" · "));
   expect(rows.length, "có chữ trạng thái để đo").toBeGreaterThanOrEqual(3);
+  expect(rows.map((r) => r.text)).toEqual(expect.arrayContaining(["Đã khoá", "Chờ nhận lời mời"]));
+  await expect(page.locator("table").getByText("Đang dùng", { exact: true })).toHaveCount(0);
   for (const r of rows) expect(r.ratio, r.text).toBeGreaterThanOrEqual(4.5);
 });

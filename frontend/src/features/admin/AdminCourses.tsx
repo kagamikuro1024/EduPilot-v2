@@ -48,17 +48,22 @@ export function AdminCourses() {
       ),
     },
     { key: "teacher", header: "Giảng viên", render: (c) => c.teacher?.full_name ?? <span className={s.sub}>Chưa gán</span> },
-    { key: "size", header: "Sĩ số", align: "end", render: (c) => <span className="ep-num">{sizeText(c)}</span> },
+    {
+      key: "size",
+      header: "Sĩ số",
+      align: "end",
+      render: (c) => (
+        <>
+          <span className="ep-num">{sizeText(c)}</span>
+          {c.students_pending > 0 && <span className={s.sub}>{c.students_pending} chờ duyệt</span>}
+        </>
+      ),
+    },
     {
       key: "state",
       header: "Trạng thái",
       mobileLabel: "",
-      render: (c) => (
-        <>
-          <StatusText tone={c.status === "ACTIVE" ? "green" : "neutral"}>{c.status === "ACTIVE" ? "Đang học" : "Đã lưu trữ"}</StatusText>
-          {c.students_pending > 0 && <span className={s.sub}>{c.students_pending} chờ duyệt</span>}
-        </>
-      ),
+      render: (c) => c.status === "ARCHIVED" ? <StatusText tone="neutral">Đã lưu trữ</StatusText> : null,
     },
     {
       key: "menu",

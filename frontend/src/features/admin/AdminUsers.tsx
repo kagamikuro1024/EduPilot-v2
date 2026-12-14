@@ -6,7 +6,7 @@ import { Mail, Search } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiClient, cursorPagination, useCursorList } from "@/shared/data";
 import { useAuth } from "@/shared/session/AuthProvider";
-import { Button, type Column, DataTable, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, SegmentedControl, StatusText, Toolbar, UndoLine } from "@/shared/ui";
+import { Button, type Column, DataTable, EmptyState, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, SegmentedControl, StatusText, Toolbar, UndoLine } from "@/shared/ui";
 import s from "./admin.module.css";
 import { InvitePanel } from "./users/InvitePanel";
 import { ROLE_TEXT, STATUS_TEXT, USERS_KEY, lastSeen, type AdminUser } from "./users/api";
@@ -87,7 +87,9 @@ export function AdminUsers() {
       header: "Trạng thái",
       mobileLabel: "",
       render: (u) => {
-        const st = STATUS_TEXT[over[u.id] ?? u.status];
+        const status = over[u.id] ?? u.status;
+        if (status !== "INVITED" && status !== "DISABLED") return null;
+        const st = STATUS_TEXT[status];
         return <StatusText tone={st.tone}>{st.text}</StatusText>;
       },
     },
@@ -96,24 +98,18 @@ export function AdminUsers() {
       key: "action",
       header: "",
       align: "end",
-      width: "220px",
+      width: "48px",
       render: (u) => {
+        if (u.id === me) return null;
         const status = over[u.id] ?? u.status;
-        const self = u.id === me;
         return (
-          <span className={s.rowActions}>
-            {status === "INVITED" && (
-              <Button size="sm" variant="ghost" onClick={() => void resend(u)}>
-                Gửi lại lời mời
-              </Button>
-            )}
-            {!self && (
-              <OverflowMenu
-                label={`Thao tác cho ${u.full_name}`}
-                items={[status === "DISABLED" ? { label: "Mở khoá", onSelect: () => setStatus(u, "ACTIVE") } : { label: "Khoá tài khoản", danger: true, onSelect: () => setStatus(u, "DISABLED") }]}
-              />
-            )}
-          </span>
+          <OverflowMenu
+            label={`Thao tác cho ${u.full_name}`}
+            items={[
+              ...(status === "INVITED" ? [{ label: "Gửi lại lời mời", onSelect: () => void resend(u) }] : []),
+              status === "DISABLED" ? { label: "Mở khoá", onSelect: () => setStatus(u, "ACTIVE") } : { label: "Khoá tài khoản", danger: true, onSelect: () => setStatus(u, "DISABLED") },
+            ]}
+          />
         );
       },
     },
@@ -174,18 +170,11 @@ export function AdminUsers() {
       )}
 
       <Panel fault={list.isError && list.items.length === 0 ? <ApiErrorNotice error={list.error} showTechnical onRetry={() => void list.refetch()} /> : null}>
-        <Toolbar
-          end={
-            <Field label="Tìm người dùng" className={s.searchField}>
-              {(id) => (
-                <span className={s.search}>
-                  <Search aria-hidden />
-                  <Input id={id} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tên hoặc đầu email" />
-                </span>
-              )}
-            </Field>
-          }
-        >
+        <Toolbar>
+          <span className={s.search}>
+            <Search aria-hidden />
+            <Input aria-label="Tìm người dùng" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Tên hoặc đầu email" />
+          </span>
           <SegmentedControl
             label="Lọc theo vai trò"
             value={filter}

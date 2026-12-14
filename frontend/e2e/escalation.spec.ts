@@ -462,27 +462,56 @@ test("mail settings student: sinh viên thấy Mail khi giảng viên trả lờ
   expect(JSON.parse(calls[0])).toEqual({ notify_answer_by_mail: false, version: 1 });
 });
 
-test("observability failed mail: Admin thấy thư lỗi với người nhận đã che; rỗng thì một dòng; giảng viên không thấy mục này", async ({ page, context }) => {
+test("observability failed mail: Admin thấy thư đã che, ẩn khối khi rỗng, thử lại khi lỗi; giảng viên không thấy khối", async ({ page, context }) => {
   await asDemo(context, "admin");
-  let rows: unknown[] = [{ id: "m1", template: "escalation_answered", to_masked: "n***@example.test", attempts: 4, last_error: "smtp_temporary", updated_at: new Date(Date.now() - 3 * 3600_000).toISOString() }];
-  await page.route("**/api/v1/admin/observability/failed-mail**", (r) => {
+  const mail = { id: "m1", template: "escalation_answered", to_masked: "n***@example.test", attempts: 4, last_error: "smtp_temporary", updated_at: new Date(Date.now() - 3 * 3600_000).toISOString() };
+  const endpoint = "/api/v1/admin/observability/failed-mail";
+  let rows = [mail];
+  let fail = false;
+  await page.route(`**${endpoint}**`, (r) => {
     if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: json({}).headers });
+    if (fail) return r.fulfill(json({ code: "INTERNAL" }, 500));
     return r.fulfill(json({ items: rows, next_cursor: null }));
   });
+  const waitForMail = () => page.waitForResponse((r) => new URL(r.url()).pathname === endpoint && r.request().method() === "GET");
   await page.goto("/observability");
-  const sec = page.locator("section", { has: page.getByRole("heading", { name: "Thư chưa gửi được" }) }).first();
+  const title = page.getByRole("heading", { name: "Thư chưa gửi được" });
+  const sec = page.locator("section", { has: title }).first();
   await expect(sec).toContainText("Trả lời của giảng viên");
   await expect(sec).toContainText("n***@example.test");
   await expect(sec).toContainText("smtp_temporary");
   expect(await sec.innerText()).not.toMatch(/nguyen|payload|CANARY/i);
+
+  // P-11-302: không chấm trạng thái pending là ẩn khối sau một GET thành công.
   rows = [];
-  await page.reload();
-  await expect(page.getByText("Không có thư lỗi")).toBeVisible();
-  await expect(sec.getByRole("button")).toHaveCount(0);
+  const [empty] = await Promise.all([waitForMail(), page.reload()]);
+  expect(empty.status()).toBe(200);
+  expect(await empty.json()).toEqual({ items: [], next_cursor: null });
+  await expect(page.getByRole("heading", { name: "24 giờ qua" })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await expect(title).toHaveCount(0);
+  await expect(page.getByRole("table", { name: "Danh sách thư lỗi" })).toHaveCount(0);
+  await expect(page.getByText("Không có thư lỗi")).toHaveCount(0);
+  await expect(page.getByText(mail.to_masked, { exact: true })).toHaveCount(0);
+
+  fail = true;
+  const [failed] = await Promise.all([waitForMail(), page.reload()]);
+  expect(failed.status()).toBe(500);
+  await expect(sec.getByRole("alert")).toContainText("Có lỗi xảy ra.");
+  fail = false;
+  rows = [mail];
+  const [retried] = await Promise.all([waitForMail(), sec.getByRole("button", { name: "Thử lại", exact: true }).click()]);
+  expect(retried.status()).toBe(200);
+  await expect(sec).toContainText(mail.to_masked);
+  await expect(sec.getByRole("alert")).toHaveCount(0);
 
   await context.clearCookies();
   await asDemo(context, "teacher");
+  await page.route("**/api/v1/courses/*/observability/summary", (r) => r.request().method() === "OPTIONS"
+    ? r.fulfill({ status: 204, headers: json({}).headers })
+    : r.fulfill(json({ requests: 0 })));
   await page.goto("/observability");
+  await expect(page.getByText("Chưa có yêu cầu AI nào", { exact: true })).toBeVisible();
   await expect(page.getByText("Thư chưa gửi được")).toHaveCount(0);
 });
 

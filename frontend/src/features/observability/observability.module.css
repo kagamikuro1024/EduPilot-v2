@@ -1,6 +1,7 @@
 .loading { display: grid; gap: var(--ep-space-8); }
 
-/* Số hôm nay: một dòng chữ (US-UX91-17 AC3). */
+.requestFilters { margin-bottom: var(--ep-space-3); }
+.taskFilter { width: auto; max-width: 100%; }
 
 .task { display: block; font-weight: 500; }
 .sub { font-size: var(--ep-text-meta); color: var(--ep-ink-3); line-height: 1.45; }
