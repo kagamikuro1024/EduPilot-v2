@@ -761,7 +761,7 @@ test.describe("settings llm", () => {
 });
 
 test.describe("admin routes", () => {
-  test("bảng 7.2 × vai admin: main ≥ 1 Panel, TITLE / NEST / WALL = 0, STRONG ≤ 3, không tràn ngang ở 1440 và 1024", async ({ page, context }, info) => {
+  test("bảng 7.2 × vai admin: Panel trừ Hôm nay rỗng, TITLE / NEST / WALL = 0, STRONG ≤ 3, không tràn ngang ở 1440 và 1024", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     test.setTimeout(180_000);
     await adminSetup(page, context);
@@ -769,11 +769,25 @@ test.describe("admin routes", () => {
     for (const w of [1440, 1024]) {
       await page.setViewportSize({ width: w, height: 900 });
       for (const route of routesFor("admin")) {
+        const today = route === "/" ? page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/me/today" && r.request().method() === "GET") : null;
         await page.goto(route);
         await page.locator("main").first().waitFor();
+        let emptyToday = false;
+        if (today) {
+          const response = await today;
+          if (response.status() === 200) {
+            const body = await response.json();
+            if (body.count === 0 && Array.isArray(body.actions) && body.actions.length === 0) {
+              const heading = page.getByRole("main").getByRole("heading", { level: 1 });
+              await expect(heading).toHaveText("Không có việc cần xử lý hôm nay");
+              emptyToday = true;
+            }
+          }
+        }
         await page.waitForTimeout(250);
         const v = await violations(page);
-        if ((v.panels < 1 && !(await regionFault(page))) || v.nest || v.title || v.wall || v.strongOver || v.sw > v.vw) bad.push(`admin ${route}@${w}: ${JSON.stringify({ ...v, left: undefined, right: undefined })}`);
+        const wrongPanels = emptyToday ? v.panels !== 0 : v.panels < 1 && !(await regionFault(page));
+        if (wrongPanels || v.nest || v.title || v.wall || v.strongOver || v.sw > v.vw) bad.push(`admin ${route}@${w}: ${JSON.stringify({ ...v, left: undefined, right: undefined })}`);
       }
     }
     expect(bad).toEqual([]);

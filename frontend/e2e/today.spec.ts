@@ -350,6 +350,14 @@ test("admin today: GET rỗng thành công chỉ hiện tiêu đề, không khun
   await expect(main(page).locator("[data-ep-panel]")).toHaveCount(0);
 });
 
+test("P-11-333: ADMIN có việc vẫn đặt việc trong một Panel, có đúng một CTA chính", async ({ page }) => {
+  await open(page, "ADMIN", [], () => ({ count: 1, actions: [item("DEAD_LETTER", "Kiểm tra việc lỗi", "", { href: "/observability" })] }));
+  await expect(main(page).getByRole("heading", { level: 1 })).toHaveText("1 việc cần xử lý hôm nay");
+  const panel = main(page).locator("[data-ep-panel]");
+  await expect(panel).toHaveCount(1);
+  await expect(panel.getByRole("link", { name: "Xem việc lỗi", exact: true })).toHaveAttribute("href", "/observability");
+});
+
 test("staff today: 0 việc không có panel rỗng nhưng giữ lịch và chú ý", async ({ page }) => {
   await open(page, "TEACHER", [mine(C1, "761988", "TEACHER")], () => staff([], {
     attention: [{ student: { id: "sv-a", full_name: "Sinh viên A" }, reason: "Vắng 3 buổi", course: c1 }],

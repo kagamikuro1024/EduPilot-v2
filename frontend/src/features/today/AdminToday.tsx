@@ -29,7 +29,7 @@ export function AdminToday() {
               Chưa làm mới được. Đang hiện dữ liệu lần trước.
             </InlineNotice>
           )}
-          {d.actions.length > 0 && <TodayActions actions={d.actions} showClass={false} canDismiss={false} />}
+          {d.actions.length > 0 && <Panel><TodayActions actions={d.actions} showClass={false} canDismiss={false} /></Panel>}
         </>
       )}
     </Page>

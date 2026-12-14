@@ -16,7 +16,7 @@ export function StaffToday() {
   const d = q.data;
   const scope = "Tất cả lớp của tôi";
   const aside = d && (d.attention.length > 0 || d.upcoming.length > 0) ? (
-    <div data-part="today-aside">
+    <div className={s.aside} data-part="today-aside">
       {d.attention.length > 0 && (
         <PanelSection title="Lớp cần chú ý">
           <ActionList label="Sinh viên cần chú ý">
