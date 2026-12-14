@@ -53,7 +53,7 @@ test("me content and layout: chuyên cần một câu + buổi vắng / muộn; 
   await expect(page.getByText(/^Buổi 7 · 08\/10$/)).toBeVisible();
   await expect(page.getByText(/^Buổi 5 · 24\/09$/)).toBeVisible();
   await expect(page.getByText(/^Buổi 1 /)).toHaveCount(0); // buổi có mặt không liệt kê
-  await expect(page.getByText("Phát biểu 2 lần · +0,50.")).toBeVisible();
+  await expect(page.getByText("Phát biểu 2 lần · +0,50", { exact: true })).toBeVisible();
   await expect(page.getByText("01/10")).toBeVisible();
   await expect(page.getByText("Tuần này: 45 phút")).toBeVisible();
   const titles = await page.locator("main section h2, main [data-ep-panel] h2").allInnerTexts();
@@ -94,6 +94,18 @@ test("me study time off shows state: tắt đo → 'Đang tắt' thay biểu đ�
   await expect(page.getByRole("heading", { name: "Thời gian học" })).toHaveCount(0);
   await expect(page.getByText(/0 phút/)).toHaveCount(0);
 });
+
+for (const [name, minutes, samples] of [["toàn 0", 0, [0, 0]], ["toàn 30", 30, [30, 30]], ["không mẫu, số dương", 15, []]] as const) {
+  test(`S11-10: ${name} chỉ có một dòng thời gian học`, async ({ page }) => {
+    await api(page, COURSE, { "study-time": () => study({
+      this_week_minutes: minutes,
+      weeks: samples.map((v, i) => ({ ...weeks[i], minutes: v })),
+    }) });
+    await page.goto("/me");
+    await expect(page.getByText(`Tuần này: ${minutes} phút`, { exact: true })).toHaveCount(1);
+    await expect(page.getByRole("img", { name: "Phút học mỗi tuần" })).toHaveCount(0);
+  });
+}
 
 test("me states: lớp chưa điểm danh → câu rỗng không nút; lỗi → Thử lại rồi tải được", async ({ page }) => {
   let broken = true;
@@ -342,4 +354,7 @@ test("me 375: Thời gian học và Bài tập gập sẵn, Mở hiện nội du
   await expect(page.locator("[data-part=me-assignment-row]")).toHaveCount(2);
   await page.getByRole("button", { name: "Gập" }).click();
   await expect(page.locator("[data-part=me-assignment-row]")).toHaveCount(0);
+  const study = page.locator("section").filter({ has: page.getByRole("heading", { name: "Thời gian học" }) });
+  await study.getByRole("button", { name: "Mở" }).click();
+  await expect(study.getByText("Tuần này: 45 phút")).toBeVisible();
 });

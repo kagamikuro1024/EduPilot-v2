@@ -45,7 +45,7 @@ export function RealLibraryDetail({ courseId, id }: { courseId: string; id: stri
               {q.data.preview_url && <iframe className={r.preview} src={q.data.preview_url} title={`Xem trước ${q.data.title}`} data-part="pdf-preview" />}
               {err && <InlineNotice tone="danger" compact>{err}</InlineNotice>}
               <div className={r.actions}>
-                {q.data.can_ask_ai && <Button variant="primary" onClick={() => void ask()}>Hỏi AI về tài liệu</Button>}
+                {q.data.can_ask_ai && <Button variant="primary" onClick={() => void ask()}>Hỏi Trợ lý AI</Button>}
                 <Button variant={q.data.can_ask_ai ? "secondary" : "primary"} onClick={() => void download()}>Tải xuống</Button>
               </div>
             </div>

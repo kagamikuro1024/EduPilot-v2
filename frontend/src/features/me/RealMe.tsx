@@ -151,7 +151,7 @@ function Participation({ p }: { p: MyParticipation["participation"] }) {
         <EmptyState title="Chưa có điểm cộng nào được ghi" />
       ) : (
         <>
-          <p className={s.headline}>{`Phát biểu ${p.speak_count} lần · ${signedPoints(p.points_total)}.`}</p>
+          <p className={s.headline}>{`Phát biểu ${p.speak_count} lần · ${signedPoints(p.points_total)}`}</p>
           <div className={s.dense}><DefinitionList items={groupEvents(p.events)} /></div>
         </>
       )}
@@ -162,12 +162,15 @@ function Participation({ p }: { p: MyParticipation["participation"] }) {
 /** Xu hướng 8 tuần chỉ để tham khảo: không "mục tiêu", không so sánh, không tô đỏ tuần thấp (US-P5-06 AC5). */
 function StudyTrend({ t }: { t: MyStudyTime }) {
   if (!t.tracking.enabled) return <Section title="Thời gian học"><p className={s.sub}>Đang tắt</p></Section>;
-  if (t.weeks.length === 0) return null;
+  if (t.weeks.length === 0 && t.this_week_minutes === 0) return null;
+  const varied = t.weeks.some((w) => w.minutes !== t.weeks[0].minutes);
   return (
     <Fold title="Thời gian học">
-      <div className={s.trend}>
-        <TrendChart label="Phút học mỗi tuần" height={96} points={t.weeks.map((w) => ({ x: dayMonthOf(w.week_start), full: `Tuần từ ${dayMonthOf(w.week_start)}`, y: w.minutes }))} format={(v) => `${v} phút`} />
-      </div>
+      {varied && (
+        <div className={s.trend}>
+          <TrendChart label="Phút học mỗi tuần" height={96} points={t.weeks.map((w) => ({ x: dayMonthOf(w.week_start), full: `Tuần từ ${dayMonthOf(w.week_start)}`, y: w.minutes }))} format={(v) => `${v} phút`} />
+        </div>
+      )}
       <p className={s.sub}>{`Tuần này: ${t.this_week_minutes} phút`}</p>
     </Fold>
   );

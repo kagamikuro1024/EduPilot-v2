@@ -4,7 +4,7 @@ import { useRouter } from "next/navigation";
 import { SlidersHorizontal } from "lucide-react";
 import { useState } from "react";
 import { ApiError } from "@/shared/data";
-import { ActionList, ActionRow, Button, ButtonLink, Drawer, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, Select, Skeleton } from "@/shared/ui";
+import { ActionList, ActionRow, Button, Drawer, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, Select, Skeleton } from "@/shared/ui";
 import { TYPE_LABEL, askAboutDoc, useLibrary, type LibItem } from "./libraryApi";
 import r from "./RealLibrary.module.css";
 import { formatDay } from "@/shared/lib/datetime";
@@ -97,19 +97,15 @@ export function RealLibrary({ courseId }: { courseId: string }) {
             {list.items.map((d) => (
               <ActionRow
                 key={d.id}
-                lead={<span className={r.kind}>{d.file_kind}</span>}
                 title={d.title}
                 context={d.snippet ? <p className={r.snippet}>{d.snippet}</p> : undefined}
-                meta={metaOf(d)}
+                meta={<><span className={r.kind}>{d.file_kind}</span> · {metaOf(d)}</>}
                 href={`/library/${d.id}`}
                 inlineAction
                 action={
                   <span className={r.rowActions}>
-                    {wide && <ButtonLink href={`/library/${d.id}`} size="sm">Xem</ButtonLink>}
-                    {(() => {
-                      const menu = d.can_ask_ai ? <OverflowMenu label={`Thêm với ${d.title}`} items={[{ label: "Hỏi AI về tài liệu", onSelect: () => void ask(d) }]} /> : null;
-                      return wide ? <span className={r.menuSlot}>{menu}</span> : menu;
-                    })()}
+                    {d.can_ask_ai && <OverflowMenu label={`Thêm với ${d.title}`} items={[{ label: "Hỏi Trợ lý AI", onSelect: () => void ask(d) }]} />}
+                    <span aria-hidden className={r.chevron}>›</span>
                   </span>
                 }
               />

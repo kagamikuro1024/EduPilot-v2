@@ -583,14 +583,15 @@ test("settings security: đổi mật khẩu (3 ô, 1 nút primary, lỗi tại 
   await expect(rows.nth(0)).toContainText("Chrome trên macOS");
   await expect(rows.nth(0)).toContainText("Thiết bị này");
   await expect(rows.nth(0).getByRole("button")).toHaveCount(0); // hàng hiện tại không có menu
-  await expect(rows.nth(1)).toContainText("113.190.*.*");
-  await expect(rows.nth(1)).toContainText(/Lần cuối: .*\d{2}:\d{2}/);
+  const safari = rows.filter({ hasText: "Safari trên iPhone" });
+  await expect(safari).toContainText("113.190.*.*");
+  await expect(safari).toContainText(/Lần cuối: .*\d{2}:\d{2}/);
   const others = page.getByRole("button", { name: "Đăng xuất mọi thiết bị khác" });
   await expect(others).toBeVisible();
   await expect(others).not.toHaveAttribute("data-variant", "primary");
 
   // đăng xuất một thiết bị: thực hiện ngay, không hộp thoại, dòng tĩnh tại chỗ
-  await rows.nth(1).getByRole("button", { name: /Thao tác cho Safari/ }).click();
+  await safari.getByRole("button", { name: /Thao tác cho Safari/ }).click();
   await page.getByRole("menuitem", { name: "Đăng xuất thiết bị này" }).click();
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByText("Đã đăng xuất thiết bị này")).toBeVisible();
@@ -629,6 +630,34 @@ test("settings security: đổi mật khẩu (3 ô, 1 nút primary, lỗi tại 
 
   const text = (await page.locator("main").innerText()).toLowerCase();
   for (const w of ["session", "token", "refresh", "jwt", "bcrypt"]) expect(text).not.toContain(w);
+});
+
+test("S11-11: thiết bị hiện tại đứng đầu, chỉ ba thiết bị khác, thu hồi gồm cả hàng ẩn", async ({ page }) => {
+  await mockAuth(page, { role: "STUDENT", email: "student@sv.example", loggedIn: true });
+  const current = dev("current", "Thiết bị hiện tại", true);
+  const others = Array.from({ length: 5 }, (_, i) => dev(`s${i}`, `Trình duyệt ${i}`, false, "113.190.*.*", `2026-11-0${i + 1}T02:20:00Z`));
+  let revoked: string[] = [];
+  await page.route("**/api/v1/me/sessions", (r) => {
+    if (r.request().method() === "GET") return json(r, 200, { items: revoked.length ? [current] : [...others, current] });
+    revoked = others.map((d) => d.id);
+    return json(r, 200, { revoked: revoked.length });
+  });
+  await page.goto("/settings");
+  const rows = page.locator("main li").filter({ hasText: "Lần cuối" });
+  await expect(rows).toHaveCount(4);
+  await expect(rows.nth(0)).toContainText("Thiết bị này");
+  for (const [i, device] of [4, 3, 2].entries()) await expect(rows.nth(i + 1)).toContainText(`Trình duyệt ${device}`);
+  await expect(rows.nth(1)).toContainText("113.190.*.*");
+  await page.getByRole("button", { name: "Xem tất cả (6)" }).click();
+  await expect(rows).toHaveCount(6);
+  await expect(rows.last()).toContainText("Trình duyệt 0");
+  await page.getByRole("button", { name: "Đăng xuất mọi thiết bị khác" }).click();
+  const confirm = page.getByRole("dialog");
+  await expect(confirm).toContainText("Đăng xuất 5 thiết bị khác.");
+  await confirm.getByRole("button", { name: "Đăng xuất", exact: true }).click();
+  await expect(rows).toHaveCount(1);
+  expect(revoked).toEqual(["s0", "s1", "s2", "s3", "s4"]);
+  await expect(page.getByRole("button", { name: /^Xem tất cả/ })).toHaveCount(0);
 });
 
 test("settings security: khung xương, lỗi chuẩn, 375 px dạng danh sách không tràn", async ({ page }) => {

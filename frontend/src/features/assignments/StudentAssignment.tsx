@@ -32,10 +32,16 @@ export function StudentAssignment({ courseId, id }: { courseId: string; id: stri
   const a = q.data?.assignment;
   return (
     <Page kind="read">
-      <PageHeader
-        title={a?.title ?? "Bài tập"}
-        meta={a ? [<span key="m0">{formatFull(a.due_at)}</span>, <span key="m1" data-part="due-left">{dueLabel(a.due_at, now)}</span>] : undefined}
-      />
+      <PageHeader title={a?.title ?? "Bài tập"} />
+      {a && (
+        <div className={s.facts}>
+          <DefinitionList columns={2} items={[
+            { term: "Hạn nộp", value: <>{formatFull(a.due_at, new Date(now))} · <span data-part="due-left">{dueLabel(a.due_at, now)}</span></> },
+            { term: "Điểm tối đa", value: vi(a.max_score) },
+            { term: "Số lần nộp", value: q.data?.submission?.version ?? 0 },
+          ]} />
+        </div>
+      )}
       <Panel fault={q.isError ? <ApiErrorNotice error={q.error} onRetry={() => void q.refetch()} /> : null}>
         <PageState query={{ isPending: q.isPending, isError: q.isError, error: q.error, data: q.data, refetch: q.refetch }} loading={<Skeleton lines={8} />}>
           {q.data && <Mine courseId={courseId} id={id} data={q.data} now={now} />}
@@ -180,12 +186,14 @@ function Mine({ courseId, id, data, now }: { courseId: string; id: string; data:
       {data.result && <Result r={data.result} />}
       {data.result && <AppealBlock courseId={courseId} id={id} data={data} userId={userId} now={now} />}
       <PanelSection title="Đề bài">
-        <Markdown source={a.description} />
+        <div className={s.prompt}><Markdown source={a.description} /></div>
       </PanelSection>
       <PanelSection title="Tiêu chí chấm">
         <DefinitionList items={a.criteria.map((c) => ({ term: c.name, value: `${vi(c.max_score)} điểm` }))} />
       </PanelSection>
-      <PanelSection title="Bài nộp của bạn">
+      <PanelSection title="Bài nộp của bạn" action={
+        <p className={s.status} role="status" aria-live="polite" data-part="submit-status">{status}</p>
+      }>
         {resume && (
           <InlineNotice
             tone="warning"
@@ -259,9 +267,6 @@ function Mine({ courseId, id, data, now }: { courseId: string; id: string; data:
             {sub ? "Nộp lại" : "Nộp bài"}
           </Button>
         </div>
-        <p className={s.status} role="status" aria-live="polite" data-part="submit-status">
-          {status}
-        </p>
       </PanelSection>
       <div className={s.dock} data-part="submit-dock" data-ep-header-dock>
         <Button

@@ -45,10 +45,11 @@ test("checkin code: mã sai → lỗi tại ô (một câu), chữ đã gõ gi�
 });
 
 // P-11-137 (US-AS-15 AC16d): biết lớp không bật TRƯỚC khi sinh viên gõ: màn «Lớp này không điểm danh bằng mã.», không ô nhập, không nút Điểm danh, không gọi POST.
-test("checkin code: lớp không bật điểm danh bằng mã → màn «Lớp này không điểm danh bằng mã.» (không ô nhập, không gọi POST)", async ({ page, context }) => {
+test("checkin code: lớp không dùng mã → giảng viên điểm danh trên lớp, không ô nhập, không gọi POST", async ({ page, context }) => {
   const log = await checkinApi(page, context, { selfCheckin: false });
   await page.goto("/checkin");
-  await expect(page.getByText("Lớp này không điểm danh bằng mã.")).toBeVisible();
+  await expect(page.getByText("Lớp này không điểm danh bằng mã", { exact: true })).toBeVisible();
+  await expect(page.getByText("Giảng viên điểm danh trực tiếp trên lớp.")).toBeVisible();
   await expect(page.getByLabel("Mã điểm danh")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Điểm danh", exact: true })).toHaveCount(0);
   expect(log.posts).toHaveLength(0);
@@ -95,7 +96,7 @@ test("checkin code: lớp đã lưu trữ → «Lớp này đã được lưu tr
   const log = await checkinApi(page, context, { status: "ARCHIVED", selfCheckin: false });
   await page.goto("/checkin");
   await expect(page.getByText("Lớp này đã được lưu trữ.")).toBeVisible();
-  await expect(page.getByText("Lớp này không điểm danh bằng mã.")).toHaveCount(0);
+  await expect(page.getByText("Lớp này không điểm danh bằng mã", { exact: true })).toHaveCount(0);
   await expect(page.getByLabel("Mã điểm danh")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Điểm danh", exact: true })).toHaveCount(0);
   expect(log.posts).toHaveLength(0);

@@ -21,10 +21,14 @@ export function DevicesSection() {
   const others = useRevokeOthers();
   const [gone, setGone] = useState<string[]>([]); // hàng vừa đăng xuất: hiện dòng tĩnh thay cho hàng
   const [confirm, setConfirm] = useState(false);
+  const [expanded, setExpanded] = useState(false);
   const [failed, setFailed] = useState<unknown>(null);
 
   const items = q.data ?? [];
+  const sorted = [...items].sort((a, b) => Number(b.current) - Number(a.current) || Date.parse(b.last_used_at) - Date.parse(a.last_used_at));
   const otherList = items.filter((d) => !d.current && !gone.includes(d.id));
+  const visible = expanded ? sorted : sorted.slice(0, sorted.some(d => d.current) ? 4 : 3);
+  const total = items.filter((d) => !gone.includes(d.id)).length;
 
   function signOut(d: DeviceSession) {
     setFailed(null);
@@ -42,7 +46,7 @@ export function DevicesSection() {
       <PageState query={q}>
         {failed != null && <ApiErrorNotice error={failed} />}
         <ul className={s.list}>
-          {items.map((d) =>
+          {visible.map((d) =>
             gone.includes(d.id) ? (
               <li key={d.id} className={s.row}>
                 <UndoLine message="Đã đăng xuất thiết bị này" onDone={() => {
@@ -67,6 +71,9 @@ export function DevicesSection() {
             ),
           )}
         </ul>
+        {visible.length < sorted.length && (
+          <Button variant="ghost" onClick={() => setExpanded(true)}>{`Xem tất cả (${total})`}</Button>
+        )}
         {otherList.length === 0 ? (
           <p className={s.empty}>Không có thiết bị nào khác.</p>
         ) : (
