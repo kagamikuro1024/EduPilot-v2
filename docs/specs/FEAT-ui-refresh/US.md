@@ -163,7 +163,7 @@ Cỡ M · PR-08
 ### US-UIR-09: Mở ứng dụng là thấy việc nào làm trước
 Cỡ L · PR-09
 - AC1. S09-1…S09-16 đạt ở bốn vai. S09-17: chỉ tự phục hồi một lần cho lỗi của cùng đường dẫn. Tải được hoặc rời màn thì xoá dấu; nếu vẫn lỗi thì chỉ có «Thử lại» và «Về Hôm nay» (P-11-235, P-11-257).
-- AC2 (một nút đỏ). Giữ thứ tự. Việc đầu tiên có đích nhận nút chính, kể cả ở nhóm «Gấp»; bỏ qua hàng thiết lập và hàng không đích. Các việc có đích còn lại bấm được cả hàng. Hàng thiết lập giữ lối riêng. Không có việc đủ điều kiện thì không có nút chính; khi rỗng chỉ có tiêu đề (P-11-234, P-11-256).
+- AC2 (một nút đỏ). Giữ thứ tự. Việc đầu tiên có đích nhận nút chính, kể cả ở nhóm «Gấp»; bỏ qua hàng thiết lập và hàng không đích. Các việc có đích còn lại bấm được cả hàng. Hàng thiết lập giữ lối riêng. Không có việc đủ điều kiện thì không có nút chính. GET thành công với 0 việc: chỉ hiện tiêu đề cho phần việc, không khung rỗng; «Sắp tới» và «Lớp cần chú ý» của GV/TA vẫn hiện nếu có dữ liệu. ADMIN rỗng chỉ có tiêu đề (P-11-234, P-11-256, P-11-325).
 - AC3 (thanh bên). Given giảng viên có 16 mục ở 1440 × 900 Then thấy đủ, không cuộn; mục đang chọn phân biệt được khi ảnh chuyển thang xám.
 - AC4 (quản trị ở 360). Với cỡ chữ mặc định, thanh trên và thanh đáy mỗi nhãn một dòng. Ở chữ 200%, không ép nhãn phải một dòng (P-11-235).
 

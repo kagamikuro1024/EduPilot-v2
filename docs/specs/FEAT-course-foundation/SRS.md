@@ -555,7 +555,7 @@ Thêm 29 đường / 33 thao tác; golden mới `internal/contract/testdata/gold
 
 | Route | Vai | Hành động chính | Trạng thái cần có |
 | --- | --- | --- | --- |
-| `/` | tất cả (theo vai) | Sinh viên: hành động khuyến nghị. GV, TA và Admin: việc đầu có đích, bỏ qua hàng thiết lập; không có việc đủ điều kiện thì không có nút chính (S09-7, P-11-306). | khung xương, rỗng ("Hôm nay bạn không có việc gấp." / "Không có việc cần xử lý hôm nay."), lỗi, ô nhập mã (chưa có lớp) |
+| `/` | tất cả (theo vai) | Sinh viên: hành động khuyến nghị hoặc ô nhập mã tại chỗ với C-1 nếu chưa vào lớp. GV, TA và Admin: việc đầu có đích, bỏ qua hàng thiết lập; không có việc đủ điều kiện thì không có nút chính (S09-7, P-11-306). | Khung xương; lỗi và «Thử lại»; 0 việc Staff/Admin: «Không có việc cần xử lý hôm nay», không khung việc rỗng, giữ dữ liệu phụ của GV/TA nếu có (P-11-325). SV: "Hôm nay bạn không có việc gấp." khi phù hợp. |
 | `/join`, `/join/[code]` | Sinh viên | `Xem lớp` → `Tham gia lớp` | nhập, xem trước, thành công, chờ duyệt, đầy, sai mã, bị giới hạn, chưa xác minh |
 | `/class/settings` | GV (sửa), TA (xem), Admin (qua "Quản lý lớp này" nếu mở được) | `Lưu cài đặt` | khung xương, lỗi, form có `version` (từ Sprint 11.5: tự lưu từng dòng, bỏ nút `Lưu cài đặt`, P-11-176) |
 | `/class/members` | GV, TA | `Duyệt` (tab Chờ duyệt) | khung xương, rỗng, lỗi, tab Thành viên / Chờ duyệt / Trợ giảng / Nhập danh sách |
@@ -574,8 +574,8 @@ Thêm 29 đường / 33 thao tác; golden mới `internal/contract/testdata/gold
 | `/class/members` | tab "Thành viên", "Chờ duyệt (N)", "Trợ giảng", "Nhập danh sách"; `Duyệt`, `Từ chối`, "Mời ra khỏi lớp"; undo "Đã duyệt 3 yêu cầu · Hoàn tác", "Đã mời {tên} ra khỏi lớp · Hoàn tác"; nhãn "Email chưa khớp MSSV"; xác nhận mismatch "Email của người này khác email trong danh sách lớp. Chỉ duyệt nếu bạn chắc đúng là sinh viên này."; rỗng "Chưa có yêu cầu nào chờ duyệt."; import "Nhập N sinh viên", lỗi "Dòng 7 · Email · Email không đúng dạng." |
 | `/admin/courses` | `Mở lớp`; Drawer "Học phần", "Mã lớp", "Tên lớp", "Học kỳ", "Sĩ số", "Giảng viên", "Trợ giảng"; xong "Đã mở lớp. Đã gửi thông báo phân công cho {tên}."; `Lưu trữ` → "Lưu trữ lớp 761987: 30 sinh viên chỉ còn quyền đọc; mã tham gia ngừng hoạt động."; lỗi "Mã lớp này đã có."; rỗng "Chưa có lớp nào." + nút `Mở lớp` |
 | Chuông | "Chưa có thông báo."; "Chưa tải được thông báo." |
-| `/` Sinh viên | "Chào {tên}" + ngày; "Hôm nay bạn không có việc gấp."; "Tiếp tục học" (ẩn khi rỗng); ô nhập mã "Mã tham gia" + `Xem lớp` |
-| `/` GV / TA | "{N} việc cần xử lý hôm nay"; "Không có việc cần xử lý hôm nay."; "Sắp tới"; lỗi "Chưa tải được việc hôm nay. Dữ liệu của bạn không bị ảnh hưởng." |
+| `/` Sinh viên | "Chào {tên}" + ngày; "Hôm nay bạn không có việc gấp."; "Tiếp tục học" (ẩn khi rỗng); khi chưa vào lớp, ô «Mã tham gia lớp» + «Tiếp tục» và C-1 tại chỗ (S09-14, P-11-325) |
+| `/` GV / TA | «{N} việc cần xử lý hôm nay»; «Không có việc cần xử lý hôm nay»; «Sắp tới»; lỗi «Chưa tải được việc hôm nay. Dữ liệu của bạn không bị ảnh hưởng.» |
 
 `apiClient` (FEAT-ui-foundation SRS 6.2) thêm 3 mã: `JOIN_CODE_INVALID` → câu chung ở trên; `COURSE_FULL` → "Lớp đã đủ sĩ số. Hãy báo giảng viên."; `COURSE_ARCHIVED` → "Lớp này đã được lưu trữ."
 

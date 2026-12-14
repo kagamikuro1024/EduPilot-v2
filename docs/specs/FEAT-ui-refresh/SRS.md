@@ -811,7 +811,7 @@ Không đổi: số mục, thứ tự, nhóm «Hệ thống», mục «Điểm d
 | S09-8 (F-27) | Hàng «thiết lập lớp» có nút phụ trong hàng | **Làm ở PR-03** (P-11-202): tiêu đề là liên kết riêng. «Xem 4 bước», «Bỏ qua» và khối chứa các liên kết bước nằm ngoài liên kết của hàng. Phủ vùng trống, không phủ lên điều khiển hay khối bước. | Tab/Enter trên nút chỉ mở khối; chọn từng bước chỉ đi tới URL của bước, không đi URL cha. K3, K5. |
 | S09-9 (F-14, F-46) | Chín việc cùng trọng lượng | khoảng giữa nhóm 32; chấm chỉ ở nhóm «Gấp» (đỏ: quá hạn, hổ phách: cao) | |
 | S09-10 (F-47) | Hai cột đều có khung | cột phải bỏ `Panel`, để hai `PanelSection` thẳng trên trang; `< 1100` nằm dưới danh sách | |
-| S09-11 (P-11-234) | Khối rỗng có tiêu đề và dòng «Bạn đã xử lý hết việc» | Chỉ giữ tiêu đề «Không có việc cần xử lý hôm nay». | |
+| S09-11 (P-11-234, P-11-325) | Danh sách việc rỗng còn khung và dòng «Bạn đã xử lý hết việc» | Sau GET thành công, 0 việc: tiêu đề «Không có việc cần xử lý hôm nay», không dấu chấm cuối, không khung việc rỗng. «Sắp tới» và «Lớp cần chú ý» vẫn hiện nếu có dữ liệu. Giữ lối báo lỗi và «Thử lại». | Kiểm rỗng toàn trang, rỗng việc nhưng cột phụ có dữ liệu, và 500 → «Thử lại» đúng một GET. |
 
 Nhãn của nút chính (`CTA`), thêm cho đủ; loại lạ thì «Xem»:
 
@@ -837,7 +837,7 @@ Nhãn của nút chính (`CTA`), thêm cho đủ; loại lạ thì «Xem»:
 | # | Lỗi | Sửa thành |
 | --- | --- | --- |
 | S09-13 (F-70) | Chấm ở mọi hàng | chỉ khi `tone` đỏ hoặc hổ phách. «Đang diễn ra» là chữ xanh |
-| S09-14 (F-71) | Placeholder `AN7K2MQ`, câu «Mã gồm 7 chữ và số.» | placeholder `Ví dụ: ABC2345` (P-11-180), câu C-1 |
+| S09-14 (F-71, P-11-325) | Placeholder `AN7K2MQ`, câu «Mã gồm 7 chữ và số.» | Giữ ô nhập mã ngay trên Hôm nay, placeholder `Ví dụ: ABC2345` và câu C-1; không thêm nút dẫn tới một màn nhập mã thứ hai. Giữ thứ tự xác minh email và luồng xem trước. |
 | S09-15 | `/join`: dòng trợ giúp «7 ký tự, không có 0, O, 1, I, L.» | thay bằng câu C-1; gõ ký tự không hợp lệ thì hệ thống bỏ như hiện nay; mã sai báo lỗi tại ô |
 | S09-16 (F-69) | Lời chào nhỏ | theo token mới; không đổi bố cục |
 
@@ -1230,6 +1230,7 @@ Luật: chỉ đổi **giá trị, điểm kiểm hoặc cách thao tác** mà b
 | `panels.spec.ts:476–487` | fixture GV/TA ở 1440/1024 đòi hai `Panel` | Theo S09-10: fixture có đúng một `Panel` ở cột việc; cột phụ có hai `PanelSection` «Sắp tới» và «Lớp cần chú ý» đúng vị trí. Giữ NEST/TITLE/WALL, STRONG, `h2` và không KPI; không đổi luật đếm Panel dùng chung. | 09 (P-11-314) |
 | `qc-uiux91-w3.spec.ts:112–130,203–230`; `qc-uiux91-w12c-real.spec.ts:58–68` | mũi tên SVG nằm trong nút ghost, lời rỗng cũ, ví dụ mã cũ ở `/join` | QC tách GET thành công và rỗng khỏi lỗi tải mới, lỗi làm mới và ca 15 trên 40. Mỗi hàng có đích sau hàng chính chỉ có một liên kết, đúng đích và có `›`; không ghim SVG hay thêm nút phụ. Đổi đúng ví dụ `Ví dụ: ABC2345` theo C-1; giữ tooltip cùng ca, mã thật trong URL/clipboard và các kiểm quyền. Dev không sửa `qc-*`. | 09 (P-11-314) |
 | `today.spec.ts:54–72`, `class-join.spec.ts:551–571` | nhập mã, xem trước | kiểm `Ví dụ: ABC2345` và C-1 ở Hôm nay và `/join`. Giữ mã gõ thử, luồng preview và ca sao chép `class-join.spec.ts:674,754–759`. | 09 (P-11-256) |
+| `today.spec.ts:285,325` và ca `student today: chưa vào lớp` | tiêu đề rỗng cũ có dấu chấm; đặc tả nền còn nút mở màn nhập mã | Kiểm tiêu đề không dấu chấm, không khung việc rỗng, giữ hai phần phụ có dữ liệu của GV/TA; ADMIN rỗng chỉ tiêu đề. Ca lỗi vẫn bấm «Thử lại» và kiểm đúng một GET. SV giữ ô nhập tại chỗ, C-1, thứ tự xác minh email và lối xem trước/URL, không thêm lối nhập thứ hai. | 09 (P-11-325) |
 | `support/frame.ts` W5 | cột = `innerWidth − 24` | `− 32` | 02 |
 | `mobile-review.spec.ts:116` (assert ở 121); `shell.spec.ts:422` (assert ở 435) | lề ngang hẹp 12 px | chỉ đổi lề thành 16 px. Giữ viền, ô soạn khi bàn phím mở, chiều rộng desktop, logo và mọi kiểm khác. Không gộp đổi khung Chat của PR-13. | 02 (P-11-269) |
 | `insights.spec.ts:48,78` | ngày trong «So với báo cáo ngày …» và «Chưa có câu hỏi mới từ ngày …» | chỉ đổi phần ngày theo §4.2; giữ chữ, dữ liệu thử, giờ nhập buổi ôn tập và thân yêu cầu. | 02 (P-11-269) |
