@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r3 ]] || exit 1
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-marker-r4 ]] || exit 1
 [[ ${GITHUB_RUN_ID:-} =~ ^[0-9]+$ && ${GITHUB_RUN_ATTEMPT:-} =~ ^[0-9]+$ ]] || exit 1
 [[ ${GITHUB_SHA:-} =~ ^[a-f0-9]{40}$ ]] || exit 1
 umask 077
@@ -25,7 +25,7 @@ export QC_FIXTURE="$root/overlay/tests/fixture-ghep" QC_FE="$root/fe"
 scratch=$(mktemp -d "$RUNNER_TEMP/qc-marker.XXXXXX")
 unset COMPOSE_FILE COMPOSE_PROFILES DOCKER_HOST DOCKER_CONTEXT
 export DOCKER_DEFAULT_PLATFORM=linux/amd64
-project="qc_markerr3_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
+project="qc_markerr4_${GITHUB_RUN_ID}_${GITHUB_RUN_ATTEMPT}"
 compose() { docker compose -p "$project" --env-file /dev/null -f "$QC_FIXTURE/network.compose.yml" "$@"; }
 started=false
 cleanup() {
@@ -69,7 +69,7 @@ esac
 disk after_browser 4
 
 started=true
-step marker_health compose up --detach --no-build --pull never --wait --wait-timeout 45 caddy peer
+step marker_create compose create --no-build --pull never caddy peer
 instance() {
   local container
   container=$(compose ps --all --quiet "$1" 2>/dev/null) || return 1
@@ -89,9 +89,13 @@ same_marker_image() {
 gate_codes=(
   unclassified unexpected_output inspect inspect_schema inspect_parse driver internal ipv6_network mode
   bridge_name network_name ipam_schema ipam_subnet ipam_gateway ipam_extra members member_caddy_v4 member_peer_v4
-  member_v6_absent member_v6_set network_id host_ip_exec host_has_v4 host_has_v6_link_local host_has_v6_other host_ip_unparsed
-  netns capabilities dns_config published extra_hosts proxy binds shell_start runtime_caps forwarding
-  ipv6_runtime interfaces ipv4_address dns_runtime dns_listener rules_v4 rules_v6 routes_v4 peer_unreachable
+  member_v6_absent member_v6_set network_id host_ip_exec host_has_v4 host_has_v6_other
+  host_addr_schema host_bridge_shape host_bridge_members host_bridge_multi_addr host_member_address host_sandbox_iflink
+  host_v4_overlap host_proxy_arp host_proxy_arp_read
+  netns capabilities dns_config published extra_hosts proxy binds sysctls_config shell_start runtime_caps forwarding proxy_arp
+  ipv6_sysctls ipv6_if_inet6 ipv6_address ipv6_route interfaces ipv4_address ipv4_loopback dns_runtime dns_listener
+  raw_packet_socket ipv6_socket caddy_tcp443 caddy_udp443
+  rules_v4 rules_v6 routes_v4 peer_unreachable
 )
 gate_exit() {
   local result i
@@ -114,7 +118,7 @@ gate() {
 }
 
 check_lan() {
-  local info result bridge addresses
+  local info result bridge caddy_veth peer_veth
   info=$(docker network inspect "$net" 2>/dev/null) || { echo inspect; return 1; }
   result=$(jq -er --arg c "$caddy" --arg p "$peer" --arg net "$net" '
     if type != "array" or length != 1 or (.[0] | type) != "object" then "inspect_schema" else
@@ -138,17 +142,11 @@ check_lan() {
   ' <<< "$info" 2>/dev/null) || { echo inspect_parse; return 1; }
   [[ $result =~ ^br-[0-9a-f]{12}$ ]] || { printf '%s\n' "$result"; return 1; }
   bridge=$result
-  addresses=$(ip -o address show dev "$bridge") || { echo host_ip_exec; return 1; }
-  if [[ -n $addresses ]]; then
-    awk '
-      $3=="inet" {v4++}
-      $3=="inet6" && tolower($4) ~ /^fe[89ab][0-9a-f]:/ {ll++}
-      $3=="inet6" && tolower($4) !~ /^fe[89ab][0-9a-f]:/ {v6++}
-      {n++}
-      END {print (n!=v4+ll+v6 ? "host_ip_unparsed" : v4 ? "host_has_v4" : ll ? "host_has_v6_link_local" : "host_has_v6_other")}
-    ' <<< "$addresses"
-    return 1
-  fi
+  caddy_veth=$(docker exec "$caddy" cat /sys/class/net/eth0/iflink) || { echo host_sandbox_iflink; return 1; }
+  peer_veth=$(docker exec "$peer" cat /sys/class/net/eth0/iflink) || { echo host_sandbox_iflink; return 1; }
+  [[ $caddy_veth =~ ^[1-9][0-9]*$ && $peer_veth =~ ^[1-9][0-9]*$ && $caddy_veth != "$peer_veth" ]] \
+    || { echo host_sandbox_iflink; return 1; }
+  python3 -B "$QC_FIXTURE/assert-host-l3.py" "$bridge" "$caddy_veth" "$peer_veth"
 }
 
 check_container() {
@@ -162,6 +160,11 @@ check_container() {
         or ($h.CapAdd // []) != (if $cap == "" then [] else [$cap] end)
         or ($h.SecurityOpt // [] | any(. == "no-new-privileges:true") | not) then "capabilities"
       elif ($h.Dns // []) != (if $dns == "" then [] else [$dns] end) then "dns_config"
+      elif ($h.Sysctls // {}) != (if $dns == "" then {} else {
+          "net.ipv4.ip_forward":"0", "net.ipv4.conf.all.proxy_arp":"0", "net.ipv4.conf.default.proxy_arp":"0",
+          "net.ipv6.conf.all.disable_ipv6":"1", "net.ipv6.conf.default.disable_ipv6":"1",
+          "net.ipv6.conf.lo.disable_ipv6":"1", "net.ipv6.conf.eth0.disable_ipv6":"1"
+        } end) then "sysctls_config"
       elif $h.PublishAllPorts or ($h.PortBindings // {} | length) != 0 then "published"
       elif ($h.ExtraHosts // [] | length) != 0 then "extra_hosts"
       elif ([$c.Env[]? | select(test("^(http_proxy|https_proxy|all_proxy|ftp_proxy)=.+$";"i"))] | length) != 0 then "proxy"
@@ -173,11 +176,12 @@ check_container() {
 }
 
 lan_inside() { docker exec -i "$1" /bin/sh -s -- "$2" "$3" < "$QC_FIXTURE/assert-lan.sh"; }
-gate lan_topology check_lan
 step caddy_image same_marker_image "$caddy"
 step peer_image same_marker_image "$peer"
 gate caddy_runtime check_container "$caddy" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.network" /etc/caddy/Caddyfile
 gate peer_runtime check_container "$peer" "$net" "" 127.0.0.1 "$QC_FIXTURE/Caddyfile.peer" /etc/caddy/Caddyfile
+step marker_health compose up --detach --no-recreate --no-build --pull never --wait --wait-timeout 45 caddy peer
+gate lan_topology check_lan
 gate peer_lan_before lan_inside "$peer" peer before
 gate caddy_lan_before lan_inside "$caddy" caddy before
 
@@ -196,7 +200,7 @@ gate caddy_lan_after_init lan_inside "$caddy" caddy after
 step browser_create compose create --no-recreate --no-build --pull never browser
 browser=$(instance browser) || fail browser_inspect
 gate browser_runtime check_container "$browser" "container:$caddy" "" "" "$QC_FIXTURE" /app/frontend/fixture
-note 'internal=true; host_bridge_ip=none; ipv6=false; peer_forward=false; shared_netns=true; published_ports=0'
+note 'internal=true; isolation=L3; host_bridge=empty_or_one_link_local; sandbox_ipv6=false; peer_forward=false; shared_netns=true; published_ports=0'
 for service in caddy peer browser; do
   image=$(docker inspect "${!service}" --format '{{.Image}}' 2>/dev/null) || fail image_inspect
   [[ $image =~ ^sha256:[a-f0-9]{64}$ ]] || fail image_id

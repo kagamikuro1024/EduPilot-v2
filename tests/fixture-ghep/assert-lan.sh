@@ -17,15 +17,37 @@ grep -Eq '^CapEff:[[:space:]]+0+$' /proc/1/status
 grep -Eq '^CapBnd:[[:space:]]+0+$' /proc/1/status
 failure=forwarding
 [ "$(cat /proc/sys/net/ipv4/ip_forward)" = 0 ]
-failure=ipv6_runtime
-[ "$(cat /proc/sys/net/ipv6/conf/all/disable_ipv6)" = 1 ]
+failure=proxy_arp
+for iface in all default lo eth0; do
+  for flag in proxy_arp proxy_arp_pvlan; do
+    value=$(cat "/proc/sys/net/ipv4/conf/$iface/$flag")
+    [ "$value" = 0 ]
+  done
+done
+awk 'FNR>1 && tolower($3) ~ /[89a-f]$/ {bad=1} END {exit bad+0}' /proc/net/arp
+failure=ipv6_sysctls
+for iface in all default lo eth0; do
+  value=$(cat "/proc/sys/net/ipv6/conf/$iface/disable_ipv6")
+  [ "$value" = 1 ]
+done
+failure=ipv6_if_inet6
+v6_interfaces=$(cat /proc/net/if_inet6)
+[ -z "$v6_interfaces" ]
+failure=ipv6_address
 v6_addresses=$(ip -6 addr show)
+printf '%s\n' "$v6_addresses" | awk '$1=="inet6" {found=1} END {exit found+0}'
+failure=ipv6_route
 v6_routes=$(ip -6 route show table all)
-if printf '%s\n' "$v6_addresses" | awk '$1=="inet6" {found=1} END {exit !found}'; then exit 1; fi
 [ -z "$v6_routes" ]
 failure=interfaces
 set -- /sys/class/net/*
 [ "$*" = '/sys/class/net/eth0 /sys/class/net/lo' ]
+failure=ipv4_loopback
+lo_addresses=$(ip -4 addr show dev lo)
+printf '%s\n' "$lo_addresses" | awk '
+  $1=="inet" {n++; if ($2!="127.0.0.1/8") bad=1}
+  END {exit (bad || n!=1)}
+'
 failure=ipv4_address
 addresses=$(ip -4 addr show dev eth0)
 printf '%s\n' "$addresses" | awk -v ip="$address/28" '
@@ -37,6 +59,38 @@ failure=dns_runtime
 # No DNS listener at the configured upstream, loopback port 53; embedded DNS uses Docker's own socket.
 failure=dns_listener
 awk '$2 ~ /^0100007F:0035$|^00000000:0035$/ {bad=1} END {exit bad+0}' /proc/net/tcp /proc/net/udp
+failure=raw_packet_socket
+awk 'FNR>1 && NF {bad=1} END {exit bad+0}' /proc/net/raw /proc/net/raw6 /proc/net/packet
+failure=ipv6_socket
+# An inactive wildcard is not a route, and an IPv4-mapped endpoint is IPv4.
+# Anything connected/listening on a native nonzero IPv6 address is a failure.
+awk '
+  function no_native(local,    a) {
+    split(toupper(local),a,":")
+    return length(a[1])==32 && a[1] ~ /^[0-9A-F]+$/ &&
+      (a[1] ~ /^0+$/ || substr(a[1],1,24)=="0000000000000000FFFF0000")
+  }
+  FNR>1 && NF {if (!no_native($2) || !no_native($3)) bad=1}
+  END {exit bad+0}
+' /proc/net/tcp6 /proc/net/udp6
+if [ "$role" = caddy ]; then
+  failure=caddy_tcp443
+  awk '
+    FNR>1 && $2 ~ /:01BB$/ && $4=="0A" {
+      if (FILENAME!="/proc/net/tcp" || $2!="0100007F:01BB") bad=1
+      n++
+    }
+    END {exit (bad || n!=1)}
+  ' /proc/net/tcp /proc/net/tcp6
+  failure=caddy_udp443
+  awk '
+    FNR>1 && $2 ~ /:01BB$/ {
+      if (FILENAME!="/proc/net/udp" || $2!="0100007F:01BB") bad=1
+      n++
+    }
+    END {exit (bad || n!=1)}
+  ' /proc/net/udp /proc/net/udp6
+fi
 
 need_default=0
 if [ "$role" = caddy ] && [ "$phase" = after ]; then need_default=1; fi
@@ -50,7 +104,10 @@ for family in 4 6; do
     $1=="32766:" && ($5=="main" || $5=="254") && !d {m++; next}
     $1=="32767:" && ($5=="default" || $5=="253") {d++; next}
     {bad=1}
-    END {exit (bad || l>1 || m>1 || d>1 || (family==4 && (l!=1 || m!=1 || d!=1)))}
+    END {
+      if (family==4) exit (bad || l!=1 || m!=1 || d!=1)
+      exit (bad || (l+m+d>0 && (l!=1 || m!=1 || d>1)))
+    }
   '
 done
 failure=routes_v4

@@ -4,6 +4,7 @@
 }
 
 https://localhost {
+  bind 127.0.0.1
   tls internal
   handle /__qc/preflight {
     header Cache-Control "no-store"
