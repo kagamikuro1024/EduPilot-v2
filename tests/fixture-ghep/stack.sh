@@ -115,7 +115,7 @@ disk() {
 }
 
 # Tải và build từng đích; khi chạy workload không pull/build và không publish cổng.
-step compose_config compose config --quiet
+lan_config
 disk pull_before 10
 step pull compose pull --ignore-buildable
 disk pull_after 4

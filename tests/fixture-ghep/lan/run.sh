@@ -19,6 +19,21 @@ lan_assert() {
   fi
 }
 
+lan_config() {
+  local error
+  if error=$(compose --profile lan-helpers config --quiet 2>&1 >/dev/null); then
+    note 'OK compose_config'
+    return
+  fi
+  case "$error" in
+    *"items at "*" are equal"*|*"are not unique"*|*"unique items"*) fail compose_config_duplicate ;;
+    *"required variable"*|*"required variable is missing"*) fail compose_config_env ;;
+    *"undefined service"*|*"invalid compose project"*) fail compose_config_graph ;;
+    *"validating "*|*"yaml:"*) fail compose_config_schema ;;
+    *) fail compose_config_unclassified ;;
+  esac
+}
+
 lan_prepare() {
   compose --profile lan-helpers config --format json 2>/dev/null | lan_assert freeze freeze
 }
