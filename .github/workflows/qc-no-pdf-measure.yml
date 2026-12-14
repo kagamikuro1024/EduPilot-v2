@@ -10,9 +10,13 @@ jobs:
     if: >-
       github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private &&
       github.event_name == 'push' && github.ref == 'refs/tags/qc-no-pdf-measure-11.5-r1' &&
-      vars.QC_CAPACITY_APPROVAL == 'no-pdf-measure-approved'
+      github.sha == github.event.after && github.event.created &&
+      !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 60
+    env:
+      QC_NO_PDF_PINSET_SHA256: f1b5d0df4e1729b345ad1b63d7ce0ddb47b83d34b4d81aa2869ea2911782771d
+      QC_MEASURE_PLAN_SHA256: 72b1bdd63421c67d58f2c5b1170f088124aa3da04a0bfd030fe1aedf56ee0d98
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -23,21 +27,18 @@ jobs:
           ref: a635fe56df745d564bb559f4ef2ea7d53d84f9ba
           path: r2-verifier
           persist-credentials: false
-      - name: Measure staging, r2 accept and target untar only
+      - name: Verify approved commit, input pins and public Git sources
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          QC_CAPACITY_APPROVAL: ${{ vars.QC_CAPACITY_APPROVAL }}
-          QC_NO_PDF_PINSET_SHA256: f1b5d0df4e1729b345ad1b63d7ce0ddb47b83d34b4d81aa2869ea2911782771d
-          QC_MEASURE_PLAN_SHA256: 72b1bdd63421c67d58f2c5b1170f088124aa3da04a0bfd030fe1aedf56ee0d98
         run: |
-          set +x
-          umask 077
-          token=${GH_TOKEN:?}
           unset GH_TOKEN GITHUB_TOKEN
-          [[ $QC_CAPACITY_APPROVAL == no-pdf-measure-approved ]]
+          cd "$GITHUB_WORKSPACE"
+          parent=b89eab303fd8259c57f2298873fbaaa56baac309
+          workflow=.github/workflows/qc-no-pdf-measure.yml
+          [[ $(git rev-parse HEAD^) == "$parent" && $(git rev-list --parents -n1 HEAD) == "$GITHUB_SHA $parent" ]]
+          [[ $(git diff --no-renames --name-only HEAD^ HEAD) == "$workflow" &&
+             $(git diff --no-renames --diff-filter=M --name-only HEAD^ HEAD) == "$workflow" &&
+             $(git ls-tree HEAD -- "$workflow") == 100644\ blob\ * ]]
           f="$GITHUB_WORKSPACE/tests/fixture-luong"
-          p="$GITHUB_WORKSPACE/qc-no-pdf-pins"
           bash "$f/verify-no-pdf-pins.sh"
           [[ $(sha256sum "$f/no_pdf_disk.py" | cut -d' ' -f1) == d2693c6975da04a38c531702de18111e66df6a0e0e4bd3158a5d02b9f30e9dab && -x $f/no_pdf_disk.py ]]
           # Gateway pin is not in the FE target's ancestry. Recover only that public Git object if needed.
@@ -46,6 +47,18 @@ jobs:
             GIT_TERMINAL_PROMPT=0 git fetch --no-tags --depth=1 https://github.com/kagamikuro1024/EduPilot-v2.git "$gateway"
           fi
           git cat-file -e "$gateway^{commit}"
+      - name: Measure staging, r2 accept and target untar only
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QC_CAPACITY_APPROVAL: no-pdf-measure-approved
+        run: |
+          set +x
+          umask 077
+          token=${GH_TOKEN:?}
+          unset GH_TOKEN GITHUB_TOKEN
+          f="$GITHUB_WORKSPACE/tests/fixture-luong"
+          p="$GITHUB_WORKSPACE/qc-no-pdf-pins"
           export QC_R2_TOOLS="$GITHUB_WORKSPACE/r2-verifier/.github/scripts"
           export QC_LOCKED_BUILD_CONTEXTS="$p/contexts" QC_SOURCE_LOCK="$p/no-pdf-sources.json"
           export QC_FE_ACCEPT_PINS="$p/accept-r2.json" QC_MEASURE_PLAN="$p/measure-plan.json"
