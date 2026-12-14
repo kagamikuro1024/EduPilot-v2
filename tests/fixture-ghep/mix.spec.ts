@@ -1,0 +1,360 @@
+import { randomUUID } from 'node:crypto';
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+
+const origin = 'https://localhost';
+const v1 = '/api/v1';
+const q1 = 'Cây nhị phân tìm kiếm hoạt động như thế nào?';
+const q2 = 'Cho ví dụ đi?';
+const index = () => ['chromium-1440', 'chromium-390', 'webkit-375'].indexOf(test.info().project.name);
+const id = (n: number) => `10000000-0000-7000-8000-${String(index() * 1000 + n).padStart(12, '0')}`;
+const course = (n = 10) => `/courses/${id(n)}`;
+const access = (token: string) => ({ Authorization: `Bearer ${token}`, Origin: origin, 'Idempotency-Key': randomUUID() });
+const defer = <T>() => { let resolve!: (v: T) => void; const promise = new Promise<T>((r) => { resolve = r; }); return { promise, resolve }; };
+
+async function call(api: APIRequestContext, token: string, path: string, method = 'GET', data?: object, status = 200) {
+  const r = await api.fetch(v1 + path, { method, headers: access(token), data, maxRedirects: 0 });
+  expect(r.status(), `${method} ${path}`).toBe(status);
+  return r.json();
+}
+
+async function login(api: APIRequestContext, role: 'gv' | 'ta' | 'a' | 'b' | 'ngoai') {
+  const password = process.env.QC_LOGIN_PW;
+  expect(Boolean(password) && index() >= 0, 'fixture và project được ghim').toBe(true);
+  const r = await api.post(`${v1}/auth/login`, { headers: { Origin: origin }, data: { email: `p${index()}-${role}@fixture.invalid`, password }, maxRedirects: 0 });
+  expect(r.status(), 'đăng nhập tài khoản tổng hợp').toBe(200);
+  const dto = await r.json();
+  expect(typeof dto.access_token, 'JWT fixture của gateway chỉ tồn tại trong bộ nhớ runner').toBe('string');
+  return dto.access_token as string;
+}
+
+let egress: number;
+const localOnly = (context: BrowserContext) => context.route(/https?:\/\//, (r) => {
+  if (new URL(r.request().url()).origin === origin) return r.fallback();
+  egress++;
+  return r.abort();
+});
+async function newContext(browser: Browser) {
+  const { viewport, hasTouch } = test.info().project.use;
+  const ctx = await browser.newContext({ baseURL: origin, ignoreHTTPSErrors: true, serviceWorkers: 'block', viewport, hasTouch });
+  await localOnly(ctx);
+  return ctx;
+}
+async function secondaryPage(context: BrowserContext) {
+  const page = await context.newPage();
+  expect(page.viewportSize()).toEqual(test.info().project.use.viewport);
+  return page;
+}
+
+async function selectCourse(page: Page, side: 'A' | 'B') {
+  const code = `QC${index()}${side}`;
+  const button = page.getByRole('button', { name: /^Chọn lớp/ });
+  await expect(button).toBeVisible();
+  if (!(await button.getAttribute('aria-label'))?.includes(code)) {
+    await button.click();
+    await page.getByRole('menuitem', { name: new RegExp(code) }).click();
+  }
+  await expect(button).toHaveAccessibleName(new RegExp(code));
+}
+
+test.beforeEach(async ({ context }) => {
+  egress = 0;
+  await localOnly(context);
+});
+test.afterEach(() => expect(egress, 'mọi request browser phải ở origin fixture').toBe(0));
+
+test('01 FE nhận đúng ACK và 409 thật sau writer ngoài', async ({ page, context, browser }) => {
+  await login(context.request, 'gv');
+  const outside = await newContext(browser);
+  const writer = await login(outside.request, 'gv');
+  const settings = `${course()}/settings`;
+  const join = `${course()}/join-settings`;
+  await page.goto('/class/settings');
+  await selectCourse(page, 'A');
+  const slider = page.getByRole('slider', { name: 'Ngưỡng chuyển cho giảng viên' });
+  const capacity = page.getByLabel('Giới hạn sĩ số');
+  await expect(slider).toHaveValue('0.6');
+  await expect(capacity).toBeVisible();
+  const ackReady = defer<{ version: number; escalation_threshold: number | string }>();
+  const release = defer<void>();
+  const sent: number[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'PUT' && new URL(r.url()).pathname === v1 + join) sent.push(r.postDataJSON().version);
+  });
+  await page.route(origin + v1 + settings, async (r) => {
+    if (r.request().method() !== 'PUT') return r.fallback();
+    const response = await r.fetch({ maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    ackReady.resolve((await response.json()).settings);
+    // Đây chỉ là giữ phản hồi FE; barrier sau COMMIT trước Get là chứng cứ PG #146 riêng.
+    await release.promise;
+    await r.fulfill({ response });
+  });
+  try {
+    await slider.fill('0.65');
+    const own = await ackReady.promise;
+    expect(own.version).toBe(11);
+    expect(Number(own.escalation_threshold)).toBe(0.65);
+    await capacity.fill('40');
+    await capacity.blur();
+    const theirs = await call(outside.request, writer, join, 'PUT', { version: own.version, capacity: 77, allowed_email_domain: 'fixture.invalid' });
+    expect(theirs.version).toBe(12);
+    const otherAck = await call(outside.request, writer, settings, 'PUT', { version: theirs.version, escalation_threshold: '0.85' });
+    expect(otherAck.settings.version).toBe(13);
+    expect(sent).toEqual([]);
+    const conflict = page.waitForResponse((r) => r.request().method() === 'PUT' && new URL(r.url()).pathname === v1 + join);
+    release.resolve();
+    const r = await conflict;
+    expect(r.status()).toBe(409);
+    expect((await r.json()).code).toBe('VERSION_CONFLICT');
+    await expect(page.getByRole('button', { name: 'Giữ thay đổi của tôi' })).toBeVisible();
+    await expect(capacity).toHaveValue('40');
+    expect(sent).toEqual([11]);
+    const saved = await call(outside.request, writer, `${course()}/join-code`);
+    expect(saved).toMatchObject({ version: 13, capacity: 77, allowed_email_domain: 'fixture.invalid' });
+    const settingsNow = await call(outside.request, writer, course());
+    expect(Number(settingsNow.settings.escalation_threshold)).toBe(0.85);
+  } finally {
+    release.resolve();
+    await outside.close();
+  }
+});
+
+test('02 offline điểm danh giữ đủ hai ô, chốt đúng một lượt', async ({ page, context }) => {
+  const token = await login(context.request, 'gv');
+  const grid = `${course()}/sessions/${id(20)}/attendance`;
+  const path = `/attendance?course=${id(10)}&session=${id(20)}`;
+  await page.goto(path);
+  await selectCourse(page, 'A');
+  const row = (n: number) => page.locator(`[data-part=student-row][data-student-id="${id(n)}"]`);
+  const dock = page.locator('[data-part=att-save-bar]');
+  await expect(page.locator('[data-part=att-session-select]')).toHaveValue(id(20));
+  await expect(row(3)).toBeVisible();
+  await expect(row(4)).toBeVisible();
+  const responses: Array<{ status: number; data: { complete: boolean; records: Array<{ student_id: string; status: string }> } }> = [];
+  page.on('response', (r) => {
+    if (new URL(r.url()).pathname === v1 + grid && r.request().method() === 'PUT') responses.push({ status: r.status(), data: r.request().postDataJSON() });
+  });
+  await context.setOffline(true);
+  try {
+    await row(3).getByRole('radio', { name: /^Vắng/ }).check();
+    await row(4).getByRole('radio', { name: /^Muộn/ }).check();
+    await dock.getByRole('button', { name: 'Lưu điểm danh', exact: true }).click();
+    await expect(dock.getByRole('status')).toContainText('Chờ mạng');
+    expect(responses).toEqual([]);
+  } finally {
+    await context.setOffline(false);
+  }
+  await expect(dock.getByRole('status')).toContainText('Đã lưu');
+  expect(responses).toHaveLength(1);
+  expect(responses[0].status).toBe(200);
+  expect(responses[0].data.complete).toBe(true);
+  expect(responses[0].data.records.map((r) => [r.student_id, r.status]).sort()).toEqual([[id(3), 'ABSENT'], [id(4), 'LATE']]);
+  await page.reload();
+  await expect(row(3).getByRole('radio', { name: /^Vắng/ })).toBeChecked();
+  await expect(row(4).getByRole('radio', { name: /^Muộn/ })).toBeChecked();
+  const saved = await call(context.request, token, grid);
+  expect(Boolean(saved.session.attendance_done_at ?? saved.session.done_at)).toBe(true);
+  expect(responses).toHaveLength(1);
+});
+
+test('03 worker cũ sinh trạng thái Threads riêng cho người đăng', async ({ page, context, browser }) => {
+  const a = await login(context.request, 'a');
+  const posts = `${course(11)}/threads`;
+  const dto = await call(context.request, a, posts, 'POST', { title: 'Dữ kiện cây nhị phân chưa có trong lớp', body: 'Cây nhị phân tự cân bằng duy trì chiều cao như thế nào?', tags: [] }, 201);
+  const tid = dto.thread.id as string;
+  expect(tid).toMatch(/^[0-9a-f-]{36}$/);
+  const detail = `${posts}/${tid}`;
+  await expect.poll(async () => (await call(context.request, a, detail)).thread.ai_unanswered, { timeout: 30_000 }).toBe(true);
+  const path = `/threads/${tid}?course=${id(11)}`;
+  const msg = 'Trợ lý AI chưa trả lời câu hỏi này.';
+  await page.goto(path);
+  await selectCourse(page, 'B');
+  await expect(page.getByText(msg, { exact: true })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByText(msg, { exact: true })).toHaveCount(1);
+  for (const viewer of ['b', 'ta'] as const) {
+    const ctx = await newContext(browser);
+    try {
+      const t = await login(ctx.request, viewer);
+      const d = await call(ctx.request, t, detail);
+      expect(d.thread.ai_unanswered).toBeUndefined();
+      expect(d.posts).toEqual([]);
+      if (viewer === 'ta') {
+        expect(d.thread.ai_state).toBe('SKIPPED');
+        expect(d.thread.ai_skip_reason).toBe('NO_CONTEXT');
+      }
+      const p = await secondaryPage(ctx);
+      await p.goto(path);
+      await selectCourse(p, 'B');
+      await expect(p.getByText(dto.thread.title, { exact: true })).toBeVisible();
+      await expect(p.getByText(msg, { exact: true })).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  }
+});
+
+test('04 chat tắt cổng: reload giữa SSE, resume có ID, giữ nội dung và nguồn', async ({ page, context }) => {
+  const token = await login(context.request, 'a');
+  await page.goto('/chat');
+  await selectCourse(page, 'A');
+  const composer = page.getByRole('textbox', { name: 'Câu hỏi của bạn' });
+  await composer.fill(q1);
+  await composer.press('Enter');
+  const chat = page.locator('[data-part=chat-thread]');
+  await expect(chat.getByText(/Dấu mở cây/)).toHaveCount(1);
+  await expect(chat.getByText(/Dấu kết cây/)).toHaveCount(0);
+  const session = new URL(page.url()).searchParams.get('session');
+  expect(session).toMatch(/^[0-9a-f-]{36}$/);
+  const streamGet = page.waitForResponse((r) => /\/api\/v1\/chat\/messages\/[^/]+\/stream$/.test(new URL(r.url()).pathname));
+  await page.reload();
+  expect((await streamGet).status()).toBe(200);
+  await expect(chat.getByText(/Dấu kết cây/)).toHaveCount(1);
+  const first = await call(context.request, token, `/chat/sessions/${session}/messages?limit=100`);
+  const doc = id(30);
+  expect(first.items.filter((i: { role: string }) => i.role === 'ASSISTANT')).toHaveLength(1);
+  expect(first.items.find((i: { role: string }) => i.role === 'ASSISTANT').citations).toEqual(expect.arrayContaining([expect.objectContaining({ document_id: doc })]));
+
+  // Lượt hai: ngắt reader HTTP thật sau token đã có ID rồi tự gửi Last-Event-ID.
+  // Đây là đối chứng wire riêng; bước reload phía trên mới chấm hành vi FE.
+  const resumed = await page.evaluate(async ({ session, token, q2, key }) => {
+    type Frame = { id: string; event: string; data: { message_id?: string; off?: number; t?: string; citations?: Array<{ document_id: string }> } };
+    async function* frames(res: Response): AsyncGenerator<Frame> {
+      if (!res.ok || !res.body || !res.headers.get('content-type')?.includes('text/event-stream')) throw new Error(`SSE ${res.status}`);
+      const r = res.body.getReader();
+      const dec = new TextDecoder();
+      let buf = '';
+      try {
+        for (;;) {
+          const x = await r.read();
+          if (x.done) break;
+          buf += dec.decode(x.value, { stream: true });
+          let split: number;
+          while ((split = buf.indexOf('\n\n')) >= 0) {
+            const block = buf.slice(0, split);
+            buf = buf.slice(split + 2);
+            const field = (k: string) => block.split('\n').find((s) => s.startsWith(`${k}:`))?.slice(k.length + 1).trim() ?? '';
+            if (field('data')) yield { id: field('id'), event: field('event'), data: JSON.parse(field('data')) };
+          }
+        }
+      } finally {
+        await r.cancel();
+      }
+    }
+    const auth = { Authorization: `Bearer ${token}` };
+    let message = '', last = '', text = '';
+    let runes = 0;
+    const append = (f: Frame) => {
+      if (f.event !== 'token') return;
+      if (f.data.off !== runes || typeof f.data.t !== 'string') throw new Error('Delta lệch offset');
+      text += f.data.t;
+      runes += [...f.data.t].length;
+    };
+    for await (const f of frames(await fetch(`/api/v1/chat/sessions/${session}/messages`, {
+      method: 'POST', headers: { ...auth, 'Idempotency-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ content: q2 }),
+    }))) {
+      if (f.data.message_id) message = f.data.message_id;
+      append(f);
+      if (f.event === 'token' && f.id) { last = f.id; break; }
+    }
+    if (!message || !last) throw new Error('Không có khung thật để resume');
+    const ids: string[] = [];
+    for await (const f of frames(await fetch(`/api/v1/chat/messages/${message}/stream`, { headers: { ...auth, 'Last-Event-ID': last } }))) {
+      if (f.id) ids.push(f.id);
+      append(f);
+      if (f.event === 'done') return { message, last, ids, text, docs: f.data.citations?.map((x) => x.document_id) ?? [] };
+    }
+    throw new Error('Resume không nhận done');
+  }, { session: session!, token, q2, key: randomUUID() });
+  expect(resumed.ids).not.toContain(resumed.last);
+  expect(new Set(resumed.ids).size).toBe(resumed.ids.length);
+  expect(resumed.docs).toContain(doc);
+  await page.reload();
+  await expect(chat.getByText(/Dấu kết cây/)).toHaveCount(1);
+  await expect(chat.getByText(/Dấu kết ví dụ/)).toHaveCount(1);
+  const final = await call(context.request, token, `/chat/sessions/${session}/messages?limit=100`);
+  expect(final.items.filter((i: { role: string }) => i.role === 'ASSISTANT')).toHaveLength(2);
+  expect(final.items.find((i: { id: string }) => i.id === resumed.message)?.content).toBe(resumed.text);
+  await page.getByRole('button', { name: /Nguồn tham khảo|Tài liệu tổng hợp về cây nhị phân/ }).first().click();
+  await expect(page.getByRole('link', { name: 'Xem tài liệu' })).toHaveAttribute('href', new RegExp(`/library/${doc}`));
+});
+
+test('05 lịch theo cursor thật: đủ hàng cùng mốc, không mang trang qua lớp', async ({ page, context }) => {
+  await login(context.request, 'a');
+  const pages: Array<{ url: URL; done: Promise<{ items: Array<{ id: string }>; next_cursor: string | null }> }> = [];
+  page.on('response', (r) => {
+    const url = new URL(r.url());
+    if (url.pathname === v1 + course() + '/calendar' && r.status() === 200 && r.request().method() === 'GET') pages.push({ url, done: r.json() });
+  });
+  await page.goto('/calendar');
+  await selectCourse(page, 'A');
+  await page.getByRole('radio', { name: 'Danh sách', exact: true }).click();
+  const titles = page.locator('main').getByText(/^Mốc ghép \d{3}$/, { exact: true });
+  await expect(titles).toHaveCount(105);
+  expect(new Set(await titles.allTextContents()).size).toBe(105);
+  const later = pages.findLast((p) => p.url.searchParams.has('cursor'));
+  expect(later).toBeDefined();
+  const equalRange = (url: URL) => ['from', 'to'].every((k) => url.searchParams.get(k) === later!.url.searchParams.get(k));
+  const earlier = pages.findLast((p) => !p.url.searchParams.has('cursor') && equalRange(p.url));
+  expect(earlier).toBeDefined();
+  const [a, b] = await Promise.all([earlier!.done, later!.done]);
+  expect(later!.url.searchParams.get('cursor')).toBe(a.next_cursor);
+  expect(a.items).toHaveLength(100);
+  expect(b.next_cursor).toBeNull();
+  const ids = [...a.items, ...b.items].map((x) => x.id);
+  expect(new Set(ids).size).toBe(ids.length);
+  await selectCourse(page, 'B');
+  await expect(page.getByText('Mốc ở lớp đối chứng', { exact: true })).toBeVisible();
+  await expect(titles).toHaveCount(0);
+});
+
+test('06 công bố từ FE: điểm decimal đúng, không nháp và không lẫn người/vai', async ({ page, context, browser }) => {
+  await login(context.request, 'gv');
+  const item = `${course()}/grade-items/${id(44)}/publish`;
+  const made: BrowserContext[] = [];
+  const mk = async (role: 'ta' | 'a' | 'b' | 'ngoai') => {
+    const c = await newContext(browser);
+    made.push(c);
+    return { c, t: await login(c.request, role) };
+  };
+  try {
+    const a = await mk('a');
+    const grades = `${course()}/me/grades`;
+    const before = await call(a.c.request, a.t, grades);
+    expect(JSON.stringify(before)).not.toMatch(/7[.,]77|8[.,]25/);
+    const ta = await mk('ta');
+    const gt = await secondaryPage(ta.c);
+    await gt.goto('/gradebook');
+    await selectCourse(gt, 'A');
+    await expect(gt.getByText('Sinh viên A', { exact: true })).toBeVisible();
+    await expect(gt.locator('input[data-cell]')).toHaveCount(0);
+    await expect(gt.getByRole('button', { name: 'Chốt điểm', exact: true })).toHaveCount(0);
+    const denied = await ta.c.request.post(v1 + item, { headers: access(ta.t), data: { published: true }, maxRedirects: 0 });
+    expect(denied.status()).toBe(403);
+    await page.goto('/gradebook');
+    await selectCourse(page, 'A');
+    await page.getByRole('button', { name: 'Cột Cột cuối kỳ thử', exact: true }).click();
+    const post = page.waitForResponse((r) => r.request().method() === 'POST' && new URL(r.url()).pathname === v1 + item);
+    await page.getByRole('menuitem', { name: 'Công bố cho sinh viên', exact: true }).click();
+    expect((await post).status()).toBe(200);
+    const b = await mk('b');
+    for (const [x, mine, banned] of [[a, 8.25, /7[.,]77|4[.,]5(?:0)?(?!\d)/], [b, 4.50, /6[.,]66|8[.,]25/]] as const) {
+      const g = await call(x.c.request, x.t, grades);
+      expect(Number(g.components.find((p: { key: string }) => p.key === 'final')?.score)).toBe(mine);
+      expect(g.components.find((p: { key: string }) => p.key === 'weekly')?.status).toBe('PENDING');
+      expect(JSON.stringify(g)).not.toMatch(banned);
+      const p = await secondaryPage(x.c);
+      await p.goto('/me');
+      await selectCourse(p, 'A');
+      const score = mine === 8.25 ? /8[.,]25/ : /4[.,]5(?:0)?(?!\d)/;
+      await expect(p.locator('main')).toContainText(score);
+      await expect(p.locator('main')).not.toContainText(banned);
+    }
+    const foreign = await mk('ngoai');
+    const r = await foreign.c.request.get(v1 + grades, { headers: access(foreign.t), maxRedirects: 0 });
+    expect([403,404]).toContain(r.status());
+    expect(await r.text()).not.toMatch(/8[.,]25|4[.,]5(?:0)?(?!\d)|7[.,]77|6[.,]66/);
+  } finally {
+    await Promise.all(made.map((c) => c.close()));
+  }
+});
