@@ -223,7 +223,7 @@ flowchart TD
 | FR-7 | hiện vai Staff cạnh tên ở mọi nơi có tên người viết | 01: 17 |
 | FR-8 | gửi mỗi người tối đa một thông báo cho một bài, theo ưu tiên tag, trả lời, bình luận mới | 02: 1–6; 04: 14 |
 | FR-9 | mở đúng bài từ thông báo, kể cả bài đang gập | 02: 1, 7 |
-| FR-10 | chỉ gửi thư cho chủ câu hỏi khi có bình luận cấp đầu | 02: 10 |
+| FR-10 | Thư `REPLY` chỉ gửi cho chủ câu hỏi khi người khác đăng bình luận cấp đầu. Giữ thư `VERIFIED`/`CORRECTED` cho chủ khi Staff xác nhận/sửa câu AI đầu, kể cả xác nhận do chọn câu đang `PENDING`. Không gửi lại khi chỉ chọn, bỏ chọn hoặc chọn lại câu đã duyệt. Điều kiện gửi và khử trùng theo §7.7; chuông tính riêng. | 02: 10 |
 | FR-11 | cho Staff chọn một câu hay nhất mỗi câu hỏi, đổi và bỏ được | 03: 1–5, 11–13 |
 | FR-12 | chọn câu AI đang chờ thì xác nhận trong cùng giao dịch; bỏ chọn không bỏ xác nhận | 03: 6, 7, 8 |
 | FR-13 | tự bỏ chọn khi bài không còn hiện; khoá sửa bài và câu hỏi đang có câu được chọn | 03: 9, 10 |
@@ -776,17 +776,26 @@ Không câu mô tả, không tooltip mới. Nút `⋯` giữ tên cho trình đ�
 
 Loại và khoá ở 5.13. Liên kết: `/threads/{id}?post={post}`; trang đọc `post` rồi gọi API với `focus`. Câu hỏi không có bài đích thì bỏ tham số.
 
-| Sự kiện | Người nhận, theo thứ tự | Chuông | Thư |
-| --- | --- | --- | --- |
-| Bình luận cấp đầu mới | người được tag; rồi chủ câu hỏi | ✓ | chỉ chủ câu hỏi, theo cài đặt sẵn có |
-| Trả lời mới | người được tag; rồi người được trả lời; rồi chủ câu hỏi | ✓ | không |
-| Câu hỏi mới có tag | người được tag | ✓ | không |
-| Sửa bài, thêm người | người mới được thêm và chưa từng được báo về bài đó (TLR-8) | ✓ | không |
-| AI trả lời trong nhánh | người đã tag; Staff theo thông báo gộp sẵn có | ✓ | không |
-| Staff xác nhận, sửa câu AI trong nhánh | người đã tag | ✓ | không |
-| Câu được chọn | tác giả | ✓ | không |
+| Sự kiện | Người nhận chuông, theo thứ tự |
+| --- | --- |
+| Bình luận cấp đầu mới | người được tag; rồi chủ câu hỏi |
+| Trả lời mới | người được tag; rồi người được trả lời; rồi chủ câu hỏi |
+| Câu hỏi mới có tag | người được tag |
+| Sửa bài, thêm người | người mới được thêm và chưa từng được báo về bài đó (TLR-8) |
+| AI trả lời trong nhánh | người đã tag; Staff theo thông báo gộp sẵn có |
+| Staff xác nhận, sửa câu AI trong nhánh | người đã tag |
+| Câu được chọn | tác giả |
 
-Mỗi người một thông báo cho một bài; không ai được báo về việc của chính mình; người không còn `ACTIVE` không được báo. Câu AI là bài đích thì không có người được trả lời.
+Mỗi người một chuông cho một bài; không ai được báo về việc của chính mình; người không còn `ACTIVE` không được báo. Câu AI là bài đích thì không có người được trả lời.
+
+**Thư gửi chủ câu hỏi (PO và Tech Lead chốt 14/12/2026):**
+
+| Sự kiện thư | Khi gửi |
+| --- | --- |
+| `REPLY` | Người khác đăng bình luận cấp đầu. Chủ được tag trong cùng bình luận vẫn chỉ nhận một thư. |
+| `VERIFIED`, `CORRECTED` | Staff xác nhận hoặc sửa câu AI đầu, kể cả khi chọn câu AI đang `PENDING` làm hệ thống xác nhận câu đó. Không gửi thêm khi câu đã duyệt chỉ được chọn, bỏ chọn hoặc chọn lại. |
+
+Không thư cho bài trong nhánh con, kể cả khi Staff duyệt; không thư khi AI mới sinh câu, `REJECT`, chỉ có tag hoặc người dùng tự tạo sự kiện cho mình. Chỉ gửi nếu chủ còn `ACTIVE`, email đã xác minh và bật `notify_answer_by_mail`; chống trùng theo `post:event:user`. Các điều kiện thư không thay đường chuông.
 
 ### 7.8 Khớp với Sprint 11.5
 
@@ -911,7 +920,7 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 | `DESIGN.md` §14.4 | «overflow `Loại`» | «overflow `Loại khỏi tri thức`, `Chọn câu hay nhất`». Mã đã ghi `Loại khỏi tri thức` từ DEF-R7-12 |
 | `design/INTEGRATION.md` | – | thêm primitive `MentionTextarea` |
 | `FEAT-private-chat-pii` 4.9.3, US-P3-06 AC20 | khoá giờ thi chỉ áp cho đăng câu hỏi, đứng trước khủng hoảng | áp cho mọi đường đăng và sửa, đứng **sau** khủng hoảng |
-| `FEAT-escalation-notify` US-P4-04 AC4, US-P4-06 AC8 | mỗi bình luận một thư cho chủ câu hỏi | chỉ bình luận cấp đầu |
+| `FEAT-escalation-notify` US-P4-04 AC4, US-P4-06 AC8 | thư cho chủ khi có bình luận hoặc câu AI được xác nhận/sửa | `REPLY` chỉ cho bình luận cấp đầu do người khác đăng; giữ `VERIFIED`/`CORRECTED` của câu AI đầu. Điều kiện và khử trùng theo §7.7; không đổi luật chuông. |
 
 ## 11. Truy vết
 

@@ -116,7 +116,7 @@ Truy vết: PRD M2 («người đăng được báo»); F4 bước 7; `UX.md` qu
 - AC7 (bài đích mất trước khi mở). Given thông báo trỏ tới bài đã xoá, ẩn hoặc loại When người nhận bấm Then câu hỏi vẫn mở; chỗ bài đó theo AC6, AC7 của US-TH-01, không báo lỗi. Cả câu hỏi đã mất thì hiện «Câu hỏi này không còn nữa.»
 - AC8 (nhánh lỗi: thông báo hỏng). Given ghi hoặc phát thông báo lỗi, kể cả lỗi ở chính lệnh ghi thông báo (TLR-16), Then bài vẫn đăng; chuông rơi về làm mới định kỳ như hiện nay.
 - AC9 (riêng tư). Given bất kỳ thông báo nào của story này Then tiêu đề không chứa tên người, không trích nội dung bài.
-- AC10 (thư, Q-TH-9). Given có trả lời trong nhánh Then **không** gửi thư cho ai. Thư `thread_reply` chỉ còn gửi cho chủ câu hỏi khi có bình luận **cấp đầu** mới, theo cài đặt sẵn có.
+- AC10 (thư, Q-TH-9). Given có bài trong nhánh con Then **không** gửi thư, kể cả khi Staff xác nhận hoặc sửa câu AI trong nhánh. `REPLY` chỉ gửi cho chủ câu hỏi khi người khác đăng bình luận cấp đầu. Giữ thư `VERIFIED`/`CORRECTED` khi Staff xác nhận/sửa câu AI đầu, kể cả chọn câu `PENDING`; chỉ chọn, bỏ chọn hoặc chọn lại câu đã duyệt không gửi thêm thư. Áp điều kiện và khử trùng ở SRS §7.7; chuông tính riêng.
 - AC11 (phân quyền). Given người dùng X Then chuông chỉ trả thông báo của X; không API nào cho biết ai đã được báo.
 
 Kiểm: `go test -tags integration ./internal/thread ./internal/notify -run 'TestReplyNotify|TestOneEventOneNotification'`.

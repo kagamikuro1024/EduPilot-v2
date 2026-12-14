@@ -84,13 +84,12 @@ Quyết định kiến trúc (và cái bị từ chối):
 - **Suy giảm có kiểm soát:** mọi provider đều chết → chat trả lời trích xuất từ chunk đã truy xuất kèm nhãn "AI tạm thời không khả dụng", và mời escalate.
 - **Giảm cầu:** cache câu trả lời cuối theo lớp cho câu hỏi học thuật; không cache câu hỏi cá nhân; dedupe các yêu cầu giống hệt đang bay.
 - **Decision model (D60):**
-  - `Decide` đi qua Scheduler như mọi lời gọi, trên **token bucket riêng** của provider `decision`, vì Google tính hạn mức theo model.
-  - Làn: `INTERACTIVE` cho định tuyến chat và Threads precheck; `BATCH` cho cờ chèn lệnh.
-  - Decision **không** tiêu suất sinh chữ (0 token ra).
-  - Quá thời hạn của cổng (`timeout_ms`, mặc định `LLM_DECISION_TIMEOUT` 800 ms), lỗi, lọc an toàn (`KindBlocked`), hết giấy phép `LLM_DECISION_RPM`, hết trần ngày hay cầu dao `decision` mở → cascade đi đường fallback:
-    - chat: về luật;
-    - Threads precheck: về `Structured` qua 9router (`THREADS_STRUCTURED_TIMEOUT` 6 s). Nếu `Structured` cũng lỗi → `FAIL_CLOSED`: **chặn** bài, không lưu, hiện cùng hộp thoại như khi bị chặn thường, và phát cảnh báo `DECISION_FAIL_CLOSED`;
-    - cờ chèn lệnh: bỏ qua lớp decision.
+  - `Decide` đi qua Scheduler, dùng token bucket và trần lượt riêng của Jev; không tính vào trần sinh chữ.
+  - Làn: `INTERACTIVE` cho Chat và tường lửa Threads khi gửi bài, `NEAR_REALTIME` cho cổng phạm vi của worker Threads, `BATCH` cho cờ chèn lệnh.
+  - `Cascade` trả nguyên nhân theo [SRS đợt 0 §2.1–2.3](specs/FEAT-thread-discussion/SRS-DOT-0.md#21-cascade-trả-nguyên-nhân):
+    - Chat và cổng phạm vi Threads: tắt hoặc không dùng được kết quả thì về luật và sàn cũ;
+    - Tường lửa Threads: hết lượt thì chỉ dùng luật. Phân vân hoặc lỗi thì hỏi `Structured` qua 9router nếu còn trần hệ thống. Nếu `Structured` cũng lỗi: `503 POST_CHECK_UNAVAILABLE`, không lưu, giữ nháp, không hiện hộp thoại hai lối; cảnh báo `DECISION_FAIL_CLOSED`. Cảnh báo trần riêng ở 80% và khi hết;
+    - Cờ chèn lệnh: lỗi thì bỏ qua lớp decision, giữ hành vi chấm.
   - Bật / tắt: `decision_gates` (toàn hệ thống) ∧ `course_decision_gates` (theo lớp), mặc định tắt. Đọc từ ảnh chụp trong bộ nhớ, không truy DB trên đường nóng. Cổng tắt thì luồng đúng như trước D60.
 - **Lưu ý chấm (D62, sprint 10.6):**
   - `grading.reflect` = **một** `Structured` làn `BATCH`, task `GRADING`, chỉ khi giảng viên bấm; trần 3 lần / giờ / bài tập (`REFLECT_MAX_PER_HOUR`).
@@ -152,6 +151,7 @@ Quy tắc lược đồ để T1 không gãy:
 | `mail.inbound` | Poller IMAP | `message_uid` | Một poller duy nhất nhờ khoá phân tán Redis |
 | `insight.jobs`, `reindex.jobs`, `reminder.jobs`, `heartbeat.rollup` | API / cron | tự nhiên theo việc | Cron chạy ở worker giữ khoá leader |
 | `ep:grading.reflect` | `POST …/guidance/reflect` (TEACHER) | `(assignment_id, max(reviewed_at), guidance_version)`, khoá Redis NX 1 giờ | Làn BATCH; một lời gọi `Structured`; ghi lưu ý `DRAFT` trong một giao dịch, không có nháp nửa vời (D62) |
+| `ep:thread_ai` (Sprint 12, đợt 3) | `thread.answer`, `thread.ask_ai` | Theo hợp đồng từng việc ở [SRS Threads §5.12](specs/FEAT-thread-discussion/SRS.md#512-việc-nền-và-sự-kiện) | 2 consumer. `ep:ingest` giữ việc nạp tài liệu; worker mới vẫn xử lý `thread.answer` còn sót ở đó. Khi lùi, chuyển nguồn việc mới trước rồi mới vét hàng theo SRS §5.14. |
 
 Mọi consumer: consumer group, ack sau khi xong, thử lại 3 lần có backoff, quá thì vào `<stream>.dead` và hiện trên `/observability`. Việc dài trả **202 + job id**; tiến độ đẩy qua SSE.
 
