@@ -13,27 +13,47 @@ env:
 
 jobs:
   measure-pdf-capacity:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-pdf-derivatives-11.5-r1' && github.run_attempt == '1'
+    if: >-
+      github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private &&
+      github.event_name == 'push' && github.ref == 'refs/tags/qc-pdf-derivatives-11.5-r1' &&
+      github.sha == github.event.after && github.event.created &&
+      !github.event.deleted && !github.event.forced && github.run_attempt == 1
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - name: Require independently approved R3 pins before checkout or measurement
+          fetch-depth: 2
+      - name: Verify independently approved R3 pins before the token step
         shell: bash
         run: |
+          set +x
           set -euo pipefail
-          test "$GITHUB_REF" = refs/tags/qc-pdf-derivatives-11.5-r1
-          test "$GITHUB_RUN_ATTEMPT" = 1
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-          for file in accept-r3.json capacity-r3.json; do
-            path="qc-pdf-measure-pins/$file"
-            test -f "$path" && test ! -L "$path" && git diff --quiet HEAD -- "$path" && git cat-file -e "HEAD:$path" || {
-              echo 'pilot: approved_r3_pins_missing'
-              exit 64
-            }
-          done
+          unset GH_TOKEN GITHUB_TOKEN
+          reject() { printf 'pilot: %s\n' "$1" >&2; exit 64; }
+          [[ $GITHUB_EVENT_NAME == push && $GITHUB_RUN_ATTEMPT == 1 && $GITHUB_REF == refs/tags/qc-pdf-derivatives-11.5-r1 ]] || reject event
+          jq -e --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" '
+            .repository.full_name == "kagamikuro1024/EduPilot-v2" and .repository.private == false
+            and .ref == $ref and .after == $sha and .created == true and .deleted == false and .forced == false
+          ' "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || reject event
+          # The final approval commit sets these three literals in workflow job env.
+          [[ ${QC_PDF_APPROVED_PARENT:-} =~ ^[0-9a-f]{40}$ &&
+             ${QC_FE_ACCEPT_PINS_SHA256:-} =~ ^[0-9a-f]{64}$ &&
+             ${QC_CAPACITY_LOCK_SHA256:-} =~ ^[0-9a-f]{64}$ ]] || reject approved_r3_pins_missing
+          parent=$QC_PDF_APPROVED_PARENT
+          [[ $(git rev-list --parents -n1 HEAD) == "$GITHUB_SHA $parent" ]] || reject parent
+          workflow=.github/workflows/pdf-derivatives-measure.yml
+          pins=qc-pdf-measure-pins/accept-r3.json
+          capacity=qc-pdf-measure-pins/capacity-r3.json
+          expected=$(printf 'M\t%s\nA\t%s\nA\t%s\n' "$workflow" "$pins" "$capacity")
+          [[ $(git diff --no-renames --name-status "$parent" HEAD) == "$expected" ]] || reject delta
+          expected_modes=$(printf ' create mode 100644 %s\n create mode 100644 %s\n' "$pins" "$capacity")
+          [[ $(git diff --no-renames --summary "$parent" HEAD) == "$expected_modes" ]] || reject modes
+          [[ -f $pins && ! -L $pins && -f $capacity && ! -L $capacity ]] || reject pin_paths
+          tuple_hash=$(sha256sum "$pins" 2>/dev/null) || reject pin_hashes
+          capacity_hash=$(sha256sum "$capacity" 2>/dev/null) || reject pin_hashes
+          [[ ${tuple_hash%% *} == "$QC_FE_ACCEPT_PINS_SHA256" && ${capacity_hash%% *} == "$QC_CAPACITY_LOCK_SHA256" ]] || reject pin_hashes
           /usr/bin/python3 -IB -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 64)'
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -53,13 +73,7 @@ jobs:
           export QC_CAPACITY_LOCK="$GITHUB_WORKSPACE/qc-pdf-measure-pins/capacity-r3.json"
           export QC_LOCKED_BUILD_CONTEXTS="$GITHUB_WORKSPACE/qc-pdf-measure-pins/contexts"
           export QC_R2_VERIFY_CLI="$GITHUB_WORKSPACE/verifier-r3/.github/scripts/r2_fe_app_ro.py"
-          for path in "$QC_FE_ACCEPT_PINS" "$QC_CAPACITY_LOCK"; do
-            test ! -L "$path"
-            git diff --quiet HEAD -- "${path#"$GITHUB_WORKSPACE"/}"
-          done
-          QC_FE_ACCEPT_PINS_SHA256=$(git show "$GITHUB_SHA:qc-pdf-measure-pins/accept-r3.json" | sha256sum | cut -d' ' -f1)
-          QC_CAPACITY_LOCK_SHA256=$(git show "$GITHUB_SHA:qc-pdf-measure-pins/capacity-r3.json" | sha256sum | cut -d' ' -f1)
-          export QC_FE_ACCEPT_PINS_SHA256 QC_CAPACITY_LOCK_SHA256
+          : "${QC_FE_ACCEPT_PINS_SHA256:?}" "${QC_CAPACITY_LOCK_SHA256:?}"
           root="$GITHUB_WORKSPACE/tests/fixture-pdf-measure"
           /usr/bin/python3 -IB "$root/pilot_disk.py" "$root/accept-and-stage.sh" | tee "$RUNNER_TEMP/pdf-measure.txt"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
