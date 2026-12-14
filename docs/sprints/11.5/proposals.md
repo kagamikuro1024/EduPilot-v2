@@ -430,6 +430,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-334 | `table-menu.spec.ts:7,30` còn đòi hai mục ở Tài liệu sau S10-16. | Chỉ đổi mảng kỳ vọng của `/documents`, vai GV, fixture `READY` `true/true`: đúng thứ tự «Đổi loại», «Ngừng dùng cho Trợ lý AI», «Ẩn với sinh viên», «Lập chỉ mục lại», «Xoá». Giữ so khớp chính xác, các ca ADMIN, Home/End, resize, Esc, focus, scroll và xác nhận Xoá. | PR-10b, S10-16, §7.5 và phiếu 10b. Không đổi fixture hay hành vi P-11-233. | **CHẤP NHẬN** |
 
+## P-11-335 — PR-09: ổn định fixture Quan sát AI của ADMIN
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-335 | `panels.spec.ts:764` (#155 `33f079d4`) đo ADMIN `/observability` sau một khoảng chờ cố định, nhưng `adminSetup` chưa giả ba GET nuôi các khối chính. | Chỉ ở nhánh `/observability` của ca này, giả GET 200 đúng hợp đồng cho ba đích `/api/v1/admin/observability/{summary,decision,requests}`. Cho dữ liệu tổng hợp khác 0, một cổng có lời gọi, một yêu cầu và `next_cursor: null`. Chờ nội dung fixture của cả ba khối hiện trước khi đo, không dựa vào thời gian ngủ. Giữ ≥ 1 Panel ở trạng thái có dữ liệu. | §7.5, phiếu PR-09. Giữ fixture thư lỗi đang có, không nới `regionFault`, không áp ngoại lệ Hôm nay rỗng cho `/observability`; giữ mọi phép đo và route khác. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
