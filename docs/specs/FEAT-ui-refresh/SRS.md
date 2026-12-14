@@ -67,7 +67,7 @@ Mỗi phát hiện trong bản đánh giá có một dòng. Cột «PR» là th�
 | # | Mức | Phát hiện | Kiểm với `main` | Quyết | Ghi chú | PR |
 | --- | --- | --- | --- | --- | --- | --- |
 | F-23 | Cao | Tiêu đề dài tràn ngang ở chi tiết Hỏi đáp | Đúng: `h1` thiếu `overflow-wrap` | **Làm** | Sửa ở `PageHeader`, mọi màn cùng hưởng | 02, 04 |
-| F-24 | TB | Thanh trên xuống hai dòng, nhãn đáy «Cấu hình LLM» bị ngắt | Đúng | **Làm** | Một dòng, có dấu `…`; nhãn ngắn «Cấu hình» | 09 |
+| F-24 | TB | Thanh trên xuống hai dòng, nhãn đáy của ADMIN bị ngắt | Đúng | **Làm** | Thanh trên một dòng, có dấu `…`; thanh đáy dùng «Quan sát», «Cấu hình» ở 360/390 px | 09 |
 | F-25 | TB | Panel thụt hai lớp trên điện thoại | Đúng | **Làm** | D3, mốc ở Q-UI-3 | 02 |
 | F-26 | TB | Tab bị cắt không có dấu hiệu cuộn (Người dùng) | **Sai**: đã có mép mờ (thấy rõ trong ảnh) | **Bỏ (sai / đã có)** | – | – |
 | F-27 | Thấp | Nút của hàng xuống dòng, thụt lề khác nhau | Đúng | **Làm** | Hết khi cả hàng bấm được | 03, 09 |
@@ -799,7 +799,7 @@ Hai mã `calendar_event` và `grading_regression_cases` là hai mục chọn tro
 | S09-1 (F-33) | Mục chọn: nền hồng, vạch đỏ, icon đỏ | nền `surface-strong`, chữ mực 500, icon mực, **không vạch**; rê: nền `surface-subtle` | `aria-current="page"` giữ; phân biệt được khi ảnh thang xám |
 | S09-2 (F-33) | Nhãn nhóm 12 | 13 / 500 `ink-3`; khoảng trên nhóm 16 | 16 mục vừa 1440 × 900, không cuộn |
 | S09-3 (F-24, F-103) | «Toàn hệ thống · INT1006» hai dòng ở 390 | «Toàn hệ thống», một dòng, dài thì `…` (bỏ mã môn là N-4) | thanh trên cao 56 ở 360 và 390 với cỡ chữ mặc định; ở 200% giữ ngoại lệ S09-4 (P-11-235) |
-| S09-4 (F-24) | Thanh đáy ngắt «Cấu hình LLM» | `short: "Cấu hình"`; chữ lớn 200 % vẫn cho xuống dòng (DEF-R10.8-07) | |
+| S09-4 (F-24) | Nhãn thanh đáy ADMIN xuống dòng ở màn hẹp | Thanh đáy dùng «Quan sát», «Cấu hình»; thanh bên giữ nhãn đầy đủ. Không đổi thứ tự, URL hay quyền. | Ở 360 và 390 px, nhãn đáy vừa một dòng với cỡ chữ mặc định; chữ 200 % vẫn cho xuống dòng (DEF-R10.8-07). |
 | S09-5 | Mục đáy đang chọn: vạch và icon đỏ | bỏ vạch; icon và chữ mực, chữ 500 | |
 | S09-6 | Số việc trên thanh bên đỏ | mực; số trên chuông và trên thanh đáy giữ đỏ (chưa đọc) | |
 
@@ -843,7 +843,7 @@ Nhãn của nút chính (`CTA`), thêm cho đủ; loại lạ thì «Xem»:
 | S09-15 | `/join`: dòng trợ giúp «7 ký tự, không có 0, O, 1, I, L.» | thay bằng câu C-1; gõ ký tự không hợp lệ thì hệ thống bỏ như hiện nay; mã sai báo lỗi tại ô |
 | S09-16 (F-69) | Lời chào nhỏ | theo token mới; không đổi bố cục |
 
-**S09-17 — Trang lỗi (`app/error.tsx`, P-11-214, P-11-235, P-11-257):** bỏ nút «Đặt lại dữ liệu demo». Với lỗi của cùng đường dẫn, chỉ tự phục hồi một lần; ghi dấu theo đường dẫn vào `sessionStorage`, xoá khi rời màn hoặc tải thành công. Chờ quá 10 giây hoặc bấm «Thử lại» mà vẫn lỗi trên đường dẫn đó không kích hoạt thêm lần tự phục hồi. Khi tải được, trở lại màn đang mở; nếu còn lỗi, «Trang này gặp sự cố» chỉ có «Thử lại» và «Về Hôm nay». Kiểm theo §6.14.
+**S09-17 — Trang lỗi (`app/error.tsx`, P-11-214, P-11-235, P-11-257):** bỏ nút «Đặt lại dữ liệu demo». Với lỗi của cùng đường dẫn, chỉ tự phục hồi một lần. Dấu trong `sessionStorage` phải phân biệt được đường dẫn nhưng không ghi đường dẫn, token hoặc mã mời dạng thô vào DOM hay kho lưu trữ. Xoá dấu khi tải thành công hoặc thực sự rời màn, kể cả khi chuyển sang document khác. Chờ quá 10 giây, ẩn tab rồi mở lại, hoặc bấm «Thử lại» mà vẫn lỗi trên đường dẫn đó không cấp thêm lượt tự phục hồi. Khi tải được, trở lại màn đang mở; nếu còn lỗi, «Trang này gặp sự cố» chỉ có «Thử lại» và «Về Hôm nay». Kiểm theo §6.14.
 
 ### 6.8 PR-10: Các màn còn lại của giảng viên, trợ giảng
 
@@ -1073,7 +1073,7 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Màn chiếu điểm danh | đang mở, hết giờ, mất mạng | `attendance/display/*` (chỉ áp token; ngoài khung trang) | 05 |
 | Điểm danh của sinh viên khi mở | quét, nhập mã, thành công, sai mã, lệch vị trí | `checkin/CheckinScreen.tsx` | 11 |
 | Đăng ký, quên, đặt lại mật khẩu, nhận lời mời, xác minh email | thường, lỗi, xong | `app/*` | 15 |
-| Trang lỗi | Bản kiểm thử: tạm cho một màn ném lỗi khi dựng; không commit phần gây lỗi. Kiểm lỗi thoáng qua và lỗi còn sau lần tự phục hồi; với lỗi còn, chờ quá 10 giây và dùng «Thử lại» để chứng minh cùng đường dẫn không tự phục hồi lần hai. Tải được hoặc rời màn rồi gặp lỗi lại thì bắt đầu lượt mới. Chụp «Trang này gặp sự cố» với đúng «Thử lại», «Về Hôm nay». Không dùng lỗi API `500` thay ca này (S09-17, P-11-257). | `app/error.tsx` | 09 |
+| Trang lỗi | Bản kiểm thử: tạm cho một màn ném lỗi khi dựng; không commit phần gây lỗi. Kiểm lỗi thoáng qua và lỗi còn sau lần tự phục hồi. Nếu lỗi còn, chờ quá 10 giây, ẩn/hiện tab và dùng «Thử lại»: cùng đường dẫn không tự phục hồi lần hai. Kiểm không ghi giá trị thô vào DOM/kho qua dấu. Tải được hoặc rời màn (kể cả chuyển document) rồi gặp lỗi lại thì bắt đầu lượt mới. Chụp «Trang này gặp sự cố» với đúng «Thử lại», «Về Hôm nay». Không dùng lỗi API `500` thay ca này (S09-17, P-11-257). | `app/error.tsx` | 09 |
 | Không tìm thấy | Đăng nhập vai giảng viên, mở `/khong-co-trang`. Chụp «Không tìm thấy trang» và «Về Hôm nay» (P-11-212). | `app/(app)/[...slug]/page.tsx`, `app/not-found.tsx` | 09 |
 | Không có quyền | Dùng phiên sinh viên mở thẳng `/settings/llm`. Chụp «Bạn không có quyền xem màn này», «Trang này dành cho giảng viên và quản trị viên.» và «Về Hôm nay» (P-11-212). | `shared/shell/AppShell.tsx`, `shared/shell/nav.ts` | 09 |
 | Đang tải và lỗi của mọi màn | chặn API, trả 500 | – | PR của màn |
