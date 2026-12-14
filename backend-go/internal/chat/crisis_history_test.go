@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -18,6 +19,7 @@ import (
 	"github.com/edupilot/backend-go/internal/llm/fake"
 	"github.com/edupilot/backend-go/internal/privacy"
 	"github.com/edupilot/backend-go/internal/rag"
+	"github.com/edupilot/backend-go/internal/store"
 )
 
 type crisisTestRag struct{}
@@ -120,6 +122,55 @@ func TestCrisisHistoryAndRetryNeverReachProvider(t *testing.T) {
 					}
 				}
 			}
+
+			r.sess = r.newSession(r.student, r.course)
+			_, orphan := send(long)
+			var original uuid.UUID
+			require.NoError(t, r.pool.QueryRow(t.Context(), `select reply_to from chat_messages where id=$1`, orphan).Scan(&original))
+			const recent = "Giao thức SMTP chuyển thư như thế nào?"
+			_, linked := send(recent)
+			// LIMIT 3 chỉ giữ cặp mới + trợ lý mồ côi. USER gốc ở ngoài trang;
+			// cặp mới cũng thiếu nhãn trợ lý nhưng còn liên kết nên phải được giữ.
+			_, err = r.pool.Exec(t.Context(), `update chat_messages set intent=null where id in ($1,$2)`, linked, orphan)
+			require.NoError(t, err)
+			_, err = r.pool.Exec(t.Context(), `update chat_messages set reply_to=null where id=$1`, orphan)
+			require.NoError(t, err)
+			_, err = r.pool.Exec(t.Context(), `update chat_messages set created_at=$1 where id=$2`, time.Now().Add(-time.Minute), original)
+			require.NoError(t, err)
+			r.svc.Cfg.History = 3
+			raw, err := store.New(r.pool).ChatHistory(t.Context(), store.ChatHistoryParams{
+				SessionID: r.sess, BeforeAt: time.Now(), BeforeID: uuid.New(), PageLimit: 3,
+			})
+			require.NoError(t, err)
+			require.Len(t, raw, 3)
+			require.True(t, raw[2].Role == store.ChatRoleASSISTANT && raw[2].Content == agent.CrisisText(""),
+				"trang SQL phải chỉ chứa ASSISTANT của lượt hỗ trợ")
+			var projected agent.Input
+			r.ag.fn = func(ctx context.Context, tc agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
+				projected = in
+				return real.Respond(ctx, tc, in)
+			}
+			ctl.ResetPayloads()
+			c, _ = send("Cho ví dụ đi")
+			require.Equal(t, chat.EvDone, c.last().Ev)
+			for _, messages := range [][]llm.Message{projected.History, projected.Prior} {
+				require.Len(t, messages, 2)
+				require.True(t, messages[0].Role == "user" && messages[0].Content == recent && messages[1].Role == "assistant",
+					"phải giữ đúng cặp lượt mới")
+			}
+			if on {
+				require.Equal(t, recent, projected.Previous.Text)
+			}
+			require.NotEmpty(t, ctl.Payloads())
+			for _, p := range ctl.Payloads() {
+				for _, text := range append(p.Inputs, p.Messages...) {
+					require.False(t, strings.Contains(text, long) || strings.Contains(text, agent.CrisisText("")),
+						"payload %s mang ngữ cảnh mồ côi", p.Task)
+				}
+			}
+			status, content, _, _ := r.row(orphan)
+			require.Equal(t, "DONE", status)
+			require.True(t, content == agent.CrisisText(""), "không thay đổi dữ liệu hiển thị")
 		})
 	}
 }
