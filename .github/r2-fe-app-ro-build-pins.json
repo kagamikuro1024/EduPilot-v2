@@ -1,0 +1,6 @@
+{
+  "target_sha": "21581de814ebfbd8bb9df28a80d0e6d862f46b6c",
+  "target_ref": "refs/remotes/origin/main",
+  "rollback_sha": "1316396521834e3ac8e1ec3de437eae7318d0557",
+  "rollback_ref": "refs/remotes/origin/release/11.5-fe-rollback"
+}
