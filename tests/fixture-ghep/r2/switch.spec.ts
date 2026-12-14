@@ -239,7 +239,7 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   } }]);
 });
 
-test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới mở nguội', async ({ page, context, request }, info) => {
+test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới mở document khác', async ({ page, context, request }, info) => {
   const manifest: Record<string, { sha256: string; size: number; fe: string[] }> = JSON.parse(await readFile('/fixture/static.json', 'utf8'));
   const assets = (['rollback', 'target'] as const).map((side) => {
     const candidate = Object.keys(manifest).find((key) => /^chunks\/[A-Za-z0-9_.~/-]+\.js$/.test(key) && manifest[key].fe.length === 1 && manifest[key].fe[0] === shaFor(side));
@@ -263,9 +263,11 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   };
   const loaded = new Set<string>();
   const lazy: Response[] = [];
+  const calendar: Response[] = [];
   let listen = false;
   page.on('response', (r) => {
     const path = new URL(r.url()).pathname;
+    if (listen && path === '/calendar' && r.request().headers()['rsc'] === '1') calendar.push(r);
     if (!/^\/_next\/static\/chunks\/.*\.js$/.test(path)) return;
     if (listen && !loaded.has(path)) lazy.push(r);
     loaded.add(path);
@@ -292,16 +294,18 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(wrong.headers()['location']).toBeUndefined();
     expect(wrong.status()).toBe(404);
     listen = true;
-    const calendarRsc = page.waitForResponse((r) => new URL(r.url()).pathname === '/calendar' && r.request().headers()['rsc'] === '1');
     await nav(page, 'Lịch');
-    const rsc = await calendarRsc;
-    expect(rsc.status()).toBe(200);
-    expect(rsc.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
-    expect(rsc.headers()['content-type']).toContain('text/x-component');
     await expect(page.getByRole('heading', { name: 'Lịch', level: 1 })).toBeVisible();
     expect(await page.evaluate(() => performance.timeOrigin)).toBe(oldDocument);
+    // Hover/focus may prefetch. The click can reuse it; no second request is required.
+    await expect.poll(() => calendar.length).toBeGreaterThan(0);
     await expect.poll(() => lazy.length).toBeGreaterThan(0);
     listen = false;
+    for (const rsc of calendar) {
+      expect(rsc.status()).toBe(200);
+      expect(rsc.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+      expect(rsc.headers()['content-type']).toContain('text/x-component');
+    }
     for (const r of lazy) {
       const key = new URL(r.url()).pathname.slice('/_next/static/'.length);
       expect(manifest).toHaveProperty([key]);
@@ -325,5 +329,10 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect((await readState()).completeCount).toBe(0);
   } finally {
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
+    const rsc = calendar.map((r) => {
+      const h = r.request().headers();
+      return { kind: h['next-router-prefetch'] || h['next-router-segment-prefetch'] ? 'prefetch' : 'navigation', status: r.status() };
+    });
+    await info.attach('r2-calendar', { body: JSON.stringify(rsc), contentType: 'application/json' });
   }
 });
