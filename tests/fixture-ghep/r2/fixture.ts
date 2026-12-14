@@ -46,12 +46,13 @@ export async function openGrid(page: Page, n = 1, owner = true) {
   return response;
 }
 
-export async function login(api: APIRequestContext, role: 'gv' | 'ta' | 'a' | 'b') {
+export async function login(api: APIRequestContext, role: 'gv' | 'ta' | 'a' | 'b', observeStatus?: (status: number) => void) {
   const password = process.env.QC_LOGIN_PW;
   if (!password) throw new Error('fixture password missing');
   const r = await api.post('/api/v1/auth/login', {
     headers: { Origin: origin }, data: { email: `p${cell.p}-${role}@fixture.invalid`, password }, maxRedirects: 0,
   });
+  observeStatus?.(r.status());
   expect(r.status()).toBe(200);
   const { access_token } = await r.json();
   if (typeof access_token !== 'string') throw new Error('fixture JWT missing');
@@ -59,7 +60,10 @@ export async function login(api: APIRequestContext, role: 'gv' | 'ta' | 'a' | 'b
 }
 
 let asking = false;
+export const mailbox = { stage: 'idle', request: 0, published: 0, ack: 0 };
 async function ask<T extends object>(req: { side: Side } | { session: number } | { pause: boolean }): Promise<T> {
+  mailbox.request++;
+  mailbox.stage = 'busy';
   if (asking) throw new Error('R2 mailbox already in use');
   asking = true;
   try {
@@ -68,19 +72,28 @@ async function ask<T extends object>(req: { side: Side } | { session: number } |
     const temp = `${dir}/.out-${nonce}`;
     const ack = `${dir}/ack-${nonce}`;
     const message = JSON.stringify({ case: cell.name, nonce, ...req });
+    mailbox.stage = 'inbox';
     if ((await readdir(dir)).length !== 0 || Buffer.byteLength(message) > 384) throw new Error('R2 mailbox limit');
+    mailbox.stage = 'publish';
     await writeFile(temp, message, { flag: 'wx' });
     await rename(temp, `${dir}/req-${nonce}`);
+    mailbox.published++;
+    mailbox.stage = 'wait_ack';
     const until = Date.now() + 8000;
     while (Date.now() < until) {
       const stat = await lstat(ack).catch((error: NodeJS.ErrnoException) => {
         if (error.code !== 'ENOENT') throw error;
       });
       if (stat) {
+        mailbox.stage = 'ack_meta';
         if (!stat.isFile() || stat.size === 0 || stat.size > 16384) throw new Error('R2 receipt limit');
+        mailbox.stage = 'ack_read';
         const response = JSON.parse(await readFile(ack, 'utf8'));
         await unlink(ack);
+        mailbox.stage = 'ack_scope';
         if (response.case !== cell.name || response.nonce !== nonce) throw new Error('wrong R2 receipt');
+        mailbox.ack++;
+        mailbox.stage = 'idle';
         return response as T;
       }
       await delay(50);

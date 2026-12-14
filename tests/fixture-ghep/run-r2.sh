@@ -38,7 +38,7 @@ for p in 0 1 2; do
       browser_cid=$lan_container browser_parent=$lan_owner
       python3 "$QC_FIXTURE/r2/controller.py" "$QC_GENERATED" "$name" "$p" "$n" \
         docker compose --env-file "$QC_GENERATED/env" "${compose_files[@]}" exec --user postgres -T postgres \
-        psql -XAtq -w -v ON_ERROR_STOP=1 -U postgres -d qc >/dev/null 2>&1 &
+        psql -XAtq -w -v ON_ERROR_STOP=1 -U postgres -d qc >"$QC_GENERATED/controller.json" 2>/dev/null &
       controller_pid=$!
       rc=0
       (ulimit -f 8192; timeout 6m docker start -a "$browser_cid") > "$QC_GENERATED/browser.json" 2>/dev/null || rc=$?
@@ -51,10 +51,21 @@ for p in 0 1 2; do
       lan_get_exit browser "$browser_cid" "$browser_parent"
       [[ $lan_exit == "$rc" ]] || fail "lan_browser_exit_$name"
       step "remove_browser_$name" docker rm -v "$browser_cid"
+      controller_rc=0
+      if [[ $case_no == 1 ]]; then
+        kill "$controller_pid" 2>/dev/null || controller_rc=1
+        wait "$controller_pid" 2>/dev/null || controller_rc=1
+        controller_pid=
+        node "$QC_FIXTURE/r2/report.mjs" "$QC_GENERATED/controller.json" "$name" --controller >> "$out/browser.txt" 2>/dev/null || controller_rc=1
+      fi
+      rm -f -- "$QC_GENERATED/controller.json"
       ((rc == 0 && filter_rc == 0)) || fail "cell_$name"
-      kill "$controller_pid" 2>/dev/null || fail "controller_$name"
-      wait "$controller_pid" 2>/dev/null || true
-      controller_pid=
+      ((controller_rc == 0)) || fail "controller_$name"
+      if [[ -n $controller_pid ]]; then
+        kill "$controller_pid" 2>/dev/null || fail "controller_$name"
+        wait "$controller_pid" 2>/dev/null || true
+        controller_pid=
+      fi
       step "teardown_$name" compose down --volumes --remove-orphans
       started=false
       rm -f -- "$QC_GENERATED/control/target" "$QC_GENERATED/control/pause-mark"

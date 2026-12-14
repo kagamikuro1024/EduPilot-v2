@@ -33,13 +33,23 @@ async function hold(page: Page, path: string, method: 'PUT' | 'POST') {
   let take!: (route: Route) => void;
   const pending = new Promise<Route>(resolve => { take = resolve; });
   const match = origin + path;
+  let picked = false;
+  let extra = 0;
   const intercept = async (route: Route) => {
     if (route.request().method() !== method) return route.fallback();
-    await page.unroute(match, intercept);
+    if (picked) {
+      extra++;
+      return route.abort();
+    }
+    picked = true;
     take(route);
   };
   await page.route(match, intercept);
-  return { pending };
+  const done = async () => {
+    await page.unroute(match, intercept);
+    expect(extra, 'no second attempt while the first is controlled').toBe(0);
+  };
+  return { pending, done };
 }
 
 async function forward(route: Route, status: number) {
@@ -53,17 +63,37 @@ async function offline(page: Page, value: boolean) {
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(!value);
 }
 
-// Don't let the online event flush the old document before the new document commits.
+// Freeze the old document's timers through the real main-document reload.
+// Hydration resumes only after commit, so React and the new writer can progress.
 async function reloadAcross(page: Page, path: string, method: 'POST' | 'PUT') {
   const replay = await hold(page, path, method);
-  const old = (r: Route) => r.request().method() === method ? r.abort() : r.fallback();
-  await page.route(origin + path, old);
-  page.once('framenavigated', () => { void page.unroute(origin + path, old); });
-  await offline(page, false);
-  const doc = await page.reload();
-  expect(doc?.status()).toBe(200);
-  expect(doc?.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
-  return replay.pending;
+  const current = page.url();
+  let committed = false;
+  let oldAttempts = 0;
+  const navigation = (frame: ReturnType<Page['mainFrame']>) => {
+    if (frame === page.mainFrame() && frame.url() === current) committed = true;
+  };
+  const writes = (req: ReturnType<Route['request']>) => {
+    if (!committed && req.url() === origin + path && req.method() === method) oldAttempts++;
+  };
+  page.on('framenavigated', navigation);
+  page.on('request', writes);
+  try {
+    const time = Date.now();
+    await page.clock.install({ time });
+    await page.clock.pauseAt(time + 1000);
+    await offline(page, false);
+    const doc = await page.reload({ waitUntil: 'commit' });
+    expect(committed).toBe(true);
+    expect(oldAttempts).toBe(0);
+    expect(doc?.status()).toBe(200);
+    expect(doc?.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+  } finally {
+    page.off('request', writes);
+    page.off('framenavigated', navigation);
+    await page.clock.resume();
+  }
+  return replay;
 }
 
 const count = (page: Page, n: number) => expect(row(page, 3)).toContainText(new RegExp(`\\+${n}(?!\\d)`));
@@ -93,6 +123,7 @@ test('RL2 · mất ACK và phát lại cùng sự kiện; Hoàn tác trước AC
   const post = await first.pending;
   const intent = { ...body, client_event_id: eventId };
   expect(post.request().postDataJSON()).toEqual(intent);
+  expect(post.request().headers()['idempotency-key']).toBe(eventId);
   const { id } = await (await forward(post, 201)).json();
   const original = { id, eventId, studentId: userId(3), actorId: userId(1) };
   const checkSpeaks = async (...expected: typeof original[]) => {
@@ -103,15 +134,19 @@ test('RL2 · mất ACK và phát lại cùng sự kiện; Hoàn tác trước AC
   await checkSpeaks(baseline, original);
   await offline(page, true);
   await post.abort();
+  await first.done();
   expect(await dirty(page, 1)).toEqual(draft);
   await switchFE(cell.to);
-  const retry = await reloadAcross(page, participation, 'POST');
+  const retryGate = await reloadAcross(page, participation, 'POST');
+  const retry = await retryGate.pending;
   expect(retry.request().postDataJSON()).toEqual(intent);
+  expect(retry.request().headers()['idempotency-key']).toBe(eventId);
   await count(page, 2);
   const replay = await forward(retry, 200);
   expect((await replay.json()).id).toBe(id);
   await retry.fulfill({ response: replay });
   await expect.poll(() => dirty(page, 1)).toEqual({});
+  await retryGate.done();
   await count(page, 2);
   await checkSpeaks(baseline, original);
   await page.reload();
@@ -132,6 +167,7 @@ test('RL2 · mất ACK và phát lại cùng sự kiện; Hoàn tác trước AC
   const deleted = page.waitForResponse(r => r.request().method() === 'DELETE' && r.url() === `${origin}${participation}/${newId}`);
   await write.fulfill({ response: ack });
   expect((await deleted).status()).toBe(204);
+  await next.done();
   await checkSpeaks(baseline, original);
   await page.reload();
   await count(page, 2);
@@ -232,11 +268,14 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   await offline(page, false);
   const put = await first.pending;
   const sentBeforeLostACK = assertIntent(put, 'LATE', 'ABSENT');
+  const originalKey = put.request().headers()['idempotency-key'];
+  expect(originalKey).toMatch(/^[0-9a-f-]{36}$/);
   const result = await forward(put, 200);
   const before2 = await committed(2, 'LATE', 'ABSENT');
   expect(Date.parse((await result.json()).done_at)).toBe(Date.parse(before2.doneAt!));
   await offline(page, true);
   await put.abort();
+  await first.done();
   expect(await dirty(page, 2)).toEqual(draft2);
   await page.goto('about:blank');
   await page.context().setOffline(false);
@@ -246,7 +285,8 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   expect(await dirty(page, 2)).toEqual(draft2);
   expect(await dirty(page, 3)).toEqual(draft3);
   await switchFE(cell.to);
-  const pending = await reloadAcross(page, gridFor(1), 'PUT');
+  const replayAcross = await reloadAcross(page, gridFor(1), 'PUT');
+  const pending = await replayAcross.pending;
   assertIntent(pending, 'ABSENT', 'LATE');
   const url = page.url();
   await page.getByRole('link', { name: 'EduPilot — Hôm nay', exact: true }).click();
@@ -261,6 +301,7 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   expect(await readState(3)).toEqual(before3);
   await pending.fulfill({ response: await forward(pending, 200) });
   const after1 = await saved(page, 1, 'ABSENT', 'LATE');
+  await replayAcross.done();
   await page.reload();
   expect(await saved(page, 1, 'ABSENT', 'LATE')).toEqual(after1);
 
@@ -268,8 +309,10 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   await openGrid(page, 2);
   const replay = await retry.pending;
   expect(assertIntent(replay, 'LATE', 'ABSENT')).toEqual(sentBeforeLostACK);
+  expect(replay.request().headers()['idempotency-key']).toBe(originalKey);
   await replay.fulfill({ response: await forward(replay, 200) });
   expect(await saved(page, 2, 'LATE', 'ABSENT')).toEqual(before2);
+  await retry.done();
   await page.reload();
   expect(await saved(page, 2, 'LATE', 'ABSENT')).toEqual(before2);
 
@@ -279,6 +322,7 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   assertIntent(last, 'LATE', 'ABSENT', self.version);
   await last.fulfill({ response: await forward(last, 200) });
   const after3 = await saved(page, 3, 'LATE', 'ABSENT');
+  await close.done();
   expect(after3.marks[0]).toEqual(self);
   await page.reload();
   expect(await saved(page, 3, 'LATE', 'ABSENT')).toEqual(after3);

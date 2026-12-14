@@ -1,9 +1,50 @@
 import { readFileSync } from 'node:fs';
 
-const cell = process.argv[3];
+const input = process.argv[3];
+const cell = /^(chromium-1440|chromium-390|webkit-375)-(rollback|target)-RL[1-5]$/.test(input) ? input : 'UNKNOWN_CELL';
+const count = (value, max = 65535) => {
+  if (!Number.isInteger(value) || value < 0 || value > max) throw new Error();
+  return value;
+};
+const oneOf = (value, options) => {
+  if (!options.includes(value)) throw new Error();
+  return value;
+};
+const fields = (obj, keys) => keys.map((key) => `${key}=${count(obj[key])}`).join(' ');
+const stages = ['initial_switch', 'egress', 'login_ta', 'login_gv', 'window_policy', 'clock', 'switch_from', 'ta_initial_put', 'initial_state',
+  'window_open', 'open_from', 'offline', 'edit_from', 'draft_from', 'cut_document', 'switch_to', 'hold_owner_get', 'open_to', 'draft_to', 'edit_to',
+  'await_put', 'put_payload', 'ta_update', 'refresh_before', 'upstream_conflict', 'deliver_conflict', 'conflict_before_refresh', 'refresh_after',
+  'conflict_ui', 'conflict_choice', 'final_state', 'draft_cleared', 'await_stale_get', 'stale_get_snapshot', 'fresh_put',
+  'deliver_stale_get', 'next_put', 'done'];
+function rl1Line(row) {
+  const stage = oneOf(row.stage, stages);
+  const session = count(row.session, 3);
+  const httpStatus = (name) => {
+    const status = count(row[name], 599);
+    if (status > 0 && status < 100) throw new Error();
+    return status;
+  };
+  const flight = ['unseen', 'absent', 'original', 'edited', 'other', 'unavailable'];
+  const flightFields = ['flightBefore', 'flightOnline', 'flightEdit', 'sent'].map((name) => `${name}=${oneOf(row[name], flight)}`).join(' ');
+  const mail = oneOf(row.mailbox.stage, ['idle', 'busy', 'inbox', 'publish', 'wait_ack', 'ack_meta', 'ack_read', 'ack_scope']);
+  return `${cell} RL1 stage=${stage} session=${session} ` +
+    `${fields(row, ['get', 'put', 'requestFailed', 'put200', 'put409', 'httpOther', 'pollGet', 'extraPut'])} ` +
+    `ta_status=${httpStatus('taPutStatus')} held_status=${httpStatus('heldStatus')} login_status=${httpStatus('loginStatus')} window_status=${httpStatus('windowStatus')} ` +
+    `${flightFields} sameKey=${count(row.sameKey, 2)} mail=${mail} ${fields(row.mailbox, ['request', 'published', 'ack'])}`;
+}
 try {
-  if (!/^(chromium-1440|chromium-390|webkit-375)-(rollback|target)-RL[1-5]$/.test(cell)) throw new Error();
-  const report = JSON.parse(readFileSync(process.argv[2], 'utf8'));
+  if (cell === 'UNKNOWN_CELL') throw new Error();
+  const source = readFileSync(process.argv[2], 'utf8');
+  if (process.argv[4] === '--controller') {
+    if (!cell.endsWith('-RL1') || Buffer.byteLength(source) > 1024) throw new Error();
+    const ctl = JSON.parse(source);
+    const stage = oneOf(ctl.stage, ['start', 'idle', 'name', 'open', 'meta', 'decode', 'scope', 'claim', 'extra', 'action',
+      'switch', 'select', 'select_decode', 'reply']);
+    const error = oneOf(ctl.error, ['stopped', 'sql_timeout', 'sql_exit', 'invalid', 'io', 'other']);
+    console.log(`${cell} CTRL stage=${stage} end=${error} ${fields(ctl, ['seen', 'claimed', 'switch', 'select', 'ack'])}`);
+    process.exit(error === 'stopped' ? 0 : 1);
+  }
+  const report = JSON.parse(source);
   const results = [];
   const collect = (suite) => {
     for (const spec of suite.specs ?? []) {
@@ -18,6 +59,21 @@ try {
   const ok = results.length === 1 && results[0].status === 'passed' && report.errors.length === 0;
   const lines = [`${cell} ${ok ? 'PASS' : 'FAIL'}`];
   const attachments = results.flatMap((r) => r.attachments ?? []);
+  if (cell.endsWith('-RL1')) {
+    const status = results.length !== 1 ? 'no_single_result'
+      : oneOf(results[0].status, ['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
+    const first = results[0]?.errors?.[0]?.message;
+    const detail = status === 'timedOut' || (typeof first === 'string' && /Timeout \d+ms exceeded|Test timeout/.test(first)) ? 'timeout'
+      : typeof first === 'string' && /^(?:Error: )?expect\(/.test(first.replace(/\x1b\[[\d;]*m/g, '')) ? 'expect'
+      : status === 'failed' ? 'other' : 'none';
+    lines.push(`${cell} RL1 result=${status} result_count=${count(results.length)} global_errors=${count(report.errors.length)} kind=${detail}`);
+    const traces = attachments.filter((a) => a.name === 'r2-rl1');
+    if (traces.length === 1 && typeof traces[0].body === 'string' && traces[0].body.length <= 2048) {
+      try { lines.push(rl1Line(JSON.parse(Buffer.from(traces[0].body, 'base64').toString('utf8')))); }
+      catch { lines.push(`${cell} RL1 diagnostic=invalid`); }
+    } else lines.push(`${cell} RL1 diagnostic=${traces.length === 0 ? 'missing' : 'invalid'}`);
+    if (ok && !lines.some((line) => line.startsWith(`${cell} RL1 stage=done `))) throw new Error();
+  }
   for (const a of attachments.filter((a) => a.name === 'r2-static')) {
     const rows = JSON.parse(Buffer.from(a.body, 'base64').toString('utf8'));
     if (!Array.isArray(rows) || rows.length > 28) throw new Error();
@@ -39,6 +95,6 @@ try {
   console.log(lines.join('\n'));
   process.exitCode = ok ? 0 : 1;
 } catch {
-  console.log(`${cell} INVALID_REPORT`);
+  console.log(`${cell} ${process.argv[4] === '--controller' ? 'INVALID_CONTROLLER_REPORT' : 'INVALID_REPORT'}`);
   process.exitCode = 1;
 }

@@ -1,7 +1,14 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from '@playwright/test';
-import { cell, courseId, dock, grid, gridFor, login, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
+import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
+
+const rl1 = {
+  stage: 'initial_switch', session: 0,
+  get: 0, put: 0, requestFailed: 0, put200: 0, put409: 0, httpOther: 0,
+  taPutStatus: 0, heldStatus: 0, loginStatus: 0, windowStatus: 0, pollGet: 0, sameKey: 0, extraPut: 0,
+  flightBefore: 'unseen', flightOnline: 'unseen', flightEdit: 'unseen', sent: 'unseen',
+};
 
 type Mark = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
 const names: Record<Mark, string> = { PRESENT: 'Có mặt', ABSENT: 'Vắng', LATE: 'Muộn', EXCUSED: 'Vắng phép' };
@@ -32,6 +39,18 @@ const draftKey = (n: number, who: number, v2 = true) =>
   `ep:draft:${userId(who)}:attendance:${v2 ? 'v2:' : ''}${courseId}:${sessionIdFor(n)}`;
 const at = (r: Response, path: string, method: string) => new URL(r.url()).pathname === path && r.request().method() === method;
 const putBody = (student: 3 | 4, status: Mark, version: number) => ({ student_id: userId(student), status, version });
+function flightShape(body: { complete?: boolean; records?: ReturnType<typeof putBody>[] } | null | undefined) {
+  if (!body) return 'absent';
+  if (body.complete !== false || !Array.isArray(body.records) || body.records.length !== 2 ||
+      !body.records.some((r) => r?.student_id === userId(4) && r.status === 'LATE' && r.version === 1)) return 'other';
+  const mark = body.records.find((r) => r?.student_id === userId(3) && r.version === 1);
+  return mark?.status === 'ABSENT' ? 'original' : mark?.status === 'EXCUSED' ? 'edited' : 'other';
+}
+const flight = (page: Page, n: number) => page.evaluate((key) => {
+  const value = JSON.parse(localStorage.getItem(key) ?? '{}').flight;
+  return value ? { key: typeof value.key === 'string' ? value.key : undefined, body: value.body ?? {} } : null;
+}, draftKey(n, 1)).catch(() => undefined);
+const flightLabel = (value: Awaited<ReturnType<typeof flight>>) => value === undefined ? 'unavailable' : flightShape(value?.body);
 async function offline(page: Page, value: boolean) {
   await page.context().setOffline(value);
   await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(!value);
@@ -39,20 +58,75 @@ async function offline(page: Page, value: boolean) {
 async function putMark(api: APIRequestContext, token: string, n: number, records: object[]) {
   const r = await api.put(gridFor(n), { data: { complete: false, records }, maxRedirects: 0,
     headers: { Authorization: `Bearer ${token}`, Origin: origin, 'Idempotency-Key': randomUUID() } });
+  if (cell.case === 'RL1') rl1.taPutStatus = r.status();
   expect(r.status()).toBe(200);
 }
-async function intercept(page: Page, path: string, method: string, eligible: (r: Request) => boolean | Promise<boolean> = () => true) {
+const course = `/api/v1/courses/${courseId}`;
+const windowBase = (n: number) => `${course}/sessions/${sessionIdFor(n)}/checkin-windows`;
+const rotateSeconds = 60;
+async function windowAPI(api: APIRequestContext, token: string, method: string, path: string, expected: number, data?: object) {
+  const r = await api.fetch(path, { method, data, maxRedirects: 0, maxRetries: 0,
+    headers: { Authorization: `Bearer ${token}`, Origin: origin, 'Idempotency-Key': randomUUID() } });
+  rl1.windowStatus = r.status();
+  expect(r.status()).toBe(expected);
+  return r;
+}
+
+async function windowOpen(page: Page) {
+  const open = page.locator('[data-part=window-line][data-state=open]');
+  await expect(open).toBeVisible();
+  await expect(open.locator('[data-part=window-count]')).toHaveText(/·\s*0\/2$/);
+  await expect(writeControl(page)).toBeEnabled();
+}
+const ownerOf = (page: Page, n: number) => page.evaluate(async (key) =>
+  (await navigator.locks.query()).held?.find((lock) => lock.name === key)?.clientId, draftKey(n, 1));
+
+// A real close with zero check-ins triggers one grid GET via wasOpen → null.
+// The caller arms its response/route waiter before invoking this function.
+async function closeAndPoll(page: Page, api: APIRequestContext, token: string, n: number, wid: string) {
+  await windowOpen(page);
+  await expect.poll(() => page.evaluate(() => document.visibilityState)).toBe('visible');
+  const owner = await ownerOf(page, n);
+  expect(owner).toBeTruthy();
+  const before = await readState(n);
+  rl1.pollGet = 0;
+  const onRequest = (r: Request) => {
+    if (r.method() === 'GET' && new URL(r.url()).pathname === gridFor(n)) rl1.pollGet++;
+  };
+  page.on('request', onRequest);
+  try {
+    await windowAPI(api, token, 'POST', `${course}/checkin-windows/${wid}/close`, 200);
+    expect(await readState(n)).toEqual(before);
+    await page.clock.fastForward((rotateSeconds + 1) * 1000);
+    await expect(page.locator('[data-part=window-line][data-state=closed]')).toBeVisible();
+    await expect.poll(() => rl1.pollGet).toBe(1);
+    expect(await ownerOf(page, n)).toBe(owner);
+    await expect(writeControl(page)).toBeEnabled();
+  } finally {
+    page.off('request', onRequest);
+  }
+}
+
+async function intercept(page: Page, path: string, method: string, eligible: (r: Request) => boolean | Promise<boolean> = () => true,
+  guardDuplicates = false) {
   let resolve!: (r: Route) => void;
   const pending = new Promise<Route>((r) => { resolve = r; });
   let picked = false;
   const handler = async (r: Route) => {
     if (r.request().method() !== method || !(await eligible(r.request()))) return r.fallback();
-    if (picked) return r.fallback();
+    if (picked) {
+      if (!guardDuplicates) return r.fallback();
+      rl1.extraPut++;
+      return r.abort();
+    }
     picked = true;
     resolve(r);
   };
   await page.route(origin + path, handler);
-  return { pending, off: () => page.unroute(origin + path, handler) };
+  return { pending, off: async () => {
+    await page.unroute(origin + path, handler);
+    if (guardDuplicates) expect(rl1.extraPut).toBe(0);
+  } };
 }
 
 // Check egress without routing: RL5 must retain the real browser HTTP cache.
@@ -65,77 +139,170 @@ test.beforeEach(async ({ context }) => {
   });
   await switchFE(cell.from);
 });
-test.afterEach(({ context }) => {
-  expect(external.has(context), 'egress ngoài origin fixture').toBe(false);
+test.afterEach(async ({ context }, info) => {
+  const egress = external.has(context);
+  if (cell.case === 'RL1') {
+    if (egress) rl1.stage = 'egress';
+    await info.attach('r2-rl1', { body: JSON.stringify({ ...rl1, mailbox }), contentType: 'application/json' });
+  }
+  expect(egress, 'egress ngoài origin fixture').toBe(false);
 });
 
 test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phiên bản', async ({ page, request }) => {
-  const other = await login(request, 'ta');
-  await login(page.request, 'gv');
+  const grids = new Set([1, 2, 3].map(gridFor));
+  const gridRequest = (r: Request) => grids.has(new URL(r.url()).pathname) ? r.method() : '';
+  page.on('request', (r) => {
+    const method = gridRequest(r);
+    if (method === 'GET') rl1.get++;
+    else if (method === 'PUT') rl1.put++;
+  });
+  page.on('requestfailed', (r) => {
+    if (['GET', 'PUT'].includes(gridRequest(r))) rl1.requestFailed++;
+  });
+  page.on('response', (r) => {
+    const method = gridRequest(r.request());
+    if (method === 'PUT' && r.status() === 200) rl1.put200++;
+    else if (method === 'PUT' && r.status() === 409) rl1.put409++;
+    else if ((method === 'GET' || method === 'PUT') && !r.ok()) rl1.httpOther++;
+  });
+  const observeLogin = (status: number) => { rl1.loginStatus = status; };
+  rl1.stage = 'login_ta';
+  const other = await login(request, 'ta', observeLogin);
+  rl1.stage = 'login_gv';
+  rl1.loginStatus = 0;
+  const gv = await login(page.request, 'gv', observeLogin);
+  rl1.stage = 'window_policy';
+  const detail = await (await windowAPI(request, gv, 'GET', course, 200)).json();
+  await windowAPI(request, gv, 'PUT', `${course}/settings`, 200, {
+    version: detail.settings.version, attendance: { self_checkin: true, rotate_seconds: rotateSeconds, late_after_min: 15 },
+  });
+  rl1.stage = 'clock';
   await page.clock.install();
   for (const n of [1, 2]) {
+    rl1.session = n;
+    rl1.heldStatus = rl1.taPutStatus = rl1.windowStatus = rl1.pollGet = rl1.sameKey = rl1.extraPut = 0;
+    rl1.flightBefore = rl1.flightOnline = rl1.flightEdit = rl1.sent = 'unseen';
+    rl1.stage = 'switch_from';
     await switchFE(cell.from);
+    rl1.stage = 'ta_initial_put';
     await putMark(request, other, n, [3, 4].map((i) => ({ student_id: userId(i), status: 'PRESENT' })));
+    rl1.stage = 'initial_state';
     expect((await readState(n)).marks.map(({ version }) => version)).toEqual([1, 1]);
+    rl1.stage = 'window_open';
+    const { id: wid } = await (await windowAPI(request, gv, 'POST', windowBase(n), 201, { minutes: 10 })).json();
+    rl1.stage = 'open_from';
     expect((await openGrid(page, n)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.from));
-    await offline(page, true);
-    await mark(page, 3, 'ABSENT');
-    await mark(page, 4, 'LATE');
-    const before = await dirty(page, n);
-    expect(before).toMatchObject({ [userId(3)]: { version: 1 }, [userId(4)]: { version: 1 } });
+    await windowOpen(page);
     const path = gridFor(n);
     const writes: { records: ReturnType<typeof putBody>[] }[] = [];
     const observeWrite = (r: Request) => {
       if (r.method() === 'PUT' && new URL(r.url()).pathname === path) writes.push(r.postDataJSON());
     };
     page.on('request', observeWrite);
-    // Block old document's online resume before changing navigator state. After reload keep blocking
-    // until the new user edit has reached the same persisted queue, then let the real PUT go.
-    const blocked = (r: Route) => r.request().method() === 'PUT' ? r.abort() : r.fallback();
-    await page.route(origin + path, blocked);
+    rl1.stage = 'offline';
+    await offline(page, true);
+    rl1.stage = 'edit_from';
+    await mark(page, 3, 'ABSENT');
+    await mark(page, 4, 'LATE');
+    rl1.stage = 'draft_from';
+    const before = await dirty(page, n);
+    expect(before).toMatchObject({ [userId(3)]: { version: 1 }, [userId(4)]: { version: 1 } });
+    rl1.flightBefore = flightLabel(await flight(page, n));
+    // Eliminate the old writer before restoring network. With the normal clock,
+    // hold the real acquire GET, not a PUT whose journal already exists.
+    rl1.stage = 'cut_document';
+    expect(rl1.flightBefore).toBe('absent');
+    await page.goto('about:blank');
+    rl1.stage = 'switch_to';
     await switchFE(cell.to);
     await offline(page, false);
-    expect((await openGrid(page, n)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+    rl1.stage = 'hold_owner_get';
+    let reads = 0;
+    const acquire = await intercept(page, path, 'GET', async () => ++reads > 1 && !!(await ownerOf(page, n)));
+    const opening = openGrid(page, n);
+    // Observe rejections even if navigation fails before starting the acquire GET.
+    const ownership = await Promise.race([
+      acquire.pending,
+      opening.then(() => { throw new Error('writer ready without held acquire GET'); }),
+    ]);
+    const ownerResponse = await ownership.fetch({ maxRedirects: 0, maxRetries: 0 });
+    rl1.heldStatus = ownerResponse.status();
+    expect(ownerResponse.status()).toBe(200);
+    rl1.flightOnline = flightLabel(await flight(page, n));
+    expect(rl1.flightOnline).toBe('absent');
+    await offline(page, true);
+    await acquire.off();
+    await ownership.fulfill({ response: ownerResponse });
+    rl1.stage = 'open_to';
+    expect((await opening).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+    await windowOpen(page);
+    rl1.stage = 'draft_to';
     await mark(page, 3, 'ABSENT', false);
     await mark(page, 4, 'LATE', false);
     expect(await dirty(page, n)).toEqual(before);
+    const beforeEdit = await flight(page, n);
+    rl1.flightEdit = flightLabel(beforeEdit);
+    rl1.stage = 'edit_to';
     await mark(page, 3, 'EXCUSED');
-    const gate = await intercept(page, path, 'PUT');
-    await page.unroute(origin + path, blocked);
-    await offline(page, true);
+    expect(await dirty(page, n)).toMatchObject({
+      [userId(3)]: { status: 'EXCUSED', version: 1 }, [userId(4)]: { status: 'LATE', version: 1 },
+    });
+    expect(writes).toHaveLength(0);
+    expect(flightLabel(await flight(page, n))).toBe('absent');
+    rl1.stage = 'await_put';
+    const gate = await intercept(page, path, 'PUT', () => true, true);
     await offline(page, false);
     await page.clock.fastForward(2100);
     const pending = await gate.pending;
+    rl1.stage = 'put_payload';
     const payload = pending.request().postDataJSON();
+    rl1.sent = flightShape(payload);
+    const sentKey = (await flight(page, n))?.key;
+    if (sentKey) rl1.sameKey = Number(pending.request().headers()['idempotency-key'] === sentKey) + 1;
     expect(payload).toEqual({ complete: false, records: expect.arrayContaining([putBody(3, 'EXCUSED', 1), putBody(4, 'LATE', 1)]) });
     expect(payload.records).toHaveLength(2);
+    rl1.stage = 'ta_update';
     await putMark(request, other, n, [putBody(3, 'LATE', 1)]);
+    const choice = row(page, 3);
+    const conflictButton = choice.getByRole('button', { name: /^Lấy của Trợ giảng Thử/ });
     const refresh = async () => {
-      await page.clock.fastForward(31_000);
-      const read = page.waitForResponse((r) => r.ok() && at(r, path, 'GET'));
-      await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
-      await read;
+      const read = page.waitForResponse((r) => at(r, path, 'GET'), { timeout: 8000 });
+      const [res] = await Promise.all([read, closeAndPoll(page, request, gv, n, wid)]);
+      expect(res.status()).toBe(200);
+      await page.clock.runFor(20);
     };
+    rl1.stage = 'refresh_before';
     if (n === 1) await refresh();
+    rl1.stage = 'upstream_conflict';
     const conflict = await pending.fetch({ maxRedirects: 0, maxRetries: 0 });
+    rl1.heldStatus = conflict.status();
     expect(conflict.status()).toBe(409);
     expect((await conflict.json()).code).toBe('VERSION_CONFLICT');
-    await gate.off();
+    rl1.stage = 'deliver_conflict';
     await pending.fulfill({ response: conflict });
-    if (n === 2) await refresh();
-    const choice = row(page, 3);
-    await expect(choice.getByRole('button', { name: /^Lấy của Trợ giảng Thử/ })).toBeVisible();
+    await gate.off();
+    if (n === 2) {
+      rl1.stage = 'conflict_before_refresh';
+      await expect(conflictButton).toBeVisible();
+      rl1.stage = 'refresh_after';
+      await refresh();
+    }
+    rl1.stage = 'conflict_ui';
+    await expect(conflictButton).toBeVisible();
     await mark(page, 3, 'EXCUSED', false);
     await mark(page, 4, 'LATE', false);
     const after409 = writes.length;
+    rl1.stage = 'conflict_choice';
     if (n === 1) await choice.getByRole('button', { name: 'Giữ của tôi' }).click();
     else await choice.getByRole('button', { name: /^Lấy của Trợ giảng Thử/ }).click();
+    rl1.stage = 'final_state';
     await page.clock.fastForward(2100);
     await expect.poll(async () => (await readState(n)).marks.map(({ status, version, markedBy }) => [status, version, markedBy]))
       .toEqual([[n === 1 ? 'EXCUSED' : 'LATE', n === 1 ? 3 : 2, userId(n === 1 ? 1 : 2)], ['LATE', 2, userId(1)]]);
     const rewrites = writes.slice(after409).flatMap((x) => x.records).filter((x) => x.student_id === userId(3));
     expect(rewrites).toEqual(n === 1 ? [putBody(3, 'EXCUSED', 2)] : []);
     expect((await readState(n)).completeCount).toBe(0);
+    rl1.stage = 'draft_cleared';
     await expect.poll(() => dirty(page, n)).toEqual({});
     page.off('request', observeWrite);
   }
@@ -143,30 +310,45 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
   // Real GET snapshot from v1 arrives after a real PUT v2. A canceled stale read is
   // also safe; either way the next edit has to use v2, not the captured snapshot.
   const n = 3;
+  rl1.session = n;
+  rl1.heldStatus = rl1.taPutStatus = rl1.windowStatus = rl1.pollGet = 0;
+  rl1.flightBefore = rl1.flightOnline = rl1.flightEdit = rl1.sent = 'unseen';
+  rl1.sameKey = rl1.extraPut = 0;
+  rl1.stage = 'ta_initial_put';
   const path = gridFor(n);
   await putMark(request, other, n, [{ student_id: userId(3), status: 'PRESENT' }]);
+  rl1.stage = 'window_open';
+  const { id: wid } = await (await windowAPI(request, gv, 'POST', windowBase(n), 201, { minutes: 10 })).json();
+  rl1.stage = 'open_to';
   await openGrid(page, n);
+  await windowOpen(page);
+  rl1.stage = 'await_stale_get';
   const gate = await intercept(page, path, 'GET');
-  await page.clock.fastForward(31_000);
-  await page.evaluate(() => window.dispatchEvent(new Event('visibilitychange')));
-  const obsolete = await gate.pending;
+  const [obsolete] = await Promise.all([gate.pending, closeAndPoll(page, request, gv, n, wid)]);
+  rl1.stage = 'stale_get_snapshot';
   const captured = await obsolete.fetch({ maxRedirects: 0 });
+  rl1.heldStatus = captured.status();
   expect(captured.status()).toBe(200);
   expect((await captured.json()).students.find((s: { id: string }) => s.id === userId(3)).record).toMatchObject({ status: 'PRESENT', version: 1 });
+  rl1.stage = 'fresh_put';
   await mark(page, 3, 'LATE');
   const first = page.waitForResponse((r) => r.ok() && at(r, path, 'PUT'));
   await page.clock.fastForward(2100);
   expect((await (await first).json()).records).toContainEqual(expect.objectContaining({ student_id: userId(3), status: 'LATE', version: 2 }));
+  rl1.stage = 'deliver_stale_get';
   await gate.off();
   await obsolete.fulfill({ response: captured });
   await mark(page, 3, 'LATE', false);
+  rl1.stage = 'next_put';
   const next = page.waitForResponse((r) => at(r, path, 'PUT'));
   await mark(page, 3, 'EXCUSED');
   await page.clock.fastForward(2100);
   const r = await next;
   expect(r.status()).toBe(200);
   expect(r.request().postDataJSON().records).toEqual([putBody(3, 'EXCUSED', 2)]);
+  rl1.stage = 'final_state';
   expect((await readState(n)).marks).toEqual([{ studentId: userId(3), status: 'EXCUSED', version: 3, markedBy: userId(1) }]);
+  rl1.stage = 'done';
 });
 
 async function logoutMenu(page: Page) {
@@ -224,12 +406,6 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   expect(oldWrites).toHaveLength(0);
   const confirm = await logoutMenu(old);
   await expect(confirm.getByText('Còn điểm danh chưa lưu')).toBeVisible();
-  await confirm.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
-  await expect(old).toHaveURL(/\/login/);
-  expect(oldWrites).toHaveLength(0);
-  old.off('request', countOldWrites);
-  const formerDrafts = () => old.evaluate(keys => keys.map(k => localStorage.getItem(k)), [draftKey(1, 1), legacyKey]);
-  expect(await formerDrafts()).toEqual([null, null]);
   const afterLogout: Array<{ method: string; path: string; data: unknown }> = [];
   context.on('request', (r) => {
     const path = new URL(r.url()).pathname;
@@ -237,6 +413,12 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
       afterLogout.push({ method: r.method(), path, data: r.postDataJSON() });
     }
   });
+  await confirm.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
+  await expect(old).toHaveURL(/\/login/);
+  expect(oldWrites).toHaveLength(0);
+  old.off('request', countOldWrites);
+  const formerDrafts = () => old.evaluate(keys => keys.map(k => localStorage.getItem(k)), [draftKey(1, 1), legacyKey]);
+  expect(await formerDrafts()).toEqual([null, null]);
   await old.unroute(origin + grid, block);
   await old.unroute(origin + speak, block);
   await old.getByRole('textbox', { name: 'Email' }).fill(`p${cell.p}-ta@fixture.invalid`);
@@ -356,6 +538,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await offline(page, false);
     await expect.poll(async () => (await readState()).marks).toEqual([{ studentId: userId(3), status: 'ABSENT', markedBy: userId(1), version: 1 }]);
     expect((await readState()).completeCount).toBe(0);
+    await expect.poll(() => dirty(page)).toEqual({});
 
     // A separate session isolates reacquisition with an unsent draft from the Back/flush proof.
     await openGrid(page, 2);
