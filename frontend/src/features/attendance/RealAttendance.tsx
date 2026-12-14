@@ -13,7 +13,7 @@ import { useSessions, type SessionRow } from "../calendar/sessionsApi";
 import { gridKey, labelOf, useGrid, type Grid } from "./attendanceApi";
 import { CheckinWindowLine } from "./CheckinWindowLine";
 import { isOpen, useCheckinActions, useCheckins, useCoursePolicy, useWindows, windowsKey, type CheckinRow, type CheckinWindow } from "./checkinApi";
-import { useAttendance, type AttendanceDrafts } from "./useAttendance";
+import { useAttendance } from "./useAttendance";
 import s from "./RealAttendance.module.css";
 
 /** Điểm cộng mỗi lần phát biểu đọc từ công thức lớp (luật BONUS `per_speak`), dấu phẩy thập phân; chưa có công thức thì không có giá trị. */
@@ -52,7 +52,6 @@ function SaveDock({ state, children }: { state?: ReactNode; children: ReactNode 
 }
 
 export function RealAttendance({ courseId, userId, classCode }: { courseId: string; userId: string; classCode: string }) {
-  const [drafts] = useState<AttendanceDrafts>(() => new Map());
   const list = useSessions(courseId);
   const picked = useSearchParams().get("session");
   // gần nhất trước
@@ -113,7 +112,6 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
             userId={userId}
             classCode={classCode}
             grid={grid.data}
-            drafts={drafts}
             picker={picker}
             selfCheckin={selfCheckin}
             rotate={policy.data?.rotate_seconds ?? 10}
@@ -127,11 +125,11 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
 }
 
 /** Một buổi đã tải. `key` là mã buổi nên đổi buổi dựng lại hàng đợi riêng; phần đang chờ của buổi cũ vẫn được gửi (xem `useAttendance`). */
-function Sheet({ courseId, userId, classCode, grid, drafts, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: Grid; drafts: AttendanceDrafts; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
+function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: Grid; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
   const qc = useQueryClient();
   const router = useRouter();
   const hasWindow = selfCheckin && windows.length > 0;
-  const a = useAttendance({ course: courseId, userId, grid, drafts, blank: hasWindow });
+  const a = useAttendance({ course: courseId, userId, grid, blank: hasWindow });
   const undo = useUndoLine();
   const st = grid.session;
   const scheme = useSchemeStatus(courseId).data;
@@ -303,7 +301,7 @@ function Sheet({ courseId, userId, classCode, grid, drafts, picker, selfCheckin,
     else absent++; // ABSENT hoặc EXCUSED
   }
   const firstWindow = selfCheckin && !hasWindow;
-  const locked = saved || q.status === "stopped" || (a.completing && q.retryInMs == null);
+  const locked = saved || (q.status === "stopped" && !a.canRetryCompletion) || (a.completing && q.retryInMs == null);
   const moreActions: HeaderAction[] = [];
   if (hasWindow && !open && windows.length < 3) moreActions.push({ label: `Mở vòng ${(latest?.round ?? 0) + 1}`, onClick: () => void openWindow() });
   if (hasWindow) {

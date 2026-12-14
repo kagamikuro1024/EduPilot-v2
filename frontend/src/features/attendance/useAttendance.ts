@@ -1,17 +1,18 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, apiClient } from "@/shared/data";
 import { authStore } from "@/shared/data/authSession";
-import { SaveQueue, type QueueState, type Sender } from "@/shared/lib/saveQueue";
+import { SaveQueue, type Dirty, type QueueState, type Sender } from "@/shared/lib/saveQueue";
 import { notifyUnsaved, registerUnsaved } from "@/shared/lib/unsavedWork";
 import { sessionsKey } from "../calendar/sessionsApi";
 import { queueKey, type Conflict, type Grid, type PutResult, type SpeakCreated, type Status } from "./attendanceApi";
 import { newUuid } from "../../shared/lib/compat";
 
 const COMPLETE = "complete";
-type Item = { kind: "mark"; status: Status } | { kind: "speak"; student_id: string } | { kind: "complete"; unresolved?: number };
+type Mark = { kind: "mark"; status: Status; version?: number | null };
+type Item = Mark | { kind: "speak"; student_id: string } | { kind: "complete"; unresolved?: number };
 type Base = Record<string, { status: Status | null; version: number | null }>;
 type DraftState = {
   base: Base;
@@ -20,13 +21,36 @@ type DraftState = {
   conflicts: Conflict[];
   fatal: string | null;
   views: number;
+  grid: Grid;
+  dispose: (() => void) | null;
 };
 type Draft = {
   queue: SaveQueue<Item>;
   read: () => DraftState;
   write: (change: (state: DraftState) => void) => void;
 };
-export type AttendanceDrafts = Map<string, Draft>;
+// Một registry cho vòng đời QueryClient của tab, không nhân bản queue khi Next đổi màn.
+const registries = new WeakMap<QueryClient, Map<string, Draft>>();
+
+function registryFor(client: QueryClient) {
+  let registry = registries.get(client);
+  if (!registry) registries.set(client, registry = new Map());
+  return registry;
+}
+
+function baseFrom(grid: Grid, fallback: Status | null): Base {
+  return Object.fromEntries(grid.students.map((s) => [s.id, { status: s.record?.status ?? fallback, version: s.record?.version ?? null }]));
+}
+
+function restoredConflicts(grid: Grid, pending: Dirty<Item>): Conflict[] {
+  return grid.students.flatMap(({ id, record }) => {
+    const mark = pending[id];
+    if (!record || mark?.kind !== "mark") return [];
+    // Kho trước đây không có version: hỏi khi trạng thái trên máy chủ khác ô đang chờ.
+    const changed = mark.version === undefined ? mark.status !== record.status : mark.version !== record.version;
+    return changed ? [{ student_id: id, mine: { status: mark.status }, current: record }] : [];
+  });
+}
 
 function browserStore(key: string, ownsQueue: () => boolean) {
   return {
@@ -67,31 +91,36 @@ export type Row = { id: string; name: string; code: string; status: Status | nul
  * Trạng thái điểm danh của một buổi (FEAT-crm-360 AC8, AC13): lựa chọn ghi NGAY vào kho ở máy (`SaveQueue`, khoá có người dùng), gửi `PUT` một lần cho cả lô sau 2 s yên lặng
  * và khi có mạng lại; phát biểu gửi ngay (mất mạng thì chờ trong cùng hàng đợi, `client_event_id` khử trùng). Xung đột 409 dừng hàng đợi, giữ chữ, chờ người dùng chọn từng dòng.
  */
-export function useAttendance({ course, userId, grid, drafts, blank = false }: { course: string; userId: string; grid: Grid; drafts: AttendanceDrafts; blank?: boolean }) {
+export function useAttendance({ course, userId, grid, blank = false }: { course: string; userId: string; grid: Grid; blank?: boolean }) {
   /** Hàng chưa có dòng điểm danh: ô trống khi buổi có cửa sổ điểm danh bằng mã (10.8), nếu không là «Có mặt» như trước. */
   const fallback: Status | null = blank ? null : "PRESENT";
   const session = grid.session.id;
   const key = queueKey(userId, course, session);
   const qc = useQueryClient();
+  const drafts = registryFor(qc);
   const ownsQueue = useCallback(() => authStore.get().user?.id === userId, [userId]);
   const [draft] = useState<Draft>(() => {
     const active = drafts.get(key);
-    if (active && active.queue.state.pending > 0 && active.queue.state.status !== "stopped") return active;
+    if (active && active.queue.state.pending > 0) return active;
     const queue = new SaveQueue<Item>(
       browserStore(key, ownsQueue),
       async () => ({ ok: false as const }), // hàm gửi thật đặt ở effect bên dưới
       { set: (fn, ms) => window.setTimeout(fn, ms), clear: (h) => window.clearTimeout(h as number) },
       () => Date.now(),
     );
-    const request = queue.pending()[COMPLETE];
-    if (request?.kind === "complete" && request.unresolved !== undefined) queue.stop();
+    const pending = queue.pending();
+    const request = pending[COMPLETE];
+    const conflicts = restoredConflicts(grid, pending);
+    if (conflicts.length || (request?.kind === "complete" && request.unresolved !== undefined)) queue.stop();
     const state: DraftState = {
-      base: Object.fromEntries(grid.students.map((s) => [s.id, { status: s.record?.status ?? fallback, version: s.record?.version ?? null }])),
+      base: baseFrom(grid, fallback),
       doneAt: grid.session.attendance_done_at,
       changedSinceDone: false,
-      conflicts: [],
+      conflicts,
       fatal: null,
       views: 0,
+      grid,
+      dispose: null,
     };
     return { queue, read: () => state, write: (change) => change(state) };
   });
@@ -124,39 +153,54 @@ export function useAttendance({ course, userId, grid, drafts, blank = false }: {
       // Phát biểu có thể chờ mạng. Nếu có ô mới trong lúc chờ, để queue lấy snapshot mới trước khi chốt.
       const pending = queue.pending();
       if (items.some(({ item_id, answer }) => pending[item_id] !== answer) || Object.keys(pending).length !== items.length) return { ok: false };
-      const marks = new Map(items.flatMap(({ item_id, answer }) => answer.kind === "mark" ? [[item_id, answer.status] as const] : []));
+      const marks = new Map(items.flatMap(({ item_id, answer }) => answer.kind === "mark" ? [[item_id, answer] as const] : []));
       const complete = pending[COMPLETE]?.kind === "complete";
       if (!complete && marks.size === 0) return { ok: true };
       const base = draft.read().base;
-      const statusFor = (id: string) => marks.get(id) ?? base[id]?.status ?? fallback;
       const ids = complete ? grid.students.map((s) => s.id) : marks.keys();
       const records = [];
       for (const id of ids) {
-        const status = statusFor(id);
+        const mark = marks.get(id);
+        const status = mark?.status ?? base[id]?.status ?? fallback;
         if (status === null) continue; // ô trống thuộc nhóm chưa điểm danh
-        const version = base[id]?.version;
+        const version = mark ? mark.version : base[id]?.version;
         records.push({ student_id: id, status, ...(version != null ? { version } : {}) });
       }
-      const res = await apiClient.put<PutResult>(`/courses/${course}/sessions/${session}/attendance`, { records, complete }, opts);
+      let res;
+      try {
+        res = await apiClient.put<PutResult>(`/courses/${course}/sessions/${session}/attendance`, { records, complete }, opts);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "VERSION_CONFLICT" && !controller.signal.aborted) {
+          const list = conflictsOf(e);
+          if (list.length) {
+            // Chốt có cả ô không sửa. Nếu ô đó xung đột, giữ phiên bản đã gửi để reload vẫn phải hỏi.
+            const waiting = queue.pending();
+            for (const { student_id: id, mine } of list) {
+              if (waiting[id]?.kind !== "mark") queue.set(id, { kind: "mark", status: mine.status, version: base[id]?.version ?? null });
+            }
+            draft.write((state) => { state.conflicts = list; });
+            return { ok: false, fatal: true };
+          }
+        }
+        throw e;
+      }
+      const newer = queue.pending();
       draft.write((state) => {
         for (const r of res.data.records) state.base[r.student_id] = { status: r.status, version: r.version };
         if (complete) {
           state.doneAt = res.data.done_at;
-          state.changedSinceDone = Object.entries(queue.pending()).some(([id, item]) => item.kind === "mark" && marks.get(id) !== item.status);
+          state.changedSinceDone = Object.entries(newer).some(([id, item]) => item.kind === "mark" && marks.get(id) !== item);
         }
         state.fatal = null;
       });
+      for (const { student_id: id, version } of res.data.records) {
+        const next = newer[id];
+        if (next?.kind === "mark" && next !== marks.get(id)) queue.replacePending(id, { ...next, version });
+      }
       if (complete) void qc.invalidateQueries({ queryKey: sessionsKey(course) });
       return { ok: true };
     } catch (e) {
       if (controller.signal.aborted) return { ok: false, fatal: true };
-      if (e instanceof ApiError && e.code === "VERSION_CONFLICT") {
-        const list = conflictsOf(e);
-        if (list.length) {
-          draft.write((state) => { state.conflicts = list; });
-          return { ok: false, fatal: true };
-        }
-      }
       if (e instanceof ApiError && e.code === "CHECKIN_UNRESOLVED") {
         // Ghi cả lỗi vào mục chốt: quay lại buổi sau khi PUT trả 422 vẫn thấy cảnh báo và còn nguyên ô đã sửa.
         const n = (e.details as { count?: number } | null | undefined)?.count;
@@ -176,49 +220,60 @@ export function useAttendance({ course, userId, grid, drafts, blank = false }: {
   useEffect(() => queue.setSender(sender)); // lấy dữ liệu mới nhất, nhưng queue còn có thể gửi sau khi rời buổi
   const [qstate, setQState] = useState<QueueState>(queue.state);
   useEffect(() => {
-    let detached = false;
-    drafts.set(key, draft);
-    draft.write((state) => { state.views++; });
-    const releaseCount = registerUnsaved(key, () => queue.state.pending);
-    const on = () => queue.setOnline(true);
-    const off = () => queue.setOnline(false);
-    const vis = () => document.visibilityState === "visible" && navigator.onLine && queue.resume();
-    const unsubscribe = queue.subscribe((s) => {
-      if (!detached) setQState(s);
-      notifyUnsaved();
-      if (detached && (s.pending === 0 || s.status === "stopped")) dispose();
+    draft.write((state) => {
+      state.views++;
+      if (state.grid !== grid && queue.state.status === "stopped") {
+        const conflicts = new Map(state.conflicts.map((c) => [c.student_id, c]));
+        for (const c of restoredConflicts(grid, queue.pending())) conflicts.set(c.student_id, c);
+        state.conflicts = [...conflicts.values()];
+        state.base = baseFrom(grid, fallback);
+        state.doneAt = grid.session.attendance_done_at;
+      }
+      state.grid = grid;
     });
-    const unwatch = authStore.subscribe(() => {
-      if (ownsQueue()) return;
-      queue.stop();
-      dispose();
-    });
-    function dispose() {
-      unsubscribe();
-      releaseCount();
-      unwatch();
-      window.removeEventListener("online", on);
-      window.removeEventListener("offline", off);
-      document.removeEventListener("visibilitychange", vis);
-      if (draft.read().views === 0 && drafts.get(key) === draft) drafts.delete(key);
+    const unsubscribeView = queue.subscribe(setQState);
+    if (!draft.read().dispose) {
+      drafts.set(key, draft);
+      const releaseCount = registerUnsaved(key, () => queue.state.pending);
+      const on = () => queue.setOnline(true);
+      const off = () => queue.setOnline(false);
+      const vis = () => document.visibilityState === "visible" && navigator.onLine && queue.resume();
+      const unsubscribe = queue.subscribe((s) => {
+        notifyUnsaved();
+        if (draft.read().views === 0 && s.pending === 0) dispose();
+      });
+      const unwatch = authStore.subscribe(() => {
+        if (ownsQueue()) return;
+        queue.stop();
+        dispose();
+      });
+      function dispose() {
+        unsubscribe();
+        releaseCount();
+        unwatch();
+        window.removeEventListener("online", on);
+        window.removeEventListener("offline", off);
+        document.removeEventListener("visibilitychange", vis);
+        if (drafts.get(key) === draft) drafts.delete(key);
+        draft.write((state) => { state.dispose = null; });
+      }
+      draft.write((state) => { state.dispose = dispose; });
+      window.addEventListener("online", on);
+      window.addEventListener("offline", off);
+      document.addEventListener("visibilitychange", vis);
     }
-    window.addEventListener("online", on);
-    window.addEventListener("offline", off);
-    document.addEventListener("visibilitychange", vis);
     queue.setOnline(navigator.onLine);
     return () => {
-      detached = true;
+      unsubscribeView();
       draft.write((state) => { state.views--; });
-      const state = queue.state;
-      // Đổi buổi không huỷ ý định chốt: giữ bộ đếm và lối trở mạng đến khi gửi xong hoặc bị từ chối.
-      if (state.pending === 0 || state.status === "stopped") dispose();
-      else if (navigator.onLine) queue.resume();
+      if (queue.state.pending === 0 && draft.read().views === 0) draft.read().dispose?.();
+      else if (queue.state.status !== "stopped" && navigator.onLine) queue.resume();
     };
-  }, [queue, draft, drafts, key, ownsQueue]);
+  }, [queue, draft, drafts, key, ownsQueue, grid, fallback]);
 
   const pending = queue.pending();
   const request = pending[COMPLETE];
-  const unresolved = request?.kind === "complete" ? request.unresolved ?? null : null;
+  const rejectedCompletion = request?.kind === "complete" && request.unresolved !== undefined;
   const statusOf = (id: string): Status | null => {
     const p = pending[id];
     return p?.kind === "mark" ? p.status : (base[id]?.status ?? fallback);
@@ -245,18 +300,21 @@ export function useAttendance({ course, userId, grid, drafts, blank = false }: {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [grid.students, base, delta, conflicts, qstate],
   );
+  const missing = rejectedCompletion ? rows.reduce((n, r) => n + Number(r.status === null), 0) : 0;
+  const unresolved = missing > 0 ? missing : null;
+  const canRetryCompletion = rejectedCompletion && missing === 0 && conflicts.length === 0;
 
   const setMark = useCallback(
     (id: string, status: Status) => {
       if (currentStatus(id) === status) return;
       const rejected = queue.pending()[COMPLETE];
-      if (rejected?.kind === "complete" && rejected.unresolved !== undefined) {
+      if (rejected?.kind === "complete" && rejected.unresolved !== undefined && draft.read().conflicts.length === 0) {
         queue.discard(COMPLETE);
         queue.restart();
       }
       if (queue.state.status === "stopped") return;
       draft.write((state) => { state.changedSinceDone = true; });
-      queue.set(id, { kind: "mark", status });
+      queue.set(id, { kind: "mark", status, version: draft.read().base[id]?.version ?? null });
     },
     [queue, draft, currentStatus],
   );
@@ -312,24 +370,28 @@ export function useAttendance({ course, userId, grid, drafts, blank = false }: {
         state.conflicts = left;
       });
       if (choice === "theirs") queue.discard(studentId);
-      if (left.length === 0) queue.restart();
-      else setQState(queue.state);
+      else queue.replacePending(studentId, { kind: "mark", status: c.mine.status, version: c.current.version });
+      if (left.length === 0 && !rejectedCompletion) queue.restart();
     },
-    [conflicts, queue, draft],
+    [conflicts, queue, draft, rejectedCompletion],
   );
 
   /** `Lưu điểm danh`: gửi ngay mọi thay đổi đang chờ cùng `complete:true`; offline thì xếp hàng, có mạng tự gửi (AC13). */
   const complete = useCallback(() => {
+    if (canRetryCompletion) {
+      queue.discard(COMPLETE);
+      queue.restart();
+    }
     if (queue.state.status === "stopped") return;
     if (!queue.pending()[COMPLETE]) queue.set(COMPLETE, { kind: "complete" });
     if (navigator.onLine) void queue.flush();
-  }, [queue]);
+  }, [queue, canRetryCompletion]);
 
   /** Sau khi đánh vắng số còn lại: mở lại hàng đợi đã dừng ở 422 để `Lưu điểm danh` chạy tiếp. */
   const clearUnresolved = useCallback(() => {
     queue.discard(COMPLETE);
-    queue.restart();
-  }, [queue]);
+    if (draft.read().conflicts.length === 0) queue.restart();
+  }, [queue, draft]);
 
-  return { unresolved, clearUnresolved, rows, qstate, conflicts, fatal, doneAt, changedSinceDone, completing: request?.kind === "complete" && unresolved === null, setMark, unmark, speak, undoSpeak, resolve, complete, retry: () => queue.resume() };
+  return { unresolved, canRetryCompletion, clearUnresolved, rows, qstate, conflicts, fatal, doneAt, changedSinceDone, completing: request?.kind === "complete" && !rejectedCompletion, setMark, unmark, speak, undoSpeak, resolve, complete, retry: () => queue.resume() };
 }

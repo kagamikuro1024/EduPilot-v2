@@ -93,6 +93,15 @@ export class SaveQueue<V = Answer> {
     this.emit();
   }
 
+  /** Sửa dữ liệu của một mục đang chờ mà không mở lại hàng đợi hay hẹn gửi. */
+  replacePending(itemId: string, answer: V) {
+    if (!(itemId in this.dirty)) return;
+    this.dirty[itemId] = answer;
+    this.rev++;
+    this.persist();
+    this.emit();
+  }
+
   /** Bỏ một thay đổi chưa gửi (người dùng chọn "lấy bản của người khác" / hoàn tác trước khi gửi). Hết thay đổi thì xoá kho. */
   discard(itemId: string) {
     if (!(itemId in this.dirty)) return;

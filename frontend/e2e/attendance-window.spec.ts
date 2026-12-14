@@ -308,6 +308,48 @@ test("S05: 422 khi đã rời buổi vẫn báo Chưa lưu; sửa tay ô còn th
   ]);
 });
 
+for (const missing of [0, 1]) {
+  test(`S05 review 2: tải lại sau 422, lưới mới còn ${missing} ô trống`, async ({ page, context }, info) => {
+    desktopOnly(info);
+    const submitted: Array<{ complete: boolean; records: Array<{ student_id: string }> }> = [];
+    let remaining = 2;
+    await setup(page, context, {
+      windows: [win({ closed_at: new Date(NOW - 1000).toISOString() })],
+      put: (r) => {
+        const body = r.request().postDataJSON();
+        submitted.push(body);
+        return remaining ? r.fulfill(json({ code: "CHECKIN_UNRESOLVED", message: "m", details: { count: remaining } }, 422)) :
+          r.fulfill(json({ done_at: new Date(NOW).toISOString(), records: body.records.map((r: object) => ({ ...r, version: 2 })) }));
+      },
+    });
+    await page.route(`${BASE}/sessions/${SESSION}/attendance`, (r) => r.request().method() === "GET" ? r.fulfill(json(gridBody(2, [
+      mark(1, "PRESENT"), remaining === 2 ? student(2) : mark(2, "PRESENT"), remaining ? student(3) : mark(3, "LATE"),
+    ]))) : r.fallback());
+    await page.reload();
+    const dock = page.locator("[data-part=att-save-bar]");
+    const save = dock.getByRole("button", { name: "Lưu điểm danh" });
+    await save.click();
+    await expect(page.getByText("Còn 2 sinh viên chưa điểm danh", { exact: true })).toBeVisible();
+    remaining = missing;
+    await page.reload();
+    await expect(dock.getByRole("status")).toHaveText("Chưa lưu");
+    await expect(page.getByText("Còn 2 sinh viên chưa điểm danh", { exact: true })).toHaveCount(0);
+    expect(submitted).toHaveLength(1);
+    if (missing) {
+      await expect(page.getByText("Còn 1 sinh viên chưa điểm danh", { exact: true })).toBeVisible();
+      await expect(save).toBeDisabled();
+    } else {
+      await expect(page.getByText(/Còn \d sinh viên chưa điểm danh/)).toHaveCount(0);
+      await expect(save).toBeEnabled();
+      await save.click();
+      await expect(dock.getByRole("status")).toHaveText(/^Đã lưu \d{2}:\d{2}$/);
+      expect(submitted).toHaveLength(2);
+      expect(submitted[1]).toMatchObject({ complete: true });
+      expect(submitted[1].records.map((r) => r.student_id)).toEqual([sid(1), sid(2), sid(3)]);
+    }
+  });
+}
+
 // D-AS-05: ở 375 cảnh báo «Còn N sinh viên chưa điểm danh» không bị nút ép xuống từng chữ: chữ tối đa 2 dòng, nút nằm DƯỚI chữ và dàn hết bề rộng khối.
 test("attendance checkin 375: cảnh báo CHECKIN_UNRESOLVED — chữ ≤ 2 dòng, nút Đánh vắng xếp dưới, full-width, không tràn ngang", async ({ page, context }, info) => {
   test.skip(info.project.name !== "mobile", "đo ở di động");

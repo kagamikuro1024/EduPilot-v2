@@ -469,6 +469,137 @@ test("S05: offline rỗng vẫn giữ chốt khi sang buổi khác; có mạng c
   expect(bodyOf(api.puts()[0]).records).toHaveLength(30);
 });
 
+test("S05 review 1: offline chốt, sang Hôm nay rồi quay lại sửa ô — đúng một PUT", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const api = await open(page, context);
+  await page.getByRole("link", { name: "Hôm nay", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.getByRole("link", { name: "Điểm danh", exact: true }).click();
+  await expect(radio(page, 7, "Muộn")).toBeVisible();
+  const documentBornAt = await page.evaluate(() => performance.timeOrigin);
+  await context.setOffline(true);
+  await dock(page).getByRole("button", { name: "Lưu điểm danh" }).click();
+  // AppShell khoá link khi mất mạng; Back/Forward của trình duyệt vẫn đổi màn.
+  await page.goBack();
+  await expect(page).toHaveURL(/\/$/);
+  await expect(page.getByText(/1 thay đổi chờ lưu/)).toBeVisible();
+  await page.goForward();
+  await expect(radio(page, 7, "Muộn")).toBeVisible();
+  expect(await page.evaluate(() => performance.timeOrigin)).toBe(documentBornAt);
+  await radio(page, 7, "Muộn").check();
+  await expect(dock(page).getByRole("status")).toHaveText("Chờ mạng · 2 thay đổi");
+  expect(api.puts()).toHaveLength(0);
+  await context.setOffline(false);
+  await expectSaved(page);
+  expect(api.puts().map(bodyOf)).toEqual([{
+    complete: true,
+    records: students().map((s, i) => ({ student_id: s.id, status: i === 6 ? "LATE" : "PRESENT" })),
+  }]);
+});
+
+test("S05 review 3: A → B → 409 → A giữ chặn, gửi sau khi chọn cho cả hai ô", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const reply = Promise.withResolvers<void>();
+  const submitted = Promise.withResolvers<void>();
+  const theirs3 = conflict(3, "ABSENT", "LATE");
+  const theirs8 = conflict(8, "ABSENT", "EXCUSED");
+  let updated = false;
+  const api = await open(page, context, { h: {
+    "GET attendance": (r, send) => updated && r.request().url().includes(sessionRow(2).id) ? r.fulfill(json(gridBody(2,
+      students().map((s, i) => i === 2 ? { ...s, record: theirs3.current } : i === 7 ? { ...s, record: theirs8.current } : s)))) : send(r),
+    "PUT attendance": async (r, send) => {
+      if (updated) return send(r);
+      submitted.resolve();
+      await reply.promise;
+      updated = true;
+      return r.fulfill(json({ code: "VERSION_CONFLICT", message: "m", details: { conflicts: [theirs3, theirs8] } }, 409));
+    },
+  } });
+  const picker = page.getByRole("combobox", { name: "Buổi", exact: true });
+  await radio(page, 3, "Vắng").check();
+  await radio(page, 8, "Vắng").check();
+  await dock(page).getByRole("button", { name: "Lưu điểm danh" }).click();
+  try {
+    await submitted.promise;
+    await picker.selectOption(sessionRow(1).id);
+    await expect(page.getByRole("table", { name: /^Điểm danh buổi 1/ })).toBeVisible();
+  } finally {
+    reply.resolve();
+  }
+  await picker.selectOption(sessionRow(2).id);
+  await expect(page.getByText("Thầy Nam vừa đổi 2 dòng")).toBeVisible();
+  await expect(dock(page).getByRole("status")).toHaveText("Chưa lưu");
+  await context.setOffline(true);
+  await expect(page.getByText(/3 thay đổi chờ lưu/)).toBeVisible();
+  await context.setOffline(false);
+  await row(page, 3).getByRole("button", { name: "Lấy của Thầy Nam" }).click();
+  await expect(dock(page).getByRole("button", { name: "Lưu điểm danh" })).toBeDisabled();
+  expect(api.puts()).toHaveLength(1);
+  await row(page, 8).getByRole("button", { name: "Giữ của tôi" }).click();
+  await expectSaved(page);
+  expect(api.puts()).toHaveLength(2);
+  expect(bodyOf(api.puts()[1])).toMatchObject({ complete: true, records: expect.arrayContaining([
+    { student_id: sid(3), status: "LATE", version: 2 },
+    { student_id: sid(8), status: "ABSENT", version: 2 },
+  ]) });
+});
+
+for (const savedVersion of [1, undefined]) {
+  test(`S05 review 3: tải lại ô tự lưu (${savedVersion === undefined ? "kho cũ" : "version v1"}) không nhận v2 của người khác`, async ({ page, context }, info) => {
+    desktopOnly(info);
+    const theirs = conflict(3, "ABSENT", "LATE");
+    const api = await open(page, context, { grid: gridBody(2, students().map((s, i) => i === 2 ? { ...s, record: theirs.current } : s)) });
+    await page.evaluate(({ key, studentId, version }) => {
+      localStorage.setItem(key, JSON.stringify({
+        savedAt: Date.now(), saved_at: null, rev_local: 1,
+        dirty: { [studentId]: { kind: "mark", status: "ABSENT", version } },
+      }));
+    }, { key: QKEY(), studentId: sid(3), version: savedVersion });
+    await page.reload();
+    await expect(page.getByText("Thầy Nam vừa đổi 1 dòng")).toBeVisible();
+    await expect(dock(page).getByRole("status")).toHaveText("Chưa lưu");
+    expect(await page.evaluate((key) => localStorage.getItem(key), QKEY())).not.toContain("Thầy Nam");
+    await context.setOffline(true);
+    await context.setOffline(false);
+    expect(api.puts()).toHaveLength(0);
+    await row(page, 3).getByRole("button", { name: "Giữ của tôi" }).click();
+    await expect.poll(() => api.puts().length).toBe(1);
+    expect(bodyOf(api.puts()[0])).toEqual({ complete: false, records: [{ student_id: sid(3), status: "ABSENT", version: 2 }] });
+  });
+}
+
+test("S05 review 3: tự lưu v1 lên v2 khi sửa tiếp cùng ô, phiên bản sau reload là của mình", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const hold = Promise.withResolvers<void>();
+  const old = conflict(3, "ABSENT", "PRESENT").current;
+  let record = { ...old, version: 1 };
+  let sent = 0;
+  const api = await open(page, context, { h: {
+    "GET attendance": (r) => r.fulfill(json(gridBody(2, students().map((s, i) => i === 2 ? { ...s, record } : s)))),
+    "PUT attendance": async (r) => {
+      const body = r.request().postDataJSON();
+      if (++sent === 1) await hold.promise;
+      record = { ...record, version: record.version + 1, status: body.records[0].status };
+      return r.fulfill(json({ records: [{ student_id: sid(3), status: record.status, version: record.version }], done_at: null }));
+    },
+  } });
+  await radio(page, 3, "Vắng").check();
+  await expect.poll(() => api.puts().length).toBe(1);
+  await radio(page, 3, "Muộn").check();
+  hold.resolve();
+  await expect.poll(() => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}").dirty, QKEY())).toEqual({
+    [sid(3)]: { kind: "mark", status: "LATE", version: 2 },
+  });
+  await page.reload();
+  await expect.poll(() => api.puts().length).toBe(2);
+  expect(api.puts().map(bodyOf)).toEqual([
+    { complete: false, records: [{ student_id: sid(3), status: "ABSENT", version: 1 }] },
+    { complete: false, records: [{ student_id: sid(3), status: "LATE", version: 2 }] },
+  ]);
+  await expect(radio(page, 3, "Muộn")).toBeChecked();
+  await expect(page.getByText(/vừa đổi 1 dòng/)).toHaveCount(0);
+});
+
 test("S05: chốt offline đếm trong banner và hỏi khi đăng xuất, không gửi dưới tài khoản kế", async ({ page, context }, info) => {
   desktopOnly(info);
   const api = await open(page, context);
