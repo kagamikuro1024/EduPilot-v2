@@ -1,6 +1,6 @@
 # FEAT-thread-discussion Threads: trao đổi thật của lớp
 Nguồn: bản đề xuất của PM «Threads thành nơi trao đổi thật của lớp» (13/12/2026) · PRD M1, M2 · FLOWS F4 · `DESIGN.md` §13, §14.3, §14.4 · `UX.md` quy tắc 1–3, 6, 7, 9 · `FEAT-private-chat-pii` SRS 4.9 · `FEAT-escalation-notify` SRS 4.4, 4.7, 4.8, 4.10, 4.11 · kế hoạch hạn mức (P-11-158, PR #34).
-Sprint: 12. Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.2 khép S11, S14, S16; bản 1.1 nhận S01–S05 và S07–S16 theo [sổ quyết định](../../sprints/12/proposals.md). Q-TH-1…23, T-1…T-8 và các ý `TLR-n` giữ nguyên trừ chỗ PM quyết lại. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
+Sprint: 12. Trạng thái: **APPROVED (PM 14/12/2026). Được bắt đầu code từ 20:14 ngày 14/12/2026 (UTC+7).** Bản 1.2 khép S11, S14, S16; bản 1.1 nhận S01–S05 và S07–S16 theo [sổ quyết định](../../sprints/12/proposals.md). Q-TH-1…23, T-1…T-8 và các ý `TLR-n` giữ nguyên trừ chỗ PM quyết lại. Hiện trạng đọc từ `origin/main` @ `2b3287e9`.
 
 Câu hỏi mở và chỗ bản đề xuất lệch với mã: `QUESTIONS.md` (mã `Q-TH-n` câu hỏi, `L-n` chỗ lệch, `B-n` lỗi có sẵn). AC nào phụ thuộc một lựa chọn chưa chốt thì ghi mã câu hỏi trong ngoặc.
 
@@ -54,7 +54,7 @@ Bảng này do **US-TH-08** (đợt 0) làm; bản đủ bảy tình huống ở
 
 US-TH-01 chia hai phần, 02 nâng lên M (TLR-27). Cỡ là ước lượng, dev chưa xác nhận.
 
-Thiếu thời gian thì cắt từ dưới lên: 05 cùng 06, rồi 04. Hết đợt 2 mà 05, 06 chưa đủ điều kiện thì chuyển sang sprint sau. US-TH-07 luôn làm, theo phần còn lại. US-TH-08, 09 làm đầu tiên và không cắt.
+Giữ đủ các story trong Sprint 12. Làm US-TH-08 và US-TH-09 trước; US-TH-07 theo từng đợt. US-TH-05 và US-TH-06 giữ chung trong đợt 3. Hoàn tất K8 theo [kế hoạch sprint](../../sprints/12/plan.md#1-điều-kiện-bắt-đầu) trước khi bắt đầu đợt 3.
 
 ---
 
@@ -350,7 +350,7 @@ Kiểm: `go test ./internal/llm ./internal/decision ./internal/thread -run 'Test
 - Nhận ra câu xin lời giải (US-TH-05 AC15, đợt 3); thư cảnh báo; màn xem lượt còn lại.
 
 ### Phụ thuộc
-- D2a đã lên `main` (#70, `378ea6df`). #43 và #47 đã có. K1 vẫn chờ chủ dự án; không dùng K9 để bật `CHAT_ROUTING` trên web.
+- D2a đã lên `main` (#70, `378ea6df`). #43 và #47 đã có. K1 đã xong lúc 20:14 ngày 14/12/2026 (UTC+7); không dùng K9 để bật `CHAT_ROUTING` trên web.
 
 ---
 

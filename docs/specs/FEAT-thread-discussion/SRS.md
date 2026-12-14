@@ -1,5 +1,5 @@
 # SRS FEAT-thread-discussion Threads: trao đổi thật của lớp
-Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.0 thêm đợt 0 và khớp Sprint 11.5 (§7.8); 27 ý `TLR-n` giữ nguyên trừ chỗ PM quyết lại. Bản 1.1 nhận S01–S05 và S07–S16; bản 1.2 khép ba ý S11, S14, S16 theo [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
+Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Được bắt đầu code từ 20:14 ngày 14/12/2026 (UTC+7).** Bản 1.0 thêm đợt 0 và khớp Sprint 11.5 (§7.8); 27 ý `TLR-n` giữ nguyên trừ chỗ PM quyết lại. Bản 1.1 nhận S01–S05 và S07–S16; bản 1.2 khép ba ý S11, S14, S16 theo [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
 
 Yêu cầu: `US.md` (US-TH-01…07; US-TH-08, 09 đặc tả ở `SRS-DOT-0.md`). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
 

@@ -1,5 +1,5 @@
 # SRS đợt 0: cổng phạm vi cho Threads, luật hết lượt, trần toàn hệ thống
-Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.2 bổ sung S06 theo D2a đã merge; xem [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
+Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Được bắt đầu code từ 20:14 ngày 14/12/2026 (UTC+7).** Bản 1.2 bổ sung S06 theo D2a đã merge; xem [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
 
 Chủ dự án dời hai việc vào Sprint 12 ngày 14/12: **D2b** và **C**. Làm trước mọi đợt khác vì `@AI` phụ thuộc.
 Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2 của dev (PM duyệt 14/12), kế hoạch hạn mức (b), SRS 3.2.
@@ -18,7 +18,7 @@ Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2
 | Hạn mức người | 30 câu chat, 5 lượt AI Threads mỗi ngày (PR #34) | – |
 | Trần hệ thống | chưa có. Nhánh `feat/llm-guardrail` (`8d0d36e5`) có bản dở **chưa biên dịch**, dùng tham khảo được | toàn bộ |
 
-**K9 đã đạt:** D2a vào `main` ở `378ea6df`. #47 đã có từ `ffd2b16b`; #43 và migration 00032 đã có. K1 vẫn chờ chủ dự án. Không bật trần trước khi cả gateway và worker có 0c.
+**K9 đã đạt:** D2a (#70, `378ea6df`), #47 (`ffd2b16b`) và Jev (#43, `4ea50e8a`, migration `00032`) đã vào `main`. **K1 đã xong** lúc 20:14 ngày 14/12/2026 (UTC+7). Không bật trần trước khi cả gateway và worker có 0c.
 **Không migration, không thư viện mới** ở cả đợt 0.
 
 ## 2. D2b

@@ -15,16 +15,16 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 | K1 | **Xong:** chủ dự án cho bắt đầu code lúc 20:14 ngày 14/12/2026 (UTC+7) | – |
 | K2 | PM duyệt SRS sau thẩm định: **xong** 14/12 | – |
 | K3 | Thẩm định SRS: **xong**, 27 ý đã vào tài liệu (`TL-REVIEW.md`) | đợt 1 |
-| K4 | Sửa B-1, B-2 đã lên `main` (cùng chạm `thread/edit.go`) | đợt 1 |
+| K4 | B-1 và B-2 đã lên `main` qua #35 (`104a1116`): `EditThread` kiểm khoá giờ thi và form sửa gửi cả `tags`, `week_no`. | đợt 1 |
 | K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |
 | K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
 | K7 | Jev chạy trên máy chủ thật có trần riêng (#43, đã vào `main`); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
-| K9 | **Xong:** D2a đã lên `main` (#70, `378ea6df`); #47 (`ffd2b16b`) và #43 đã có. Không thay cổng bật D2a trên web. | – |
+| K9 | **Xong:** D2a #70 (`378ea6df`), #47 (`ffd2b16b`) và Jev #43 (`4ea50e8a`, migration `00032`) đều đã vào `main`. Đây là nền cho 0a, không thay điều kiện bật D2a trên web. | – |
 | K10 | Sprint 11.5 PR-04 đã lên `main` | phần giao diện của đợt 1a trở đi |
 | K11 | PM trả lời Q-TH-18…23: **xong** 14/12 | – |
 
-Đợt 1 và 2 không chờ K7, K8. Đợt 0 không có màn mới nên **không chờ Sprint 11.5**; PR 0b, 0c có vài dòng chữ ở Chat, Tài liệu, Chấm bài: trùng lúc với PR-10, PR-13 của 11.5 thì PR sau gộp lại. Hết đợt 2 mà K8 chưa xong thì **đợt 3 thành sprint sau** (TLR-27).
+Đợt 1 và 2 không chờ K7, K8. Đợt 0 không có màn mới nên **không chờ Sprint 11.5**; PR 0b, 0c có vài dòng chữ ở Chat, Tài liệu, Chấm bài: trùng lúc với PR-10, PR-13 của 11.5 thì PR sau gộp lại. **Đợt 3 vẫn thuộc Sprint 12.** Nếu K8 chưa xong, hoàn tất K8 rồi mới bắt đầu đợt 3. Quyết định này thay phương án dời đợt 3 trong TLR-27; giữ nguyên các cổng nghiệm thu và điều kiện bật.
 
 ## 2. Thứ tự
 
@@ -50,7 +50,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 - **Đợt 0 làm đầu tiên** và không cắt. 0b, 0c không chờ K9. Nếu K9 đã đạt và chỉ có một dev, làm 0a trước vì chung tệp `llm/decide.go`, `thread/decision.go` với 0b. 0b lên với trần bằng 0. Chỉ bật trần lúc 00:00 giờ Việt Nam khi cả gateway và worker có 0c (S05).
 - Một migration duy nhất ở đợt 1, để máy chủ thật chỉ đổi lược đồ một lần. Cột chưa dùng thì để rỗng.
 - Đọc câu hỏi đổi hợp đồng, nên giao diện và API của đợt 1a phải cùng một lượt lên. Trang đang mở từ bản cũ phải tải lại.
-- Thiếu thời gian thì cắt từ dưới lên: 05 cùng 06, rồi 04.
+- Giữ đủ phạm vi Sprint 11.5 và Sprint 12. Chậm thì đổi thứ tự việc không phụ thuộc, không bỏ story hay cổng.
 
 ## 3. Cổng nghiệm thu
 
@@ -128,7 +128,7 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Hai đường ghi khoá ngược chiều, người dùng nhận lỗi 500 | một thứ tự khoá cho mọi đường ghi, làm ngay ở đợt 1a (TLR-1) |
 | Tag mở lối hỏi chuyện riêng của người khác | luật riêng cho tag, cộng cổng riêng tư bật cùng lúc |
 | Lúc Jev hết lượt, bài riêng tư nói vòng có thể lên công khai: khi đó chỉ còn luật, mà luật để lọt 15/15 bài loại này (L12) | trần riêng đủ rộng theo số đo D1; cảnh báo ADMIN ở 80 % và khi hết (đợt 0); Staff ẩn bài như hiện nay |
-| D2a trễ hoặc không đạt | làm 0b, 0c và đợt 1 trước; 0a chờ; đợt 3 thành sprint sau; `@AI` tắt mặc định |
+| Còn thiếu K9 hoặc K8 | Nếu thiếu K9, làm 0b, 0c và phần đợt 1 đã đủ điều kiện. Nếu thiếu K8, xử lý điều kiện còn thiếu trước đợt 3. Giữ `@AI` tắt mặc định; chỉ bật khi đủ cổng và PM đồng ý. |
 | Việc nền dùng hết lượt buổi sáng (nạp nhiều PDF một lúc) làm sinh viên hết lượt | theo dõi bộ đếm tuần đầu; nếu xảy ra thì thêm trần riêng cho việc nền |
 | Trần hệ thống chặn nhầm khi Redis chậm | hạn 2 giây; lỗi thì báo lỗi tạm thời, không báo hết lượt |
 | Bộ câu đo do agent gán nhãn, chưa có người soát | ghi đúng như vậy ở báo cáo và đồ án |
