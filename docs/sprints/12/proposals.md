@@ -40,3 +40,9 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
 | --- | --- | --- | --- |
 | S17 | Giữ đúng ba cổng D60. Chỉ thêm một lời gọi `Cascade` ở `backend-go/internal/thread/scope.go`, trong `(*Service).decideScope` (`thread.decideScope`), cho worker trả lời câu AI đầu. Không thêm lời gọi trực tiếp `Decide`. Không bật cổng. | `TestDecideCallersAllowlist` ghim đúng tệp, hàm, một lời gọi và tên `Cascade`. Spy kiểm đúng một câu `pham_vi` qua `CHAT_ROUTING`, làn `NEAR_REALTIME`; chỉ gửi tiêu đề và thân đã che, không tác giả, ID, lịch sử hay log thô. Khủng hoảng và sáng tác dừng trước mọi lời gọi. `search_library` chạy với quyền `STUDENT`, kể cả người hỏi là giảng viên. Tắt ở hệ thống hoặc lớp: 0 lời gọi decision. Giữ ngưỡng và fallback của [S06](../../specs/FEAT-thread-discussion/SRS-DOT-0.md#25-câu-ai-đầu-đi-qua-cổng-phạm-vi). | **CHẤP NHẬN** — PO và Tech Lead, 14/12/2026. Dev triển khai sau khi xử lý sự cố D60. D60 chỉ cập nhật cùng K6. |
+
+## S19 — Một lần gửi dự phòng khi kiểm bài đăng
+
+| # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
+| --- | --- | --- | --- |
+| S19 | Đợt 0a: mỗi lượt `CheckPublish` thực gửi tối đa một lần dự phòng (`M ≤ 1`) trong hạn 6 giây; kiểm lại bản đã che là lượt mới. Có thể bỏ đích hở mạch trước gửi; đã gửi thì không retry/chuyển đích, kể cả `429`, `5xx`, lỗi mạng, quá hạn hoặc JSON sai. Dự phòng lỗi trả `503 POST_CHECK_UNAVAILABLE`, giữ chữ, không lưu, không `pii_events`. Chỉ `ErrDailyCap` trước gửi cho phép về luật vì trần hệ thống; giữ nhánh Jev `QUOTA`, audit, breaker và permit. | Spy hai đích, kiểm lần thực gửi khi đích đầu lỗi hoặc hở mạch; trần trước gửi là 0, kiểm lại bản che có hạn riêng. Đối chứng người gọi `CLASSIFY` khác vẫn retry/fallback. | **CHẤP NHẬN** — PO/TL, 14/12/2026. Chấp nhận thêm 503 khi lỗi thoáng qua; dev làm riêng 0a sau khi xử lý ưu tiên áp D60 web. Không bật cổng. |
