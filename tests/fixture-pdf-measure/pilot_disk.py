@@ -5,10 +5,14 @@ import os
 from pathlib import Path
 import re
 import signal
+import socket
+import stat
+import struct
 import subprocess
 import sys
 import tempfile
 import time
+from typing import NamedTuple
 
 GIB = 1 << 30
 ENV = os.environ
@@ -21,7 +25,7 @@ SU_TAG = 'refs/tags/qc-pdf-derivatives-su-11.5-r1'
 SUPPORT = ('mailpit', 'caddy', 'redis', 'minio', 'postgres')
 U_STEPS = tuple(f'u-{name}' for name in SUPPORT)
 FLOOR_INODES = 150_000
-# Entry reserve for writes outside the observed baseline windows, not a bound.
+# Untouched headroom for writes outside the observed budgets, not a bound.
 BACKGROUND = (GIB, 25_000)
 MAX_GAP_NS = 2_000_000_000
 
@@ -46,35 +50,292 @@ def read_free(paths):
     return free
 
 
+class Mount(NamedTuple):
+    id: str
+    parent: str
+    dev: str
+    root: str
+    path: str
+    options: str
+    propagation: tuple
+    fs: str
+    source: str
+    super: str
+
+    @property
+    def writable(self):
+        return 'rw' in self.options.split(',') and 'rw' in self.super.split(',')
+
+
+PSEUDO = frozenset(('proc', 'sysfs', 'cgroup', 'cgroup2', 'devpts', 'mqueue', 'securityfs',
+                    'debugfs', 'tracefs', 'bpf', 'configfs', 'fusectl', 'autofs', 'binfmt_misc'))
+MOUNTS_ESCAPE = {'040': ' ', '011': '\t', '012': '\n', '134': '\\'}
+DAEMONS = ('dockerd', 'containerd', 'buildkitd')
+DOCKER_SOCKET = '/run/docker.sock'
+
+
+def unescape(value):
+    def literal(match):
+        code = match[1]
+        check(code in MOUNTS_ESCAPE, 'mount_escape')
+        return MOUNTS_ESCAPE[code]
+    return re.sub(r'\\([0-7]{3})', literal, value)
+
+
+def mounts(text):
+    result = {}
+    for line in text.split('\n'):
+        if not line:
+            continue
+        head, sep, tail = line.partition(' - ')
+        fields, rest = head.split(), tail.split()
+        check(sep and len(fields) >= 6 and len(rest) == 3 and
+              all(v.isdecimal() for v in fields[:2]) and re.fullmatch(r'\d+:\d+', fields[2]),
+              'mountinfo_shape')
+        m = Mount(*fields[:3], unescape(fields[3]), unescape(fields[4]), fields[5], tuple(fields[6:]),
+                  rest[0], unescape(rest[1]), rest[2])
+        check(m.root.startswith('/') and m.path.startswith('/') and m.id not in result, 'mountinfo_path')
+        result[m.id] = m
+    check(any(m.path == '/' for m in result.values()), 'mountinfo_root')
+    return result
+
+
+def covering(table, path):
+    candidates = [m for m in table.values() if path == m.path or path.startswith(m.path.rstrip('/') + '/')]
+    check(candidates, 'mount_unresolved')
+    longest = max(len(m.path) for m in candidates)
+    winner = [m for m in candidates if len(m.path) == longest]
+    # Do not guess visibility through stacked mounts or a hidden shorter prefix.
+    check(len(winner) == 1 and len({m.path for m in candidates}) == len(candidates), 'mount_stacked')
+    return winner[0]
+
+
+def overlay_path_device(proc, path):
+    # mountinfo prints the supplied upper/work option, not a canonical kernel path.
+    # Check each component in the owning PID's own root or fail on EPERM/symlinks.
+    base = os.O_PATH | os.O_DIRECTORY
+    fd = os.open(f'/proc/{proc}/root', base)
+    try:
+        for component in Path(path).parts[1:]:
+            next_fd = os.open(component, base | os.O_NOFOLLOW, dir_fd=fd)
+            os.close(fd)
+            fd = next_fd
+        return device(os.fstat(fd))
+    finally:
+        os.close(fd)
+
+
+def device(s):
+    return f'{os.major(s.st_dev)}:{os.minor(s.st_dev)}'
+
+
+def layout_devices(tables, procs):
+    disk, memory = set(), set()
+    for role, table in tables.items():
+        for m in table.values():
+            check(not m.source.startswith('/dev/loop') and not m.dev.startswith('7:'), 'mount_loop')
+            if not m.writable or m.fs in PSEUDO:
+                continue
+            if m.fs in ('tmpfs', 'devtmpfs'):
+                memory.add(m.dev)
+            elif m.fs == 'ext4':
+                check('prjquota' not in m.super.split(','), 'mount_project_quota')
+                disk.add(m.dev)
+            elif m.fs == 'overlay':
+                opts = {k: v for opt in m.super.split(',') if '=' in opt for k, v in [opt.split('=', 1)]}
+                upper, work = (unescape(opts.get(key, '')) for key in ('upperdir', 'workdir'))
+                check(all(os.path.isabs(p) and os.path.normpath(p) == p and '\\' not in p for p in (upper, work)),
+                      'overlay_paths')
+                u, w = covering(table, upper), covering(table, work)
+                check(u.fs == w.fs == 'ext4' and u.dev == w.dev and u.writable and w.writable, 'overlay_backing')
+                check(overlay_path_device(procs[role], upper) == overlay_path_device(procs[role], work) == u.dev,
+                      'overlay_scope')
+            else:
+                check(False, 'mount_writable_unsupported')
+    check(disk and not disk.intersection(memory), 'mount_device_conflict')
+    return sorted(disk), sorted(memory)
+
+
+def processes():
+    result = {}
+    for task in Path('/proc').iterdir():
+        if not task.name.isdecimal():
+            continue
+        try:
+            name = (task / 'comm').read_text().strip()
+            if name not in DAEMONS:
+                continue
+            fields = (task / 'stat').read_text().rpartition(') ')[2].split()
+        except (ProcessLookupError, FileNotFoundError):
+            continue
+        check(len(fields) > 19 and fields[19].isdecimal() and name not in result, 'daemon_pid_identity')
+        result[name] = [int(task.name), int(fields[19])]
+    check('dockerd' in result and 'containerd' in result, 'daemon_missing')
+    return result
+
+
+def unit_value(unit, property_name):
+    return subprocess.check_output(['systemctl', 'show', '--value', f'--property={property_name}', unit],
+                                   text=True, stderr=subprocess.DEVNULL, timeout=5).strip()
+
+
+def socket_identity():
+    sock = os.stat(DOCKER_SOCKET, follow_symlinks=False)
+    context_sock = os.stat('/var/run/docker.sock')
+    check(stat.S_ISSOCK(sock.st_mode) and sock.st_uid == 0 and
+          (sock.st_dev, sock.st_ino) == (context_sock.st_dev, context_sock.st_ino), 'docker_socket')
+    return sock.st_dev, sock.st_ino
+
+
+def observe_mounts(expected=None, settled=False):
+    boot = Path('/proc/sys/kernel/random/boot_id').read_text().strip()
+    check(re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', boot), 'daemon_boot_id')
+    tasks = processes()
+    sock = socket_identity()
+    identity = {'boot': boot, 'tasks': tasks, 'socket': list(sock)}
+    check(unit_value('docker.service', 'MainPID') == str(tasks['dockerd'][0]), 'daemon_service')
+    if expected is None:
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as peer:
+            peer.settimeout(2)
+            peer.connect(DOCKER_SOCKET)
+            pid, uid, _ = struct.unpack('3i', peer.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+        check(uid == 0 and (pid == tasks['dockerd'][0] or
+              (pid == 1 and unit_value('docker.socket', 'Triggers') == 'docker.service' and
+               unit_value('docker.socket', 'Listen') == f'{DOCKER_SOCKET} (Stream)')), 'docker_socket_peer')
+    else:
+        check(identity == expected['identity'], 'daemon_changed')
+    tables = {}
+    procs = {'host': 1, 'runner': 'self', **{name: v[0] for name, v in sorted(tasks.items())}}
+    for role, proc in procs.items():
+        tables[role] = mounts(Path(f'/proc/{proc}/mountinfo').read_text(errors='surrogateescape'))
+    for table in tables.values():
+        for m in table.values():
+            if m.fs == 'proc':
+                check(not any(opt.startswith('hidepid=') and opt not in ('hidepid=off', 'hidepid=0')
+                              for opt in m.super.split(',')), 'proc_hidden')
+    check(processes() == tasks and sock == socket_identity(), 'daemon_changed')
+    # Overlay mount lifetimes may differ across samples; only their resolved backing is allowed to vary.
+    steady = {role: sorted((m for m in table.values() if m.fs != 'overlay'), key=lambda m: m.id)
+              for role, table in tables.items()}
+    fingerprint = hashlib.sha256(json.dumps(steady, sort_keys=True).encode('ascii')).hexdigest()
+    overlays = {role: sorted(m for m in table.values() if m.fs == 'overlay') for role, table in tables.items()}
+    lifetimes = hashlib.sha256(json.dumps(overlays, sort_keys=True).encode('ascii')).hexdigest()
+    if expected is not None:
+        check(fingerprint == expected['steady'], 'mount_layout_changed')
+        if settled:
+            check(lifetimes == expected['overlays'], 'mount_overlay_not_cleaned')
+        lifetimes = expected['overlays']
+    return tables, procs, {'identity': identity, 'steady': fingerprint, 'overlays': lifetimes}
+
+
+def counters(mount, block_size=None):
+    try:
+        fd = os.open(mount.path, os.O_PATH | os.O_NOFOLLOW)
+    except (PermissionError, FileNotFoundError):
+        return None
+    try:
+        s = os.fstat(fd)
+        fs = os.fstatvfs(fd)
+    finally:
+        os.close(fd)
+    if device(s) != mount.dev or stat.S_ISLNK(s.st_mode):
+        return None
+    check(fs.f_blocks > 0 and fs.f_files > 0 and fs.f_frsize > 0 and
+          0 <= fs.f_bavail <= fs.f_bfree <= fs.f_blocks and 0 <= fs.f_favail <= fs.f_ffree <= fs.f_files,
+          'mount_counter')
+    if block_size is not None:
+        check(fs.f_bsize == fs.f_frsize == block_size, 'su_filesystem_block')
+    return ((fs.f_bavail * fs.f_frsize, fs.f_favail),
+            (fs.f_blocks * fs.f_frsize, fs.f_files, (fs.f_blocks - fs.f_bfree) * fs.f_frsize,
+             fs.f_files - fs.f_ffree))
+
+
+def system_memory():
+    values = {}
+    for line in Path('/proc/meminfo').read_text().splitlines():
+        name, _, value = line.partition(':')
+        if name in ('MemAvailable', 'SwapTotal', 'SwapFree'):
+            n, unit = value.split()
+            check(n.isdecimal() and unit == 'kB', 'memory_counter')
+            values[name] = int(n) * 1024
+    keys = ('MemAvailable', 'SwapTotal', 'SwapFree')
+    check(set(values) == set(keys) and values['SwapFree'] <= values['SwapTotal'], 'memory_counter')
+    return [values[k] for k in keys]
+
+
+def read_layout(block_size, expected=None, settled=False):
+    tables, procs, evidence = observe_mounts(expected, settled)
+    disk, tmpfs = layout_devices(tables, procs)
+    free, memory = {}, {}
+    for devices, data, block in ((disk, free, block_size), (tmpfs, memory, None)):
+        for dev in devices:
+            for m in sorted(tables['runner'].values(), key=lambda m: (len(m.path), m.path)):
+                if m.dev == dev and m.fs in ('ext4', 'devtmpfs', 'tmpfs'):
+                    value = counters(m, block)
+                    if value is not None:
+                        data[dev] = value[0] if block else value[1]
+                        break
+            else:
+                check(False, 'mount_no_accessible_alias')
+    evidence['disk'] = disk
+    evidence['tmp_limits'] = {dev: list(v[:2]) for dev, v in memory.items()}
+    check(expected is None or evidence == expected, 'mount_counter_layout_changed')
+    return free, {'tmpfs': memory, 'memory': system_memory()}, evidence
+
+
+def growth_from(initial, free):
+    check(initial.keys() == free.keys(), 'mount_device_changed')
+    return tuple(sum(max(0, v[i] - free[dev][i]) for dev, v in initial.items()) for i in range(2))
+
+
+def minima(free):
+    return min(v[0] for v in free.values()), min(v[1] for v in free.values())
+
+
 def limits(config, free, growth, baseline):
-    low = min(size for size, _ in free.values())
-    inodes = min(count for _, count in free.values())
+    low, inodes = minima(free)
     check(growth < 42 * GIB and low >= 10 * GIB, 'stop_threshold')
-    if config.get('support'):
-        check(inodes >= FLOOR_INODES, 'inode_floor')
-    if baseline is not None:
-        _, u_bytes, u_inodes = baseline
-        check(u_bytes - low < 6 * GIB and u_inodes - inodes < 225_000
-              and low > 12 * GIB and inodes > 225_000, 'u_stop_threshold')
+    if not config.get('support'):
+        return
+    check(inodes >= FLOOR_INODES, 'inode_floor')
+    loss, nodes = growth_from(config['initial'] if baseline is None else baseline[1], free)
+    if baseline is None:
+        check(loss < 18 * GIB and nodes < 375_000, 's_stop_threshold')
+    else:
+        check(loss < 6 * GIB and nodes < 225_000 and low > 12 * GIB + BACKGROUND[0] and
+              inodes > 225_000 + BACKGROUND[1], 'u_stop_threshold')
+
+
+def read_observation(config, settled=False):
+    if not config.get('support'):
+        return {str(dev): v for dev, v in read_free(config['paths']).items()}, None
+    for path, dev in config['paths'].items():
+        check(device(os.stat(path)) == dev, 'su_anchor_device')
+    free, ram, _ = read_layout(config['block_size'], config['layout'], settled)
+    check(ram['memory'][1] == config['swap_total'], 'swap_layout_changed')
+    return free, ram
 
 
 def sample(config, phase, slug, enforce=True):
-    free = read_free(config['paths'])
     now = time.monotonic_ns()
+    u_entry = (phase, slug) == ('before', U_STEPS[0])
+    free, memory = read_observation(config, u_entry or (phase, slug) == ('after', 'u-cleanup'))
+    growth, _ = growth_from(config['initial'], free)
     u_file = Path(config['u_baseline'])
-    if (phase, slug) == ('before', U_STEPS[0]):
-        size, count = next(iter(free.values()))
+    if u_entry:
+        size, count = minima(free)
         check(size >= 18 * GIB + BACKGROUND[0] and count >= 450_000 + BACKGROUND[1], 'u_entry_floor')
+        limits(config, free, growth, None)
         pending = u_file.with_suffix('.tmp')
-        pending.write_text(json.dumps([now, size, count]))
+        pending.write_text(json.dumps([now, free]))
         pending.replace(u_file)
     baseline = json.loads(u_file.read_text()) if u_file.is_file() else None
-    # Ignore a baseline published after this sample's read.
+    # A tick that started before the U marker must still honor the S budget.
     if baseline and now < baseline[0]:
         baseline = None
-    growth = sum(max(0, initial[0] - free[int(dev)][0]) for dev, initial in config['initial'].items())
-    low = min(size for size, _ in free.values())
-    row = [now, phase, slug, growth, low, *free.values()]
+    row = [now, phase, slug, growth, minima(free)[0], *(free[dev] for dev in config['initial'])]
+    if memory is not None:
+        row.append(memory)
     with open(config['samples'], 'a', encoding='ascii') as out:
         out.write(json.dumps(row) + '\n')
     if enforce:
@@ -100,11 +361,13 @@ def summarize(config, rows):
           'sampling_gap')
     check([(edge, slug) for _, edge, slug, *_ in rows if edge != 'tick'] == markers(config), 'incomplete_checkpoints')
     su = bool(config.get('support'))
-    u_start = None
+    u_base = None
+    nfs = len(config['initial'])
     for t, edge, slug, growth, _, *values in rows:
+        free = dict(zip(config['initial'], values[:nfs], strict=True))
+        limits(config, free, growth, u_base)
         if (edge, slug) == ('before', U_STEPS[0]):
-            u_start, u_base, u_count = t, *values[0]
-        limits(config, dict(enumerate(values)), growth, (u_start, u_base, u_count) if u_start is not None else None)
+            u_base = (t, free)
     s_end = next(t for t, edge, slug, *_ in rows if (edge, slug) == ('after', 'untar-target'))
     s_rows = [row for row in rows if not su or row[0] <= s_end]
     result = [f'pilot: sampled_only steps={len(STEPS)} ticks={len(ticks)} peak_growth_bytes={max(r[3] for r in s_rows)} min_free_bytes={min(r[4] for r in s_rows)}']
@@ -113,16 +376,27 @@ def summarize(config, rows):
         fewest = min(inodes, *(r[5+i][1] for r in s_rows))
         result.append(f'fs={i} initial_bytes={base} min_bytes={low} growth_bytes={base-low} initial_inodes={inodes} min_inodes={fewest}')
     if su:
-        u_rows = [row[5] for row in rows if row[0] >= u_start]
-        low, fewest = min(v[0] for v in u_rows), min(v[1] for v in u_rows)
-        result.append(f'U sampled_only pulls=5 initial_bytes={u_base} min_bytes={low} growth_bytes={u_base-low} '
-                      f'initial_inodes={u_count} min_inodes={fewest} growth_inodes={u_count-fewest} cleanup=verified')
+        u_rows = [row[5:5+nfs] for row in rows if row[0] >= u_base[0]]
+        u_growth = [growth_from(u_base[1], dict(zip(config['initial'], values, strict=True))) for values in u_rows]
+        result.append(f'U sampled_only pulls=5 peak_positive_bytes={max(v[0] for v in u_growth)} '
+                      f'peak_positive_inodes={max(v[1] for v in u_growth)} cleanup=verified')
+        for i, (dev, (base, count)) in enumerate(u_base[1].items()):
+            low, fewest = min(v[i][0] for v in u_rows), min(v[i][1] for v in u_rows)
+            result.append(f'U fs={i} dev={dev} initial_bytes={base} min_bytes={low} initial_inodes={count} min_inodes={fewest}')
+        ram = [row[-1] for row in rows]
+        for i, (dev, (cap, inodes)) in enumerate(config['layout']['tmp_limits'].items()):
+            result.append(f'tmpfs={i} dev={dev} capacity_bytes={cap} capacity_inodes={inodes} '
+                          f'max_used_bytes={max(m["tmpfs"][dev][2] for m in ram)} '
+                          f'max_used_inodes={max(m["tmpfs"][dev][3] for m in ram)}')
+        result.append(f'ram min_available_bytes={min(m["memory"][0] for m in ram)} '
+                      f'swap capacity_bytes={ram[0]["memory"][1]} '
+                      f'max_used_bytes={max(m["memory"][1] - m["memory"][2] for m in ram)}')
     start = None
     for i, (_, edge, slug, *_) in enumerate(rows):
         if edge == 'before':
             start = i
         elif edge == 'after':
-            for fs, (base, count) in enumerate(rows[start][5:]):
+            for fs, (base, count) in enumerate(rows[start][5:5+nfs]):
                 values = [r[5+fs] for r in rows[start:i+1]]
                 result.append(f'phase={slug} fs={fs} growth_bytes={base-min(v[0] for v in values)} growth_inodes={count-min(v[1] for v in values)}')
     return '\n'.join(result) + '\n'
@@ -147,9 +421,9 @@ def support_pins():
     return pins
 
 
-def runner_layout(pins, paths):
+def runner_layout(pins):
     version = docker('version', '--format', '{{.Server.Version}}')
-    buildx = re.fullmatch(r'github\.com/docker/buildx\s+v?([0-9]+\.[0-9]+\.[0-9]+)(?:\s+[0-9a-f]{7,40}(?:-dirty)?)?',
+    buildx = re.fullmatch(r'github\.com/docker/buildx[ \t]+v?([0-9]+\.[0-9]+\.[0-9]+)(?:[ \t]+[0-9a-f]{7,40})?',
                          docker('buildx', 'version'))
     builder = docker('buildx', 'inspect', 'default')
     lines = [line.strip() for line in builder.splitlines() if line.strip()]
@@ -160,20 +434,11 @@ def runner_layout(pins, paths):
     driver, arch = docker('info', '--format', '{{.Driver}} {{.Architecture}}').split()
     check(driver == pins['storage'] and arch == 'x86_64' and ENV.get('ImageOS') == pins['runner_os']
           and pins['platform'] == 'linux/amd64', 'su_storage_platform')
-    mounts = set()
-    roles = ('workspace', 'runnerTemp', 'tmp', 'docker', 'containerd', 'dockerSpool')
-    for path in paths:
-        fs = os.statvfs(path)
-        mount = subprocess.check_output(['findmnt', '--target', path, '--noheadings', '--output', 'FSTYPE,MAJ:MIN'],
-                                        text=True, stderr=subprocess.DEVNULL, timeout=10).split()
-        check(len(mount) == 2 and mount[0] == pins['filesystem'] and re.fullmatch(r'\d+:\d+', mount[1])
-              and fs.f_bsize == fs.f_frsize == pins['block_bytes'], 'su_filesystem_block')
-        mounts.add(mount[1])
-    check(len(paths) == len(roles) and len(set(paths.values())) == len(mounts) == 1, 'su_fs_layout')
+    check(pins['filesystem'] == 'ext4' and pins['block_bytes'] == 4096, 'su_filesystem_pin')
     check(re.fullmatch(r'[0-9.]+', ENV.get('ImageVersion', '')) is not None, 'su_runner_version')
     return (f'S+U runner={ENV["ImageVersion"]} engine={version} buildx={buildx[1]} builder={pins["builder"]} '
             f'platform={pins["platform"]} storage={driver} fs={pins["filesystem"]} block={pins["block_bytes"]} '
-            f'fs_id=0 roles={",".join(roles)}\n')
+            'layout=observed_mountinfo spool_path=unverified\n')
 
 
 def support():
@@ -228,37 +493,48 @@ def run(args):
     paths = {}
     for path in (ENV['GITHUB_WORKSPACE'], ENV['RUNNER_TEMP'], '/tmp', root, '/var/lib/containerd'):
         check(os.path.isabs(path) and os.path.isdir(path), 'required filesystem unavailable')
-        paths[path] = os.stat(path).st_dev
+        s = os.stat(path)
+        paths[path] = device(s) if su else s.st_dev
+    config = dict(paths=paths, support=su)
     if su:
-        spool = Path(root) / 'tmp'
-        check(spool.is_dir() and spool.resolve(strict=True) == spool, 'su_docker_spool')
-        paths[str(spool)] = spool.stat().st_dev
-    initial = read_free(paths)
-    check(min(size for size, _ in initial.values()) >= 58 * GIB, 'need 58 GiB on each distinct filesystem')
-    if su:
-        print(runner_layout(support_pins(), paths), end='', flush=True)
-        initial = read_free(paths)
-        check(min(size for size, _ in initial.values()) >= max(58 * GIB, 36 * GIB + BACKGROUND[0]) and
-              min(count for _, count in initial.values()) >= 825_000 + BACKGROUND[1], 'su_entry_floor')
+        pins = support_pins()
+        print(runner_layout(pins), end='', flush=True)
+        initial, ram, layout = read_layout(pins['block_bytes'])
+        check(all(dev in initial or (p == '/tmp' and dev in layout['tmp_limits'])
+                  for p, dev in paths.items()), 'su_anchor_device')
+        config.update(block_size=pins['block_bytes'], layout=layout, swap_total=ram['memory'][1])
+        low, inodes = minima(initial)
+        check(low >= max(58 * GIB, 36 * GIB + BACKGROUND[0]) and
+              inodes >= 825_000 + BACKGROUND[1], 'su_entry_floor')
+        print(f'layout ext4_devices={len(initial)} tmpfs_devices={len(layout["tmp_limits"])} '
+              f'mountinfo_views={2 + len(layout["identity"]["tasks"])}', flush=True)
+    else:
+        initial = {str(dev): v for dev, v in read_free(paths).items()}
+        check(min(size for size, _ in initial.values()) >= 58 * GIB, 'need 58 GiB on each distinct filesystem')
+    config.update(initial=initial)
     with tempfile.TemporaryDirectory(prefix='qc-pilot-', dir=ENV['RUNNER_TEMP']) as child:
-        report, last, config, baseline = measure(Path(args[0]), Path(child).resolve(), paths, initial, su)
-    final = read_free(paths)
+        report, last, baseline = measure(Path(args[0]), Path(child).resolve(), config)
+    final, memory = read_observation(config, settled=True)
     if su:
         check(time.monotonic_ns() - last <= MAX_GAP_NS, 'su_cleanup_sample_gap')
-        growth = sum(max(0, b - final[dev][0]) for dev, (b, _) in initial.items())
-        limits(config, final, growth, baseline)
-        free_bytes, free_inodes = next(iter(final.values()))
-        print(f'cleanup fs=0 free_bytes={free_bytes} free_inodes={free_inodes}')
+        limits(config, final, growth_from(initial, final)[0], baseline)
+        for i, (dev, (free_bytes, free_inodes)) in enumerate(final.items()):
+            print(f'cleanup fs={i} dev={dev} free_bytes={free_bytes} free_inodes={free_inodes}')
+        for i, (dev, (_, _, used, inodes)) in enumerate(memory['tmpfs'].items()):
+            print(f'cleanup tmpfs={i} dev={dev} used_bytes={used} used_inodes={inodes}')
+        available, capacity, remaining = memory['memory']
+        print(f'cleanup ram_available_bytes={available} swap_used_bytes={capacity - remaining}')
     print(report, end='')
 
 
-def measure(stage, scratch, paths, initial, su):
+def measure(stage, scratch, config):
+    su = config['support']
     for name in ('inputs', 'out', 'tmp'):
         (scratch / name).mkdir()
     progress = scratch / 'progress'
     progress.write_text('0')
-    config = dict(paths=paths, initial=initial, samples=str(scratch / 'out' / 'disk.jsonl'), progress=str(progress),
-                  support=su, u_baseline=str(scratch / 'u-baseline.json'))
+    config.update(samples=str(scratch / 'out' / 'disk.jsonl'), progress=str(progress),
+                  u_baseline=str(scratch / 'u-baseline.json'))
     settings = scratch / 'guard.json'
     settings.write_text(json.dumps(config))
     child = dict(ENV, QC_SCRATCH=str(scratch), QC_INPUTS=str(scratch / 'inputs'), QC_OUT=str(scratch / 'out'),
@@ -305,8 +581,8 @@ def measure(stage, scratch, paths, initial, su):
                 try:
                     sample(config, 'tick', 'stopping', enforce=False)
                     rows = [json.loads(line) for line in Path(config['samples']).read_text().splitlines()]
-                    low = min(row[5][0] for row in rows if row[2] == 'stopping')
-                    inodes = min(row[5][1] for row in rows if row[2] == 'stopping')
+                    tail = [v for row in rows if row[2] == 'stopping' for v in row[5:5+len(config['initial'])]]
+                    low, inodes = min(v[0] for v in tail), min(v[1] for v in tail)
                     print(f'cancellation_tail sampled_only min_free_bytes={low} min_free_inodes={inodes} daemon_stop=unconfirmed')
                 except (OSError, ValueError, SystemExit):
                     print('cancellation_tail unavailable')
@@ -326,7 +602,7 @@ def measure(stage, scratch, paths, initial, su):
     report = summarize(config, rows)
     baseline = json.loads(Path(config['u_baseline']).read_text()) if su else None
     logs = ('runner.txt', 'derivatives.tsv', 'support.tsv') if su else ('runner.txt', 'derivatives.tsv')
-    return report + ''.join((scratch / 'out' / name).read_text() for name in logs), last, config, baseline
+    return report + ''.join((scratch / 'out' / name).read_text() for name in logs), last, baseline
 
 
 if __name__ == '__main__':
