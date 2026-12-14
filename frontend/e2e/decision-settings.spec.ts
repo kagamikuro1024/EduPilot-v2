@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { acquireFakeApi, releaseFakeApi } from "./support/fake-api-lock";
 import { DEC, decision, decisionCourse, decisionGate, decisionProvider, err, getLog, openLlm, provider } from "./support/llm-fixtures";
 
@@ -16,6 +16,10 @@ const open = (page: Page, over: Record<string, unknown[]> = {}) =>
 const rows = (page: Page) => page.locator("[data-part=decision-gate]");
 const puts = (page: Page, path: string) => getLog(page, path).then((l) => l.filter((x) => x.method === "PUT"));
 const THREADS = `${P}/decision/gates/THREADS_PRECHECK`;
+const gateCommand = async (row: Locator, name: string) => {
+  await row.getByRole("button", { name: /Thêm hành động cho/ }).click();
+  await row.page().getByRole("menuitem", { name, exact: true }).click();
+};
 
 test("vị trí và hàng: một khối sau Chuỗi dự phòng; provider «Quyết định» · Giả; ba cổng theo thứ tự bảng; không câu mô tả", async ({ page }) => {
   await open(page);
@@ -29,7 +33,7 @@ test("vị trí và hàng: một khối sau Chuỗi dự phòng; provider «Quy�
   await expect(rows(page).locator("[data-part=decision-gate-state]")).toHaveText(["Tắt", "Tắt", "Tắt"]);
   // nhà «Quyết định» không lẫn vào danh sách nhà cung cấp
   await expect(page.locator("[data-part=provider-row]")).toHaveCount(1);
-  expect(await block.getByRole("button", { name: "Test kết nối" }).count()).toBe(1);
+  expect(await block.getByRole("button", { name: "Kiểm tra kết nối" }).count()).toBe(1);
   expect(await block.locator("p").evaluateAll((ps) => ps.filter((p) => /^(Cổng|Bật|Tắt)\b.{40,}/.test(p.textContent ?? "")).length)).toBe(0);
 });
 
@@ -76,7 +80,7 @@ test("cài đặt nâng cao: ngưỡng / thời hạn có placeholder khoảng; 
     ],
   });
   const row = rows(page).first();
-  await row.getByRole("button", { name: "Cài đặt nâng cao" }).click();
+  await gateCommand(row, "Cài đặt nâng cao");
   const th = row.getByLabel("Ngưỡng ε");
   await expect(th).toHaveAttribute("placeholder", "0,01–0,20");
   await expect(row.getByLabel("Thời hạn (ms)")).toHaveAttribute("placeholder", "200–5000");
@@ -94,7 +98,7 @@ test("theo lớp: công tắc khoá khi cổng tắt; bật cổng thì bật đ
   const COURSES = `${P}/decision/courses`;
   await open(page, { [`GET ${COURSES}`]: [{ body: { items: [decisionCourse(1), decisionCourse(2, { enabled: true, version: 3 })], next_cursor: null } }] });
   const row = rows(page).first();
-  await row.getByRole("button", { name: "Theo lớp" }).click();
+  await gateCommand(row, "Theo lớp");
   const table = row.locator("[data-part=decision-courses]");
   await expect(table.getByRole("switch")).toHaveCount(2);
   await expect(table.getByRole("switch").first()).toBeDisabled();
@@ -107,7 +111,7 @@ test("theo lớp: công tắc khoá khi cổng tắt; bật cổng thì bật đ
   });
   const r2 = rows(page).first();
   await expect(r2.locator("[data-part=decision-gate-state]")).toContainText("Bật ở 1 lớp");
-  await r2.getByRole("button", { name: "Theo lớp" }).click();
+  await gateCommand(r2, "Theo lớp");
   const t2 = r2.locator("[data-part=decision-courses]");
   await expect(t2.getByRole("switch").first()).toBeEnabled();
   await t2.getByRole("switch").first().click();

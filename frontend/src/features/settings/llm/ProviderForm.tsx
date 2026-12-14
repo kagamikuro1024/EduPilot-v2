@@ -125,11 +125,11 @@ export function ProviderForm({ mode, provider, initialType = "openai", onClose }
       <h3 className="ep-item-title">{title}</h3>
       {mode !== "key" && (
         <>
-          {mode === "add" && (
+          {mode === "add" && initialType !== "decision" && (
             <Field label="Loại nhà cung cấp">
               {(id) => (
                 <Select id={id} value={type} onChange={(e) => changeType(e.target.value)}>
-                  {TYPES.map((t) => (
+                  {TYPES.filter((t) => t !== "decision").map((t) => (
                     <option key={t} value={t}>
                       {TYPE_LABEL[t]}
                     </option>
@@ -142,7 +142,7 @@ export function ProviderForm({ mode, provider, initialType = "openai", onClose }
             {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("name"))} value={name} onChange={(e) => setName(e.target.value)} maxLength={80} />}
           </Field>
           {needsUrl && (
-            <Field label="Địa chỉ máy chủ" required helper="Địa chỉ gốc của máy chủ tương thích OpenAI." error={fe("base_url")}>
+            <Field label="Địa chỉ máy chủ" required error={fe("base_url")}>
               {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("base_url"))} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} placeholder="https://llm.truong.edu.vn/v1" spellCheck={false} />}
             </Field>
           )}
@@ -161,7 +161,7 @@ export function ProviderForm({ mode, provider, initialType = "openai", onClose }
       <Field
         label="Khoá API"
         required={mode !== "edit" && !noKey}
-        helper={mode === "add" ? "Khoá chỉ ghi được: lưu xong sẽ không đọc lại được." : "Để trống để giữ khoá hiện tại"}
+        helper={mode !== "add" ? "Để trống để giữ khoá hiện tại" : undefined}
         error={fe("api_key") ?? authMsg}
       >
         {(id, d) => (
@@ -176,13 +176,13 @@ export function ProviderForm({ mode, provider, initialType = "openai", onClose }
           </Button>
           <div id="provider-advanced" hidden={!advanced} className={s.advanced}>
             {!needsUrl && (
-              <Field label="Địa chỉ máy chủ (tuỳ chọn)" helper="Chỉ điền khi đi qua một cổng trung gian." error={fe("base_url")}>
+              <Field label="Địa chỉ máy chủ (tuỳ chọn)" error={fe("base_url")}>
                 {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("base_url"))} value={baseUrl} onChange={(e) => setBaseUrl(e.target.value)} spellCheck={false} />}
               </Field>
             )}
             <div className={s.pair}>
-              <Field label="Giới hạn lượt gọi mỗi phút" helper="Để trống = mặc định của máy chủ" error={fe("rpm_limit")}>
-                {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("rpm_limit"))} inputMode="numeric" value={rpm} onChange={(e) => setRpm(e.target.value)} />}
+              <Field label="Giới hạn lượt gọi mỗi phút" error={fe("rpm_limit")}>
+                {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("rpm_limit"))} inputMode="numeric" value={rpm} onChange={(e) => setRpm(e.target.value)} placeholder="Mặc định máy chủ" />}
               </Field>
               <Field label="Giới hạn token mỗi phút" error={fe("tpm_limit")}>
                 {(id, d) => <Input id={id} aria-describedby={d} invalid={Boolean(fe("tpm_limit"))} inputMode="numeric" value={tpm} onChange={(e) => setTpm(e.target.value)} />}

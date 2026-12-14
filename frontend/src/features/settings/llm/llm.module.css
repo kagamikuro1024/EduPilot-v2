@@ -13,6 +13,8 @@
 .status { display: grid; gap: var(--ep-space-1); align-content: start; }
 .status p { margin: 0; }
 .action { display: flex; align-items: center; gap: var(--ep-space-3); flex-wrap: wrap; }
+.gate + .gate { border-top: 1px solid var(--ep-rule); }
+.gate [data-part="decision-gate-state"] { text-align: end; }
 
 .sub { font-size: var(--ep-text-meta); color: var(--ep-ink-3); line-height: 1.45; margin: 0; }
 .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: var(--ep-text-meta); color: var(--ep-ink-2); margin: 0; }
@@ -32,8 +34,13 @@
 
 .embedRow { display: flex; align-items: end; justify-content: space-between; gap: var(--ep-space-6); flex-wrap: wrap; }
 
-.meter { height: 1px; background: var(--ep-rule); position: relative; }
-.meter span { position: absolute; inset: 0 auto 0 0; height: 1px; background: var(--ep-ink); }
+.budgetLine { display: flex; align-items: center; gap: var(--ep-space-3); }
+.budgetLine > dl { flex: 1; min-width: 0; }
+.budgetLine > button { flex-shrink: 0; }
+.meter { height: 1px; background: var(--ep-rule); }
+.meter > span { display: block; height: 100%; background: var(--ep-ink); }
+.meter[data-tone="amber"] > span { background: var(--ep-amber); }
+.meter[data-tone="red"] > span { background: var(--ep-red); } /* ui-allow: hạn mức đạt 100 %, S14-6 */
 
 @media (max-width: 719px) {
   .providerGrid { grid-template-columns: minmax(0, 1fr); gap: var(--ep-space-3); }

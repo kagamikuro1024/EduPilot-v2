@@ -24,7 +24,6 @@ export function LlmSettings() {
   const canEdit = role === "admin";
   const providers = useProviders();
   const routes = useRoutes();
-  const [adding, setAdding] = useState(0); // tăng để mở form thêm từ bảng rỗng của phần 2
 
   const notConfigured = [providers.error, routes.error].some((e) => e instanceof ApiError && e.code === "LLM_NOT_CONFIGURED");
   const failed = !notConfigured && (providers.isError ? providers : routes.isError ? routes : null);
@@ -52,11 +51,11 @@ export function LlmSettings() {
       ) : (
         <>
           <Section part="settings-section" title="Kết nối nhà cung cấp">
-            <ProviderSection key={adding} initialAdd={adding > 0} providers={(providers.data?.items ?? []).filter((p) => p.type !== "decision")} canEdit={canEdit} envFallback={providers.data?.env_fallback ?? { active: true, providers: [] }} />
+            <ProviderSection providers={(providers.data?.items ?? []).filter((p) => p.type !== "decision")} canEdit={canEdit} envFallback={providers.data?.env_fallback ?? { active: true, providers: [] }} />
           </Section>
           {stage >= 2 && (
             <Section part="settings-section" title="Mô hình theo tác vụ">
-              <RouteTableSection routes={routes.data?.items ?? []} providers={providers.data?.items ?? []} canEdit={canEdit} onAddProvider={() => setAdding((n) => n + 1)} />
+              <RouteTableSection routes={routes.data?.items ?? []} providers={providers.data?.items ?? []} canEdit={canEdit} />
             </Section>
           )}
           {stage >= 3 && (
