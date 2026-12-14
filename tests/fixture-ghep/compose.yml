@@ -1,0 +1,109 @@
+x-backend: &backend
+  APP_ENV: test
+  DATABASE_URL: postgres://edupilot_app:${QC_APP_PASS:?}@postgres:5432/qc?sslmode=disable
+  REDIS_URL: redis://redis:6379/0
+  APP_PUBLIC_URL: https://localhost
+  APP_ENCRYPTION_KEY: ${QC_APP_KEY:?}
+  ATTENDANCE_TOKEN_KEY: ${QC_ATT_KEY:?}
+  LLM_PROVIDER: fake
+  LLM_DECISION_ALLOW_REAL: "false"
+  LLM_DEMO_FILE: /fixture/demo.json
+  SMTP_HOST: mailpit
+  SMTP_PORT: "1025"
+  SMTP_TLS: none
+  TEAMS_ENABLED: "false"
+  JUDGE_CONSUMER: "false"
+  BCRYPT_COST: "4"
+  AUTH_LOGIN_IP_PER_MIN: "120"
+  BLOB_ENDPOINT: minio:9000
+  BLOB_BUCKET: qc-fixture
+  BLOB_ACCESS_KEY: ${QC_BLOB_ID:?}
+  BLOB_SECRET_KEY: ${QC_BLOB_KEY:?}
+
+networks:
+  default:
+    internal: true
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg18
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${QC_DB_PASS:?}
+      POSTGRES_DB: qc
+      QC_LOGIN_PW: ${QC_LOGIN_PW:?}
+    healthcheck:
+      test: [CMD, pg_isready, -U, postgres, -d, qc]
+      interval: 2s
+      timeout: 3s
+      retries: 25
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: [CMD, redis-cli, ping]
+      interval: 2s
+      timeout: 2s
+      retries: 20
+  mailpit:
+    image: axllent/mailpit:v1.27
+  minio:
+    image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
+    command: [server, /data, --console-address, ":9001"]
+    environment:
+      MINIO_ROOT_USER: ${QC_BLOB_ID:?}
+      MINIO_ROOT_PASSWORD: ${QC_BLOB_KEY:?}
+    healthcheck:
+      test: [CMD, curl, -fsS, "http://127.0.0.1:9000/minio/health/live"]
+      interval: 2s
+      timeout: 4s
+      retries: 25
+  gateway:
+    build:
+      context: ${QC_ROOT:?}/gateway/backend-go
+      target: gateway
+      labels: { org.opencontainers.image.revision: "${GATEWAY_SHA:?}" }
+    environment:
+      <<: *backend
+      JWT_SECRET_KEY: ${QC_JWT_KEY:?}
+    volumes:
+      - ${QC_GENERATED:?}/demo.json:/fixture/demo.json:ro
+  worker:
+    build:
+      context: ${QC_ROOT:?}/worker/backend-go
+      target: worker
+      labels: { org.opencontainers.image.revision: "${WORKER_SHA:?}" }
+    environment: *backend
+    volumes:
+      - ${QC_GENERATED:?}/demo.json:/fixture/demo.json:ro
+    healthcheck:
+      test: [CMD, /worker, -healthcheck]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  fe:
+    build:
+      context: ${QC_ROOT:?}/fe
+      dockerfile: frontend/Dockerfile
+      labels: { org.opencontainers.image.revision: "${FE_SHA:?}" }
+  caddy:
+    image: caddy:2.11-alpine
+    volumes:
+      - ${QC_FIXTURE:?}/Caddyfile:/etc/caddy/Caddyfile:ro
+    healthcheck:
+      test: [CMD, wget, -q, --no-check-certificate, -O, /dev/null, "https://localhost/api/v1/readyz"]
+      interval: 2s
+      timeout: 4s
+      retries: 30
+  browser:
+    build:
+      context: ${QC_ROOT:?}/fe
+      dockerfile: ${QC_FIXTURE:?}/Browser.Dockerfile
+    network_mode: service:caddy
+    environment:
+      CI: "true"
+      QC_LOGIN_PW: ${QC_LOGIN_PW:?}
+    volumes:
+      - ${QC_FIXTURE:?}:/app/frontend/fixture:ro
+    ipc: private
+    shm_size: 1gb
+    command: ["./node_modules/.bin/playwright", test, -c, fixture/playwright.config.ts]

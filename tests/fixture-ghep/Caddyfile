@@ -1,0 +1,16 @@
+{
+  admin off
+  auto_https disable_redirects
+}
+
+https://localhost {
+  tls internal
+  handle /api/v1/* {
+    reverse_proxy gateway:8080 {
+      flush_interval -1
+    }
+  }
+  handle {
+    reverse_proxy fe:3000
+  }
+}
