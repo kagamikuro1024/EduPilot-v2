@@ -95,7 +95,7 @@ flowchart LR
 | Tình huống | Hệ thống phản ứng | Người dùng thấy |
 | --- | --- | --- |
 | Hai người cùng điểm danh, đổi cùng một sinh viên | `409 VERSION_CONFLICT` + `details.conflicts`; không ghi gì | "Thầy Nam vừa đổi 2 dòng. Giữ của tôi / Lấy của thầy Nam" |
-| Mất mạng khi điểm danh | (AC13) dùng lại `shared/lib/saveQueue.ts` (US-PE-05: ghi ngay vào kho, debounce 2 s, gửi lại khi có mạng / tab hiện lại, backoff 1→15 s, dừng khi `409`), **khoá theo người dùng** `ep:draft:<userId>:attendance:<course>:<session>`; (AC13b nếu cắt) khoá lưu + báo rõ | dải "Chưa có mạng · 3 thay đổi chờ lưu" |
+| Mất mạng khi điểm danh | (AC13) dùng lại `shared/lib/saveQueue.ts` (US-PE-05: ghi ngay vào kho, debounce 2 s, gửi lại khi có mạng / tab hiện lại, backoff 1→15 s, dừng khi `409`), **khoá theo người dùng** `ep:draft:<userId>:attendance:v2:<course>:<session>` theo P-11-345; khóa cũ chỉ đối soát thủ công. (AC13b nếu cắt) khoá lưu + báo rõ | dải "Chưa có mạng · 3 thay đổi chờ lưu" |
 | `PUT` 5xx | hoàn lại hiển thị bằng nút `Thử lại`; thay đổi giữ ở máy | "Chưa lưu được. Thử lại" |
 | Sinh viên không `ACTIVE` trong thân | `422 STUDENT_NOT_IN_COURSE` | thông báo ở dòng |
 | Xoá buổi đã có điểm danh | `409 SESSION_HAS_ATTENDANCE` | "Buổi này đã có điểm danh, chỉ sửa được giờ" |
@@ -318,7 +318,7 @@ Mọi handler idempotent; lỗi → thử lại 1 s / 5 s / 30 s rồi dead-lett
 | FR-17 | Bộ chọn buổi, trạng thái rỗng | P5-02-AC10 |
 | FR-18 | `+ phát biểu` idempotent theo `client_event_id`, hoàn tác | P5-02-AC11 |
 | FR-19 | 30 sinh viên ≤ 60 s, một lời gọi ghi | P5-02-AC12 |
-| FR-20 | Hàng đợi ghi (`SaveQueue` dùng lại, khoá có `userId`, xoá khi đăng xuất, hỏi trước khi đăng xuất nếu còn thay đổi chờ; chỉ gửi hàng đã chạm; `409` là `fatal` → luồng xung đột AC3) / phương án cắt không mất dữ liệu | P5-02-AC13, AC13b |
+| FR-20 | Hàng đợi ghi (`SaveQueue` dùng lại, khoá theo người/lớp/buổi; một tab ghi theo P-11-345, hỏi trước nếu còn thay đổi chờ; xác nhận đăng xuất dọn cả legacy và v2 của đúng người; chỉ gửi hàng đã chạm; `409` là `fatal` → luồng xung đột AC3) / phương án cắt không mất dữ liệu | P5-02-AC13, AC13b |
 | FR-21 | Nối dây thật `get_my_attendance`, `get_my_participation` | P5-02-AC14 |
 | FR-22 | RBAC CRM; trạng thái tải / rỗng / lỗi; thay mock `/attendance` | P5-02-AC15, AC16 |
 | FR-23 | `00015`: `study_time_daily`, `insight_reports`, hai `ALTER` (`user_settings.track_study_time`, `courses.allow_study_time_opt_out`) | P5-03-AC1 |
