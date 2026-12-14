@@ -74,7 +74,10 @@ export function CommandPalette({ open, tick = 0, onClose, items, initialQuery = 
               e.preventDefault();
               setActive((a) => Math.max(0, a - 1));
             }
-            if (e.key === "Enter") go(results[active]);
+            if (e.key === "Enter") {
+              e.preventDefault(); // dialog đóng và trả focus; Enter không được kích nút mở lại.
+              go(results[active]);
+            }
           }}
         />
       </div>
