@@ -30,10 +30,16 @@ test("@real ASG-1 SV: nhóm, liên kết theo ID, CTA toàn trang, khớp DB, na
     where c.class_code = '761987' and a.published_at is not null
     order by date_trunc('milliseconds', a.due_at), a.created_at desc, a.id desc
   `);
+  const detail = 'a[href^="/assignments/"]:not([data-variant="primary"])';
+  const hrefOf = (id: string, courseId: string) => `/assignments/${id}?course=${courseId}`;
+  const rowFor = (href: string) => rows.filter({ has: page.locator(`${detail}[href="${href}"]`) });
   await expect.soft(rows, "số hàng khớp bài tập đã công bố của lớp").toHaveCount(db.length);
   for (const [id, courseId, title] of db) {
-    await expect.soft(rows.getByRole("link", { name: title, exact: true }), `liên kết bài ${id}`)
-      .toHaveAttribute("href", `/assignments/${id}?course=${courseId}`);
+    const row = rowFor(hrefOf(id, courseId));
+    await expect.soft(row, `đúng một hàng cho bài ${id}`).toHaveCount(1);
+    const link = row.locator(detail);
+    await expect.soft(link, `đúng một liên kết chi tiết cho bài ${id}`).toHaveCount(1);
+    await expect.soft(link, `tên bài ${id}`).toHaveAccessibleName(title);
   }
   const first = db.find(([, , , eligible]) => eligible === "t");
   const submit = main.getByRole("link", { name: "Nộp bài", exact: true });
@@ -41,10 +47,10 @@ test("@real ASG-1 SV: nhóm, liên kết theo ID, CTA toàn trang, khớp DB, na
     .or(submit).or(main.getByRole("button", { name: "Nộp bài", exact: true }));
   await expect(primary, "toàn trang chỉ có CTA của bài hợp lệ gần hạn nhất").toHaveCount(first ? 1 : 0);
   if (first) {
-    const [id, courseId, title] = first;
-    const row = rows.filter({ has: page.getByRole("link", { name: title, exact: true }) });
-    const cta = row.getByRole("link", { name: "Nộp bài", exact: true });
-    await expect.soft(cta).toHaveAttribute("href", `/assignments/${id}?course=${courseId}`);
+    const [id, courseId] = first;
+    const href = hrefOf(id, courseId);
+    const cta = rowFor(href).getByRole("link", { name: "Nộp bài", exact: true });
+    await expect.soft(cta).toHaveAttribute("href", href);
     await expect.soft(cta).toHaveAttribute("data-variant", "primary");
   }
 });
