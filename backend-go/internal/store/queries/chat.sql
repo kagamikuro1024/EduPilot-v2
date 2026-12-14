@@ -100,13 +100,18 @@ where id = sqlc.arg(id) and user_id = sqlc.arg(user_id) and role = 'ASSISTANT' a
 -- personal: lượt về điểm, chuyên cần, điểm cộng của người hỏi (cả câu hỏi lẫn câu trả lời) — chỉ dùng để nhận ra câu nối tiếp, không bao giờ đưa vào lời nhắc.
 select m.role, m.content, m.created_at,
   (coalesce(m.intent, reply.intent, '') in ('PERSONAL_GRADE', 'PERSONAL_ATTENDANCE', 'PERSONAL_PARTICIPATION', 'WHAT_IF_GRADE', 'PERSONAL_EXAM_SCORE', 'PERSONAL_ASSIGNMENT'))::bool as personal,
-  (coalesce(m.intent, reply.intent, '') = 'OTHER_PERSON')::bool as other_person
+  (coalesce(m.intent, reply.intent, '') = 'OTHER_PERSON')::bool as other_person,
+  (coalesce(m.intent = 'CRISIS', false) or coalesce(reply.intent = 'CRISIS', false))::bool as crisis,
+  (m.role = 'ASSISTANT' and m.intent is null and original.id is null)::bool as unlinked_assistant,
+  coalesce(original.content, '')::text as unlabeled_source
 from chat_messages m
 left join lateral (
   select a.intent from chat_messages a
   where a.session_id = m.session_id and a.reply_to = m.id and a.role = 'ASSISTANT'
   order by a.created_at desc, a.id desc limit 1
 ) reply on m.role = 'USER'
+left join chat_messages original on m.role = 'ASSISTANT' and m.intent is null
+  and original.id = m.reply_to and original.session_id = m.session_id and original.role = 'USER'
 where m.session_id = sqlc.arg(session_id) and m.stream_status = 'DONE' and (m.created_at, m.id) < (sqlc.arg(before_at)::timestamptz, sqlc.arg(before_id)::uuid)
   and (m.intent is null or m.intent not in ('STAFF_ANSWER', 'ESCALATION_FOLLOWUP', 'COURSE_INFO', 'MY_PROFILE')) -- hai loại cuối chứa tên giảng viên / thông tin cá nhân: không đưa vào lời nhắc của lượt sau
 order by m.created_at desc, m.id desc
