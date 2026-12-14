@@ -31,11 +31,15 @@ export const row = (page: Page, n: 3 | 4) =>
   page.locator(`:is([data-part=student-row], [data-part=att-row])[data-student-id="${userId(n)}"]:visible`);
 export const dock = (page: Page) => page.locator('[data-part=att-save-bar]');
 
-export async function openGrid(page: Page, n = 1) {
+export const writeControl = (page: Page) => row(page, 3).getByRole('button', { name: /^Ghi phát biểu/ });
+export async function openGrid(page: Page, n = 1, owner = true) {
   const response = await page.goto(`/attendance?course=${courseId}&session=${sessionIdFor(n)}`);
   await expect(page.locator('[data-part=att-session-select]')).toHaveValue(sessionIdFor(n));
   await expect(row(page, 3)).toBeVisible();
   await expect(row(page, 4)).toBeVisible();
+  // The grid may be readable before acquiring the lock and refreshing the data for writes.
+  if (owner) await expect(writeControl(page)).toBeEnabled();
+  else await expect(writeControl(page)).toBeDisabled();
   if (!response) throw new Error('missing attendance document response');
   return response;
 }

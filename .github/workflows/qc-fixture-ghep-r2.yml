@@ -2,7 +2,7 @@ name: QC fixture R2 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-r2]
+    tags: [qc-fixture-ghep-11.5-r2-p345]
 
 permissions:
   actions: read
@@ -15,7 +15,7 @@ env:
 
 jobs:
   pair-switch:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-r2'
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-r2-p345'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -31,7 +31,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: fe-producer
-          ref: ca2a6b4116003d4b1b146e2ec885afd550805bdc
+          ref: a635fe56df745d564bb559f4ef2ea7d53d84f9ba
           persist-credentials: false
       - name: Receive the approved artifact in this job
         id: pair
@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +x
-          test "$(git -C fe-producer rev-parse HEAD)" = ca2a6b4116003d4b1b146e2ec885afd550805bdc
+          test "$(git -C fe-producer rev-parse HEAD)" = a635fe56df745d564bb559f4ef2ea7d53d84f9ba
           python3 -IB overlay/tests/fixture-ghep/r2/receive.py "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:

@@ -24,7 +24,7 @@ async function apiCall(api: APIRequestContext, jwt: string, path: string, method
 
 function dirty(page: Page, n: number) {
   return page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').dirty ?? {},
-    `ep:draft:${userId(1)}:attendance:${courseId}:${sessionIdFor(n)}`);
+    `ep:draft:${userId(1)}:attendance:v2:${courseId}:${sessionIdFor(n)}`);
 }
 
 // Hold the actual request. The test, not the handler, chooses when to forward and release its ACK.
@@ -174,13 +174,14 @@ async function queueComplete(page: Page, n: number, a: Status, b: Status) {
   return queued;
 }
 
-function assertIntent(put: Route, a: Status, b: Status) {
+function assertIntent(put: Route, a: Status, b: Status, selfVersion?: number) {
   const body = put.request().postDataJSON();
-  expect(body.complete).toBe(true);
+  expect(body).toEqual({ complete: true, records: expect.arrayContaining([
+    { student_id: userId(3), status: a, ...(selfVersion === undefined ? {} : { version: selfVersion }) },
+    { student_id: userId(4), status: b },
+  ]) });
   expect(body.records).toHaveLength(2);
-  for (const [i, status] of [a, b].entries()) {
-    expect(body.records).toContainEqual(expect.objectContaining({ student_id: userId(i + 3), status }));
-  }
+  return body;
 }
 
 async function committed(n: number, a: Status, b: Status) {
@@ -230,7 +231,7 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   const first = await hold(page, gridFor(2), 'PUT');
   await offline(page, false);
   const put = await first.pending;
-  assertIntent(put, 'LATE', 'ABSENT');
+  const sentBeforeLostACK = assertIntent(put, 'LATE', 'ABSENT');
   const result = await forward(put, 200);
   const before2 = await committed(2, 'LATE', 'ABSENT');
   expect(Date.parse((await result.json()).done_at)).toBe(Date.parse(before2.doneAt!));
@@ -266,7 +267,7 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   const retry = await hold(page, gridFor(2), 'PUT');
   await openGrid(page, 2);
   const replay = await retry.pending;
-  assertIntent(replay, 'LATE', 'ABSENT');
+  expect(assertIntent(replay, 'LATE', 'ABSENT')).toEqual(sentBeforeLostACK);
   await replay.fulfill({ response: await forward(replay, 200) });
   expect(await saved(page, 2, 'LATE', 'ABSENT')).toEqual(before2);
   await page.reload();
@@ -275,7 +276,7 @@ test('RL3 · chưa gửi qua Hôm nay/Back, mất ACK, và lượt tự ghi ở 
   const close = await hold(page, gridFor(3), 'PUT');
   await openGrid(page, 3);
   const last = await close.pending;
-  assertIntent(last, 'LATE', 'ABSENT');
+  assertIntent(last, 'LATE', 'ABSENT', self.version);
   await last.fulfill({ response: await forward(last, 200) });
   const after3 = await saved(page, 3, 'LATE', 'ABSENT');
   expect(after3.marks[0]).toEqual(self);

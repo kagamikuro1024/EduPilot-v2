@@ -1,7 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from '@playwright/test';
-import { cell, courseId, dock, grid, gridFor, login, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId } from './fixture';
+import { cell, courseId, dock, grid, gridFor, login, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
 
 type Mark = 'PRESENT' | 'ABSENT' | 'LATE' | 'EXCUSED';
 const names: Record<Mark, string> = { PRESENT: 'Có mặt', ABSENT: 'Vắng', LATE: 'Muộn', EXCUSED: 'Vắng phép' };
@@ -27,7 +27,9 @@ async function mark(page: Page, n: 3 | 4, status: Mark, edit = true) {
   }
 }
 const dirty = (page: Page, n = 1, who = 1) => page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? '{}').dirty ?? {},
-  `ep:draft:${userId(who)}:attendance:${courseId}:${sessionIdFor(n)}`);
+  draftKey(n, who));
+const draftKey = (n: number, who: number, v2 = true) =>
+  `ep:draft:${userId(who)}:attendance:${v2 ? 'v2:' : ''}${courseId}:${sessionIdFor(n)}`;
 const at = (r: Response, path: string, method: string) => new URL(r.url()).pathname === path && r.request().method() === method;
 const putBody = (student: 3 | 4, status: Mark, version: number) => ({ student_id: userId(student), status, version });
 async function offline(page: Page, value: boolean) {
@@ -176,8 +178,15 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   await login(page.request, 'gv');
   const old = page;
   const next = await context.newPage();
-  await openGrid(old);
+  const speak = `/api/v1/courses/${courseId}/participation`;
+  const oldWrites: Request[] = [];
+  const countOldWrites = (r: Request) => {
+    const path = new URL(r.url()).pathname;
+    if (r.method() !== 'GET' && (path === grid || path.startsWith(speak))) oldWrites.push(r);
+  };
+  old.on('request', countOldWrites);
   await openGrid(next);
+  await openGrid(old, 1, false);
   await next.bringToFront();
   await offline(next, true);
   await mark(next, 3, 'ABSENT');
@@ -189,7 +198,10 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   await dialog.getByRole('button', { name: 'Ở lại' }).click();
   expect(await dirty(next)).toEqual(draft);
   expect((await readState()).marks).toEqual([]);
-  const speak = `/api/v1/courses/${courseId}/participation`;
+  const legacyKey = draftKey(1, 1, false);
+  await old.evaluate(({ key, draft }) => localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), dirty: draft })), {
+    key: legacyKey, draft,
+  });
   const gate = await intercept(next, speak, 'POST');
   // Swap from the second view; the tab with A's in-flight user action remains mounted.
   await switchFE(cell.to);
@@ -207,11 +219,16 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   const block = (r: Route) => r.request().method() === 'GET' ? r.fallback() : r.abort();
   await old.route(origin + grid, block);
   await old.route(origin + speak, block);
-  expect((await openGrid(old)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+  expect((await openGrid(old, 1, false)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+  expect(oldWrites).toHaveLength(0);
   const confirm = await logoutMenu(old);
   await expect(confirm.getByText('Còn điểm danh chưa lưu')).toBeVisible();
   await confirm.getByRole('button', { name: 'Đăng xuất', exact: true }).click();
   await expect(old).toHaveURL(/\/login/);
+  expect(oldWrites).toHaveLength(0);
+  old.off('request', countOldWrites);
+  const formerDrafts = () => old.evaluate(keys => keys.map(k => localStorage.getItem(k)), [draftKey(1, 1), legacyKey]);
+  expect(await formerDrafts()).toEqual([null, null]);
   const afterLogout: Array<{ method: string; path: string; data: unknown }> = [];
   context.on('request', (r) => {
     const path = new URL(r.url()).pathname;
@@ -227,8 +244,14 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   await expect.poll(() => new URL(old.url()).pathname).not.toBe('/login');
   await openGrid(old);
   await mark(old, 3, 'PRESENT', false);
-  await pending.fulfill({ response: ack }).catch((e: unknown) => { if (!aborted) throw e; });
+  await offline(old, true);
   await mark(old, 4, 'LATE');
+  const newDraft = await dirty(old, 1, 2);
+  expect(newDraft).toMatchObject({ [userId(4)]: { kind: 'mark', status: 'LATE' } });
+  await pending.fulfill({ response: ack }).catch((e: unknown) => { if (!aborted) throw e; });
+  expect(await formerDrafts()).toEqual([null, null]);
+  expect(await dirty(old, 1, 2)).toEqual(newDraft);
+  await offline(old, false);
   await expect.poll(async () => (await readState()).marks).toEqual([{ studentId: userId(4), markedBy: userId(2), status: 'LATE', version: 1 }]);
   const last = await readState();
   expect(last.speaks).toEqual(previouslyWritten.speaks);
@@ -319,14 +342,42 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(await readState()).toMatchObject({ marks: [], completeCount: 0 });
     // New document in the same browser context: cookies and HTTP cache are intentionally warm.
     const freshDocument = await context.newPage();
-    expect((await openGrid(freshDocument)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
-    await mark(freshDocument, 3, 'ABSENT', false);
+    const freshWrites: Request[] = [];
+    freshDocument.on('request', r => { if (r.method() !== 'GET' && new URL(r.url()).pathname === grid) freshWrites.push(r); });
+    expect((await openGrid(freshDocument, 1, false)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
+    const serverRow = row(freshDocument, 3);
+    if (await serverRow.getAttribute('data-part') === 'att-row') {
+      await expect(serverRow.locator('[data-part=att-status]')).toHaveText('Chưa điểm danh');
+    } else {
+      await expect(serverRow.locator('input[data-status]:checked')).toHaveCount(0);
+    }
+    expect(freshWrites).toHaveLength(0);
+    expect(await dirty(page)).toEqual(before);
     await freshDocument.close();
     await pauseMarks(false);
     await offline(page, true);
     await offline(page, false);
     await expect.poll(async () => (await readState()).marks).toEqual([{ studentId: userId(3), status: 'ABSENT', markedBy: userId(1), version: 1 }]);
     expect((await readState()).completeCount).toBe(0);
+ 
+    // A separate session isolates reacquisition with an unsent draft from the Back/flush proof.
+    await openGrid(page, 2);
+    await pauseMarks(true);
+    await offline(page, true);
+    await mark(page, 3, 'LATE');
+    const handedOff = await dirty(page, 2);
+    expect(handedOff).toMatchObject({ [userId(3)]: { status: 'LATE' } });
+    await offline(page, false);
+    const successor = await context.newPage();
+    await openGrid(successor, 2, false);
+    const freshRead = successor.waitForResponse(r => r.ok() && at(r, gridFor(2), 'GET'));
+    await page.close();
+    await freshRead;
+    await expect(writeControl(successor)).toBeEnabled();
+    await mark(successor, 3, 'LATE', false);
+    expect(await dirty(successor, 2)).toEqual(handedOff);
+    expect((await readState(2)).marks).toEqual([]);
+    await pauseMarks(false);
   } finally {
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
     const rsc = calendar.map((r) => {
