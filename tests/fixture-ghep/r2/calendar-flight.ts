@@ -1,12 +1,41 @@
 // Next 16.3.7: app-index.js and fetch-server-response.js use the root model's build ID.
+function tree(value: unknown): value is [string | unknown[], Record<string, unknown>, ...unknown[]] {
+  return Array.isArray(value) && value.length >= 2 && (typeof value[0] === 'string' ||
+    (Array.isArray(value[0]) && value[0].length === 3 && value[0].every(x => typeof x === 'string'))) &&
+    value[1] !== null && typeof value[1] === 'object' && !Array.isArray(value[1]);
+}
+
+export function attendanceRouter(header: string | undefined): boolean {
+  if (!header || header.length > 16384) return false;
+  try {
+    let node: unknown = JSON.parse(decodeURIComponent(header));
+    while (tree(node)) {
+      const [segment, { children }] = node;
+      if (segment === 'attendance') return tree(children) && typeof children[0] === 'string' &&
+        /^__PAGE__(?:\?|$)/.test(children[0]);
+      node = children;
+    }
+  } catch { /* An unparseable router tree is not evidence. */ }
+  return false;
+}
 function rootFlight(bytes: Buffer): { b?: string; f: unknown[] } {
   if (!bytes.length || bytes.length > 2 ** 21) throw new Error('RL5_FLIGHT_SIZE');
   let off = 0;
   let root: { b?: string; f: unknown[] } | undefined;
   while (off < bytes.length) {
     const colon = bytes.indexOf(58, off);
+    if (colon === off) {
+      // React emitHint uses :H<code><JSON><LF>, with no model id.
+      const end = bytes.indexOf(10, off + 3);
+      const code = String.fromCharCode(bytes[off + 2]);
+      if (end < 0 || bytes[off + 1] !== 72 || !'DCLmSXM'.includes(code)) throw new Error('RL5_FLIGHT_HINT');
+      const model = JSON.parse(bytes.toString('utf8', off + 3, end));
+      if (typeof model !== 'string' && !Array.isArray(model)) throw new Error('RL5_FLIGHT_HINT');
+      off = end + 1;
+      continue;
+    }
     const id = bytes.toString('ascii', off, colon);
-    if (colon <= off || !/^[a-f0-9]{1,8}$/.test(id)) throw new Error('RL5_FLIGHT_ROW');
+    if (colon < off || !/^[a-f0-9]{1,8}$/.test(id)) throw new Error('RL5_FLIGHT_ROW');
     const start = colon + 1;
     const tag = String.fromCharCode(bytes[start]);
     if ('TAOobUSsLlGgMmV'.includes(tag)) {
@@ -25,7 +54,8 @@ function rootFlight(bytes: Buffer): { b?: string; f: unknown[] } {
     }
     off = end + 1;
   }
-  if (!Array.isArray(root?.f) || !root.f.length || !root.f.every(Array.isArray)) throw new Error('RL5_FLIGHT_TREE');
+  if (!Array.isArray(root?.f) || !root.f.length || !root.f.every(part => Array.isArray(part) &&
+      part.length >= 4 && tree(part.at(-4)) && typeof part.at(-1) === 'boolean')) throw new Error('RL5_FLIGHT_TREE');
   return root;
 }
 

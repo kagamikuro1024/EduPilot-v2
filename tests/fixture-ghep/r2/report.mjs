@@ -136,12 +136,13 @@ try {
       const back = oneOf(r.back, ['unseen', 'spa', 'bfcache', 'history']);
       const lazy = oneOf(r.lazy, [true, false]);
       if (lazy ? !chunk(r.lazy_path) : r.lazy_path !== null) throw new Error();
+      count(r.back_read, 1);
       if (ok && (stage !== 'done' || !lazy || r.ack !== 1 || r.back_get !== 1 || r.rsc < 1 ||
           r.assets < 1 || r.assets !== r.hashes || r.asset_errors !== 0 || r.failed_requests !== 0 || r.runtime_errors !== 0 ||
           !(mode === 'spa' && back === 'spa' && r.doc === 0 ||
-            mode === 'mpa' && id === 'different' && back !== 'unseen' && back !== 'spa' && r.doc === 1))) throw new Error();
+            mode === 'mpa' && id === 'different' && back !== 'unseen' && back !== 'spa' && r.doc === 1 && r.nav > 0))) throw new Error();
       lines.push(`${cell} RL5 stage=${stage} mode=${mode} id=${id} back=${back} ${fields(r, ['doc', 'nav', 'rsc',
-        'assets', 'hashes', 'asset_errors', 'failed_requests', 'runtime_errors', 'back_get', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
+        'assets', 'hashes', 'asset_errors', 'failed_requests', 'runtime_errors', 'back_read', 'back_get', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
     }
   }
   console.log(lines.join('\n'));

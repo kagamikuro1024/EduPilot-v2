@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from '@playwright/test';
 import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
-import { flightBuild, initialBuild } from './calendar-flight';
+import { attendanceRouter, flightBuild, initialBuild } from './calendar-flight';
+import { backGridTiming, classifyBackReads, observeBackGrid } from './calendar-back';
 
 const rl1 = {
   stage: 'initial_switch', session: 0,
@@ -535,8 +536,9 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const from = calendarAsset(cell.from), to = calendarAsset(cell.to);
   const lazyPath = '/_next/static/' + to.key;
   const trace = { stage: 'setup', mode: 'unseen', id: 'unseen', back: 'unseen', doc: 0, nav: 0, assets: 0,
-    hashes: 0, asset_errors: 0, back_get: 0, blocked: 0, ack: 0, lazy: false };
+    hashes: 0, asset_errors: 0, back_get: 0, back_read: 0, blocked: 0, ack: 0, lazy: false };
   const key1 = draftKey(1, 1);
+  await page.addInitScript(observeBackGrid, { key: key1, path: grid });
   const lease1 = (p: Page) => p.evaluate(async (key) =>
     (await navigator.locks.query()).held?.flatMap(l => l.name === key && l.mode === 'exclusive' && l.clientId ? [l.clientId] : []) ?? [], key1);
   const raw1 = () => page.evaluate((key) => {
@@ -587,17 +589,17 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const loaded = new Set<string>();
   const lazy: Array<{ response: Response; body: Promise<Buffer | null> }> = [];
   const calendar: Response[] = [];
-  const navigation: Array<{ response: Response; id: Promise<string | undefined> }> = [];
+  const navigation: Array<{ response: Response; fromAttendance: boolean; id: Promise<string | undefined> }> = [];
   const documents: Request[] = [];
   const documentResponses: Response[] = [];
   const failures: Request[] = [];
   const puts: Request[] = [];
   const blocked: Response[] = [];
-  const backGets = new Map<Request, Promise<string[]>>();
+  const backGets = new Map<Request, Response | null>();
   let listen = false, swapping = false, backing = false, paused = false, runtimeErrors = 0, popups = 0;
   const pathOf = (r: Request | Response) => new URL(r.url()).pathname;
   const mainDocument = (r: Request) => r.isNavigationRequest() && r.frame() === page.mainFrame();
-  const isCalendar = (r: Request) => pathOf(r) === '/calendar' && r.headers()['rsc'] === '1';
+  const isCalendar = (r: Request) => new URL(r.url()).origin === origin && pathOf(r) === '/calendar' && r.headers()['rsc'] === '1';
   const isPrefetch = (r: Request) => Object.hasOwn(r.headers(), 'next-router-prefetch') ||
     Object.hasOwn(r.headers(), 'next-router-segment-prefetch');
   const isGridPut = (r: Request) => pathOf(r) === grid && r.method() === 'PUT';
@@ -609,7 +611,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   page.on('request', r => {
     if (swapping && mainDocument(r)) documents.push(r);
     if (paused && isGridPut(r)) puts.push(r);
-    if (backing && pathOf(r) === grid && r.method() === 'GET') backGets.set(r, lease1(page).catch(() => []));
+    if (backing && pathOf(r) === grid && r.method() === 'GET') backGets.set(r, null);
   });
   page.on('requestfailed', r => {
     if (listen && (mainDocument(r) || (isCalendar(r) && !isPrefetch(r)) ||
@@ -618,13 +620,17 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   page.on('response', r => {
     const q = r.request();
     if (paused && isGridPut(q)) blocked.push(r);
+    if (backGets.has(q)) backGets.set(q, r);
     if (swapping && mainDocument(q)) documentResponses.push(r);
     if (listen && isCalendar(q)) {
       calendar.push(r);
-      if (!isPrefetch(q) && q.method() === 'GET' && q.headers()['next-router-state-tree']) {
+      if (!isPrefetch(q) && q.method() === 'GET') {
+        const fromAttendance = attendanceRouter(q.headers()['next-router-state-tree']);
         // Start on response, never after H1: a document navigation can evict the old Flight body.
-        const id = r.body().then(body => flightBuild(body, r.headers()['x-nextjs-deployment-id'])).catch(() => undefined);
-        navigation.push({ response: r, id });
+        const id = fromAttendance
+          ? r.body().then(body => flightBuild(body, r.headers()['x-nextjs-deployment-id'])).catch(() => undefined)
+          : Promise.resolve(undefined);
+        navigation.push({ response: r, fromAttendance, id });
       }
     }
     const path = pathOf(r);
@@ -677,7 +683,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     }));
     expect(afterNav.click).toMatchObject({ token: oldDocument.token, origin: oldDocument.origin, href: oldUrl, ready: true,
       at: expect.any(Number), draft: expect.any(String) });
-    expect(JSON.parse(afterNav.click.draft).dirty).toEqual(before);
+    const clickedDraft = JSON.parse(afterNav.click.draft);
+    expect(clickedDraft.dirty).toEqual(before);
     expect(afterNav.lock).toEqual({ at: afterNav.click.at, ids: oldLease });
     const clickAt = Math.floor(afterNav.click.at);
     const mpa = afterNav.doc.token !== oldDocument.token;
@@ -698,7 +705,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     if (mpa) {
       const matched = navigation.filter(({ response }) => response.request().timing().startTime >= clickAt);
       expect(matched).toHaveLength(1);
-      const { response, id } = matched[0];
+      const { response, fromAttendance, id } = matched[0];
+      expect(fromAttendance).toBe(true);
       const actual = await id;
       trace.id = actual === undefined ? 'missing' : actual === from.build ? 'same' : actual === to.build ? 'different' : 'other';
       expect(actual).toBe(to.build);
@@ -755,33 +763,33 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await expect.poll(() => lease1(page)).toEqual([]);
     const savedDraft = await raw1();
     expect(savedDraft.dirty).toEqual(before);
+    if (clickedDraft.flight) expect(savedDraft.flight).toEqual({ key: clickedDraft.flight.key, body: clickedDraft.flight.body });
 
     trace.stage = 'back';
-    const backAt = Date.now();
+    const backAt = await page.evaluate(() => performance.timeOrigin + performance.now());
     backing = true;
-    const gridResponse = page.waitForResponse(r => backGets.has(r.request()) && at(r, grid, 'GET') && r.status() === 200);
     const backDocument = await page.goBack();
     await expect(page).toHaveURL(oldUrl);
-    const backData = await gridResponse;
-    expect(new URL(backData.url()).origin).toBe(origin);
-    expect(backData.request().redirectedFrom()).toBeNull();
-    expect((await backData.json()).session.id).toBe(sessionIdFor(1));
-    const backLease = await backGets.get(backData.request());
-    backing = false;
-    trace.back_get = backGets.size;
-    expect(trace.back_get).toBe(1);
-    expect(backLease).toHaveLength(1);
     await expect(page.locator('[data-att-writer]')).toHaveAttribute('data-att-writer', 'ready');
     await expect(writeControl(page)).toBeEnabled();
-    expect(await lease1(page)).toEqual(backLease);
-    const back = await page.evaluate((url) => {
-      const timing = performance.getEntriesByName(url, 'resource').at(-1) as PerformanceResourceTiming | undefined;
-      return { doc: window.qcRl5, kind: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type,
-        ended: timing ? performance.timeOrigin + timing.responseEnd : 0 };
-    }, backData.url());
-    const readyAt = back.doc.readyAt.find(t => t >= backAt);
-    expect(back.ended).toBeGreaterThanOrEqual(backAt);
-    expect(readyAt).toBeGreaterThanOrEqual(back.ended);
+    backing = false;
+    const samplesSinceBack = () => page.evaluate((at) => window.qcRl5GridFetches.filter(read => read.at >= at), backAt);
+    await expect.poll(async () => (await samplesSinceBack()).every(read => read.owners !== undefined)).toBe(true);
+    const reads = await samplesSinceBack();
+    const back = await page.evaluate(() => ({ doc: window.qcRl5,
+      kind: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type }));
+    expect(backGets.size).toBe(reads.length);
+    for (const [req, response] of backGets) {
+      expect(req.url()).toBe(origin + grid);
+      expect(req.redirectedFrom()).toBeNull();
+      expect(response?.status()).toBe(200);
+      expect((await response!.json()).session.id).toBe(sessionIdFor(1));
+    }
+    const timings = await page.evaluate(backGridTiming, { url: origin + grid, since: backAt });
+    const grant = classifyBackReads(reads, timings, back.doc.readyAt.find(t => t >= backAt));
+    trace.back_read = grant.cold;
+    trace.back_get = reads.length - grant.cold;
+    expect(await lease1(page)).toEqual([grant.owner]);
     if (!mpa) {
       trace.back = 'spa';
       expect(back.doc.token).toBe(oldDocument.token);
