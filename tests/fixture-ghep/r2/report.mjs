@@ -66,11 +66,12 @@ try {
     process.exit(error === 'stopped' ? 0 : 1);
   }
   const report = JSON.parse(source);
+  const scenario = cell.slice(-3);
   const results = [];
   const collect = (suite) => {
     for (const spec of suite.specs ?? []) {
       for (const test of spec.tests) {
-        if (!cell.startsWith(`${test.projectName}-`) || !spec.title.startsWith(`${cell.slice(-3)} `)) throw new Error();
+        if (!cell.startsWith(`${test.projectName}-`) || !spec.title.startsWith(`${scenario} `)) throw new Error();
         results.push(...test.results);
       }
     }
@@ -80,13 +81,18 @@ try {
   const ok = results.length === 1 && results[0].status === 'passed' && report.errors.length === 0;
   const lines = [`${cell} ${ok ? 'PASS' : 'FAIL'}`];
   const attachments = results.flatMap((r) => r.attachments ?? []);
-  if (cell.endsWith('-RL1')) {
-    const status = results.length !== 1 ? 'no_single_result'
-      : oneOf(results[0].status, ['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
+  if (!ok || scenario === 'RL1') {
     const result = results.length === 1 ? results[0] : undefined;
+    const status = result ? oneOf(result.status, ['passed', 'failed', 'timedOut', 'skipped', 'interrupted']) : 'no_single_result';
     const location = result?.errorLocation;
-    const line = typeof location?.file === 'string' && /(?:^|[\\/])switch\.spec\.ts$/.test(location.file) ? count(location.line, 9999) : 0;
-    lines.push(`${cell} RL1 result=${status} result_count=${count(results.length)} global_errors=${count(report.errors.length)} global_kind=${globalKind(report.errors)} kind=${errorKind(result)} rl1_line=${line}`);
+    const file = typeof location?.file === 'string'
+      ? /(?:^|[\\/])(?:(switch|rl23)\.spec|(fixture))\.ts$/.exec(location.file)?.slice(1).find(Boolean) ?? 'other'
+      : 'other';
+    const line = file !== 'other' && Number.isInteger(location?.line) && location.line > 0 && location.line <= 9999 ? location.line : 0;
+    const site = ok ? `rl1_line=${file === 'switch' ? line : 0}` : `file=${file} line=${line}`;
+    lines.push(`${cell} ${scenario} result=${status} result_count=${count(results.length)} global_errors=${count(report.errors.length)} global_kind=${globalKind(report.errors)} kind=${errorKind(result)} ${site}`);
+  }
+  if (scenario === 'RL1') {
     const traces = attachments.filter((a) => a.name === 'r2-rl1');
     if (traces.length === 1 && typeof traces[0].body === 'string' && traces[0].body.length <= 2048) {
       try { lines.push(rl1Line(JSON.parse(Buffer.from(traces[0].body, 'base64').toString('utf8')))); }
