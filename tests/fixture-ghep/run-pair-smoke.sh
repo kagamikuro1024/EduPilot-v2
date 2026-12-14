@@ -1,9 +1,8 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r1 ]] || exit 1
-[[ ${FE_SHA:?} == 95c1124589eef125cbb7475de0bdafa823942fb6 ]]
-[[ ${FE_TARGET_SHA:?} == eabe6026fd419a3163d2bb14f7e817ae07a74fe6 ]]
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r2 ]] || exit 1
+[[ ${FE_SHA:?} =~ ^[0-9a-f]{40}$ && ${FE_TARGET_SHA:?} =~ ^[0-9a-f]{40}$ && $FE_SHA != "$FE_TARGET_SHA" ]] || exit 1
 [[ ${QC_FE_PAIR_SHA256:?} =~ ^sha256:[0-9a-f]{64}$ ]]
 [[ ${GATEWAY_SHA:?} == 28d8b5d5aec708668002d114253e6cb75a09eb4a ]]
 [[ ${WORKER_SHA:?} == 5da4f50ac997a00e9b71bfd609305b38ec200186 ]]

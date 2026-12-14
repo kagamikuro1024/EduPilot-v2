@@ -34,7 +34,7 @@ check_ref fe "$FE_SHA"
 check_ref gateway "$GATEWAY_SHA"
 check_ref worker "$WORKER_SHA"
 if [[ ${QC_R2:-} == 1 ]]; then
-  check_ref fe-producer ca2a6b4116003d4b1b146e2ec885afd550805bdc
+  check_ref fe-producer a635fe56df745d564bb559f4ef2ea7d53d84f9ba
   step fe_python_version python3 -IB -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'
   fe_pair="$QC_ROOT/fe-artifact"
   [[ -d $fe_pair && ! -L $fe_pair ]] || fail artifact_envelope
@@ -59,7 +59,7 @@ if [[ ${QC_R2:-} == 1 ]]; then
   mkdir -m 755 "$QC_GENERATED/control" "$QC_GENERATED/signals"
 fi
 if [[ ${QC_PAIR_SMOKE:-} == 1 ]]; then
-  check_ref smoke-source 594ff1ce367395f71de5aa581ae714d59641eabf
+  check_ref smoke-source 739c757e881e65286d8a0de5822cee668ebba923
   export QC_SMOKE_SOURCE="$QC_ROOT/smoke-source/tests/fixture-ghep"
   standard_fixture=$QC_SMOKE_SOURCE
   compose_files+=(-f "$QC_FIXTURE/r2/smoke.compose.yml")
