@@ -34,10 +34,11 @@ check_ref fe "$FE_SHA"
 check_ref gateway "$GATEWAY_SHA"
 check_ref worker "$WORKER_SHA"
 if [[ ${QC_R2:-} == 1 ]]; then
-  check_ref fe-producer b971656c01a42ea68040b473d887388891723457
+  check_ref fe-producer ca2a6b4116003d4b1b146e2ec885afd550805bdc
+  step fe_python_version python3 -IB -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'
   fe_pair="$QC_ROOT/fe-artifact"
   [[ -d $fe_pair && ! -L $fe_pair ]] || fail artifact_envelope
-  step fe_pair_verify python3 "$QC_ROOT/fe-producer/.github/scripts/r2_fe_app_ro.py" verify "$fe_pair" \
+  step fe_pair_verify python3 -B "$QC_ROOT/fe-producer/.github/scripts/r2_fe_app_ro.py" verify "$fe_pair" \
     --pair-sha256 "$QC_FE_PAIR_SHA256" --rollback "$FE_SHA" --target "$FE_TARGET_SHA"
   # Read only fields authenticated by the pinned producer's verifier.
   runtime=$(jq -er '.observed_base_digests[0]' "$fe_pair/rollback/provenance.json" 2>/dev/null) || fail fe_base_digest

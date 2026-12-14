@@ -1,0 +1,76 @@
+name: QC fixture R2 11.5
+
+on:
+  push:
+    tags: [qc-fixture-ghep-11.5-r2]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GIT_NO_REPLACE_OBJECTS: '1'
+  GATEWAY_SHA: 28d8b5d5aec708668002d114253e6cb75a09eb4a
+  WORKER_SHA: 5da4f50ac997a00e9b71bfd609305b38ec200186
+
+jobs:
+  pair-switch:
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-r2'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: overlay
+          persist-credentials: false
+      - name: Require approval of the immutable artifact tuple
+        shell: bash
+        run: |
+          test "$(git -C overlay rev-parse HEAD)" = "$GITHUB_SHA"
+          test -f overlay/.github/r2-fe-app-ro-accept-pins.json || { echo 'R2_APP_PAIR_PINS_MISSING'; exit 1; }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: fe-producer
+          ref: ca2a6b4116003d4b1b146e2ec885afd550805bdc
+          persist-credentials: false
+      - name: Receive the approved artifact in this job
+        id: pair
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +x
+          test "$(git -C fe-producer rev-parse HEAD)" = ca2a6b4116003d4b1b146e2ec885afd550805bdc
+          python3 -IB overlay/tests/fixture-ghep/r2/receive.py "$GITHUB_WORKSPACE"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: fe
+          ref: ${{ steps.pair.outputs.rollback_sha }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: gateway
+          ref: ${{ env.GATEWAY_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          path: worker
+          ref: ${{ env.WORKER_SHA }}
+          persist-credentials: false
+      - name: Compare the two verified standalone applications
+        shell: bash
+        env:
+          FE_SHA: ${{ steps.pair.outputs.rollback_sha }}
+          FE_TARGET_SHA: ${{ steps.pair.outputs.target_sha }}
+          QC_FE_PAIR_SHA256: ${{ steps.pair.outputs.pair_sha256 }}
+        run: bash overlay/tests/fixture-ghep/run-r2.sh
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: fixture-ghep-r2-evidence
+          path: |
+            ${{ runner.temp }}/fixture-ghep-r2-evidence/preflight.txt
+            ${{ runner.temp }}/fixture-ghep-r2-evidence/static.json
+            ${{ runner.temp }}/fixture-ghep-r2-evidence/browser.txt
+          if-no-files-found: ignore
+          retention-days: 7
