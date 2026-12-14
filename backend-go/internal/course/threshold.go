@@ -79,7 +79,7 @@ func (s Service) PutSettings(ctx context.Context, actor, courseID uuid.UUID, ver
 		return Detail{}, ErrArchived
 	}
 	if int(cur.Version) != version {
-		now, gerr := s.Get(ctx, courseID, "TEACHER", true)
+		now, gerr := s.get(ctx, q, courseID, "TEACHER", true)
 		if gerr != nil {
 			return Detail{}, gerr
 		}
@@ -146,10 +146,15 @@ func (s Service) PutSettings(ctx context.Context, actor, courseID uuid.UUID, ver
 	if err := s.audit(ctx, q, courseID, actor, courseID.String(), action, before, after); err != nil {
 		return Detail{}, err
 	}
+	// Trả đúng bản do lần ghi này tạo, kể cả khi có người ghi tiếp ngay sau COMMIT.
+	result, err := s.get(ctx, q, courseID, "TEACHER", true)
+	if err != nil {
+		return Detail{}, err
+	}
 	if err := tx.Commit(ctx); err != nil {
 		return Detail{}, fmt.Errorf("course: commit cài đặt: %w", err)
 	}
-	return s.Get(ctx, courseID, "TEACHER", true)
+	return result, nil
 }
 
 // riskInvalid đổi lỗi khoảng của crm.MergeRisk thành 422 theo trường (`risk.<tên>`); lỗi khác giữ nguyên.
