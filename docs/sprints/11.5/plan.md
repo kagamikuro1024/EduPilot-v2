@@ -190,6 +190,8 @@ Luật duyệt:
 | 6 | Không chữ mới ngoài bảng 2.4 và bảng 4.1 |
 | 7 | Kiểm tràn ở 375 px trước merge trên phần PR sửa; lên web xong PM mở lại ở 1440 và 375 (P-11-195). |
 
+**Chặn áp FE — P-11-345:** Nhánh vá điểm danh riêng cho cả đích và lùi. Chỉ xét áp sau cổng merge và kiểm độc lập đúng cặp bản vá, có đối chứng hai tab từ `5da4f50a` và chuyển/lùi; PM phải cho phép lượt áp riêng. Accept `49363322672` của cặp cũ chỉ xác nhận quy trình nhận gói, không mở cổng này.
+
 ### Bảng G theo PR
 
 `✓` là cổng phải đạt trên phần PR sửa; `–` không buộc sửa lỗi có sẵn ở phần khác. Cả hai đều không được sinh thêm vi phạm. Không bỏ test đang xanh. Với thành phần dùng chung, kiểm ở màn dùng thành phần đó nhưng chỉ chấm phần thay đổi; ví dụ PR-01 không phải sửa hàng lồng nút và khung hẹp của PR-02/03. PR-00 chỉ đổi chữ máy chủ; đối chiếu năm chuỗi và giữ hợp đồng. PR-15 kiểm toàn bộ màn thuộc sprint, kể cả màn chưa có ảnh cũ ở SRS 6.14.
