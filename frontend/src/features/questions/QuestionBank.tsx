@@ -5,6 +5,7 @@ import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient, cursorPagination, useCursorList } from "@/shared/data";
+import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { useClassCourse } from "@/features/members/classApi";
 import { useSession } from "@/shared/session/session";
 import { Button, type Column, DataTable, Drawer, EmptyState, Field, Input, MenuList, Page, PageHeader, PageState, Panel, Popover, Select, Skeleton, StatusText, Toolbar } from "@/shared/ui";
@@ -177,7 +178,7 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
       {creating === "GENERATE" && <GeneratePanel courseId={courseId} onCancel={() => setCreating(null)} onDone={(n) => { refreshAll(); undo.push(n > 0 ? `Đã sinh ${n} câu · đang chờ bạn duyệt` : "Chưa sinh được câu nào. Xem lý do bên dưới."); }} />}
       {creating === "AI" && <SuggestPanel courseId={courseId} onCancel={() => setCreating(null)} onDone={(n) => { setCreating(null); undo.push(n > 0 ? `AI đã soạn ${n} câu nháp · đang chờ bạn duyệt` : "AI chưa có câu nào hợp lệ — thử đổi chủ đề hoặc thêm văn bản nguồn"); }} />}
 
-      <Panel>
+      <Panel fault={list.isError && !list.isFetchNextPageError ? <ApiErrorNotice error={list.error} showTechnical onRetry={() => void list.refetch()} /> : null}>
       <Toolbar alignEnd>
         <Field label="Tìm câu hỏi" className={s.search}>{(id) => <Input id={id} type="search" placeholder="Tiêu đề…" value={text} maxLength={100} onChange={(e) => setSearch({ q, text: e.target.value })} />}</Field>
         {wide ? (
