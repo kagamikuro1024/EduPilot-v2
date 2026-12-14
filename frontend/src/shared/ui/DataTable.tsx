@@ -139,7 +139,7 @@ export function DataTable<T>({
   scrollHint?: ReactNode;
   /** móc đo dev trên `<tr>` (vd. `{ "data-part": "student-row", "data-student-id": id }`) — chỉ ở hàng bảng để không đếm đôi với chế độ danh sách */
   rowAttrs?: (row: T) => Record<string, string>;
-  /** Danh sách dài cuộn theo trang. `{ height }` dành cho khung cuộn riêng của Sổ điểm và kết quả thi trước PR-10a. */
+  /** Danh sách dài cuộn theo trang. `{ height }` chỉ dành cho Sổ điểm. */
   virtual?: true | { height: number };
   /** chỉ với `virtual`: ô sửa được (Tab sang ô kế, Enter xuống ô dưới, Esc hoàn tác) — TLR-12 */
   cellNav?: CellNav<T>;
@@ -188,12 +188,14 @@ export function DataTable<T>({
           <tr>
             {selection && (
               <th className={s.checkCol} scope="col">
-                <input
-                  type="checkbox"
-                  aria-label="Chọn tất cả"
-                  checked={Boolean(allSelected)}
-                  onChange={() => selection.onChange(allSelected ? new Set() : new Set(rows.map(rowKey)))}
-                />
+                <label className={s.checkTarget}>
+                  <input
+                    type="checkbox"
+                    aria-label="Chọn tất cả"
+                    checked={Boolean(allSelected)}
+                    onChange={() => selection.onChange(allSelected ? new Set() : new Set(rows.map(rowKey)))}
+                  />
+                </label>
               </th>
             )}
             {columns.map((c) => (

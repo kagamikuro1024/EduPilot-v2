@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { A1, RECEIVED, j, SUB1, SUB_B, SUB_C, STUDENT_B_ID, UPLOAD_ID, assignment, assignmentsApi, defaultRows, gradingApi, mailRow, mineOut, mineResult, queueRow, resultView, studentApi, studentItem, unmatchedApi } from "./support/assignment-fixtures";
+import { A1, RECEIVED, j, SUB1, SUB_B, SUB_C, SUB_RUN, STUDENT_B_ID, UPLOAD_ID, assignment, assignmentsApi, defaultRows, gradingApi, mailRow, mineOut, mineResult, queueRow, resultView, studentApi, studentItem, unmatchedApi } from "./support/assignment-fixtures";
 import { BASE_URL } from "./support/env";
 import { asDemo, type DemoRole } from "./support/session";
 
@@ -1135,7 +1135,13 @@ test("publish bulk confirm: chọn bài đã duyệt, xác nhận hậu quả b�
   expect(Object.keys(sent.versions)).toHaveLength(2);
   await expect(page.getByRole("status").filter({ hasText: "Thành công" })).toHaveCount(0);
   await page.getByLabel("Trạng thái").selectOption("PUBLISHED");
-  await expect(qRows(page).first()).toContainText("Đã công bố");
+  // P-11-258: hai bài vừa công bố xuất hiện đúng bộ lọc, không lặp nhãn công bố trên hàng.
+  await expect(qRows(page)).toHaveCount(2);
+  await expect(qRows(page).filter({ hasText: "Sinh Viên 03" })).toContainText("8 đã duyệt");
+  await expect(qRows(page).filter({ hasText: "Sinh Viên 04" })).toContainText("đã duyệt");
+  await expect(qRows(page).locator("[data-part=col-state]")).toHaveText(["", ""]);
+  await expect(qRows(page).filter({ hasText: "Sinh Viên 03" }).getByRole("link")).toHaveAttribute("href", new RegExp(`/grading/${SUB_C}\\?`));
+  await expect(qRows(page).filter({ hasText: "Sinh Viên 04" }).getByRole("link")).toHaveAttribute("href", new RegExp(`/grading/${SUB_RUN}\\?`));
 });
 
 test("publish bulk conflict: bài bị sửa chen ngang thì cả lô dừng và nói rõ số bài", async ({ page, context }, info) => {

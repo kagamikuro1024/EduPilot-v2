@@ -42,14 +42,17 @@ test("students list filters search keep state: cột đúng định dạng, chip
   await expect(page.getByText("3 sinh viên")).toBeVisible();
   const r1 = page.getByRole("row", { name: /Sinh Viên 001/ });
   await expect(r1).toContainText("Vắng 2/9");
-  await expect(r1).toContainText("2 · +0,50");
-  await expect(r1).toContainText("45 phút · 3 câu hỏi");
+  for (const [i, label, value] of [[2, "Phát biểu", "2"], [3, "Điểm cộng", "+0,50"], [4, "Phút học", "45"], [5, "Câu hỏi", "3"]] as const) {
+    await expect(page.getByRole("columnheader").nth(i)).toHaveText(label);
+    await expect(r1.locator("td").nth(i)).toHaveText(value);
+  }
   await expect(r1).toContainText("Cần chú ý");
   await expect(page.getByRole("row", { name: /Sinh Viên 002/ })).toContainText("Theo dõi");
   const r3 = page.getByRole("row", { name: /Sinh Viên 003/ });
   await expect(r3).toContainText("—"); // chưa ghi buổi nào / không đo thời gian
   await expect(r3).not.toContainText("Cần chú ý");
-  await expect(page.getByRole("columnheader", { name: /Điểm/ })).toHaveCount(0); // điểm thuộc P6
+  await expect(page.getByRole("columnheader", { name: "Điểm", exact: true })).toHaveCount(0); // điểm sổ thuộc P6
+  await expect(page.getByRole("columnheader", { name: "Điểm cộng", exact: true })).toHaveCount(1);
   await expect(page.getByRole("button", { name: "Điểm giảm" })).toHaveCount(0);
   expect(api.calls[0].get("limit")).toBe("100");
 
@@ -65,6 +68,24 @@ test("students list filters search keep state: cột đúng định dạng, chip
   await page.goBack();
   await expect(page.getByPlaceholder("Tìm theo tên hoặc MSSV")).toHaveValue("van an");
   await expect(page.getByRole("button", { name: "Cần chú ý", pressed: true })).toBeVisible();
+});
+
+test("students S10-1/2: phân biệt 0 và không đo, số canh phải; chip cách ô tìm 12 px", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "đo cột và khoảng cách ở 1440");
+  const zero = { participation: { speak_count: 0, points_total: "0.00" }, study: { minutes_7d: 0, tracked: true }, activity: { asks_last_week: 0, posts_last_week: 9 } };
+  await open(page, () => pageOf([stu(1, zero), stu(2, { study: { minutes_7d: 45, tracked: false } })]));
+  const first = page.getByRole("row", { name: /Sinh Viên 001/ });
+  for (const i of [2, 3, 4, 5]) {
+    await expect(first.locator("td").nth(i)).toHaveText("0");
+    await expect(first.locator("td").nth(i)).toHaveCSS("text-align", "right");
+  }
+  await expect(page.getByRole("row", { name: /Sinh Viên 002/ }).locator("td").nth(4)).toHaveText("—");
+  await expect(page.getByRole("columnheader", { name: "Phút học" }).locator("span")).toHaveAttribute("title", "7 ngày gần nhất");
+  await expect(page.getByRole("columnheader", { name: "Câu hỏi" }).locator("span")).toHaveAttribute("title", "Tuần trước");
+  await expect(page.getByRole("columnheader", { name: "Bài đăng", exact: true })).toHaveCount(0);
+  const search = await page.getByPlaceholder("Tìm theo tên hoặc MSSV").boundingBox();
+  const chips = await page.getByRole("group", { name: "Lọc nhanh" }).boundingBox();
+  expect(chips!.x - search!.x - search!.width).toBeCloseTo(12, 0);
 });
 
 test("students deep link filter: ?filter= từ Hôm nay bật chip tương ứng và gọi API với bộ lọc đó", async ({ page }, info) => {

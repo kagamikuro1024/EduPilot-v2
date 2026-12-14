@@ -23,10 +23,10 @@ export function ExamsHome() {
 
 function StaffExams() {
   const cc = useClassCourse();
-  if (cc.state === "loading") return <Page kind="read"><PageHeader title="Bài thi" /><Panel><Skeleton lines={6} /></Panel></Page>;
+  if (cc.state === "loading") return <Page kind="work"><PageHeader title="Bài thi" /><Panel><Skeleton lines={6} /></Panel></Page>;
   if (cc.state === "none")
     return (
-      <Page kind="read">
+      <Page kind="work">
         <PageHeader title="Bài thi" />
         <Panel>
           <EmptyState title="Chưa chọn lớp" />
@@ -47,7 +47,7 @@ function Board({ courseId }: { courseId: string }) {
   const [creating, setCreating] = useState(false);
   const list = useCursorList<ExamRow>(eKey(courseId, "list"), ePath(courseId), { limit: 100 });
   return (
-    <Page kind="read">
+    <Page kind="work">
       <PageHeader title="Bài thi" primary={{ label: "Tạo bài thi", icon: <Plus aria-hidden />, onClick: () => setCreating(true), expanded: creating }} />
       {creating && <NewExam courseId={courseId} onCancel={() => setCreating(false)} />}
       <PageState
@@ -75,7 +75,6 @@ function Board({ courseId }: { courseId: string }) {
                     context={windowLine(e)}
                     meta={e.attempts.started > 0 ? `${e.attempts.started} sinh viên đã bắt đầu` : e.effective_status === "DRAFT" ? "Chưa lên lịch" : undefined}
                     href={e.effective_status === "CLOSED" || e.effective_status === "PUBLISHED" ? `/exams/${e.id}/results?course=${courseId}` : `/exams/${e.id}`}
-                    action={e.effective_status === "CLOSED" || e.effective_status === "PUBLISHED" ? <span className={s.rowHint}>Xem kết quả</span> : undefined}
                   />
                 ))}
               </ActionList>

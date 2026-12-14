@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Kiểm phản mẫu giao diện: docs/design/DESIGN.md §21, docs/design/INTEGRATION.md mục 5, docs/specs/FEAT-ui-foundation/SRS.md 4.1 + 4.3, docs/specs/FEAT-ui-panels/SRS.md 4.3.
-# 35 phép; mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
+# 37 phép; mỗi phép in `✓ <tên>` hoặc `✗ <tên>` + tối đa 20 vi phạm; thoát 1 nếu có `✗`.
 # Danh sách trắng: thêm chú thích `ui-allow: <lý do>` trên CÙNG dòng (trần 10 chỗ — QC đếm).
 # `--selftest`: sao frontend/src sang thư mục tạm (UI_SRC), gieo từng vi phạm, mong `✗`, in số phép bắt được.
 # Chạy ở gốc repo. UI_SRC đổi thư mục nguồn (dùng cho --selftest).
@@ -38,6 +38,8 @@ if [ "${1:-}" = "--selftest" ]; then
     "Ngày giờ tự định dạng|features/_selftest/clock-locale.ts|export const t = new Date().toLocaleString(\"vi-VN\","$'\n'"{ hour: \"2-digit\" });"
     "Ngày giờ tự định dạng|features/_selftest/clock-hour.ts|export const t = new Date().toLocaleString(\"vi\", {\"hour\":\"numeric\"});"
     "Ngày giờ tự định dạng|features/_selftest/clock-fraction.ts|export const t = new Date().toLocaleString(\"vi\", {fractionalSecondDigits: 3});"
+    "Khung cuộn trong trang|features/_selftest/table-scroll.tsx|export const Demo = () => <DataTable virtual={{"$'\n'"height: 520 }} />;"
+    "Khung cuộn trong trang|features/_selftest/sticky-height.tsx|export const Demo = () => <DataTable stickyHeight=\"520px\" />;"
     "Câu mô tả tĩnh dưới tiêu đề|features/_selftest/desc.tsx|export const D = () => <PageHeader title=\"x\" description=\"Câu giải thích rất dài nằm dưới tiêu đề của trang này đấy\" />;"
     "Panel lồng Panel (cùng tệp)|features/_selftest/nest.tsx|export const N = () => (<Panel"$'\n'"  aria-label=\"a\">"$'\n'"<Panel>x</Panel></Panel>);"
     "Khung tự đặt độ rộng|features/_selftest/w.module.css|.a { max-width: 840px; }"
@@ -246,4 +248,13 @@ out=$(find "$SRC" -type f \( -name '*.ts' -o -name '*.tsx' \) ! -path '*/shared/
   }
 ' {} +) || exit 1
 report "Ngày giờ tự định dạng" "$out"
+
+# 39: bảng cuộn cùng trang; Sổ điểm cần giữ cả tiêu đề và cột tên trong khung hai chiều.
+out=$(find "$SRC" -type f -name '*.tsx' ! -path '*/features/gradebook/Gradebook.tsx' -exec perl -0777 -ne '
+  while (/\b(?:stickyHeight\s*=|virtual\s*=\s*\{\s*\{\s*height\s*[:},])/g) {
+    my $line = 1 + (substr($_, 0, $-[0]) =~ tr/\n/\n/);
+    print "$ARGV:$line:$&\n";
+  }
+' {} +) || exit 1
+report "Khung cuộn trong trang" "$out"
 exit $FAIL

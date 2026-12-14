@@ -1,7 +1,6 @@
 .grow { flex: 1; min-width: 200px; }
 .narrow { max-width: 260px; }
 .more { display: flex; justify-content: center; padding: var(--ep-space-4) 0; }
-.rowHint { font-size: var(--ep-text-label); color: var(--ep-ink-2); white-space: nowrap; }
 .meta { font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 .noSchedule { font-size: var(--ep-text-label); color: var(--ep-ink-2); max-width: 22ch; }

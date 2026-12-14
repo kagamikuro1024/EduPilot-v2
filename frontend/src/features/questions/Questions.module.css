@@ -1,8 +1,8 @@
 .text { display: block; max-width: 60ch; line-height: 1.5; font-weight: 500; }
 .titleCell { display: grid; gap: var(--ep-space-1); }
 .meta { font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
-.search { min-width: 220px; }
-.more { display: flex; justify-content: center; padding: var(--ep-space-4) 0; }
+.search { min-width: min(220px, 100%); }
+.filters { display: grid; gap: var(--ep-space-3); padding: var(--ep-space-3); min-width: 0; }
 .h3 { margin: 0 0 var(--ep-space-2); font-size: var(--ep-text-item); font-weight: 600; }
 .srOnly { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 

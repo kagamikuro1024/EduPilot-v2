@@ -4,14 +4,15 @@
   min-width: 0;
 }
 
+.filters { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ep-space-3); min-width: 0; }
+
 /* Ô tìm kiếm có icon nằm trong, không thêm khung ngoài. */
 .search {
   position: relative;
   display: flex;
   align-items: center;
-  flex: 1;
-  min-width: 220px;
-  max-width: 360px;
+  width: 260px;
+  max-width: 100%;
 }
 .search svg {
   position: absolute;

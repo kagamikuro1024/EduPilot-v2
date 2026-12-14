@@ -233,6 +233,134 @@ test("P-11-233: cuộn menu trong ngăn câu hỏi; Esc đóng từng lớp", as
   await expect(drawer).toBeHidden();
 });
 
+test("questions S10-6/7: URL, hai chip, con trỏ giữ đủ điều kiện, 43 chờ duyệt và cả ô bấm", async ({ page }, info) => {
+  const bank = await setup(page);
+  const url = `/questions?review_status=PENDING&q=RSA&from=today`;
+  const requests: URLSearchParams[] = [];
+  const first = { ...bank.qs[1], used_in_exams: 0 };
+  await page.route(new RegExp(`/api/v1/courses/${C1}/questions(\\?|$)`), (r) => {
+    const q = new URL(r.request().url()).searchParams;
+    if (r.request().method() !== "GET") return r.fallback();
+    const reply = (items: Json[], next_cursor: string | null) =>
+      r.fulfill({ json: { items, next_cursor }, headers: cors });
+    if (q.get("limit") === "100") return reply(Array.from({ length: 43 }, (_, i) => ({ ...first, id: `pending-${i}` })), null);
+    requests.push(q);
+    return q.has("cursor")
+      ? reply([{ ...first, id: "page-2", title: "RSA (trang 2)" }], null)
+      : reply([first], "cursor-2");
+  });
+  await page.goto(url);
+  const trigger = page.getByRole("button", { name: "Bộ lọc", exact: true });
+  const overlay = page.getByRole("dialog", { name: "Bộ lọc", exact: true });
+  const search = page.getByRole("searchbox", { name: "Tìm câu hỏi" });
+  const clear = page.getByRole("button", { name: "Bỏ lọc", exact: true });
+  const statusChip = page.getByRole("button", { name: "Bỏ lọc Trạng thái: Chờ duyệt", exact: true });
+  const levelChip = page.getByRole("button", { name: /^Bỏ lọc Độ khó:/ });
+  await expect(statusChip).toBeVisible();
+  await expect(search).toHaveValue("RSA");
+  await expect(clear).toHaveCount(0); // q không phải chip thứ hai.
+  await expect(page.getByText("43 câu chờ duyệt", { exact: true })).toBeVisible();
+  await trigger.click();
+  await expect(overlay).toBeVisible();
+  expect(await overlay.evaluate((el) => el.matches(":modal"))).toBe(info.project.name === "mobile");
+  await expect(overlay.getByRole("combobox")).toHaveCount(5);
+  await overlay.getByLabel("Độ khó").selectOption("HARD");
+  if (info.project.name === "mobile") await overlay.getByRole("button", { name: "Xong" }).click();
+  else await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(statusChip).toBeVisible();
+  await expect(levelChip).toBeVisible();
+  await expect(clear).toBeVisible();
+  const more = page.getByRole("button", { name: "Tải thêm", exact: true });
+  await more.click();
+  await expect(row(page, "RSA (trang 2)")).toBeVisible();
+  const pages = requests.filter((q) => q.has("cursor"));
+  expect(pages).toHaveLength(1);
+  expect(Object.fromEntries(pages[0])).toEqual({ q: "RSA", review_status: "PENDING", difficulty: "HARD", limit: "30", cursor: "cursor-2" });
+  await expect(page.getByText("43 câu chờ duyệt", { exact: true })).toBeVisible();
+  const secondCheck = page.getByRole("checkbox", { name: "Chọn hàng", exact: true }).nth(1);
+  const target = secondCheck.locator("..");
+  await target.click({ position: { x: 4, y: 4 } }); // ngoài hình vuông của chính checkbox.
+  await expect(secondCheck).toBeChecked();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await secondCheck.press("Space");
+  await expect(secondCheck).not.toBeChecked();
+  await page.reload();
+  await expect(levelChip).toBeVisible();
+  await statusChip.click();
+  await expect(statusChip).toHaveCount(0);
+  await expect(levelChip).toBeVisible();
+  await expect(clear).toHaveCount(0);
+  await page.goBack();
+  await expect(clear).toBeVisible();
+  await clear.click();
+  await expect(search).toHaveValue("RSA");
+  await expect(page).toHaveURL(/[?&]from=today/);
+  await expect(page).not.toHaveURL(/review_status=|difficulty=/);
+  await expect(page.getByRole("button", { name: /^Bỏ lọc/ })).toHaveCount(0);
+});
+
+test("questions Back trong 250 ms giữa cùng q khác lọc hủy nháp tìm, giữ Forward", async ({ page }) => {
+  await page.clock.install();
+  await setup(page);
+  await page.goto("/questions?q=RSA&from=today");
+  const search = page.getByRole("searchbox", { name: "Tìm câu hỏi" });
+  await expect(search).toHaveValue("RSA");
+  await page.getByRole("button", { name: "Bộ lọc", exact: true }).click();
+  await page.getByLabel("Trạng thái").selectOption("PENDING");
+  await page.keyboard.press("Escape");
+  await expect(page).toHaveURL(/review_status=PENDING/);
+  await expect(row(page, "RSA dựa trên bài toán nào?")).toBeVisible();
+  await page.clock.pauseAt(new Date(Date.now() + 2_000));
+  await search.fill("chưa áp");
+  await page.goBack();
+  await page.clock.runFor(350);
+  await expect(search).toHaveValue("RSA");
+  await expect(page).toHaveURL(/\/questions\?q=RSA&from=today$/);
+  await page.goForward();
+  await expect(page).toHaveURL(/review_status=PENDING/);
+  await expect(search).toHaveValue("RSA");
+  await expect(row(page, "RSA dựa trên bài toán nào?")).toBeVisible();
+});
+
+test("questions đổi lớp trong lúc GET còn chờ: chỉ hiện dữ liệu của lớp đang chọn", async ({ page }) => {
+  const bank = await setup(page);
+  const other = "00000000-0000-7000-8000-00000000c002";
+  const items = [[C1, "761987", "An ninh mạng"], [other, "761988", "Nhập môn"]].map(([id, class_code, name]) => ({
+    course: { id, class_code, name, status: "ACTIVE" }, role_in_course: "TEACHER", enrollment_status: "ACTIVE",
+  }));
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill({ json: { items, next_cursor: null }, headers: cors }));
+  const started = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const finished = Promise.withResolvers<void>();
+  await page.route(/\/api\/v1\/courses\/[^/]+\/questions(\?|$)/, async (r) => {
+    const url = new URL(r.request().url());
+    if (r.request().method() !== "GET") return r.fallback();
+    const inA = url.pathname.includes(C1);
+    const count = url.searchParams.get("limit") === "100";
+    if (inA && !count) {
+      started.resolve();
+      await release.promise;
+    }
+    try {
+      await r.fulfill({ json: { items: count ? [] : [{ ...bank.qs[1], id: inA ? "only-a" : "only-b", title: inA ? "Chỉ lớp A" : "Chỉ lớp B", used_in_exams: 0 }], next_cursor: null }, headers: cors });
+    } finally {
+      if (inA && !count) finished.resolve();
+    }
+  });
+  try {
+    await page.goto("/questions");
+    await started.promise;
+    await page.getByRole("button", { name: /^Chọn lớp, đang xem/ }).click();
+    await page.getByRole("menuitem", { name: /761988 · Nhập môn/ }).click();
+    await expect(row(page, "Chỉ lớp B")).toBeVisible();
+    release.resolve();
+    await finished.promise;
+    await expect(row(page, "Chỉ lớp A")).toHaveCount(0);
+    await expect(row(page, "Chỉ lớp B")).toBeVisible();
+  } finally { release.resolve(); }
+});
+
 test("questions bank: bảng, bộ lọc, tạo MCQ (lỗi tại ô → sửa → tạo), câu AI có nhãn, câu đã dùng bị khoá", async ({ page }) => {
   const bank = await setup(page);
   await page.goto("/questions");
@@ -243,12 +371,15 @@ test("questions bank: bảng, bộ lọc, tạo MCQ (lỗi tại ô → sửa �
   await expect(page.getByText("Chờ duyệt").first()).toBeVisible();
   void table;
 
-  // bộ lọc trạng thái gọi API với review_status
-  await page.getByLabel("Trạng thái").selectOption("PENDING");
+  // P-11-258: mở bộ lọc trước khi chọn, giữ API review_status.
+  await page.getByRole("button", { name: "Bộ lọc", exact: true }).click();
+  const statusFilter = page.getByRole("dialog", { name: "Bộ lọc", exact: true }).getByLabel("Trạng thái", { exact: true });
+  await statusFilter.selectOption("PENDING");
   await expect(page.getByText("AES là thuật toán gì?")).toHaveCount(0);
   await expect(row(page, "RSA dựa trên bài toán nào?")).toBeVisible();
   expect(bank.calls.statusFilter).toContain("PENDING");
-  await page.getByLabel("Trạng thái").selectOption("");
+  await statusFilter.selectOption("");
+  await page.keyboard.press("Escape");
 
   // câu AI: nhãn nguồn chỉ hiện cho Staff
   await row(page, "RSA dựa trên bài toán nào?").click();
@@ -1509,10 +1640,42 @@ test("results (Giảng viên) 390 px: mọi cột của bảng điểm nằm tro
   await resultsSetup(page, "TEACHER");
   await page.goto(`/exams/${E_R}/results?course=${C1}`);
   await expect(page.getByRole("row", { name: /Nguyễn Văn A/ })).toBeVisible();
-  const box = await page.locator("[data-part=virtual-scroll]").evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
+  const box = await page.locator("[data-part=virtual-page]").evaluate((el) => ({ sw: el.scrollWidth, cw: el.clientWidth }));
   expect(box.sw).toBeLessThanOrEqual(box.cw);
   await page.getByRole("row", { name: /Nguyễn Văn A/ }).click();
   await expect(page.locator("[data-part=result-drawer]").getByText("Nộp lúc")).toBeVisible();
+});
+
+test("results S10-9: Đóng/Esc trả focus đúng hàng và giữ lọc; hàng thiếu lượt thi không mở", async ({ page, browserName }) => {
+  await resultsSetup(page, "TEACHER");
+  await page.goto(`/exams/${E_R}/results?course=${C1}`);
+  const search = page.getByLabel("Tìm theo tên hoặc MSSV");
+  const act = page.getByRole("row", { name: /Nguyễn Văn A/ }).getByRole("button", { name: /Nguyễn Văn A/ });
+  const absent = page.getByRole("row", { name: /Phạm Thị D/ });
+  const drawer = page.locator("[data-part=result-drawer]");
+  await expect(absent).toBeVisible();
+  await expect(absent.getByRole("link")).toHaveCount(0);
+  await expect(absent.getByRole("button")).toHaveCount(0);
+  await absent.click();
+  await expect(drawer).toHaveCount(0);
+  await search.fill("Văn");
+  await expect(act).toBeVisible();
+  await page.getByRole("grid", { name: "Bảng điểm của lớp" }).focus();
+  await page.keyboard.press(browserName === "webkit" ? "Alt+Tab" : "Tab");
+  await expect(act).toBeFocused();
+  const url = page.url();
+  const y = await page.evaluate(() => window.scrollY);
+  for (const how of ["close", "escape"] as const) {
+    await act.press("Enter");
+    await expect(drawer.getByText("Nộp lúc")).toBeVisible();
+    if (how === "close") await page.getByRole("dialog").getByRole("button", { name: "Đóng", exact: true }).click();
+    else await page.keyboard.press("Escape");
+    await expect(drawer).toHaveCount(0);
+    await expect(act).toBeFocused();
+    await expect(search).toHaveValue("Văn");
+    await expect(page).toHaveURL(url);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(y);
+  }
 });
 
 test("results (TA): đọc được bảng điểm, không có Tín hiệu / Công bố / Nghi giống nhau; Drawer không có tín hiệu liêm chính và không sửa điểm", async ({ page }) => {
@@ -1705,12 +1868,10 @@ test("results: 1.000 dòng được ảo hoá — DOM chỉ dựng dòng nhìn t
   await expect(row(page, "Sinh viên 0000")).toBeVisible();
   const rendered = await page.locator("main tbody tr, main [role=row]").count();
   expect(rendered).toBeLessThan(120);
-  await page.locator("main").getByRole("grid").first().evaluate((t) => { // bảng ảo hoá là role=grid (aria-activedescendant hợp lệ) — US-UI-07 B1
-    for (let el: HTMLElement | null = t as HTMLElement; el; el = el.parentElement) {
-      if (el.scrollHeight > el.clientHeight + 50 && getComputedStyle(el).overflowY !== "visible") { el.scrollTop = el.scrollHeight; break; }
-    }
-  });
+  const grid = page.locator("main").getByRole("grid").first(); // P-11-321: giữ role, chỉ đổi đường cuộn.
+  await grid.evaluate(() => window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "instant" }));
   await expect(row(page, "Sinh viên 0999")).toBeVisible();
+  expect(await grid.locator("tbody tr[data-index]").count()).toBeLessThanOrEqual(60);
 });
 
 // US-PE-09 AC4 — trạng thái trình diễn sau `node scripts/seed.mjs` (gateway + worker + judge thật, hai bài mẫu đã PUBLISHED). Không chạy ở CI:

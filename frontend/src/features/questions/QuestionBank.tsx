@@ -1,20 +1,21 @@
 "use client";
 
-import { Plus } from "lucide-react";
+import { Plus, SlidersHorizontal, X } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { apiClient, ApiErrorNotice, useCursorList } from "@/shared/data";
+import { apiClient, cursorPagination, useCursorList } from "@/shared/data";
 import { useClassCourse } from "@/features/members/classApi";
 import { useSession } from "@/shared/session/session";
-import { Button, type Column, DataTable, Drawer, EmptyState, Field, InlineNotice, Input, MenuList, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Toolbar } from "@/shared/ui";
+import { Button, type Column, DataTable, Drawer, EmptyState, Field, Input, MenuList, Page, PageHeader, PageState, Panel, Popover, Select, Skeleton, StatusText, Toolbar } from "@/shared/ui";
+import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { useUndoLine } from "@/shared/lib/useUndoLine";
 import { QuestionForm } from "./QuestionForm";
 import { QuestionReview } from "./QuestionReview";
 import { BulkBar } from "./BulkBar";
 import { ExtractPanel, GeneratePanel } from "./CreateFlows";
 import { SuggestPanel } from "./SuggestPanel";
-import { DIFF_LABEL, ORIGIN_LABEL, qKey, qPath, REVIEW_LABEL, REVIEW_TONE, TYPE_LABEL, type Difficulty, type QType, type QuestionRow, type Review } from "./questionsApi";
+import { DIFF_LABEL, ORIGIN_LABEL, qKey, qPath, REVIEW_LABEL, REVIEW_TONE, TYPE_LABEL, type QuestionRow } from "./questionsApi";
 import s from "./Questions.module.css";
 
 /** Ngân hàng câu hỏi thật (US-PE-03): bảng có bộ lọc, nút chính `Tạo câu hỏi`, hàng mở Drawer `QuestionReview`. Chỉ Giảng viên / TA; sinh viên không có đường vào. */
@@ -28,7 +29,7 @@ export function QuestionBank() {
         <Panel><EmptyState title="Chưa chọn lớp" /></Panel>
       </Page>
     );
-  return <Bank courseId={cc.course.id} code={cc.course.class_code} isTeacher={cc.canManage} />;
+  return <Bank key={cc.course.id} courseId={cc.course.id} code={cc.course.class_code} isTeacher={cc.canManage} />;
 }
 
 type Creating = null | "MCQ" | "CODE" | "AI" | "EXTRACT" | "GENERATE";
@@ -66,16 +67,33 @@ function CreateMenu({ close, pick }: { close: () => void; pick: (c: Creating) =>
   );
 }
 
+const FILTERS = [
+  { name: "review_status", label: "Trạng thái", options: REVIEW_LABEL },
+  { name: "type", label: "Loại", options: TYPE_LABEL },
+  { name: "difficulty", label: "Độ khó", options: DIFF_LABEL },
+  { name: "origin", label: "Nguồn", options: { MANUAL: "Soạn tay", AI_DRAFT: "AI gợi ý", EXTRACTED: "Trích từ đề", GENERATED: "Sinh từ tài liệu" } },
+  { name: "topic", label: "Chủ đề" },
+] as const;
+
+function updateQuery(changes: Record<string, string>) {
+  const url = new URL(window.location.href);
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) url.searchParams.set(key, value);
+    else url.searchParams.delete(key);
+  }
+  if (url.href !== window.location.href) window.history.pushState(null, "", url);
+}
+
 function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; isTeacher: boolean }) {
   const params = useSearchParams();
   const { identity } = useSession();
-  const [status, setStatus] = useState(params.get("review_status") ?? "");
-  const [type, setType] = useState("");
-  const [difficulty, setDifficulty] = useState("");
-  const [origin, setOrigin] = useState("");
-  const [topic, setTopic] = useState("");
-  const [text, setText] = useState("");
-  const [q, setQ] = useState("");
+  const [status, type, difficulty, origin, topic] = FILTERS.map(({ name }) => params.get(name) ?? "");
+  const q = params.get("q") ?? "";
+  const [search, setSearch] = useState({ q, text: q });
+  if (search.q !== q) setSearch({ q, text: q }); // Back/Forward thắng nháp tìm kiếm, không làm mất focus.
+  const text = search.q === q ? search.text : q;
+  const wide = useMinWidth(720);
+  const [sheet, setSheet] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [creating, setCreating] = useState<Creating>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
@@ -84,9 +102,20 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
   const undo = useUndoLine();
 
   useEffect(() => {
-    const t = setTimeout(() => setQ(text.trim()), 250);
-    return () => clearTimeout(t);
-  }, [text]);
+    const value = text.trim();
+    if (value === q) return;
+    const t = setTimeout(() => updateQuery({ q: value }), 250);
+    const backOrForward = () => {
+      clearTimeout(t);
+      const restored = new URLSearchParams(window.location.search).get("q") ?? "";
+      setSearch({ q: restored, text: restored });
+    };
+    window.addEventListener("popstate", backOrForward);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("popstate", backOrForward);
+    };
+  }, [q, text]);
 
   const list = useCursorList<QuestionRow>(qKey(courseId, "list", status, type, difficulty, origin, topic, q), qPath(courseId), {
     limit: 30,
@@ -95,7 +124,23 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
   const pend = useQuery({ queryKey: qKey(courseId, "pending"), queryFn: async ({ signal }) => (await apiClient.get<{ items: unknown[]; next_cursor: string | null }>(qPath(courseId), { signal, query: { review_status: "PENDING", limit: 100 } })).data });
   const refreshAll = () => { void list.refetch(); void pend.refetch(); };
   const topics = useMemo(() => [...new Set(list.items.map((r) => r.topic))].sort((a, b) => a.localeCompare(b, "vi")), [list.items]);
-  const filtered = Boolean(status || type || difficulty || origin || topic || q);
+  const active = FILTERS.filter(({ name }) => params.get(name));
+  const filtered = active.length > 0 || Boolean(q);
+  const fields = (
+    <div className={s.filters}>
+      {FILTERS.map((filter) => (
+        <Field key={filter.name} label={filter.label}>
+          {(id) => (
+            <Select id={id} autoFocus={filter.name === "review_status"} value={params.get(filter.name) ?? ""} onChange={(e) => updateQuery({ [filter.name]: e.target.value })}>
+              <option value="">Tất cả</option>
+              {("options" in filter ? Object.entries(filter.options) : [...new Set(topic ? [topic, ...topics] : topics)].map((t) => [t, t]))
+                .map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+            </Select>
+          )}
+        </Field>
+      ))}
+    </div>
+  );
 
   const columns: Column<QuestionRow>[] = [
     {
@@ -116,14 +161,7 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
     { key: "used", header: "Dùng trong", mobileLabel: "", width: "110px", align: "end", render: (r) => <span className={s.meta}>{r.used_in_exams > 0 ? `${r.used_in_exams} bài thi` : "—"}</span> },
   ];
 
-  const clearFilters = () => {
-    setText("");
-    setStatus("");
-    setTopic("");
-    setDifficulty("");
-    setType("");
-    setOrigin("");
-  };
+  const clearFilters = () => updateQuery(Object.fromEntries(FILTERS.map(({ name }) => [name, ""])));
   const rows = useMemo(() => list.items.filter((r) => !hidden.has(r.id)), [list.items, hidden]);
   const pending = pend.data ? `${pend.data.items.length}${pend.data.next_cursor ? "+" : ""}` : null;
   const hasPending = pend.data ? pend.data.items.length > 0 : false;
@@ -139,17 +177,34 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
       {creating === "GENERATE" && <GeneratePanel courseId={courseId} onCancel={() => setCreating(null)} onDone={(n) => { refreshAll(); undo.push(n > 0 ? `Đã sinh ${n} câu · đang chờ bạn duyệt` : "Chưa sinh được câu nào. Xem lý do bên dưới."); }} />}
       {creating === "AI" && <SuggestPanel courseId={courseId} onCancel={() => setCreating(null)} onDone={(n) => { setCreating(null); undo.push(n > 0 ? `AI đã soạn ${n} câu nháp · đang chờ bạn duyệt` : "AI chưa có câu nào hợp lệ — thử đổi chủ đề hoặc thêm văn bản nguồn"); }} />}
 
-      {list.isError && list.items.length === 0 ? (
-        <ApiErrorNotice error={list.error} onRetry={() => void list.refetch()} showTechnical />
-      ) : (
       <Panel>
-      <Toolbar>
-        <Field label="Tìm câu hỏi" className={s.search}>{(id) => <Input id={id} type="search" placeholder="Tiêu đề…" value={text} maxLength={100} onChange={(e) => setText(e.target.value)} />}</Field>
-        <Field label="Trạng thái">{(id) => <Select id={id} value={status} onChange={(e) => setStatus(e.target.value)}><option value="">Tất cả</option>{(Object.keys(REVIEW_LABEL) as Review[]).map((k) => <option key={k} value={k}>{REVIEW_LABEL[k]}</option>)}</Select>}</Field>
-        <Field label="Chủ đề">{(id) => <Select id={id} value={topic} onChange={(e) => setTopic(e.target.value)}><option value="">Tất cả</option>{topics.map((t) => <option key={t} value={t}>{t}</option>)}</Select>}</Field>
-        <Field label="Độ khó">{(id) => <Select id={id} value={difficulty} onChange={(e) => setDifficulty(e.target.value)}><option value="">Tất cả</option>{(Object.keys(DIFF_LABEL) as Difficulty[]).map((k) => <option key={k} value={k}>{DIFF_LABEL[k]}</option>)}</Select>}</Field>
-        <Field label="Loại">{(id) => <Select id={id} value={type} onChange={(e) => setType(e.target.value)}><option value="">Tất cả</option>{(Object.keys(TYPE_LABEL) as QType[]).map((k) => <option key={k} value={k}>{TYPE_LABEL[k]}</option>)}</Select>}</Field>
-        <Field label="Nguồn">{(id) => <Select id={id} value={origin} onChange={(e) => setOrigin(e.target.value)}><option value="">Tất cả</option><option value="MANUAL">Soạn tay</option><option value="AI_DRAFT">AI gợi ý</option><option value="EXTRACTED">Trích từ đề</option><option value="GENERATED">Sinh từ tài liệu</option></Select>}</Field>
+      <Toolbar alignEnd>
+        <Field label="Tìm câu hỏi" className={s.search}>{(id) => <Input id={id} type="search" placeholder="Tiêu đề…" value={text} maxLength={100} onChange={(e) => setSearch({ q, text: e.target.value })} />}</Field>
+        {wide ? (
+          <Popover label="Bộ lọc" align="start" width={280} trigger={({ toggle, "aria-expanded": expanded, "aria-haspopup": hasPopup }) => (
+            <Button aria-expanded={expanded} aria-haspopup={hasPopup} icon={<SlidersHorizontal aria-hidden />} onClick={toggle}>Bộ lọc</Button>
+          )}>{fields}</Popover>
+        ) : (
+          <>
+            <Button icon={<SlidersHorizontal aria-hidden />} aria-haspopup="dialog" aria-expanded={sheet} onClick={(ev) => {
+              ev.currentTarget.focus({ preventScroll: true }); // Safari không tự focus nút khi chạm.
+              setSheet(true);
+            }}>Bộ lọc</Button>
+            <Drawer sheet open={sheet} onClose={() => setSheet(false)} title="Bộ lọc" footer={<Button variant="primary" onClick={() => setSheet(false)}>Xong</Button>}>
+              {fields}
+            </Drawer>
+          </>
+        )}
+        {active.map((filter) => {
+          const value = params.get(filter.name)!;
+          const label = "options" in filter ? (filter.options as Record<string, string>)[value] ?? value : value;
+          return (
+            <Button key={filter.name} size="sm" iconEnd={<X aria-hidden />} aria-label={`Bỏ lọc ${filter.label}: ${label}`} onClick={() => updateQuery({ [filter.name]: "" })}>
+              {label}
+            </Button>
+          );
+        })}
+        {active.length >= 2 && <Button size="sm" variant="text" onClick={clearFilters}>Bỏ lọc</Button>}
       </Toolbar>
 
       {sel.size > 0 && <BulkBar courseId={courseId} selected={sel} topics={topics} onSelected={setSel} onFailed={setFailed} onHide={setHidden} onChanged={refreshAll} undo={undo} />}
@@ -160,7 +215,7 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
         loading={<Skeleton lines={10} />}
         empty={
           filtered ? (
-            <EmptyState title="Không có câu hỏi khớp bộ lọc" action={<Button onClick={clearFilters}>Xoá bộ lọc</Button>} />
+            <EmptyState title="Không có câu hỏi khớp bộ lọc" />
           ) : (
             <EmptyState title="Chưa có câu hỏi" />
           )
@@ -176,12 +231,10 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
           onRowClick={(r) => setOpenId(r.id)}
           activeKey={openId ?? undefined}
           mobile="list"
-          pagination={undefined}
+          pagination={cursorPagination(list)}
         />
-        {list.hasNextPage && <div className={s.more}><Button onClick={() => void list.fetchNextPage()} loading={list.isFetchingNextPage}>Xem thêm</Button></div>}
       </PageState>
       </Panel>
-      )}
 
       <Drawer open={creating === "MCQ" || creating === "CODE"} wide onClose={() => setCreating(null)} title={creating === "CODE" ? "Bài lập trình mới" : "Câu trắc nghiệm mới"}>
         {(creating === "MCQ" || creating === "CODE") && (
@@ -215,7 +268,6 @@ function Bank({ courseId, code, isTeacher }: { courseId: string; code: string; i
           }}
         />
       )}
-      {list.isError && list.items.length > 0 && <InlineNotice tone="warning">Không tải thêm được. Danh sách đang hiện là dữ liệu đã có.</InlineNotice>}
     </Page>
   );
 }

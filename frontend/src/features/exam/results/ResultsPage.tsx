@@ -3,7 +3,7 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useEffect, useState } from "react";
-import { ApiErrorNotice, apiClient, useCursorList } from "@/shared/data";
+import { ApiErrorNotice, apiClient, cursorPagination, useCursorList } from "@/shared/data";
 import { useClassCourse } from "@/features/members/classApi";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { useSession } from "@/shared/session/session";
@@ -40,7 +40,7 @@ export function ResultsPage({ id }: { id: string }) {
         {cc.state === "loading" ? <Panel><Skeleton lines={6} /></Panel> : <Panel><EmptyState title="Chưa chọn lớp" /></Panel>}
       </Page>
     );
-  return <Board course={course} exam={id} teacher={role === "teacher"} />;
+  return <Board key={`${course}:${id}`} course={course} exam={id} teacher={role === "teacher"} />;
 }
 
 function Board({ course, exam, teacher }: { course: string; exam: string; teacher: boolean }) {
@@ -164,22 +164,23 @@ function Table({ course, exam, teacher, e, onChanged }: { course: string; exam: 
       {regrade && <RegradePanel course={course} exam={exam} onClose={() => setRegrade(false)} onDone={() => { setRegrade(false); onChanged(); }} />}
       {list.isPending ? (
         <Skeleton lines={8} />
-      ) : list.isError ? (
+      ) : list.isError && list.items.length === 0 ? (
         <ApiErrorNotice error={list.error} onRetry={() => void list.refetch()} />
       ) : (
-        <div className={s.tableWrap}>
-          <DataTable
-            caption="Bảng điểm của lớp"
-            columns={cols}
-            rows={list.items}
-            rowKey={(r) => r.student.id}
-            onRowClick={(r) => r.attempt_id && setOpen(r.attempt_id)}
-            activeKey={list.items.find((r) => r.attempt_id === open)?.student.id}
-            virtual={{ height: 520 }}
-            pagination={{ nextCursor: list.hasNextPage ? (list.data?.pages.at(-1)?.next_cursor ?? null) : null, onLoadMore: () => void list.fetchNextPage(), loading: list.isFetchingNextPage }}
-            empty={<EmptyState title="Chưa có dòng nào" />}
-          />
-        </div>
+        <DataTable
+          key={JSON.stringify(key)}
+          caption="Bảng điểm của lớp"
+          columns={cols}
+          rows={list.items}
+          rowKey={(r) => r.student.id}
+          canOpenRow={(r) => Boolean(r.attempt_id)}
+          onRowClick={(r) => setOpen(r.attempt_id)}
+          activeKey={open ? list.items.find((r) => r.attempt_id === open)?.student.id : undefined}
+          virtual
+          mobile="scroll"
+          pagination={cursorPagination(list)}
+          empty={<EmptyState title="Chưa có dòng nào" />}
+        />
       )}
       {open && e && <ResultDrawer key={open} course={course} exam={exam} attempt={open} teacher={teacher} e={e} onClose={() => setOpen(null)} onChanged={() => { void qc.invalidateQueries({ queryKey: ["exam-results", course, exam] }); onChanged(); }} />}
       <ConfirmIrreversible
