@@ -344,6 +344,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | P-11-310 | **10b.** AC nền ghim vùng thả trên bảng, công tắc và hai dòng đáp án; lối tải quy chế vốn mở trình chọn. | Tải chung/thả mặc định Bài giảng. Lối «Tải quy chế môn học» giữ trình chọn và loại Quy chế môn học chỉ cho lượt đó, cả khi huỷ rồi tải chung. Dùng chữ và menu theo S10-15…18; giữ phím, rollback/thử lại, vùng chạm, quyền từng lệnh và đủ hai nội dung đáp án trên một dòng. | FEAT-docs-calendar, FEAT-uiux-91, DESIGN §14.14 và §7.5 `course policy reminder`. Không đổi API, giới hạn tải hay luồng trạng thái. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-311 | **10c.** AC nền còn ghim tab «Điểm thi» và U10C-01 chưa phân biệt khung trang với từng biểu đồ. | Giữ «Theo bài / Theo tuần», không tab, mỗi biểu đồ một khung. P-11-288: nhãn trục không chồng, xem đủ khi trỏ/chạm; bảng 390 không cuộn ngang; UI lọc `wrong_rate > 0` theo số gốc. Không còn câu phù hợp thì chỉ khối đó rỗng. | US-P10-06/SRS §7, U10C-01, S10-23/plan/phiếu. Giữ API, số, thứ tự, con trỏ, AC4/AC8, L41, lọc thành viên và quyền «Gỡ». | **CHẤP NHẬN** 14/12/2026 |
 
+## PR-10a — Neo cột Sinh viên và điểm đo kết quả thi
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-320 | `students.spec.ts:45–46` ghim cặp số gộp, `:52` cấm mọi cột chứa chữ «Điểm»; S10-1 tách bốn cột và có «Điểm cộng». Neo đo kết quả thi P-11-248 đã dời đến `exam.spec.ts:1512`. | Kiểm từng ô cùng hàng theo cột: Phát biểu `2`, Điểm cộng `+0,50`, Phút học `45`, Câu hỏi `3`. Cấm tiêu đề đúng «Điểm», đòi đúng một «Điểm cộng». Giữ quyền, Back, lọc/tìm, con trỏ; thêm kiểm `0`, `—` khi không đo, `title` theo S10-1 và canh phải. Ca kết quả thi chỉ đổi điểm đo sang `virtual-page`; giữ tiêu đề, 390 px không cuộn ngang và mở đúng chi tiết. | §7.5 và `KIEM-PR09-12-14.md`; không đổi API hoặc test trong lô tài liệu. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
