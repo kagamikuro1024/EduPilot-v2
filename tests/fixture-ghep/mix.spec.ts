@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page } from '@playwright/test';
+import { expect, test, type APIRequestContext, type Browser, type BrowserContext, type Page, type Request } from '@playwright/test';
 
 const origin = 'https://localhost';
 const v1 = '/api/v1';
@@ -172,9 +172,28 @@ test('02 offline điểm danh giữ đủ hai ô, chốt đúng một lượt', 
     await expect(row(3)).toBeVisible();
     await expect(row(4)).toBeVisible();
   });
-  const responses: Array<{ status: number; data: { complete: boolean; records: Array<{ student_id: string; status: string }> } }> = [];
+  type Mark = { complete: boolean; records: Array<{ student_id: string; status: string }> };
+  const requests = new Map<Request, Mark | null>();
+  const responses: Array<{ status: number; data: Mark | null }> = [];
+  const attendancePut = (r: Request) => new URL(r.url()).pathname === v1 + grid && r.method() === 'PUT';
+  let failed = 0;
+  page.on('request', (r) => {
+    if (!attendancePut(r)) return;
+    try {
+      requests.set(r, r.postDataJSON() as Mark | null);
+    } catch {
+      requests.set(r, null);
+    }
+  });
   page.on('response', (r) => {
-    if (new URL(r.url()).pathname === v1 + grid && r.request().method() === 'PUT') responses.push({ status: r.status(), data: r.request().postDataJSON() });
+    if (attendancePut(r.request())) responses.push({ status: r.status(), data: requests.get(r.request()) ?? null });
+  });
+  page.on('requestfailed', (r) => { if (attendancePut(r)) failed++; });
+  await page.evaluate(() => {
+    const counts = { online: 0, offline: 0 };
+    window.addEventListener('online', (event) => { if (event.isTrusted) counts.online++; });
+    window.addEventListener('offline', (event) => { if (event.isTrusted) counts.offline++; });
+    (window as Window & { qcNetwork?: typeof counts }).qcNetwork = counts;
   });
   await test.step('02_OFFLINE', async () => {
     await context.setOffline(true);
@@ -188,13 +207,31 @@ test('02 offline điểm danh giữ đủ hai ô, chốt đúng một lượt', 
       await context.setOffline(false);
     }
   });
-  await test.step('02_ONLINE', async () => {
-    await expect(dock.getByRole('status')).toContainText('Đã lưu');
-    expect(responses).toHaveLength(1);
-    expect(responses[0].status).toBe(200);
-    expect(responses[0].data.complete).toBe(true);
-    expect(responses[0].data.records.map((r) => [r.student_id, r.status]).sort()).toEqual([[id(3), 'ABSENT'], [id(4), 'LATE']]);
-  });
+  const want = [[id(3), 'ABSENT'], [id(4), 'LATE']];
+  const marks = (data: Mark) => data.records.map((r) => [r.student_id, r.status]).sort();
+  try {
+    await test.step('02_ONLINE_DOCK', () => expect(dock.getByRole('status')).toContainText('Đã lưu'));
+    await test.step('02_ONLINE_COUNT', () => {
+      expect(responses).toHaveLength(1);
+      expect(requests.size).toBe(1);
+    });
+    await test.step('02_ONLINE_HTTP', () => expect(responses[0].status).toBe(200));
+    await test.step('02_ONLINE_COMPLETE', () => expect(responses[0].data?.complete).toBe(true));
+    await test.step('02_ONLINE_MARKS', () => expect(marks(responses[0].data!)).toEqual(want));
+  } finally {
+    // Freeze network counters before awaiting browser diagnostics. Never export request payloads.
+    const data = [...requests.values()].at(-1);
+    const wire = { puts: requests.size, failed, status: responses.map((r) => r.status),
+      body: data != null, complete: data?.complete === true,
+      marks: Boolean(Array.isArray(data?.records) && JSON.stringify(marks(data!)) === JSON.stringify(want)) };
+    const state = await page.evaluate(() => {
+      const counts = (window as Window & { qcNetwork?: { online: number; offline: number } }).qcNetwork;
+      const text = document.querySelector('[data-part=att-save-bar] [role=status]')?.textContent ?? '';
+      const dock = /Đã lưu/.test(text) ? 'SAVED' : /Chờ mạng/.test(text) ? 'WAIT_NETWORK' : /Đang lưu/.test(text) ? 'SAVING' : text ? 'OTHER' : 'MISSING';
+      return { online: counts?.online ?? null, offline: counts?.offline ?? null, onLine: navigator.onLine, dock };
+    }).catch(() => ({ online: null, offline: null, onLine: null, dock: 'NO_PAGE' }));
+    await test.info().attach('r1-02-summary', { contentType: 'application/json', body: JSON.stringify({ ...wire, ...state }) });
+  }
   await test.step('02_RELOAD', async () => {
     await page.reload();
     await expect(page.locator('[data-part=att-session-select]')).toHaveValue(id(20));

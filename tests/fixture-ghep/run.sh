@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-if [[ ${GITHUB_ACTIONS:-} != true || ${GITHUB_REF:-} != refs/tags/qc-fixture-ghep-11.5-r1c ]]; then
+if [[ ${GITHUB_ACTIONS:-} != true || ${GITHUB_REF:-} != refs/tags/qc-fixture-ghep-11.5-r1d ]]; then
   exit 1
 fi
 export QC_ROOT

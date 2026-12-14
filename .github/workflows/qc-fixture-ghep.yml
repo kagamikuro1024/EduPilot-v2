@@ -2,7 +2,7 @@ name: QC fixture ghép 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-r1c]
+    tags: [qc-fixture-ghep-11.5-r1d]
 
 permissions:
   contents: read
