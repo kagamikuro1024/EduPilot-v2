@@ -55,9 +55,19 @@ def freeze_images():
         digest = cmd('docker', 'image', 'inspect', '--format', '{{.Id}}', ref).decode().strip()
         require(IMAGE.fullmatch(digest), 'image_id')
         refs[role] = digest
+    require(refs['redis'] == 'sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0', 'redis_image_config')
     require(refs['gateway-migrate'] == refs['gateway'] and refs['browser-marker'] == refs['browser']
             and refs['route-init'] == refs['peer'] == refs['caddy'], 'helper_image')
     (STATE / 'images').write_text(json.dumps(refs))
+
+
+def require_caps(hc, role):
+    require(hc['Privileged'] is False and hc['CapDrop'] == ['ALL']
+            and hc['SecurityOpt'] == ['no-new-privileges:true'], 'container_caps')
+    caps = hc['CapAdd']
+    require(caps is None or isinstance(caps, list) and all(type(cap) is str for cap in caps), 'container_caps_shape')
+    capset = CAPS.get(role, set())
+    require(len(caps or []) == len(capset) and set(x.removeprefix('CAP_') for x in (caps or [])) == capset, 'container_caps_add')
 
 
 def config(obj, role, cid, host_net):
@@ -69,11 +79,7 @@ def config(obj, role, cid, host_net):
     require(hc['NetworkMode'] == host_net and hc['Privileged'] is False and hc['PidMode'] == ''
             and hc.get('Init') in (None, False) and hc['RestartPolicy']['Name'] in ('', 'no')
             and hc['LogConfig']['Type'] == 'none', 'container_namespace')
-    require(hc['CapDrop'] == ['ALL'] and hc['SecurityOpt'] == ['no-new-privileges:true'], 'container_caps')
-    caps = hc['CapAdd']
-    require(caps is None or isinstance(caps, list), 'container_caps_shape')
-    capset = CAPS.get(role, set())
-    require(len(caps or []) == len(capset) and set(x.removeprefix('CAP_') for x in (caps or [])) == capset, 'container_caps_add')
+    require_caps(hc, role)
     require(hc['PublishAllPorts'] is False and hc['PortBindings'] in (None, {}) and hc['ExtraHosts'] in (None, []), 'container_ports_hosts')
     require(not any(re.match(r'(?i)^(http_proxy|https_proxy|all_proxy|ftp_proxy)=.+$', v) for v in c['Env']), 'container_proxy_env')
     require(hc.get('DnsSearch') in (None, []) and hc.get('DnsOptions') in (None, []), 'container_dns_options')
@@ -92,6 +98,8 @@ def config(obj, role, cid, host_net):
         require(Path(binds['/fixture/signals']['Source']) == STATE.parent / 'signals', 'signals_source')
     if role in ('postgres', 'redis'):
         require(c['Entrypoint'] == ['docker-entrypoint.sh'] and c['Cmd'] == ['postgres' if role == 'postgres' else 'redis-server'], 'store_entrypoint')
+    if role == 'redis':
+        require(c['User'] == '', 'redis_bootstrap_user')
     if role == 'route-init':
         require(hc['ReadonlyRootfs'] is True and hc['Tmpfs'] == {p: 'ro,nosuid,nodev,noexec' for p in ('/data', '/config')}, 'init_scratch')
     if role in ('browser', 'browser-marker'):
@@ -115,15 +123,67 @@ def config(obj, role, cid, host_net):
         require(hc['Dns'] in (None, []) and hc['Sysctls'] in (None, {}) and ns['Networks'] in (None, {}), 'shared_endpoint')
 
 
-def process(obj, role):
-    st = obj['State']
-    pid = st['Pid']
-    require(type(pid) is int and pid > 0 and st['Running'] is True and st['Restarting'] is False, 'process_state')
+def proc_status(pid):
     proc = Path('/proc') / str(pid)
     started = lambda: (proc / 'stat').read_text().rsplit(')', 1)[1].split()[19]
     stamp = started()
     status = dict(line.split(':', 1) for line in (proc / 'status').read_text().splitlines() if ':' in line)
     require(started() == stamp and status['NSpid'].split()[-1] == '1', 'process_pid')
+    return status, stamp
+
+
+def store_status(role, cid):
+    obj = record('docker', 'inspect', cid)
+    refs = json.loads((STATE / 'images').read_text())
+    labels = obj['Config']['Labels']
+    require(obj['Id'] == cid and obj['Image'] == refs[role] and labels['com.docker.compose.project'] == PROJECT
+            and labels['com.docker.compose.service'] == role, 'store_identity')
+    st = obj['State']
+    state, running, exit_code, oom = (st[k] for k in ('Status', 'Running', 'ExitCode', 'OOMKilled'))
+    require(state in ('created', 'running', 'paused', 'restarting', 'exited', 'dead', 'removing')
+            and type(running) is bool and type(oom) is bool and type(exit_code) is int and 0 <= exit_code <= 255,
+            'store_state_shape')
+    health, streak, hc_exit, hint = 'none', 'na', 'na', 'none'
+    if (hc := st.get('Health')) is not None:
+        health, streak, logs = hc['Status'], hc['FailingStreak'], hc.get('Log')
+        require(health in ('none', 'starting', 'healthy', 'unhealthy') and type(streak) is int
+                and 0 <= streak <= 99999 and (logs is None or isinstance(logs, list) and len(logs) <= 5),
+                'store_health_shape')
+        if logs:
+            hc_exit = logs[-1]['ExitCode']
+            require(type(hc_exit) is int and -1 <= hc_exit <= 255, 'store_health_exit')
+            if hc_exit != 0:
+                output = logs[-1]['Output'].casefold()
+                hint = ('missing' if any(s in output for s in ('not found', 'no such file'))
+                        else 'permission' if any(s in output for s in ('permission denied', 'operation not permitted'))
+                        else 'refused' if 'connection refused' in output else 'other')
+    cap_config, cap_pid = 'ok', 'na'
+    try:
+        require_caps(obj['HostConfig'], role)
+    except Reject:
+        cap_config = 'mismatch'
+    if running and type(st['Pid']) is int and st['Pid'] > 0:
+        cap_pid = 'unavailable'
+        try:
+            status, _ = proc_status(st['Pid'])
+            masks = [int(status[k], 16) for k in ('CapEff', 'CapPrm', 'CapInh', 'CapAmb')]
+            bound = BOUNDS.get(role, 0)
+            if (int(status['CapBnd'], 16) != bound or status['NoNewPrivs'].strip() != '1'
+                    or any(mask & ~bound for mask in masks)):
+                cap_pid = 'mismatch'
+            else:
+                cap_pid = 'within_bound' if any(masks) else 'zero'
+        except (Reject, OSError, KeyError, ValueError, IndexError):
+            pass
+    print(f'STORE {role} state={state} running={int(running)} health={health} streak={streak} exit={exit_code}'
+          f' oom={int(oom)} health_exit={hc_exit} hint={hint} cap_config={cap_config} cap_pid={cap_pid}')
+
+
+def process(obj, role):
+    st = obj['State']
+    pid = st['Pid']
+    require(type(pid) is int and pid > 0 and st['Running'] is True and st['Restarting'] is False, 'process_state')
+    status, stamp = proc_status(pid)
     require(all(int(status[k], 16) == 0 for k in ('CapEff', 'CapPrm', 'CapInh', 'CapAmb'))
             and int(status['CapBnd'], 16) == BOUNDS.get(role, 0) and status['NoNewPrivs'].strip() == '1', 'process_caps')
     if role in ('postgres', 'redis'):
@@ -256,6 +316,11 @@ def main(argv):
         owners = dict(pairs)
         require(len(owners) == len(pairs) and all(CID.fullmatch(cid) for cid in owners.values()), 'owner_ids')
         topology(phase, owners)
+    elif action == 'store_status':
+        role, cid = args
+        require(role in STORES and CID.fullmatch(cid), 'store_identity')
+        store_status(role, cid)
+        return
     elif action in ('owner', 'shared', 'exited'):
         role, cid, *parent = args
         require(CID.fullmatch(cid), 'container_id')
