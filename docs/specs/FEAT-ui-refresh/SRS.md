@@ -880,6 +880,8 @@ Một PR lớn, được tách thành **ba PR con** theo nhóm, vì không chạ
 
 S10-16: ở lớp gốc, các lệnh giữ quyền và điều kiện trạng thái cũ. Với đáp án ở lớp gốc, khoá **chỉ** lệnh bật hiển thị cho sinh viên, không khoá đổi loại hoặc cả menu. Ở lớp nhận tài liệu chia sẻ, không cho đổi loại, cờ dùng cho AI, hiển thị, thử lại, lập chỉ mục lại hay xoá; lệnh bị khoá ghi «Chỉ đổi được ở lớp gốc» nếu có trong menu. Kiểm vào/thoát menu con bằng phím, lệnh khoá không phát PATCH và «Hoàn tác» dùng đúng version mới.
 
+P-11-329: `READY` giữ hàng và ô Trạng thái rỗng, không hiện chữ «Sẵn sàng»; không đổi polling. `MenuList` hỗ trợ một tầng menu con theo S10-16. `PageHeader` của Lịch giữ nút «⋯» mở mục ICS ở 375 px theo S10-19. Giữ mặc định của caller khác, kiểm hồi quy bàn phím, lý do khóa và quyền.
+
 **10c: Thành viên, Lỗ hổng kiến thức, Số liệu, Hộp thư**
 
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
@@ -1066,7 +1068,7 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Soạn đề, xem trước | nháp, đã lên lịch, đang mở | `exam/Exam{Editor,Items,Info,Preview}.tsx` | 10a |
 | Làm bài luyện, kết quả luyện | đúng, sai, câu cuối | `practice/PracticeRun.tsx`, `practice/PracticeResult.tsx` | 06 |
 | Hồ sơ sinh viên | Mở đủ năm tab hiện có: «Tổng quan», «Chuyên cần», «Điểm», «Hoạt động học», «Ghi chú». Chụp ca có ghi chú và ca có cảnh báo; không bỏ tab (P-11-212). | `students/RealProfile.tsx`, `ProfileNotes.tsx`, `ProfileOutreach.tsx` | 10a |
-| Tạo và sửa bài tập | mới, có lỗi ô, có bộ test (nếu màn có phần đó) | `assignments/AssignmentDrawer.tsx`; phần quản lý bộ test câu lập trình ở `questions/CodePanel.tsx` | 10a |
+| Tạo, sửa và xem bài tập | mới, có lỗi ô, có bộ test (nếu có); sửa/xem: chờ, lỗi và tải lại theo P-11-330 | `assignments/AssignmentDrawer.tsx`; phần quản lý bộ test câu lập trình ở `questions/CodePanel.tsx` | 10a; riêng P-11-330 không gộp #153 |
 | Duyệt bài | có cờ chèn lệnh, hai lượt lệch điểm, đã duyệt | `grading/SubmissionReview.tsx` | 10a |
 | Sổ điểm có dữ liệu | thiếu điểm, xung đột ô, đã chốt | `gradebook/*` | 10b |
 | Lỗ hổng có báo cáo | có chủ đề, có so sánh | `insights/KnowledgeGap.tsx` | 10c |
@@ -1077,6 +1079,8 @@ Trong PR của màn đó, dev chụp 1440 và 390 ở trạng thái ghi dưới,
 | Không tìm thấy | Đăng nhập vai giảng viên, mở `/khong-co-trang`. Chụp «Không tìm thấy trang» và «Về Hôm nay» (P-11-212). | `app/(app)/[...slug]/page.tsx`, `app/not-found.tsx` | 09 |
 | Không có quyền | Dùng phiên sinh viên mở thẳng `/settings/llm`. Chụp «Bạn không có quyền xem màn này», «Trang này dành cho giảng viên và quản trị viên.» và «Về Hôm nay» (P-11-212). | `shared/shell/AppShell.tsx`, `shared/shell/nav.ts` | 09 |
 | Đang tải và lỗi của mọi màn | chặn API, trả 500 | – | PR của màn |
+
+**P-11-330 — Sửa/xem bài tập.** Chỉ dựng nội dung và hành động sau GET thành công đúng cặp lớp và bài đang mở. Đang chờ: `Skeleton`. GET lỗi, kể cả có cache: `ApiErrorNotice` và «Thử lại» chỉ GET đúng bài trong lớp hiện tại; vẫn có «Đóng». Không dựng footer hành động hay gợi ý; đóng mọi xác nhận đang mở, không tự mở lại sau khi tải được. Không gửi yêu cầu ghi khi chưa có dữ liệu hợp lệ. Giữ nguyên chữ, nháp và version gốc của nháp đã nhập; nếu bản tải lại mới hơn, dùng luồng xử lý xung đột hiện có, không nâng version nháp ngầm. Khóa trạng thái theo cặp lớp + bài; phản hồi cũ không mở hành động cho cặp mới. Không đổi tạo mới hoặc quyền GV/TA.
 
 **Lớp phủ — ảnh mốc `ee84742f`, Chromium, API giả.** Mỗi tên ảnh dưới đây có hậu tố `-1440.png` và `-375.png`, trừ khi ghi riêng. PR-02 kiểm thành phần chung và ba menu một hàng theo 5.9; PR của từng màn kiểm lại các lớp phủ của màn đó.
 
@@ -1276,6 +1280,7 @@ Luật: chỉ đổi **giá trị, điểm kiểm hoặc cách thao tác** mà b
 | `qc-uiux91-w2-real.spec.ts:205–222,273–283` (TC-UX05-1/2/3/11) | rỗng ghim câu hướng dẫn và nút «Xem tất cả» cũ | QC (`t1h`): chỉ sau GET 200 trả rỗng mới kiểm tiêu đề «Chưa có câu hỏi cần xử lý» thẳng lề; không có câu hướng dẫn và nút cũ. Ở 375 px giữ không tràn, đo ≥ 44 px trên vùng bấm của bộ lọc «Tất cả» thực tế. Giữ ca đang tải khác rỗng và ca GET lỗi có «Thử lại». Dev không sửa `qc-*`; không cấp quyền chạy web thật. | 10c (P-11-328) |
 | `documents.spec.ts:17,46–47,75–91,108,135,174–216`; `qc-uiux91-w5g-real.spec.ts:104–125` | vùng thả mở chọn tệp, công tắc, ngăn đoạn, ca menu chỉ log, ca «Hoàn tác» chưa bấm | Nút tải mở chọn tệp bằng phím; vùng nhận thả và mở ngăn theo S10-15/16/18. Dùng assertion trên đúng hàng: mở menu/menu con bằng phím, kiểm từng lệnh và kết quả, lệnh khoá không PATCH. Bấm «Hoàn tác» thật sau PATCH thành công, kiểm gửi version mới và trạng thái trở lại; tách nhánh `500`/«Thử lại». Giữ kiểm SV/thư viện/quyền. Chưa sửa `qc-*` ở lượt này; dev không sửa ca QC. | 10b (P-11-260, P-11-315) |
 | `calendar.spec.ts:42–55,134–159,173–180` | nút «Thêm vào lịch» riêng, ca SV đo chính nút đó ở 375 | Mọi vai đang có quyền mở «Thêm vào lịch» từ «⋯», kể cả SV. Đo nút mở menu ≥ 44 px, kiểm chọn mục ICS bằng phím. Giữ M8, không cuộn ngang, hàng Danh sách, vòng đời ICS, quyền và ca sửa/xoá. | 10b (P-11-260, P-11-315) |
+| `documents.spec.ts:34` (DEF-R6-U11) | sau `runFor(6000)` còn đòi chữ «Sẵn sàng» | Chỉ thay neo đó: xác nhận đã nhận `READY` cho đúng ID; hàng còn, ô Trạng thái tồn tại và rỗng, không còn «Đang xử lý». Giữ tên ca, mốc 5/35 s, ca hàng mới và polling. | 10b (P-11-329) |
 | `qc-uiux91-w5b-real.spec.ts:198–226`; `qc-uiux91-w5e-real.spec.ts:43–56` (TC-UX18) | công tắc hiển thị tìm theo vị trí hàng, kết quả chỉ ghi log | QC (`t1h`) định vị đúng hàng theo ID tài liệu, mở «⋯» và chọn lệnh hiển thị tương ứng. Kiểm lần ghi lỗi hoàn nguyên, bấm «Thử lại» và kiểm kết quả. Sau 5 lần đổi thành công, kiểm trạng thái đảo và còn đúng sau tải lại, rồi khôi phục trạng thái ban đầu. Giữ kiểm lớp gốc/lớp nhận và SV. Dev không sửa `qc-*`; không cấp quyền chạy web thật. | 10b (P-11-327) |
 | `exam.spec.ts:645–668` (ca `student exam list`, trước đây `:577–596`) | nút cho từng bài thi, định dạng điểm cũ | theo S11-6: tìm đúng đích theo tên bài, giữ bài Sắp tới không có lối mở nếu không đích; tối đa một nút chính cả trang, kể cả gộp lớp; trùng hạn chọn hàng đứng trước. Giữ kiểm điểm, không lộ, nhóm, vùng chạm và ca `/take`. | 11 (P-11-262/326) |
 | `qc-real-assignments.spec.ts:8–24` (`ASG-1`) | đếm CTA chữ ở từng hàng | Chỉ QC2 đổi phần đếm theo S11-1: mỗi hàng có một liên kết đúng chi tiết, đúng 1 CTA trên trang nếu có bài hợp lệ, nếu không có thì 0. Giữ số hàng khớp DB, nhóm, nav, quyền và ca 375. Dev không sửa `qc-*`. | 11 (P-11-326) |

@@ -106,6 +106,8 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 
+**P-11-330 (F-17/F-104):** PR vá riêng `AssignmentDrawer`, không gộp #153. Dev `t1f` làm sau PR-09 trong lúc chờ PR-13, trước PR-11. Chặn áp FE cho tới khi bản vá qua cổng merge và QC2 kiểm độc lập trên SHA ứng viên. Chỉ dùng fixture giả cục bộ, không thử trên web.
+
 ```
 00                      (độc lập)
 01 → 02 → 03 ─┬─ 04 → Sprint 12
