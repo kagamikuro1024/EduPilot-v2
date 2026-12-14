@@ -68,6 +68,14 @@ export function formatWhen(v: Input, now: Date = new Date()): string {
   return `${p.wd}, ${p.d}/${p.m}${p.y === parts(now).y ? "" : `/${p.y}`} · ${hm}`;
 }
 
+/** "21/09/2026 · 09:20:07": giờ chính xác của một mục nhật ký. */
+export function formatTimestamp(v: Input): string {
+  const d = toDate(v);
+  if (!d) return DASH;
+  const p = parts(d);
+  return `${p.d}/${p.m}/${p.y} · ${p.hh}:${p.mm}:${String(d.getUTCSeconds()).padStart(2, "0")}`;
+}
+
 /** "Thứ Tư, 14/10": tiêu đề ngày của "Hôm nay". */
 export function longDate(d: Date): string {
   const p = parts(d);
