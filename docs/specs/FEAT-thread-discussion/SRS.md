@@ -138,7 +138,11 @@ Nội dung gửi đi theo thứ tự: lời nhắc hệ thống, câu hỏi gố
 
 **Lọc ngữ cảnh `@AI` (S22, đợt 3).** Kiểm quyền và chọn tối đa 6 bài theo AC6 trước khi lọc. Áp ranh vế học ở [SRS đợt 0 §2.5](SRS-DOT-0.md#25-câu-ai-đầu-đi-qua-cổng-phạm-vi) riêng cho từng phần ngữ cảnh gửi mô hình, kể cả bài gốc và bài đã tag. Với phần có yêu cầu sáng tác, giữ đúng vế học độc lập đã che; không có vế độc lập thì bỏ phần đó khỏi payload. Không kéo bài thứ 7 để bù. Không đổi nội dung hiển thị, không tự bật `@AI`.
 
-Khi lưu dưới khoá §5.15, kiểm lại câu hỏi, bài đã tag (nếu có) vẫn hiện với cả lớp và lượt vẫn có hiệu lực. Nếu đã ẩn, kể cả tự ẩn sau báo cáo, đã xoá hoặc lượt không còn hợp lệ: không lưu câu AI, không báo. Câu AI đầu kiểm tương tự trên câu hỏi gốc (S09).
+Khi lưu dưới khoá §5.15, kiểm lại câu hỏi, bài đã tag (nếu có) vẫn hiện với cả lớp và lượt vẫn có hiệu lực. Nếu đã ẩn, kể cả tự ẩn sau báo cáo, đã xoá hoặc lượt không còn hợp lệ: không lưu câu AI, không báo. Câu AI đầu còn kiểm `version` của câu hỏi gốc trước khi chốt kết quả (S09/S20).
+
+**Xếp lại câu AI đầu khi bỏ ẩn (S09).** Worker xác nhận câu đang ẩn thì kết thúc job và ACK, không ghi AI, `SKIPPED` giả, chuông hay outbox trả lời. Không đợi bỏ ẩn trong PEL. Chỉ `Unhide` và quyết định «Giữ bài» (`DismissReports`) được xếp lại khi **câu hỏi (`THREAD`) thực sự chuyển từ ẩn sang hiện và vẫn hiện ở cuối giao dịch**, chưa xoá và câu AI đầu vẫn `PENDING`. Dưới khoá, gọi `EnqueueTx` đúng một lần trong giao dịch bỏ ẩn, owner là tác giả gốc; không gọi `Take` hay `queueAnswer`. Giữ nhóm trần đã xác định lúc đăng theo S02, không lấy vai người bỏ ẩn. Enqueue lỗi thì rollback cả lần bỏ ẩn.
+
+Không đặt enqueue trong helper `unhide`: đổi từ tự ẩn sang ẩn thủ công trong cùng giao dịch không phải bỏ ẩn và có 0 enqueue. Bỏ ẩn lặp, bài đã xoá, `ANSWERED` hoặc `SKIPPED` cũng có 0 enqueue. Không đổi payload job hay các lối thông báo kiểm duyệt hiện có. Sau khi bỏ ẩn, job đang bay không áp kết quả từ `version` cũ; giao song song và đếm HTTP theo SRS đợt 0 §2.5 (S20). Quy tắc xếp lại này chỉ áp câu AI đầu, không xếp lại `@AI` trong nhánh.
 
 **Phương án kiểu trả lời**
 
