@@ -149,7 +149,7 @@ Ngày tính theo giờ Việt Nam. Thu lượt ngay trước từng lần thực
 | `LLM_DAILY_CALLS_STUDENT_MAX` | `0` | `1200` |
 | `LLM_DAILY_CALLS_STAFF_RESERVE` | `0` | `150` |
 
-`0` ở biến đầu là tắt cả ba và không gọi Redis. Khởi động báo lỗi nếu `STUDENT_MAX` hoặc `STAFF_RESERVE` lớn hơn `MAX`.
+`MAX=0` tắt cả ba trần, kể cả khi `STUDENT_MAX` hoặc `STAFF_RESERVE` còn dương. Không gọi Redis **cho trần**; việc đã hoãn vẫn chạy đúng giờ. Chỉ khi `MAX>0` mới so từng biến phụ với `MAX`; biến phụ lớn hơn `MAX` thì báo lỗi khi khởi động. Mọi biến sai định dạng hoặc âm đều báo lỗi, kể cả khi `MAX=0` (S18).
 
 ### 3.4 Redis
 
@@ -216,14 +216,14 @@ Không màn mới. Ba chỗ đổi:
 | `TestDecideLaneNearRealtime` | làn ghi ở `llm_audit`; chat không phải chờ |
 | `TestThreadScopeGate` | Không có kết quả; cosine dưới, bằng và trên `0,36` và `0,52`; `pham_vi` dưới, bằng và trên `0,25`. Cổng tắt/lỗi/quá 800 ms/phân vân/hết lượt: so với kết quả đường cũ, trừ luật sáng tác luôn áp. Kiểm có và không có vectơ đã lưu; đếm riêng lúc đăng và lúc worker trả lời. Khi chặn có 0 lời gọi sinh chữ; không gửi tên người đăng hay câu `duong` (S06). |
 | `TestThreadNoCreative` | L33: thơ, truyện, đóng vai về DDoS và về chuyện ngoài lớp, có dấu và không dấu; câu học tập gần giống vẫn qua; câu ghép; cùng kết quả với chat |
-| `TestSystemCapAlert` | 80 %, 100 %, không trùng trong ngày |
+| `TestSystemCapAlert` | 80 %, 100 %, không trùng trong ngày. Selector nghiệm thu giữ tên này và chọn đủ các package thực có ca, không chấp nhận lượt không chạy ca. |
 | `TestDailyCapConcurrent` | 50 lời gọi song song; ba nhóm; phần giữ cho giảng viên |
 | `TestDailyCapCounts` | Còn 1 lượt, 2 lô: chỉ lô đầu gửi. Lô sau lỗi rồi thử lại: mỗi lần gửi đều tính. Hết trần nhả permit, không fallback hay báo breaker. Probe sinh chữ/nhúng có tính, decision và probe decision vẫn chạy khi tổng đã đầy (S01). |
 | `TestDailyCap` — nhóm của Threads | Tổng 1.200 lượt đều của SV: bài SV đăng được, worker không gửi lời gọi sinh chữ/nhúng và hoàn lượt; GV cùng lớp, cùng worker vẫn chạy. Đổi vai/rời lớp hoặc thay danh tính không đổi nhóm đã lưu (S02). |
 | `TestDailyCapRedisDown` | không gọi ra ngoài; không báo là hết lượt |
 | `TestDailyCapDefer` | Bốn hàng ở 3.6; dừng worker giữa hai cập nhật job/outbox và giao lại; chấm bài hoàn attempt đã claim và bỏ lease; hoãn tiếp không đổi mốc đầu; ngày thứ tư chuyển sang lỗi (S04). |
 | `TestDailyCapCrisis` | hết lượt, tin khủng hoảng vẫn được trả lời |
-| `TestDailyCapOff` | biến bằng 0: không gọi Redis, hành vi như cũ |
+| `TestDailyCapOff` | Lùi với `MAX=0`, hai biến phụ vẫn dương: khởi động được, không truy cập Redis cho trần; việc đã hoãn không chạy sớm và tiếp tục đúng giờ. Giữ ca sai định dạng hoặc âm khi `MAX=0`, và từng biến phụ vượt `MAX` khi `MAX>0`. |
 | E2E `daily-cap.spec.ts` | sinh viên thấy câu hết lượt, chữ còn; giảng viên vẫn hỏi được; bài Threads vẫn đăng |
 
 ## 5. Lên máy chủ thật
@@ -235,7 +235,7 @@ Không màn mới. Ba chỗ đổi:
 | 3 | Lúc 00:00 giờ Việt Nam của ngày chuyển sang trần chính thức, đặt 1.500 / 1.200 / 150. Kiểm tài liệu hoãn đã nạp xong sau giờ chạy lại. |
 | 4 | Đối chiếu bộ đếm với số lần thực gửi trong ngày, tách probe sinh chữ/nhúng, decision và từng lô. Không dùng số dòng `llm_audit` làm số lần gửi (S05). |
 | 5 | D2b: thử `CHAT_ROUTING` ở lớp trên bản thử riêng, đo lại tỷ lệ chặn oan của câu hỏi Threads. Chỉ bật trên web khi D2a đạt cổng P-11-246 và phép đo Threads đạt; K9 chỉ xác nhận mã D2a đã merge. |
-| Lùi | C: đặt `MAX=0`, khởi động lại; việc đang hoãn vẫn chạy đúng giờ. D2b: tắt công tắc |
+| Lùi | C: đặt `MAX=0` và khởi động lại; không cần đổi hai biến phụ. Không gọi Redis cho trần; việc đang hoãn vẫn chạy đúng giờ (S18). D2b: tắt công tắc. |
 
 ## 6. Tài liệu nền phải sửa
 
