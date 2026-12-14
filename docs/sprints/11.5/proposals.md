@@ -452,7 +452,7 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
-| P-11-338 | `escalation.spec.ts:676` dừng ở `409` người khác đã nhận; ca danh sách nhiều lớp ở :259 chưa kiểm liên kết đang mở khi đổi lớp. | Sau `409`, đóng xác nhận cũ, giữ đúng phiếu. Khi người đang giữ bấm «Bỏ nhận» và GET báo `OPEN` với version mới, hiện lại «Nhận»; không tự POST. Bấm «Nhận» gửi đúng một POST cho phiếu đó với version mới. Đổi từ lớp A đang mở `?ticket=a` sang lớp B không có `a`: bỏ `ticket=a` khỏi URL và trạng thái chọn, không GET chi tiết `a` dưới B, giữ lối về danh sách B. | S10-24 / §7.5, phiếu PR-10c. Giữ báo người nhận khi còn `CLAIMED`, các ca quyền, nháp, lỗi/thử lại và hợp đồng API. | **CHẤP NHẬN** |
+| P-11-338 | `escalation.spec.ts:676` dừng ở `409` người khác đã nhận; ca danh sách nhiều lớp ở :259 chưa kiểm liên kết đang mở khi đổi lớp. | Sau `409`, đóng xác nhận cũ, giữ đúng phiếu. GET `v2` vẫn `CLAIMED` bởi đúng người thắng: giữ cả tên và giờ nhận. Khi người đó bấm «Bỏ nhận» và GET báo `OPEN` với version mới, hiện lại «Nhận»; không tự POST. Bấm «Nhận» gửi đúng một POST cho phiếu đó với version mới. Đổi từ lớp A đang mở `?ticket=a` sang lớp B không có `a`: bỏ `ticket=a` khỏi URL và trạng thái chọn, không GET chi tiết `a` dưới B, giữ lối về danh sách B. | S10-24 / §7.5, phiếu PR-10c. Ca `409` → `OPEN` version mới chặn PR-10c nếu chưa đạt. Giữ quyền, nháp, lỗi/thử lại và hợp đồng API. | **CHẤP NHẬN** |
 
 ## P-11-339 — PR-11: neo danh sách Bài tập sinh viên
 
