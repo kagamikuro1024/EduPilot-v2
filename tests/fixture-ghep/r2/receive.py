@@ -13,9 +13,14 @@ def receive(workspace):
     if sys.version_info < (3, 12) or output.exists() or output.is_symlink():
         raise ValueError
     sys.path.insert(0, str(workspace / "fe-producer/.github/scripts"))
-    from r2_fe_app_ro_accept import accept
+    from r2_fe_app_ro_accept import accept, validate_pins
 
-    pins = json.loads((workspace / "overlay/.github/r2-fe-app-ro-accept-pins.json").read_text())
+    pins = json.loads((workspace / "overlay/.github/r3-fe-app-ro-accept-pins.json").read_text())
+    validate_pins(pins)
+    if (pins["rollback_sha"] != "1316396521834e3ac8e1ec3de437eae7318d0557"
+            or pins["target_sha"] == "92b73b0c8f7cee6c173806ac93cc6ed0194e9156"
+            or pins["pair_sha256"] == "sha256:622430f838ee2599e718b285ff1d341ffb02e5907d6171c4784bcac7b5e4d3bc"):
+        raise ValueError
     token = os.environ.pop("GH_TOKEN")
     if not token:
         raise ValueError
