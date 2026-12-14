@@ -478,6 +478,39 @@ test("S04-1 @390: tiêu đề 200 ký tự liền, một Panel, bốn phần đ�
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
 });
 
+test("S04-1 @390: từ liền dài không làm tràn danh sách, chi tiết hay Câu hỏi tương tự", async ({ page, context }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const title = "Đ".repeat(200);
+  const wideTag = "w".repeat(30);
+  const longTag = "tcp".repeat(80);
+  const related = "T".repeat(200);
+  await openList(page, context, {
+    [`GET ${T}`]: list([row({ title, body: "N".repeat(500), tags: [wideTag] })]),
+    [`GET ${T}/${TID}`]: json(view([aiPost()], { title, tags: [wideTag, longTag] })),
+    [`GET ${T}/${TID}/similar`]: list([{ id: "x9", title: related }]),
+  });
+  const overflow = () => page.evaluate(async () => {
+    await document.fonts.ready;
+    return document.documentElement.scrollWidth - document.documentElement.clientWidth;
+  });
+  const question = page.locator("[data-part=thread-list]").getByRole("link", { name: new RegExp(title) });
+  await expect(question).toBeVisible();
+  expect(await overflow(), "danh sách").toBe(0);
+  await question.click();
+  await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  await expect(page.getByRole("link", { name: related })).toBeVisible();
+  expect(await overflow(), "chi tiết và câu hỏi tương tự").toBe(0);
+  for (const tag of [wideTag, longTag]) {
+    const fit = await page.getByText(`#${tag}`, { exact: true }).evaluate((el) => {
+      const panel = el.closest("[data-ep-panel]")!.getBoundingClientRect();
+      const range = new Range();
+      range.selectNodeContents(el);
+      return Array.from(range.getClientRects()).every((r) => r.left >= panel.left && r.right <= panel.right);
+    });
+    expect(fit, `thẻ ${tag.length} ký tự nằm trong Panel`).toBe(true);
+  }
+});
+
 test("U04-02: bình luận chưa gửi còn sau tải lại; phiên ngoài lớp không thấy bài hay ô soạn", async ({ page, context, browser }) => {
   await asDemo(context, "student", { person: "sv-2" });
   const calls = await threadApi(page, { [`GET ${T}/${TID}`]: json(view()), [`GET ${T}/${TID}/similar`]: list([]) });

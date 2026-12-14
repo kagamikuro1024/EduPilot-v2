@@ -74,6 +74,12 @@ export function PanelMatrix() {
             </Panel>
           </Cell>
         ))}
+        <Cell name="Hai Panel xếp dọc">
+          <div className={s.stack}>
+            <Panel><p className={s.text}>Vùng làm việc thứ nhất</p></Panel>
+            <Panel><p className={s.text}>Vùng làm việc thứ hai</p></Panel>
+          </div>
+        </Cell>
         <Cell name="1 ô nhấn">
           <Panel aria-label="1 ô nhấn">
             <Strong n={1} />

@@ -14,7 +14,8 @@
 .pin { flex: none; width: 1em; height: 1em; margin-top: .3em; color: var(--ep-ink-3); } /* biểu tượng phụ: không đỏ (M16, DESIGN §4) */
 .preview { margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-label); overflow-wrap: anywhere; }
 .meta { display: flex; flex-wrap: wrap; gap: var(--ep-space-1) var(--ep-space-4); font-size: var(--ep-text-meta); color: var(--ep-ink-3); overflow-wrap: anywhere; }
-.meta > span { min-width: 0; }
+/* WebKit tính kích thước tối thiểu của thẻ trong flex theo word-break. */
+.meta > span, .headMeta > span { min-width: 0; word-break: break-word; }
 .composer { display: grid; gap: var(--ep-space-4); }
 .composerRow { display: grid; grid-template-columns: minmax(0, 1fr) 9rem; gap: var(--ep-space-3); }
 .wide { flex: 1 0 100%; }

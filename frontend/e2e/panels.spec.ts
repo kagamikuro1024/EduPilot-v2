@@ -1,4 +1,4 @@
-import { COURSE, TID, json, row as threadRow, threadApi, view as threadView } from "./support/thread-fixtures";
+import { COURSE, TID, aiPost, json, row as threadRow, threadApi, view as threadView } from "./support/thread-fixtures";
 import { expect, test, type Page } from "@playwright/test";
 import { loadAudit, runAudit } from "./support/audit";
 import { BASE_URL } from "./support/env";
@@ -319,22 +319,37 @@ test("Inbox 390 px: chấm trạng thái cùng dòng tên sinh viên", async ({ 
   expect(a.y + a.height / 2).toBeLessThanOrEqual(b.y + b.height);
 });
 
-test("K2: chi tiết Threads có trả lời cách Panel 32 px dưới 720; 720 giữ 24 px", async ({ page, context }, info) => {
+test("K2: hai Panel anh em cách 32 px dưới 720; 720 giữ 24 px", async ({ page }, info) => {
   test.skip(info.project.name !== "desktop", "đo ba kích thước một lần");
-  await asDemo(context, "student");
-  const path = `/courses/${COURSE}/threads/${TID}`;
-  await threadApi(page, { [`GET ${path}`]: json(threadView()), [`GET ${path}/similar`]: json({ items: [] }) });
-  await page.goto(`/threads/${TID}`);
-  const question = page.locator("[data-part=thread-question]");
-  const panels = page.locator("main [data-ep-panel]:visible");
-  await expect(question).toBeVisible();
-  await expect(panels.nth(1)).toBeVisible();
+  await page.goto("/dev/ui#panel");
+  const panels = cell(page, "Hai Panel xếp dọc").locator("[data-ep-panel]:visible");
+  await expect(panels).toHaveCount(2);
+  // Panel chỉ có quy tắc xếp liền dưới 720; fixture giữ khoảng bố cục space-6 của mẫu K2 cũ ở 720.
   for (const [width, gap] of [[375, 32], [719, 32], [720, 24]]) {
     await page.setViewportSize({ width, height: 900 });
     const bottom = (await panels.nth(0).boundingBox())!;
     const next = (await panels.nth(1).boundingBox())!;
     expect(next.y - bottom.y - bottom.height, `${width}px`).toBeCloseTo(gap, 0);
   }
+});
+
+test("S04-1: chi tiết Hỏi đáp có một Panel, bốn phần và ba đường kẻ 1 px", async ({ page, context }) => {
+  await asDemo(context, "student");
+  const path = `/courses/${COURSE}/threads/${TID}`;
+  await threadApi(page, {
+    [`GET ${path}`]: json(threadView([aiPost()])),
+    [`GET ${path}/similar`]: json({ items: [{ id: "x9", title: "Câu gần giống" }] }),
+  });
+  await page.goto(`/threads/${TID}`);
+  const panel = page.locator("main [data-ep-panel]");
+  await expect(panel).toHaveCount(1);
+  const section = panel.locator(":scope > [data-ep-panel-section]");
+  await expect(section).toHaveCount(4);
+  await expect(section.nth(0).locator("[data-part=thread-question]")).toBeVisible();
+  await expect(section.nth(1).locator("[data-part=thread-posts]")).toBeVisible();
+  await expect(section.nth(2).getByLabel("Bình luận")).toBeVisible();
+  await expect(section.nth(3).getByRole("link", { name: "Câu gần giống" })).toBeVisible();
+  expect(await section.evaluateAll((els) => els.map((el) => getComputedStyle(el).borderTopWidth))).toEqual(["0px", "1px", "1px", "1px"]);
 });
 
 test.describe("exams student", () => {
