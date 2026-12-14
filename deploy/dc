@@ -1,3 +1,102 @@
 #!/bin/sh
-# docker compose của VPS: `deploy/dc up -d --build --wait`, `deploy/dc logs -f gateway`, `deploy/dc ps`. Luôn bật profile `ingest` (docling).
-cd "$(dirname "$0")/.." && exec docker compose --env-file .env.local -f docker-compose.local.yml -f deploy/vps.compose.yml -p edupilot --profile ingest "$@"
+set -eu
+export LC_ALL=C
+
+die() {
+    printf '%s\n' "deploy/dc: $1" >&2
+    exit 2
+}
+
+release=/etc/edupilot/frontend-release
+trusted() {
+    [ ! -L "$1" ] || return 1
+    mode=$(stat -c '%u:%a' -- "$1") || return 1
+    case "$mode" in 0:755|0:750|0:700|0:644|0:640|0:600|0:444|0:440|0:400) ;; *) return 1 ;; esac
+}
+file_digest() {
+    [ -f "$1" ] && trusted "$1" || return 1
+    checksum=$(sha256sum -- "$1") || return 1
+    printf '%s\n' "${checksum%% *}"
+}
+
+[ -d "${release%/*}" ] && trusted "${release%/*}" &&
+    [ -d "$release" ] && trusted "$release" || die "thiếu thư mục release tin cậy"
+active=$(file_digest "$release/active") || die "không đọc được active"
+target=$(printf 'target\n' | sha256sum)
+rollback=$(printf 'rollback\n' | sha256sum)
+case "$active" in
+    "${target%% *}") side=target ;;
+    "${rollback%% *}") side=rollback ;;
+    *) die "active phải là một dòng target hoặc rollback" ;;
+esac
+
+# Independent approval files and overrides are immutable while a release is active.
+for name in target rollback; do
+    pin=$release/$name.sha256
+    override=$release/$name.compose.yml
+    [ -f "$pin" ] && trusted "$pin" || die "thiếu pin override"
+    want=$(cat -- "$pin") || die "không đọc được pin override"
+    actual=$(file_digest "$override") || die "không đọc được override"
+    [ "$actual" = "$want" ] || die "hash override không khớp"
+done
+
+[ "$#" -gt 0 ] || die "cần lệnh Compose"
+verb=$1
+shift
+service() {
+    case "$1" in
+        ''|-*|*[!a-z0-9_-]*) die "tên service hoặc cờ không được phép" ;;
+    esac
+}
+
+# Pass only known options: Compose has global flags even after the subcommand.
+case "$verb" in
+    create)
+        [ "$#" = 1 ] && [ "$1" = frontend ] || die "create chỉ chuẩn bị frontend, chưa start"
+        verb=up
+        set -- --no-start --no-deps --no-build --pull never --force-recreate frontend
+        ;;
+    up|stop|restart|ps|logs|images)
+        has_service=no
+        for arg do
+            case "$verb:$arg" in
+                up:-d|up:--detach|up:--wait|up:--force-recreate|\
+                logs:--follow|logs:--timestamps|ps:--all|ps:-q) ;;
+                up:frontend|restart:frontend) die "frontend phải create, kiểm rồi start đúng ID" ;;
+                *) service "$arg"; has_service=yes ;;
+            esac
+        done
+        case "$verb:$has_service" in
+            up:no|stop:no|restart:no) die "cần nêu rõ service" ;;
+        esac
+        [ "$verb" != up ] || set -- --no-deps --no-build --pull never "$@"
+        ;;
+    build)
+        [ "$#" -gt 0 ] || die "không build cả project"
+        for arg do
+            case "$arg" in gateway|worker) ;; *) die "chỉ được build gateway/worker" ;; esac
+        done
+        ;;
+    run)
+        [ "$#" = 2 ] && [ "$1" = --rm ] && [ "$2" = migrate ] || die "chỉ chấp nhận run --rm migrate"
+        set -- --no-deps --pull never "$@"
+        ;;
+    exec)
+        flag=
+        if [ "${1:-}" = -T ]; then flag=-T; shift; fi
+        [ "$#" -ge 2 ] || die "exec cần service và lệnh"
+        service "$1"
+        # Stop parsing Compose flags before the service's own arguments.
+        set -- ${flag:+-T} -- "$@"
+        ;;
+    config)
+        [ "$#" = 2 ] && [ "$1" = --format ] && [ "$2" = json ] || die "chỉ chấp nhận config --format json"
+        ;;
+    *) die "lệnh Compose không được phép với release FE" ;;
+esac
+
+cd "$(dirname "$0")/.." || die "không mở được checkout"
+# A shell export must not override a value from .env.local or select another Docker context.
+exec env -i PATH="$PATH" HOME="$HOME" LC_ALL=C COMPOSE_PROFILES=ingest \
+    docker compose --env-file .env.local -f docker-compose.local.yml -f deploy/vps.compose.yml \
+    -f "$release/$side.compose.yml" -p edupilot --profile ingest "$verb" "$@"
