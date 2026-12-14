@@ -294,6 +294,12 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | --- | --- | --- | --- | --- |
 | P-11-302 | `escalation.spec.ts:465–486` và AC9 cũ yêu cầu chữ «Không có thư lỗi» khi GET rỗng, trái S12-3 (F-87). | Theo S12-3: chỉ ẩn cả khối sau khi GET thành công và danh sách rỗng. GET lỗi phải hiện thông báo lỗi và «Thử lại». Giữ bảng khi ADMIN có dữ liệu, che người nhận, không lộ thân thư hay payload; giảng viên không thấy khối. | PR-12 (#117), SRS giao diện S12-3 và §7.5, SRS Thông báo §7.6 và US-P4-04 AC9. | **CHẤP NHẬN** 14/12/2026 |
 
+## L52 — Phạm vi bản sửa frontend
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-312 (L52-FE) | Nháp và quyền ghi nháp có vòng đời khác nhau. Callback hoặc tab cũ có thể tạo lại nháp đã dọn. Các thao tác đổi cookie không được đua nhau. | Theo UX và AC18, giữ bản nháp theo `user+key`, không tạo kho rỗng sau mỗi lần đăng nhập. Nháp chỉ hết vòng đời khi chủ động đăng xuất, gửi thành công hoặc quá 30 ngày. Quyền ghi/xoá theo thế hệ phiên. A→A mở phiên mới mà không logout: nhận nháp hợp lệ, phiên A cũ không được ghi/xoá. A→B sau logout A: xác nhận xong thì vô hiệu thế hệ và dọn đúng nháp/hàng đợi A ngay, kể cả offline; không gửi dữ liệu/POST của A bằng phiên B, không đụng B. Giữ lời hỏi Điểm danh khi còn thay đổi chờ theo AC13; hủy đăng xuất thì giữ queue. Reload hoặc refresh xoay cookie cùng `sid` giữ nháp và queue. Khi hết hạn tự nhiên, chốt chữ chưa đủ 2 s trước khi mất quyền, giữ nháp và không tự gửi. Các callback và tab cũ không được khôi phục nháp đã dọn hoặc ghi/xoá dưới người mới. | Chỉ frontend: tuần tự hoá `refresh`, `earlyRefresh`, `logout`, `login`, `accept-invite` dưới `ep-refresh`. Kiểm logout cũ không thu hồi cookie mới, đủ quota và khi kho đầy, có/không có `navigator.locks`, một và hai tab. Giữ chữ khi kho đầy, không coi ghi thất bại là đã lưu. Logout offline chỉ có hiệu lực tại trình duyệt, không khẳng định máy chủ đã thu hồi. Giữ nguyên Q9 (không ân hạn), máy chủ và giao thức. P-11-303 chỉ duyệt fixture. | **CHẤP NHẬN** 14/12/2026; chưa duyệt triển khai, chờ QC, TL và CI đạt cùng SHA. |
+
 ## L52 — Fixture đổi tài khoản sau đăng xuất
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
