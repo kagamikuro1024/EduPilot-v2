@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -52,19 +53,36 @@ func (a *Agent) routedData(ctx context.Context, tc TrustedContext, in Input, out
 	if !in.Previous.Discard && followShape(in.Text) {
 		prior = in.Previous.Text // chỉ dùng trong Go để tìm tên/số bài, không trả lại provider
 	}
+	if (out.Class.Intent == IntentExamScore || out.Class.Intent == IntentAssignment) && a.Dir != nil && a.Assignments != nil {
+		k := scoreText(in.Text)
+		_, weighted := weightPercent(in.Text, k)
+		if !weighted && targetComponent(k) == "" && !examComparison(k) && asksOneResult(k) {
+			t := scoreTarget(k, scoreText(prior))
+			if t.kind == "" && t.unknown {
+				out.Canned, err = a.mixedItemScore(ctx, tc, k, t)
+				return out, err
+			}
+		}
+	}
 	switch out.Class.Intent {
 	case IntentGrade, IntentAttendance, IntentParticipation:
 		k := scoreText(in.Text)
-		if out.Class.Intent == IntentGrade && a.Dir != nil && examComparison(k) {
+		_, weighted := weightPercent(in.Text, k)
+		if out.Class.Intent == IntentGrade && !weighted && a.Dir != nil && examComparison(k) {
 			out.Canned, _, err = a.publishedExamScore(ctx, tc, k, "", true)
 			return out, err
 		}
-		if prior != "" && !reCourseEnd.MatchString(k) && !reAskWeekly.MatchString(k) && !reAskAll.MatchString(k) {
+		if prior != "" && !weighted && !reCourseEnd.MatchString(k) && !reAskWeekly.MatchString(k) && !reAskAll.MatchString(k) && targetComponent(k) == "" {
 			in.Text = prior + "\n" + in.Text
 		}
 		return a.personal(ctx, tc, in, out)
 	case IntentExamScore:
 		k := scoreText(in.Text)
+		_, weighted := weightPercent(in.Text, k)
+		if weighted || targetComponent(k) != "" { // cột điểm đi sổ điểm trước, không truy tên bài thi
+			out.Class.Intent, out.Plan = IntentGrade, IntentGrade
+			return a.personal(ctx, tc, in, out)
+		}
 		var ok bool
 		out.Canned, ok, err = a.publishedExamScore(ctx, tc, k, scoreText(prior), true)
 		if err == nil && !ok {
@@ -258,20 +276,45 @@ func (a *Agent) assignmentReply(ctx context.Context, tc TrustedContext, text, pr
 	if a.Assignments == nil {
 		return ReplyNoData("bài tập"), nil
 	}
+	k := scoreText(text)
+	one := asksOneResult(k)
+	p := scoreText(prior)
+	var target itemTarget
+	if one {
+		target = scoreTarget(k, p)
+	}
+	if one && a.Dir != nil && target.kind == "exam" { // nêu rõ bài kiểm tra: không đọc bài tập
+		if s, ok, err := a.publishedExamScore(ctx, tc, k, p, true); ok || err != nil {
+			return s, err
+		}
+	}
 	all, err := a.Assignments(ctx, tc)
 	if err != nil {
 		return "", fmt.Errorf("agent: bài tập: %w", err)
 	}
+	if one && target.signal() {
+		srcs := []*scoreSource{{items: assignmentItems(a, k, all)}}
+		if a.Dir != nil && target.kind == "" { // nguồn kia chỉ đọc khi nguồn này không chọn được bài
+			srcs = append(srcs, &scoreSource{load: func() ([]scoreItem, error) {
+				exams, err := a.Dir.ExamScores(ctx, tc)
+				return examItems(exams), err
+			}})
+		}
+		missing := "Điểm bài này chưa được công bố."
+		if target.kind == "" {
+			missing = "Bài bạn hỏi chưa có điểm công bố."
+		}
+		return pickOneScore(target, missing, srcs...)
+	}
 	if len(all) == 0 {
 		return "Lớp chưa có bài tập đã công bố.", nil
 	}
-	k := scoreText(text)
 	candidates := make([]ExamScore, len(all))
 	for i, r := range all {
 		candidates[i].Title = zeroless(r.Title)
 	}
 	got, specific := matchExams(zeroless(k), candidates, true)
-	if !specific && prior != "" {
+	if !specific && prior != "" && !one {
 		got, specific = matchExams(zeroless(scoreText(prior)), candidates, true)
 	}
 	if specific && len(got) == 0 {
@@ -320,6 +363,246 @@ func (a *Agent) assignmentReply(ctx context.Context, tc TrustedContext, text, pr
 		return "Bạn đã nộp tất cả bài tập đã công bố trong danh sách.", nil
 	}
 	return b.String(), nil
+}
+
+var (
+	// Số thứ tự của bài: chỉ số đứng sau «tuần / số / bài / lần / đợt / quiz / kiểm tra»; điểm, phần trăm không tính.
+	reOrdinal      = regexp.MustCompile(`\b(tuan|so|bai(?: tap| thi| kiem tra)?|lan|dot|quiz|bt|kiem tra|de)(?: so)? ([0-9]+)\b`)
+	reAskResult    = regexp.MustCompile(`\b(diem|ket qua|nhan xet|nhieu|nhiu|may|cham|sao|the nao|ra sao)\b`)
+	reKindHomework = regexp.MustCompile(`\b(bai tap|bt)\b`)
+	reKindExam     = regexp.MustCompile(`\b(bai thi|bai kiem tra|kiem tra|diem thi|quiz)\b`)
+	reScoreFluff   = regexp.MustCompile(`^(hom|truoc|vua|ra|sao|cham|nhi|nhieu|nhiu|dang|ghi|moi|tung|that|an|tot|xau|kem|thap|cao|roi|nay|do|kia|bang|nhan|nop|mo|luc|khi|han|trong|dot)$`)
+	reScoreTitle   = regexp.MustCompile(`^(?:(?:bai (?:tap|thi|kiem tra)|bai|kiem tra|quiz|bt|thi|de)\b\s*)?(?:(?:giua|cuoi) ky\b\s*)?(?:(?:tuan|so|lan|dot)\b\s*)?(?:[0-9]+\b\s*)?`)
+	reRecentScore  = regexp.MustCompile(`\b(?:gan nhat|moi nhat|vua roi|hom qua)\b`)
+)
+
+type ordinal struct {
+	num  string
+	week bool
+}
+
+func ordinals(k string) (out []ordinal) {
+	for _, m := range reOrdinal.FindAllStringSubmatch(zeroless(k), -1) {
+		out = append(out, ordinal{m[2], m[1] == "tuan"})
+	}
+	return out
+}
+
+// asksOneResult: hỏi kết quả của một bài. Hỏi danh sách, nộp ở đâu / lúc nào, hạn, xem lại điểm thì không (giữ luồng cũ).
+func asksOneResult(k string) bool {
+	return reAskResult.MatchString(k) && !reAskAll.MatchString(k) && !reUnsubmitted.MatchString(k) && !reWhereSubmit.MatchString(k) &&
+		!reAskSentAt.MatchString(k) && !reAskDeadline.MatchString(k) && !reAppealAsk.MatchString(k)
+}
+
+// itemTarget: bài mà câu hỏi nhắm tới. kind rỗng = câu không nêu loại bài.
+type itemTarget struct {
+	kind    string // "assignment" | "exam"
+	ords    []ordinal
+	query   string // có khoảng trắng bao ngoài để kiểm ranh giới cụm tên
+	unknown bool   // còn từ riêng ngoài cụm hỏi điểm
+	recent  bool
+}
+
+func targetOf(k string) itemTarget {
+	t := itemTarget{ords: ordinals(k), query: " " + k + " ", unknown: hasScoreName(k), recent: reRecentScore.MatchString(k)}
+	hw, he := reKindHomework.MatchString(k), reKindExam.MatchString(k)
+	switch {
+	case hw && !he:
+		t.kind = "assignment"
+	case he && !hw:
+		t.kind = "exam"
+	}
+	return t
+}
+
+func (t itemTarget) signal() bool { return len(t.ords) > 0 || t.unknown || t.recent }
+
+func scoreTarget(k, prior string) itemTarget {
+	t := targetOf(k)
+	if prior != "" && !t.signal() {
+		p := targetOf(prior)
+		if t.kind == "" {
+			return p
+		}
+		if p.kind == "" || p.kind == t.kind {
+			p.kind = t.kind
+			return p
+		}
+	}
+	return t
+}
+
+// Chỉ phân biệt câu hỏi chung với câu có cụm chưa nhận ra; không dùng để cắt tên bài.
+func hasScoreName(k string) bool {
+	for _, w := range strings.Fields(k) {
+		if _, err := strconv.Atoi(w); err != nil && !reExamCommon.MatchString(w) && !reRoutedExamCommon.MatchString(w) && !reScoreFluff.MatchString(w) {
+			return true
+		}
+	}
+	return false
+}
+
+// Cụm tên dài nhất thắng trước khi xét số. Không cắt từ trong tên đã công bố.
+func (t itemTarget) match(groups ...[]scoreItem) (matches, near []scoreItem, conflict bool) {
+	type checked struct {
+		item    scoreItem
+		nameLen int
+		number  bool
+	}
+	var candidates []checked
+	longest := 0
+	for _, items := range groups {
+		for _, it := range items {
+			if !it.published && len(t.ords) == 0 {
+				continue
+			}
+			k := zeroless(keyText(it.title))
+			name := reScoreTitle.ReplaceAllString(k, "")
+			n := 0
+			if name != "" && strings.Contains(t.query, " "+name+" ") {
+				n = len(name)
+				longest = max(longest, n)
+			}
+			if len(t.ords) == 0 {
+				if n > 0 {
+					candidates = append(candidates, checked{it, n, true})
+				}
+				continue
+			}
+			toks := strings.Fields(k)
+			number := true
+			for _, o := range t.ords {
+				if (o.week && !weekAt(toks, o.num)) || (!o.week && !slices.Contains(toks, o.num)) {
+					number = false
+					break
+				}
+			}
+			if n > 0 || number {
+				candidates = append(candidates, checked{it, n, number})
+			}
+		}
+	}
+	var seenName, seenNumber bool
+	for _, c := range candidates {
+		hasName := longest > 0 && c.nameLen == longest
+		if c.number && (hasName || (longest == 0 && len(t.ords) > 0)) {
+			matches = append(matches, c.item)
+		} else if c.item.published && len(t.ords) > 0 {
+			seenName, seenNumber = seenName || hasName, seenNumber || c.number
+			if len(near) < 5 && (hasName || c.number) {
+				near = append(near, c.item)
+			}
+		}
+	}
+	return matches, near, seenName && seenNumber
+}
+
+func weekAt(toks []string, n string) bool {
+	for i := 0; i+1 < len(toks); i++ {
+		if toks[i] == "tuan" && toks[i+1] == n {
+			return true
+		}
+	}
+	return false
+}
+
+type scoreItem struct {
+	title     string
+	published bool
+	reply     func() string
+}
+
+// scoreSource: một nguồn điểm bài; load chỉ chạy khi cần tới nguồn này.
+type scoreSource struct {
+	load  func() ([]scoreItem, error)
+	items []scoreItem
+}
+
+func assignmentItems(a *Agent, k string, all []AssignmentFact) []scoreItem {
+	out := make([]scoreItem, len(all))
+	for i, r := range all {
+		out[i] = scoreItem{r.Title, r.Graded, func() string { return a.oneAssignment(k, r) }}
+	}
+	return out
+}
+
+func examItems(all []ExamScore) []scoreItem {
+	out := make([]scoreItem, len(all))
+	for i, e := range all {
+		out[i] = scoreItem{e.Title, true, func() string { return examLine(e) }}
+	}
+	return out
+}
+
+// mixedItemScore nạp đủ hai nguồn cho đích có chữ riêng mà chưa rõ loại.
+func (a *Agent) mixedItemScore(ctx context.Context, tc TrustedContext, k string, t itemTarget) (string, error) {
+	exams, err := a.Dir.ExamScores(ctx, tc)
+	if err != nil {
+		return "", fmt.Errorf("agent: điểm bài thi: %w", err)
+	}
+	assignments, err := a.Assignments(ctx, tc)
+	if err != nil {
+		return "", fmt.Errorf("agent: bài tập: %w", err)
+	}
+	reply, _ := t.reply("Bài bạn hỏi chưa có điểm công bố.", examItems(exams), assignmentItems(a, k, assignments))
+	return reply, nil
+}
+
+// pickOneScore chỉ đọc nguồn kia nếu nguồn đầu không có số bài hợp lệ.
+func pickOneScore(t itemTarget, missing string, srcs ...*scoreSource) (string, error) {
+	for _, s := range srcs {
+		items := s.items
+		if s.load != nil {
+			var err error
+			items, err = s.load()
+			if err != nil {
+				return "", err
+			}
+		}
+		if reply, ok := t.reply(missing, items); ok {
+			return reply, nil
+		}
+	}
+	return missing, nil
+}
+
+func (t itemTarget) reply(missing string, groups ...[]scoreItem) (string, bool) {
+	matches, near, conflict := t.match(groups...)
+	switch len(matches) {
+	case 0:
+	case 1:
+		return matches[0].reply(), true
+	default:
+		if names := publishedNames(matches, 5); len(names) > 1 {
+			return "Có nhiều bài khớp: " + strings.Join(names, ", ") + ". Bạn muốn hỏi bài nào?", true
+		}
+		return missing, true
+	}
+	if conflict {
+		return "Tên và số chỉ hai bài khác nhau. Bạn muốn hỏi bài nào: " + strings.Join(publishedNames(near, 5), ", ") + "?", true
+	}
+	if len(t.ords) == 0 {
+		var names []string
+		for _, items := range groups {
+			names = append(names, publishedNames(items, 5-len(names))...)
+		}
+		if len(names) > 0 {
+			return "Bạn muốn hỏi bài nào: " + strings.Join(names, ", ") + "?", true
+		}
+	}
+	return missing, false
+}
+
+func publishedNames(items []scoreItem, limit int) (names []string) {
+	for _, it := range items {
+		if len(names) == limit {
+			break
+		}
+		if it.published {
+			names = append(names, "«"+it.title+"»")
+		}
+	}
+	return names
 }
 
 func assignmentLine(r AssignmentFact) string {

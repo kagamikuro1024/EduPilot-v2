@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/edupilot/backend-go/internal/llm"
@@ -81,12 +82,65 @@ func routeThreshold(intent Intent, configured float64) float64 {
 	return max(0.50, configured)
 }
 
-const routingScopeMin = 0.25
+const (
+	routingScopeMin = 0.25
+	offTopicScope   = 0.05
+)
 
 type routing struct {
 	intent Intent
 	label  string
 	scope  float64 // P(có liên quan lớp), không phải độ chắc chắn của câu trả lời
+}
+
+// Chỉ áp với nhãn KHAC đã qua ngưỡng tin cậy của CHAT_ROUTING.
+func (r routing) offTopic() bool { return r.label == "KHAC" && r.scope < offTopicScope }
+
+var (
+	reArithmetic   = regexp.MustCompile(`\d\s*[+×÷*/=−-]\s*\d`)
+	reMoney        = regexp.MustCompile(`\b(?:\d+(?:[.,]\d+)?(?:\s*(?:dong|nghin|ngan|trieu|ty|vnd|usd)|[dk])|(?:vnd|usd)\s*\d+)\b`)
+	reCourseMark   = regexp.MustCompile(`\b(?:diem|giua ky|cuoi ky|qua trinh|tong ket|hoc phan|chuyen can|bang diem|bai (?:thi|kiem tra|tap))\b`)
+	reGradeOutcome = regexp.MustCompile(`\b(?:duoc may|duoc bao nhieu|dat may|dat bao nhieu|cham xong|cham chua|da cham|chua cham|cao nhat|thap nhat|thi (?:do|truot))\b`)
+	reGradeAmount  = regexp.MustCompile(`\b(?:may|bao nhieu)\b`)
+)
+
+func nonGradeCalculation(text, k string) bool {
+	return !reCourseMark.MatchString(k) && (reArithmetic.MatchString(text) || reMoney.MatchString(k))
+}
+
+func gradeEvidence(text, k string) bool {
+	if _, weighted := weightPercent(text, k); weighted {
+		return true
+	}
+	return asksScore(k) || reCompAsk.MatchString(k) || examComparison(k) ||
+		(reExamWord.MatchString(k) || reCourseMark.MatchString(k) || strings.HasPrefix(k, "bai ")) && reGradeOutcome.MatchString(k) ||
+		targetComponent(k) != "" && reGradeAmount.MatchString(k) ||
+		reAskTotal.MatchString(k) && strings.ContainsAny(k, "0123456789")
+}
+
+// «thi» không dấu có thể là «thì»; cần thêm dấu hỏi điểm/kết quả hoặc một tiền cảnh điểm hợp lệ.
+func routingGradeRequest(in Input) bool {
+	k := scoreText(in.Text)
+	if nonGradeCalculation(in.Text, k) {
+		return false
+	}
+	if gradeEvidence(in.Text, k) {
+		return true
+	}
+	p := scoreText(in.Previous.Text)
+	if in.Previous.Discard || p == "" || nonGradeCalculation(in.Previous.Text, p) || !gradeEvidence(in.Previous.Text, p) {
+		return false
+	}
+	if followShape(in.Text) && (targetComponent(k) != "" || reExamWord.MatchString(k)) {
+		return true
+	}
+	// «Tuần 2 ạ?» / «Vậy à?» không có câu hỏi độc lập: chỉ dùng khi tin trước hỏi điểm.
+	for _, w := range foldWords(reOrdinal.ReplaceAllString(k, "")) {
+		if !reFollowFill.MatchString(w) {
+			return false
+		}
+	}
+	return followShape(in.Text) || len(ordinals(k)) > 0
 }
 
 func (r routing) below(hits []rag.Hit) bool {
@@ -141,9 +195,10 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 			course = "này"
 		}
 	}
+	// Chú giải cố định nằm ở chỉ thị; Input và tin trước giữ nguyên byte để kiểm tên và che PII đọc đúng dữ liệu gốc.
 	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: "Câu này: " + in.Text, Questions: []llm.Question{
-		llm.ChoiceQ{ID: routeQID, Text: fmt.Sprintf(routeQuestion, Cut(course, 160)), Options: routeOptions},
-		llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500))},
+		llm.ChoiceQ{ID: routeQID, Text: fmt.Sprintf(routeQuestion, Cut(course, 160)) + shorthandGlossary, Options: routeOptions},
+		llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500)) + shorthandGlossary},
 	}}
 	if in.Previous.Text != "" && !in.Previous.Discard {
 		req.Previous, req.PreviousPersonal = in.Previous.Text, personalPrevious(in.Previous)
@@ -163,6 +218,10 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 			a.Log.InfoContext(ctx, "định tuyến chat", "label", ch.Choice, "probability", ch.Confidence, "scope_probability", scope.Noul, "trace_id", tc.TraceID)
 		}
 		if ch.Confidence < routeThreshold(intent, threshold) {
+			return llm.Verdict{}, false
+		}
+		if intent == IntentExamScore && !routingGradeRequest(in) ||
+			intent == IntentGrade && nonGradeCalculation(in.Text, scoreText(in.Text)) {
 			return llm.Verdict{}, false
 		}
 		out = routing{intent: intent, label: ch.Choice, scope: scope.Noul}

@@ -13,23 +13,88 @@ import (
 // Viết tắt thường gặp khi hỏi điểm → dạng đầy đủ đã bỏ dấu. Chỉ dùng để đọc câu hỏi về điểm, không đổi chữ của người dùng.
 var scoreAbbrev = map[string]string{ //nolint:gochecknoglobals // bảng tra cứu bất biến
 	"ck": "cuoi ky", "dck": "diem cuoi ky", "gk": "giua ky", "dgk": "diem giua ky", "qt": "qua trinh", "dqt": "diem qua trinh", "tk": "tong ket", "dtk": "diem tong ket",
-	"ki": "ky", "dc": "duoc", "đc": "duoc", "bn": "bao nhieu", "bnh": "bao nhieu", "ktra": "kiem tra", "e": "em", "mk": "minh", "m": "minh",
+	"ki": "ky", "dc": "duoc", "đc": "duoc", "bn": "bao nhieu", "bnh": "bao nhieu", "ktra": "kiem tra", "e": "em", "mk": "minh", "m": "minh", "hnay": "hom nay",
 }
 
-var reShortScore = regexp.MustCompile(`\bmay d\b`)
+type wordSet map[string]bool
+
+func setOf(s string) wordSet {
+	m := wordSet{}
+	for _, w := range strings.Fields(s) {
+		m[w] = true
+	}
+	return m
+}
+
+func (s wordSet) in(ws []string) bool {
+	return slices.ContainsFunc(ws, func(w string) bool { return s[w] })
+}
+
+// Tín hiệu quanh một chữ viết tắt mơ hồ. Chữ đơn («t», «d», «pb», «bữa») chỉ mở nghĩa khi cả cụm có tín hiệu điểm / chuyên cần / phát biểu.
+var (
+	shortScoreCue  = setOf("diem d gk ck dgk dck dqt dtk qt tk pb buoi bua nghi vang tre chuyen lan") //nolint:gochecknoglobals // bảng bất biến
+	shortSelfAsk   = setOf("may bn bnh duoc dc co bi da nghi vang tre phai")                          //nolint:gochecknoglobals // bảng bất biến
+	shortSpeakCue  = setOf("diem cong lan may bn bnh duoc dc nhieu")                                  //nolint:gochecknoglobals // bảng bất biến
+	shortNotSpeak  = setOf("phong nhan truong giam")                                                  //nolint:gochecknoglobals // bảng bất biến
+	shortAttend    = setOf("nghi vang tre danh chuyen")                                               //nolint:gochecknoglobals // bảng bất biến
+	shortMeal      = setOf("an com pho uong nau tiec nhau sang trua chieu")                           //nolint:gochecknoglobals // bảng bất biến
+	shortMoney     = setOf("tien gia ship nghin ngan trieu vnd dong usd luong thue mua phi k")        //nolint:gochecknoglobals // bảng bất biến
+	shortPointPrev = setOf("may bn bnh")                                                              //nolint:gochecknoglobals // bảng bất biến
+	shortPointNext = setOf("gk ck qt tk pb cong giua cuoi qua tong chuyen phat")                      //nolint:gochecknoglobals // bảng bất biến
+)
+
+// expandShorthand mở nghĩa chữ thứ i của câu đã bỏ dấu (ws). Bảng cố định mở không điều kiện; chữ đơn mơ hồ chỉ mở theo cụm có tín hiệu. Không có tín hiệu thì giữ nguyên.
+func expandShorthand(ws []string, i int) (string, bool) {
+	w := ws[i]
+	if full, ok := scoreAbbrev[w]; ok {
+		return full, true
+	}
+	prev, next := "", ""
+	if i > 0 {
+		prev = ws[i-1]
+	}
+	if i+1 < len(ws) {
+		next = ws[i+1]
+	}
+	switch w {
+	case "t": // «gk t mấy đ»: ngôi thứ nhất, chỉ khi liền sau là vế hỏi / trạng thái và cả câu nói điểm hoặc chuyên cần
+		if shortSelfAsk[next] && shortScoreCue.in(ws) && !shortMoney.in(ws) {
+			return "em", true
+		}
+	case "pb":
+		if shortSpeakCue.in(ws) && !shortNotSpeak.in(ws) {
+			return "phat bieu", true
+		}
+	case "bua":
+		if shortAttend.in(ws) && !shortMeal.in(ws) {
+			return "buoi", true
+		}
+	case "d": // «mấy đ», «bn d», «d pb»; có đại lượng tiền thì không phải điểm
+		if (shortPointPrev[prev] || shortPointNext[next]) && !shortMoney.in(ws) {
+			return "diem", true
+		}
+	}
+	return "", false
+}
 
 // scoreText = keyText + mở viết tắt; giữ dấu thập phân của số («8,5» → «8.5»).
 func scoreText(text string) string {
 	text = reDecimal.ReplaceAllString(text, "${1}dotx${2}")
 	words := strings.Fields(keyText(text))
+	out := make([]string, len(words))
 	for i, w := range words {
-		if full, ok := scoreAbbrev[w]; ok {
+		if full, ok := expandShorthand(words, i); ok {
 			w = full
 		}
-		words[i] = reDotx.ReplaceAllString(w, "$1.$2")
+		out[i] = reDotx.ReplaceAllString(w, "$1.$2")
 	}
-	return reShortScore.ReplaceAllString(strings.Join(words, " "), "may diem")
+	return strings.Join(out, " ")
 }
+
+// Không ghép nội dung của người dùng vào chỉ thị.
+const shorthandGlossary = " Chú giải (chỉ dùng nếu hợp ngữ cảnh): gk = giữa kỳ; ck = cuối kỳ; qt = quá trình; tk = tổng kết; " +
+	"dgk/dck/dqt/dtk = điểm của thành phần tương ứng; d, đ = điểm trong ngữ cảnh điểm số, không phải tiền; " +
+	"pb = phát biểu; bữa = buổi học khi hỏi chuyên cần; bn/bnh = bao nhiêu; t = người gửi; dc/đc = được; r = rồi; hk/hok/ko = không; hnay = hôm nay."
 
 var (
 	reDecimal = regexp.MustCompile(`(\d)[.,](\d)`)

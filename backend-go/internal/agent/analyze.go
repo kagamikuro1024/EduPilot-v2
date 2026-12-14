@@ -66,12 +66,13 @@ func (a *Analyzer) Analyze(ctx context.Context, tc TrustedContext, text string) 
 
 // analyze: followUp = câu nối tiếp của câu trước; không nhúng câu đứng riêng vì truy xuất sẽ dùng câu ghép.
 func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, followUp bool) (out Classification, err error) {
+	var appliedLabel string
 	var usedJev bool
 	if in.RoutingReady && a.Log != nil {
 		start := time.Now()
 		defer func() {
 			a.Log.InfoContext(ctx, "chọn đường chat xong", "duration_ms", time.Since(start).Milliseconds(),
-				"intent", out.Intent, "used_jev", usedJev, "ok", err == nil, "trace_id", tc.TraceID)
+				"intent", out.Intent, "used_jev", usedJev, "applied_label", appliedLabel, "ok", err == nil, "trace_id", tc.TraceID)
 		}()
 	}
 	text := in.Text
@@ -165,12 +166,12 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		case got.intent == "" || ctx.Err() != nil:
 			// Lỗi, quá hạn hoặc nhãn dưới ngưỡng: không thay luật hay sàn truy xuất.
 		case got.intent == IntentOtherPerson:
-			out.Intent, out.OtherPerson, usedJev = got.intent, true, true
+			out.Intent, out.OtherPerson, usedJev, appliedLabel = got.intent, true, true, got.label
 			out.Extra = nil
 		case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
 			// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
 		default:
-			out.Intent, out.routing, usedJev = got.intent, got, true
+			out.Intent, out.routing, usedJev, appliedLabel = got.intent, got, true, got.label
 			out.Extra = extraPersonal(text, out.Intent)
 		}
 	}

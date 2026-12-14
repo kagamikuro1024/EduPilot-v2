@@ -238,7 +238,7 @@ func (a *Agent) documents(ctx context.Context, tc TrustedContext) (string, error
 }
 
 var (
-	reExamWord  = regexp.MustCompile(`\b(bai thi|bai kiem tra|kiem tra|diem thi|quiz|bai on tap)\b`)
+	reExamWord  = regexp.MustCompile(reKindExam.String() + `|\bbai on tap\b`)
 	reHomework  = regexp.MustCompile(`\b(bai tap|bt) ?\d+\b`)
 	reCourseEnd = regexp.MustCompile(`\b(giua ky|cuoi ky|tong ket|qua trinh|hoc phan|gpa)\b`)
 	// Từ chung của câu hỏi và của tên bài: không giúp chọn bài.
@@ -251,16 +251,32 @@ var (
 // examScore trả lời điểm một bài thi. ok = false: câu không hỏi bài thi cụ thể (đi đường điểm học phần).
 func (a *Agent) examScore(ctx context.Context, tc TrustedContext, text string) (string, bool, error) {
 	k := scoreText(text)
+	if _, weighted := weightPercent(text, k); weighted {
+		return "", false, nil
+	}
 	if reHomework.MatchString(k) {
 		return "Điểm bài tập hiện ở mục Bài tập sau khi giảng viên công bố.", true, nil
 	}
-	if !reExamWord.MatchString(k) && !weekComparison(k) {
+	if !reKindExam.MatchString(k) && !weekComparison(k) {
 		return "", false, nil
 	}
 	return a.publishedExamScore(ctx, tc, k, "", false)
 }
 
 func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, prior string, routed bool) (string, bool, error) {
+	compare := weekComparison(k) || bestExamAsked(k)
+	if !compare && targetComponent(k) != "" { // cột điểm: sổ điểm trước, không truy tên bài thi
+		return "", false, nil
+	}
+	one := !compare && asksOneResult(k)
+	var target itemTarget
+	if one {
+		target = scoreTarget(k, prior)
+	}
+	if one && routed && a.Assignments != nil && target.kind == "assignment" { // nêu rõ bài tập: không đọc bài thi
+		s, err := a.assignmentReply(ctx, tc, k, prior)
+		return s, true, err
+	}
 	all, err := a.Dir.ExamScores(ctx, tc)
 	if err != nil {
 		return "", false, fmt.Errorf("agent: điểm bài thi: %w", err)
@@ -271,11 +287,26 @@ func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, pr
 	case bestExamAsked(k):
 		return bestExamReply(all), true, nil
 	}
+	if one && target.signal() {
+		srcs := []*scoreSource{{items: examItems(all)}}
+		if routed && a.Assignments != nil && target.kind == "" { // nguồn kia chỉ đọc khi bài thi không chọn được bài
+			srcs = append(srcs, &scoreSource{load: func() ([]scoreItem, error) {
+				rows, err := a.Assignments(ctx, tc)
+				return assignmentItems(a, k, rows), err
+			}})
+		}
+		missing := "Bài bạn hỏi chưa có điểm công bố."
+		if len(all) == 0 && (!routed || target.kind != "") {
+			missing = "Bạn chưa có bài thi nào được công bố điểm."
+		}
+		s, err := pickOneScore(target, missing, srcs...)
+		return s, true, err
+	}
 	got, specific := matchExams(k, all, routed)
 	if (!specific || !routed && len(got) == 0) && reCourseEnd.MatchString(k) {
 		return "", false, nil
 	}
-	if !specific && prior != "" {
+	if !specific && prior != "" && !one {
 		got, specific = matchExams(prior, all, routed)
 		if !specific && reCourseEnd.MatchString(prior) {
 			return "", false, nil
@@ -288,12 +319,7 @@ func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, pr
 		return "Bạn chưa có bài thi nào được công bố điểm.", true, nil
 	}
 	if len(got) == 1 {
-		e := got[0]
-		s := fmt.Sprintf("Điểm bài «%s» của bạn là %s/%s.", e.Title, viNum(e.Score), viNum(e.Max))
-		if e.AppealDays > 0 {
-			s += " Hạn yêu cầu xem lại điểm: " + e.PublishedAt.AddDate(0, 0, e.AppealDays).In(ictZone).Format("15:04 02/01/2006") + "."
-		}
-		return s + " Bạn xem chi tiết ở mục Bài thi.", true, nil
+		return examLine(got[0]), true, nil
 	}
 	var b strings.Builder
 	b.WriteString("Điểm các bài thi đã công bố của bạn:\n")
@@ -301,6 +327,14 @@ func (a *Agent) publishedExamScore(ctx context.Context, tc TrustedContext, k, pr
 		fmt.Fprintf(&b, "\n- %s: %s/%s", e.Title, viNum(e.Score), viNum(e.Max))
 	}
 	return b.String(), true, nil
+}
+
+func examLine(e ExamScore) string {
+	s := fmt.Sprintf("Điểm bài «%s» của bạn là %s/%s.", e.Title, viNum(e.Score), viNum(e.Max))
+	if e.AppealDays > 0 {
+		s += " Hạn yêu cầu xem lại điểm: " + e.PublishedAt.AddDate(0, 0, e.AppealDays).In(ictZone).Format("15:04 02/01/2006") + "."
+	}
+	return s + " Bạn xem chi tiết ở mục Bài thi."
 }
 
 func weekComparison(k string) bool {
