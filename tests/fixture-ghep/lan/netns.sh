@@ -98,4 +98,4 @@ failure=iflink
 idx=$(cat /sys/class/net/eth0/ifindex)
 link=$(cat /sys/class/net/eth0/iflink)
 mac=$(cat /sys/class/net/eth0/address)
-printf 'OK:%s:%s:%s:%s\n' "$role" "$idx" "$link" "$mac"
+printf 'OK:%s:%s:%s:%s:%s\n' "$role" "$with_default" "$idx" "$link" "$mac"

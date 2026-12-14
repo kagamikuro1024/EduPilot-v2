@@ -7,7 +7,7 @@ lan_id() {
 }
 
 lan_assert() {
-  local stage=$1 output rc=0
+  local stage=${1//-/_} output rc=0
   shift
   output=$(python3 -B "$QC_FIXTURE/lan/inspect.py" "$@" 2>/dev/null) || rc=$?
   if ((rc == 0)) && [[ $output == OK:lan_stack ]]; then

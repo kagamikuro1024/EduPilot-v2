@@ -66,7 +66,7 @@ def config(obj, role, cid, host_net):
     labels = c['Labels']
     require(obj['Id'] == cid and obj['Image'] == refs[role] and labels['com.docker.compose.project'] == PROJECT
             and labels['com.docker.compose.service'] == role and obj['RestartCount'] == 0, 'container_identity')
-    require(hc['NetworkMode'] == host_net and hc['Privileged'] is False and hc['PidMode'] in ('', 'private')
+    require(hc['NetworkMode'] == host_net and hc['Privileged'] is False and hc['PidMode'] == ''
             and hc.get('Init') in (None, False) and hc['RestartPolicy']['Name'] in ('', 'no')
             and hc['LogConfig']['Type'] == 'none', 'container_namespace')
     require(hc['CapDrop'] == ['ALL'] and hc['SecurityOpt'] == ['no-new-privileges:true'], 'container_caps')
@@ -153,7 +153,7 @@ def resolve(cid):
 def namespace_probe(cid, role, address, default):
     caddy = json.loads((STATE / 'images').read_text())['caddy']
     side = cmd('docker', 'create', '-i', '--pull', 'never', '--read-only', '--log-driver', 'none',
-               '--network', f'container:{cid}', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
+               '--network', f'container:{cid}', '--ipc', 'private', '--cap-drop', 'ALL', '--security-opt', 'no-new-privileges:true',
                '--tmpfs', '/data:ro,nosuid,nodev,noexec', '--tmpfs', '/config:ro,nosuid,nodev,noexec',
                '--entrypoint', '/bin/sh', caddy, '-s', '--', role, str(address), '1' if default else '0').decode().strip()
     require(CID.fullmatch(side), 'probe_id')
@@ -162,8 +162,9 @@ def namespace_probe(cid, role, address, default):
         hc = info['HostConfig']
         require(info['Image'] == caddy and hc['NetworkMode'] == f'container:{cid}' and hc['ReadonlyRootfs'] is True
                 and hc['CapDrop'] == ['ALL'] and hc['CapAdd'] in (None, []) and hc['Privileged'] is False
-                and hc['SecurityOpt'] == ['no-new-privileges:true'] and hc['PidMode'] == ''
+                and hc['SecurityOpt'] == ['no-new-privileges:true'] and hc['PidMode'] == '' and hc['IpcMode'] == 'private'
                 and hc['PortBindings'] in (None, {}) and hc['PublishAllPorts'] is False
+                and hc['Tmpfs'] == {p: 'ro,nosuid,nodev,noexec' for p in ('/data', '/config')}
                 and all(m['Type'] == 'tmpfs' and m['Destination'] in ('/data', '/config') for m in info['Mounts']), 'probe_config')
         try:
             ans = cmd('docker', 'start', '-ai', side, stdin=(FIXTURE / 'netns.sh').read_bytes()).decode()
@@ -173,7 +174,7 @@ def namespace_probe(cid, role, address, default):
                          'caddy_udp443', 'peer_tcp8080', 'rules_v4', 'rules_v6', 'routes_v4', 'iflink')}:
                 raise Reject('probe_' + role.replace('-', '_') + '_' + value[5:]) from None
             raise Reject('probe_exec') from None
-        match = re.fullmatch(rf'OK:{role}:([1-9][0-9]*):([1-9][0-9]*):([0-9a-f:]{{17}})\n', ans)
+        match = re.fullmatch(rf'OK:{role}:{int(default)}:([1-9][0-9]*):([1-9][0-9]*):([0-9a-f:]{{17}})\n', ans)
         require(match, 'probe_sentinel')
         return int(match[1]), int(match[2]), match[3]
     finally:
