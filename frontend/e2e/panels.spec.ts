@@ -768,11 +768,20 @@ test.describe("admin routes", () => {
     // P-11-335: không dùng trạng thái lỗi/loading làm dữ liệu của trang Quan sát AI.
     for (const [endpoint, body] of Object.entries({
       summary: {
-        window: "24h", totals: { requests: 1, p95_ms: 200, error_rate: 0, fallback_rate: 0, cost: "0" },
+        window: "24h",
+        totals: { requests: 481, p50_ms: 200, p95_ms: 800, errors: 0, error_rate: 0, fallbacks: 0, fallback_rate: 0, cost: "200", pii_masked: 0, window_seconds: 86400 },
+        grading: { jobs_total: { QUEUED: 0, RUNNING: 0, DONE: 0, FAILED: 0 }, queue_depth: 0, dead_total: 0, duration_p50_s: 0, duration_p95_s: 0 },
         days: [], tasks: [],
       },
-      decision: { gates: [] },
-      requests: { items: [], next_cursor: null },
+      decision: { gates: [{
+        gate: "CHAT_ROUTING", state: "on", courses_enabled: 1, courses_total: 2,
+        calls: 17, fast_pct: 100, fallback_pct: 0, fail_closed_pct: 0, p50_ms: 150, p95_ms: 240, error_pct: 0, cost_vnd: "200",
+      }] },
+      requests: { items: [{
+        id: "00000000-0000-7000-8000-0000000b0001", at: "2026-10-29T02:10:00Z", task: "CHAT", lane: "INTERACTIVE",
+        provider: "fixture-provider", model: "fixture-model", latency_ms: 200, status: "ok", error_kind: null,
+        degraded: false, fallback_index: 0, pii_masked_count: 0, course_id: null, course_code: null,
+      }], next_cursor: null },
     })) {
       await page.route(`**/api/v1/admin/observability/${endpoint}**`, (r) => r.fulfill(json(body)));
     }
@@ -785,9 +794,9 @@ test.describe("admin routes", () => {
         await page.locator("main").first().waitFor();
         if (route === "/observability") {
           const main = page.getByRole("main");
-          await expect(main.locator("[data-part=obs-today]")).toBeVisible();
-          await expect(main.getByText("Chưa có lời gọi nào", { exact: true })).toBeVisible();
-          await expect(main.getByText("Không có yêu cầu nào khớp", { exact: true })).toBeVisible();
+          await expect(main.locator("[data-part=obs-today]").getByText("481", { exact: true })).toBeVisible();
+          await expect(main.getByRole("table", { name: "Quyết định nhanh theo cổng" }).getByRole("row").filter({ hasText: "Bật ở 1/2 lớp" })).toContainText("17");
+          await expect(main.getByRole("table", { name: "Yêu cầu gửi tới model, mới nhất trước" })).toContainText("fixture-model");
         }
         let emptyToday = false;
         if (today) {
