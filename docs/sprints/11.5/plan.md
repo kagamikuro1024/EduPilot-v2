@@ -92,7 +92,7 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 04 | US-UIR-04 | M | 03 | `features/threads/Real*`, `threadsApi.ts`, `usePostGate.tsx` (chỉ lời khoá). Đổi nút của tab «Câu hỏi» và đưa phân trang tab «Cần xem» vào bảng theo S04-9. |
 | 05 | US-UIR-05 | M | 03 | `features/attendance/*`, `shared/domain/AttendanceGrid.*` |
 | 06 | US-UIR-06 | M | 03 | `features/practice/PracticeHome.tsx`, `Practice.module.css`. S06-6 chỉ đổi «Lượt gần đây» ở màn đầu; kiểm lịch sử, lượt đang làm và kết quả theo §6.14 (P-11-252). |
-| 07 | US-UIR-07 | M | 02 | `features/members/*Settings*`, `*Section.tsx` |
+| 07 | US-UIR-07 | M | 02 và PR backend ACK `/settings` đã merge (P-11-322) | `features/members/*Settings*`, `*Section.tsx`. Áp backend trước UI; không gộp hai PR. |
 | 08 | US-UIR-08 | M | 03 | `features/admin/AdminAudit.tsx`, `auditLabels.ts` |
 | 09 | US-UIR-09 | L | 03 | `shared/shell/*`, `features/today/*`, `features/join/JoinScreen.tsx`, `app/error.tsx`. Nav desktop đã có nền và vòng focus mới (#64); giữ ca kiểm. Đếm tự phục hồi theo đường dẫn, kiểm xoá dấu khi rời màn hoặc tải được (S09-17). |
 | 10a | US-UIR-10 | M | 03 | `students`, `grading`, `questions`, `exam` (phần Staff). Chỉ soát lại hai tab ở S10-5; kiểm URL bộ lọc theo S10-6. |
@@ -119,7 +119,7 @@ US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
       │       ├─ 12
       │       ├─ 13  (chờ việc AI)
       │       └─ 14  (#43 đã xong)
-      └─ 07
+      └─ 07 ← backend ACK /settings (P-11-322)
 04…13 → 15 (merge sau 14)
 ```
 

@@ -344,6 +344,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | P-11-310 | **10b.** AC nền ghim vùng thả trên bảng, công tắc và hai dòng đáp án; lối tải quy chế vốn mở trình chọn. | Tải chung/thả mặc định Bài giảng. Lối «Tải quy chế môn học» giữ trình chọn và loại Quy chế môn học chỉ cho lượt đó, cả khi huỷ rồi tải chung. Dùng chữ và menu theo S10-15…18; giữ phím, rollback/thử lại, vùng chạm, quyền từng lệnh và đủ hai nội dung đáp án trên một dòng. | FEAT-docs-calendar, FEAT-uiux-91, DESIGN §14.14 và §7.5 `course policy reminder`. Không đổi API, giới hạn tải hay luồng trạng thái. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-311 | **10c.** AC nền còn ghim tab «Điểm thi» và U10C-01 chưa phân biệt khung trang với từng biểu đồ. | Giữ «Theo bài / Theo tuần», không tab, mỗi biểu đồ một khung. P-11-288: nhãn trục không chồng, xem đủ khi trỏ/chạm; bảng 390 không cuộn ngang; UI lọc `wrong_rate > 0` theo số gốc. Không còn câu phù hợp thì chỉ khối đó rỗng. | US-P10-06/SRS §7, U10C-01, S10-23/plan/phiếu. Giữ API, số, thứ tự, con trỏ, AC4/AC8, L41, lọc thành viên và quyền «Gỡ». | **CHẤP NHẬN** 14/12/2026 |
 
+## P-11-322 — ACK của giao dịch lưu cài đặt lớp
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-322 | `PutSettings` đọc lại `Detail` qua pool sau commit. Người khác có thể ghi xen, khiến ACK chứa phiên bản của giao dịch khác. `409` cũng đọc qua pool dù đã giữ khoá lớp. | PR backend riêng: dùng lại đường dựng `Detail` của `Get` với queries của chính tx. Dựng toàn bộ phản hồi trước commit, chỉ trả `200` sau commit thành công. `409` dựng `current` và phiên bản trong tx đang giữ khoá. Không ghép version cũ vào body mới. FE chỉ dùng version thật từ ACK của chính tx theo P-11-319; không đoán `+N` theo số nhóm, không nâng base theo ghi ngoài, không tự retry `409`. | Dev2 báo kế hoạch trước khi sửa, TL rà. Merge và áp backend trước UI PR-07. QC 2 kiểm cặp base 10/DB cuối 13 và ca join xen v3 trong phiếu PR-03–08, có barrier sau commit trước phản hồi. Không đổi schema, API hay quyền. | **CHẤP NHẬN** |
+
 ## PR-10a — Cuộn bảng kết quả thi 1.000 dòng
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
