@@ -1,13 +1,15 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
 import { Plus, Sparkles, Trash2, X } from "lucide-react";
-import { useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ApiError, fieldErrors, newIdempotencyKey, useAutosaveDraft } from "@/shared/data";
+import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { fromLocalInput, toLocalInput } from "@/features/calendar/calendarApi";
 import { formatFull } from "@/shared/lib/datetime";
 import { Button, ButtonLink, Checkbox, ConfirmIrreversible, Drawer, Field, IconButton, InlineNotice, Input, Skeleton, StatusText, Switch, Textarea } from "@/shared/ui";
 import {
-  CHANNELS, CHANNEL_LABEL, createAssignment, deleteAssignment, fromUnits, publishAssignment, putRubric, suggestRubric, sumUnits, toUnits, updateAssignment, useAssignment, vi,
+  assignmentsKey, CHANNELS, CHANNEL_LABEL, createAssignment, deleteAssignment, fromUnits, publishAssignment, putRubric, suggestRubric, sumUnits, toUnits, updateAssignment, useAssignment, vi,
   type Assignment, type AssignmentInput, type Channel, type RubricIn,
 } from "./assignmentApi";
 import { useAssignmentStats } from "@/features/grading/gradingApi";
@@ -20,6 +22,17 @@ type Form = {
   allowLate: boolean; penalty: string; lateDays: string; appeal: string;
   channels: Channel[]; teamsClass: string; teamsAssignment: string; answer: string; rubric: Row[];
 };
+// Giữ Form phẳng để bản frontend trước đọc và tiếp tục sửa được chữ đã lưu.
+type Draft = Form & { baseVersion?: number };
+
+function readDraft(value: string): Draft | null {
+  if (!value) return null;
+  try {
+    return JSON.parse(value) as Draft;
+  } catch {
+    return null;
+  }
+}
 
 const RETRY_MS = 3000;
 const LOCKED_PUBLISHED = "Đã công bố, không đổi được.";
@@ -100,39 +113,40 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   onDeleted: () => void;
 }) {
   const creating = id === "new";
+  const qc = useQueryClient();
+  const key = [...assignmentsKey(courseId), id] as const;
   const q = useAssignment(courseId, creating ? null : id);
-  const detail = q.data ?? null;
+  const detail = q.isSuccess && q.fetchStatus === "idle" && q.data?.id === id ? q.data : null;
+  const ready = creating || detail !== null;
   const draft = useAutosaveDraft(`assignment:${courseId}:${id}`, { userId });
-  const [form, setForm] = useState<Form | null>(creating ? blank() : null);
-  const [restored, setRestored] = useState(false);
+  const saved = useMemo(() => readDraft(draft.value), [draft.value]);
+  const [touched, setTouched] = useState(false);
   const [err, setErr] = useState<unknown>(null);
-  const [conflict, setConflict] = useState<Assignment | null>(null);
+  const [rejected, setRejected] = useState<Assignment | null>(null);
   const [phase, setPhase] = useState<"idle" | "saving" | "queued">("idle");
-  const [confirm, setConfirm] = useState<"publish" | "delete" | null>(null);
-  const [init, setInit] = useState<"pending" | "ready">("pending"); // giá trị đầu đã chốt (bản nháp trong máy, hoặc bản của máy chủ)
+  const [confirmation, setConfirm] = useState<{ kind: "publish" | "delete"; readAt: number } | null>(null);
   const busy = useRef(false);
+  const active = useRef(false);
+  const latestEdit = useRef<Draft | null>(null);
   const idem = useRef<string | null>(null);
-  const stage = useRef<{ server: Assignment | null; fieldsDone: boolean }>({ server: null, fieldsDone: false });
+  const stage = useRef<Assignment | null>(null);
+  useEffect(() => {
+    active.current = true;
+    return () => { active.current = false; };
+  }, []);
+  const confirm = ready && confirmation?.readAt === q.dataUpdatedAt ? confirmation.kind : null;
+  if (confirmation && !confirm) setConfirm(null);
 
-  // `useAutosaveDraft` đọc kho của trình duyệt sau khi gắn kết: bản nháp tới ở lượt dựng sau, và luôn thắng bản của máy chủ.
-  if (init === "pending" && draft.value) {
-    try {
-      setForm(JSON.parse(draft.value) as Form);
-      setRestored(true);
-      setInit("ready");
-    } catch {
-      setInit("ready"); // nháp hỏng: giữ bản đang có
-    }
-  } else if (init === "pending" && form === null && detail) {
-    setForm(fromDetail(detail));
-    setInit("ready");
-  }
-
-  const f = form ?? (detail ? fromDetail(detail) : blank());
+  const f = saved ?? (detail ? fromDetail(detail) : blank());
+  const version = saved ? (saved.baseVersion ?? null) : (detail?.version ?? null);
+  const conflict = detail && (rejected || (saved && version !== detail.version))
+    ? (rejected && rejected.version > detail.version ? rejected : detail)
+    : null;
   const fe = fieldErrors(err);
   const apiErr = err instanceof ApiError ? err : null;
   const published = Boolean(detail?.published_at);
-  const ro = !teacher;
+  const creatingLocked = creating && phase !== "idle";
+  const ro = !teacher || creatingLocked;
   const rubricLocked = ro || Boolean(detail?.rubric_locked);
   const lateLocked = ro || Boolean(detail?.late_rule_locked);
   const total = sumUnits(rubricOf(f).map((r) => r.max_score));
@@ -140,22 +154,33 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
   const answerOk = f.answer.trim().length >= MIN_ANSWER;
 
   function patch(next: Partial<Form>) {
-    setInit("ready");
-    setForm((prev) => {
-      const merged = { ...(prev ?? f), ...next };
-      draft.setValue(JSON.stringify(merged));
-      return merged;
-    });
+    if (creating && busy.current) return;
+    const previous = latestEdit.current ?? f;
+    latestEdit.current = { ...previous, ...next, baseVersion: version ?? undefined };
+    setTouched(true);
+    draft.setValue(JSON.stringify(latestEdit.current));
+  }
+
+  function clearDraft() {
+    latestEdit.current = null;
+    draft.clear();
   }
   const setRow = (i: number, p: Partial<Row>) => patch({ rubric: f.rubric.map((r, k) => (k === i ? { ...r, ...p } : r)) });
 
-  async function run(job: () => Promise<void>) {
-    if (busy.current) return; // bấm đúp: đúng MỘT lần gửi có hiệu lực
+  function canWrite(readAt?: number) {
+    if (!active.current || creating) return active.current;
+    const current = qc.getQueryState<Assignment>(key);
+    return current?.status === "success" && current.fetchStatus === "idle" && current.data?.id === id &&
+      (readAt === undefined || readAt === current.dataUpdatedAt);
+  }
+
+  async function run(job: () => Promise<void>, readAt?: number) {
+    if (busy.current || !canWrite(readAt)) return;
     busy.current = true;
     setErr(null);
-    setConflict(null);
+    setRejected(null);
     try {
-      for (;;) {
+      while (canWrite(readAt)) {
         setPhase("saving");
         try {
           await job();
@@ -164,11 +189,12 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
         } catch (e) {
           if (e instanceof ApiError && e.code === "VERSION_CONFLICT") {
             const cur = (e.details as { current?: Assignment } | undefined)?.current ?? null;
-            setConflict(cur);
+            setRejected(cur?.id === id ? cur : null);
             setPhase("idle");
             return;
           }
           if (!retryable(e)) {
+            if (creating) idem.current = null;
             setErr(e);
             setPhase("idle");
             return;
@@ -177,60 +203,77 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
           await sleep(RETRY_MS);
         }
       }
+      if (active.current) setPhase("idle");
     } finally {
       busy.current = false;
     }
   }
 
-  function save(version?: number) {
-    stage.current = { server: null, fieldsDone: false };
+  function save(overwrite?: number) {
+    const sent = latestEdit.current;
+    const fields = sent ?? f;
+    const expected = overwrite ?? (sent ? (sent.baseVersion ?? null) : version);
+    if (!teacher || busy.current || (!creating && (expected === null || (conflict && overwrite === undefined)))) return;
+    stage.current = null;
     void run(async () => {
-      const body = bodyOf(f);
+      const body = bodyOf(fields);
       if (creating) {
         idem.current ??= newIdempotencyKey();
-        const out = await createAssignment(courseId, { ...body, submission_code: f.code.trim().toUpperCase(), rubric: rubricOf(f) }, idem.current);
+        const out = await createAssignment(courseId, { ...body, submission_code: fields.code.trim().toUpperCase(), rubric: rubricOf(fields) }, idem.current);
+        if (!active.current) return;
         idem.current = null;
-        draft.clear();
+        clearDraft();
         onSaved(out);
         return;
       }
-      let cur = stage.current.server ?? detail!;
-      if (!stage.current.fieldsDone) {
-        cur = await updateAssignment(courseId, id, { ...body, submission_code: f.code.trim().toUpperCase(), version: version ?? cur.version });
-        stage.current = { server: cur, fieldsDone: true };
+      let cur = stage.current;
+      if (!cur) {
+        cur = await updateAssignment(courseId, id, { ...body, submission_code: fields.code.trim().toUpperCase(), version: expected! });
+        stage.current = cur;
       }
-      if (!sameRubric(f, cur)) {
-        cur = await putRubric(courseId, id, cur.version, rubricOf(f));
-        stage.current = { server: cur, fieldsDone: true };
+      if (!sameRubric(fields, cur)) {
+        if (!canWrite()) return;
+        cur = await putRubric(courseId, id, cur.version, rubricOf(fields));
       }
-      draft.clear();
+      if (!active.current) return;
+      if (latestEdit.current !== sent) {
+        // ACK chỉ thuộc chữ đã gửi. Nháp mới giữ version đã đọc khi người dùng bắt đầu sửa.
+        setRejected(cur);
+        void qc.invalidateQueries({ queryKey: assignmentsKey(courseId), exact: true });
+        return;
+      }
+      clearDraft();
       onSaved(cur);
     });
   }
 
   function publish() {
+    if (!teacher || confirm !== "publish" || published || !confirmation) return;
     void run(async () => {
       idem.current ??= newIdempotencyKey();
       const out = await publishAssignment(courseId, id, idem.current);
+      if (!active.current) return;
       idem.current = null;
       setConfirm(null);
       onSaved(out.assignment);
-    });
+    }, confirmation.readAt);
   }
 
   function remove() {
+    if (!teacher || confirm !== "delete" || !confirmation) return;
     void run(async () => {
       await deleteAssignment(courseId, id);
-      draft.clear();
+      if (!active.current) return;
+      clearDraft();
       setConfirm(null);
       onDeleted();
-    });
+    }, confirmation.readAt);
   }
 
   function suggest() {
     void run(async () => {
       const out = await suggestRubric(courseId, id, newIdempotencyKey());
-      patch({ rubric: out.criteria.slice(0, 10).map((c) => ({ name: c.name, max: vi(c.max_score), guidance: c.guidance })) });
+      if (active.current) patch({ rubric: out.criteria.slice(0, 10).map((c) => ({ name: c.name, max: vi(c.max_score), guidance: c.guidance })) });
     });
   }
 
@@ -244,32 +287,34 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
         wide
         onClose={onClose}
         title={title}
-        error={apiErr && Object.keys(fe).length === 0 ? apiErr.userMessage : undefined}
+        error={ready && apiErr && Object.keys(fe).length === 0 ? apiErr.userMessage : undefined}
         footer={
-          teacher ? (
+          teacher && ready ? (
             <>
               {!creating && (
-                <Button variant="ghost" icon={<Trash2 aria-hidden />} onClick={() => setConfirm("delete")}>
+                <Button variant="ghost" icon={<Trash2 aria-hidden />} onClick={() => setConfirm({ kind: "delete", readAt: q.dataUpdatedAt })}>
                   Xoá
                 </Button>
               )}
               {!creating && !published && (
-                <Button variant="secondary" onClick={() => setConfirm("publish")} disabled={!detail}>
+                <Button variant="secondary" onClick={() => setConfirm({ kind: "publish", readAt: q.dataUpdatedAt })}>
                   Công bố bài
                 </Button>
               )}
-              <Button variant="primary" loading={phase === "saving"} onClick={() => save()} disabled={!creating && !detail}>
+              <Button variant="primary" loading={phase === "saving"} onClick={() => save()} disabled={creatingLocked || Boolean(conflict)}>
                 {creating ? "Tạo" : "Lưu"}
               </Button>
             </>
           ) : undefined
         }
       >
-        {!creating && q.isPending ? (
-          <Skeleton lines={8} />
+        {!ready ? (
+          q.isPending || q.isFetching
+            ? <Skeleton lines={8} />
+            : <ApiErrorNotice error={q.error} onRetry={() => void q.refetch()} />
         ) : (
           <div className={s.form}>
-            {restored && <InlineNotice compact>Đã khôi phục phần bạn đang soạn dở.</InlineNotice>}
+            {saved && !touched && <InlineNotice compact>Đã khôi phục phần bạn đang soạn dở.</InlineNotice>}
             {phase === "queued" && (
               <InlineNotice tone="warning" compact>
                 Mất mạng. Sẽ gửi lại khi có mạng.
@@ -284,7 +329,7 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
                     <Button size="sm" onClick={() => save(conflict.version)}>
                       Giữ của tôi
                     </Button>
-                    <Button size="sm" variant="ghost" onClick={() => { setForm(fromDetail(conflict)); setConflict(null); draft.clear(); }}>
+                    <Button size="sm" variant="ghost" onClick={() => { qc.setQueryData(key, conflict); setRejected(null); clearDraft(); }}>
                       Dùng của họ
                     </Button>
                   </>
@@ -417,7 +462,7 @@ export function AssignmentDrawer({ courseId, teacher, id, userId, onClose, onSav
       </Drawer>
 
       <ConfirmIrreversible
-        open={confirm !== null}
+        open={ready && confirm !== null}
         onClose={() => setConfirm(null)}
         onConfirm={confirm === "delete" ? remove : publish}
         title={confirm === "delete" ? "Xoá bài tập" : "Công bố bài"}
