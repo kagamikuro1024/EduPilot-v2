@@ -236,14 +236,17 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
       }),
     ]);
     const opening = openGrid(page, n);
-    // Observe rejections even if navigation fails before starting the acquire GET.
     const [ownership] = await Promise.all([
       Promise.race([
         acquire.pending,
-        opening.then(() => { throw new Error('writer ready without held acquire GET'); }),
+        opening.then(() => {
+          if (rl1.stage === 'hold_owner_get') rl1.stage = 'acquire_race_writer';
+          throw new Error('writer ready without held acquire GET');
+        }),
       ]),
       prerequisites,
     ]);
+    rl1.stage = 'acquire_fetch';
     const ownerResponse = await ownership.fetch({ maxRedirects: 0, maxRetries: 0 });
     rl1.heldStatus = ownerResponse.status();
     expect(ownerResponse.status()).toBe(200);
@@ -252,9 +255,15 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
     expect(await page.evaluate(() => navigator.onLine)).toBe(true);
     rl1.flightOnline = flightLabel(await flight(page, n));
     expect(rl1.flightOnline).toBe('absent');
-    await offline(page, true);
-    await acquire.off();
+    rl1.stage = 'acquire_set_offline';
+    await page.context().setOffline(true);
+    rl1.stage = 'acquire_confirm_offline';
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    // Removing the last route first implicitly resumes the held request.
+    rl1.stage = 'acquire_fulfill';
     await ownership.fulfill({ response: ownerResponse });
+    rl1.stage = 'acquire_unroute';
+    await acquire.off();
     rl1.stage = 'open_to';
     expect((await opening).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
     await windowOpen(page);
@@ -365,8 +374,8 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
   await expect.poll(() => dirty(page, n)).toEqual({});
   expect(flightLabel(await flight(page, n))).toBe('absent');
   rl1.stage = 'deliver_stale_get';
-  await gate.off();
   await obsolete.fulfill({ response: captured });
+  await gate.off();
   await mark(page, 3, 'LATE', false);
   rl1.stage = 'next_put';
   const next = page.waitForResponse((r) => at(r, path, 'PUT'));
@@ -414,16 +423,15 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   await old.evaluate(({ key, draft }) => localStorage.setItem(key, JSON.stringify({ savedAt: Date.now(), dirty: draft })), {
     key: legacyKey, draft,
   });
-  const gate = await intercept(next, speak, 'POST');
+  const gate = await intercept(next, speak, 'POST', () => true, true);
   // Swap from the second view; the tab with A's in-flight user action remains mounted.
   await switchFE(cell.to);
   await offline(next, false);
   const pending = await gate.pending;
-  const ack = await pending.fetch({ maxRedirects: 0, maxRetries: 0 });
-  expect(ack.status()).toBe(201);
-  await gate.off();
   let aborted = false;
   next.on('requestfailed', (r) => { if (r === pending.request()) aborted = true; });
+  const ack = await pending.fetch({ maxRedirects: 0, maxRetries: 0 });
+  expect(ack.status()).toBe(201);
   const previouslyWritten = await readState();
   expect(previouslyWritten.speaks).toEqual([expect.objectContaining({ actorId: userId(1), studentId: userId(3) })]);
   expect(previouslyWritten.marks).toEqual([]);
@@ -460,7 +468,8 @@ test('RL4 · hai tab cùng phiên, giữ rồi bỏ nháp chủ cũ, nhả ACK s
   await mark(old, 4, 'LATE');
   const newDraft = await dirty(old, 1, 2);
   expect(newDraft).toMatchObject({ [userId(4)]: { kind: 'mark', status: 'LATE' } });
-  await pending.fulfill({ response: ack }).catch((e: unknown) => { if (!aborted) throw e; });
+  if (!aborted) await pending.fulfill({ response: ack });
+  await gate.off();
   expect(await formerDrafts()).toEqual([null, null]);
   expect(await dirty(old, 1, 2)).toEqual(newDraft);
   await offline(old, false);
@@ -604,10 +613,10 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await expect(writeControl(successor)).toBeDisabled();
     expect(writes).toHaveLength(0);
     expect(await dirty(successor, 2)).toEqual(handedOff);
-    await readGate.off();
     const response = await newRead.fetch({ maxRedirects: 0, maxRetries: 0 });
     expect(response.status()).toBe(200);
     await newRead.fulfill({ response });
+    await readGate.off();
     await expect(writeControl(successor)).toBeEnabled();
     await mark(successor, 3, 'LATE', false);
     expect(await dirty(successor, 2)).toEqual(handedOff);

@@ -12,10 +12,30 @@ const oneOf = (value, options) => {
 };
 const fields = (obj, keys) => keys.map((key) => `${key}=${count(obj[key])}`).join(' ');
 const stages = ['initial_switch', 'egress', 'login_ta', 'login_gv', 'window_policy', 'clock', 'switch_from', 'ta_initial_put', 'initial_state',
-  'window_open', 'open_from', 'offline', 'edit_from', 'draft_from', 'cut_document', 'switch_to', 'hold_owner_get', 'online_read_only', 'open_to', 'draft_to', 'edit_to',
+  'window_open', 'open_from', 'offline', 'edit_from', 'draft_from', 'cut_document', 'switch_to', 'hold_owner_get',
+  'acquire_race_writer', 'acquire_fetch', 'online_read_only', 'acquire_set_offline', 'acquire_confirm_offline', 'acquire_fulfill', 'acquire_unroute',
+  'open_to', 'draft_to', 'edit_to',
   'await_put', 'put_payload', 'ta_update', 'refresh_before', 'upstream_conflict', 'deliver_conflict', 'conflict_before_refresh', 'refresh_after',
   'conflict_ui', 'conflict_choice', 'final_state', 'draft_cleared', 'await_stale_get', 'stale_get_snapshot', 'fresh_put',
   'deliver_stale_get', 'next_put', 'done'];
+function messages(error) {
+  return [error?.message, error?.value, error?.stack].filter((s) => typeof s === 'string')
+    .map((s) => s.slice(0, 8192).replace(/\x1b\[[\d;]*m/g, ''));
+}
+function errorKind(result) {
+  const text = [result?.error, ...(result?.errors ?? [])].flatMap(messages);
+  if (text.some((s) => /\bRoute is already handled\b/i.test(s))) return 'route_handled';
+  if (text.some((s) => /\b(?:invalid interception(?: ?id)?|invalid requestId)\b/i.test(s))) return 'interception_id';
+  if (text.some((s) => /\bProtocol error\b/i.test(s))) return 'protocol';
+  if (text.some((s) => /\bwriter ready without held acquire GET\b/.test(s))) return 'acquire_race';
+  if (result?.status === 'timedOut' || text.some((s) => /Timeout \d+ms exceeded|Test timeout/.test(s))) return 'timeout';
+  if (text.some((s) => /^(?:Error: )?expect\(/.test(s))) return 'expect';
+  return result?.status === 'failed' ? 'other' : 'none';
+}
+function globalKind(errors) {
+  const stops = errors.filter((e) => messages(e).some((s) => s.trim() === 'Testing stopped early after 1 maximum allowed failures.')).length;
+  return errors.length === 0 ? 'none' : stops === errors.length ? 'max_failures' : stops ? 'mixed' : 'other';
+}
 function rl1Line(row) {
   const stage = oneOf(row.stage, stages);
   const session = count(row.session, 3);
@@ -63,11 +83,10 @@ try {
   if (cell.endsWith('-RL1')) {
     const status = results.length !== 1 ? 'no_single_result'
       : oneOf(results[0].status, ['passed', 'failed', 'timedOut', 'skipped', 'interrupted']);
-    const first = results[0]?.errors?.[0]?.message;
-    const detail = status === 'timedOut' || (typeof first === 'string' && /Timeout \d+ms exceeded|Test timeout/.test(first)) ? 'timeout'
-      : typeof first === 'string' && /^(?:Error: )?expect\(/.test(first.replace(/\x1b\[[\d;]*m/g, '')) ? 'expect'
-      : status === 'failed' ? 'other' : 'none';
-    lines.push(`${cell} RL1 result=${status} result_count=${count(results.length)} global_errors=${count(report.errors.length)} kind=${detail}`);
+    const result = results.length === 1 ? results[0] : undefined;
+    const location = result?.errorLocation;
+    const line = typeof location?.file === 'string' && /(?:^|[\\/])switch\.spec\.ts$/.test(location.file) ? count(location.line, 9999) : 0;
+    lines.push(`${cell} RL1 result=${status} result_count=${count(results.length)} global_errors=${count(report.errors.length)} global_kind=${globalKind(report.errors)} kind=${errorKind(result)} rl1_line=${line}`);
     const traces = attachments.filter((a) => a.name === 'r2-rl1');
     if (traces.length === 1 && typeof traces[0].body === 'string' && traces[0].body.length <= 2048) {
       try { lines.push(rl1Line(JSON.parse(Buffer.from(traces[0].body, 'base64').toString('utf8')))); }
