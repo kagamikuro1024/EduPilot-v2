@@ -1,10 +1,10 @@
 # Sprint 12: Threads, trao đổi thật của lớp
 
-BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.**
+BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **APPROVED (PM 14/12/2026). Chủ dự án cho bắt đầu code lúc 20:14 ngày 14/12/2026 (UTC+7).** Các điều kiện theo từng đợt vẫn giữ nguyên.
 Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `SRS-DOT-0.md`, `QUESTIONS.md`).
 Mã đối chiếu: đợt 0 theo `main` @ `4ea50e8a`, riêng S06 theo D2a `378ea6df`; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
 
-Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S06 dựa trên D2a đã merge; xem [sổ quyết định](proposals.md). K9 đạt, K1 vẫn chờ chủ dự án.
+Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S06 dựa trên D2a đã merge; xem [sổ quyết định](proposals.md). K9 đạt.
 
 **Mục tiêu:** F4 đi trọn từ đăng câu hỏi, lớp trả lời nhau, tag người, hỏi tiếp `@AI`, tới khi giảng viên chọn câu hay nhất.
 
@@ -12,7 +12,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 
 | # | Điều kiện | Chặn |
 | --- | --- | --- |
-| K1 | Chủ dự án cho bắt đầu | cả sprint |
+| K1 | **Xong:** chủ dự án cho bắt đầu code lúc 20:14 ngày 14/12/2026 (UTC+7) | – |
 | K2 | PM duyệt SRS sau thẩm định: **xong** 14/12 | – |
 | K3 | Thẩm định SRS: **xong**, 27 ý đã vào tài liệu (`TL-REVIEW.md`) | đợt 1 |
 | K4 | Sửa B-1, B-2 đã lên `main` (cùng chạm `thread/edit.go`) | đợt 1 |
@@ -30,7 +30,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 
 | Đợt | Story | Cỡ | Nội dung | Giao được gì |
 | --- | --- | --- | --- | --- |
-| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt (S03), cảnh báo ADMIN, câu AI đầu qua cổng phạm vi, không sáng tác (L33). K9 đã xong; áp S06 ở SRS đợt 0 §2.5 khi K1 cho bắt đầu. | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
+| **0a** | US-TH-08 (D2b) | M | nguyên nhân của `Cascade`, luật hết lượt (S03), cảnh báo ADMIN, câu AI đầu qua cổng phạm vi, không sáng tác (L33). K1 và K9 đã xong; áp S06 ở SRS đợt 0 §2.5. | Jev hết lượt thì lớp vẫn đăng được; AI không trả lời câu lạc đề |
 | **0b** | US-TH-09 (C) | L | đếm từng lần thực gửi, giữ nhóm của người đăng ở Threads (S01–S02), câu báo hết lượt | trần cứng, giảng viên vẫn dùng được |
 | **0c** | US-TH-09 (C), AC4, AC9, AC10 | M | hoãn việc ở bốn hàng; hoàn attempt chấm bài; job và outbox dời cùng giao dịch (S04) | hết lượt không làm hỏng việc chấm, nạp tài liệu |
 | 1a | US-TH-01a | L | migration cho **cả** sprint, thứ tự khoá (TLR-1), đọc theo nhánh; sửa B-3, B-4 | đọc được theo nhánh, dữ liệu cũ nguyên vẹn |
