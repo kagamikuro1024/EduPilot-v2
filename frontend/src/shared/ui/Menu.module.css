@@ -51,7 +51,8 @@
   .item { min-height: 44px; }
   .dots { width: 44px; height: 44px; }
 }
-.item:disabled { color: var(--ep-ink-3); cursor: not-allowed; }
+.item:disabled, .item[aria-disabled=true] { color: var(--ep-ink-3); cursor: not-allowed; }
+.disabledReason { display: block; font-size: var(--ep-text-meta); }
 @media (hover: hover) and (pointer: fine) { .item:disabled:hover { background: transparent; } }
 .picked { font-weight: 500; }
 .tick { margin-left: auto; }

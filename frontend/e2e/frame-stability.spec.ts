@@ -42,7 +42,7 @@ for (const [name, opts] of [["đã chốt", { locked: true, drift: true }], ["ch
   });
 }
 
-for (const [name, opts] of [["chưa chốt", {}], ["chưa có công thức", { scheme: false }], ["đã chốt", { locked: true }]] as const satisfies ReadonlyArray<readonly [string, Opts]>) {
+for (const [name, opts] of [["chưa chốt", {}], ["đã chốt", { locked: true }]] as const satisfies ReadonlyArray<readonly [string, Opts]>) {
   test(`gradebook ${name}: đang tải và lỗi giữ đúng bộ nút của lúc có dữ liệu (X3)`, async ({ page, context }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
     await asDemo(context, "teacher");
@@ -70,6 +70,62 @@ for (const [name, opts] of [["chưa chốt", {}], ["chưa có công thức", { s
     await expect(page.getByRole("alert").first()).toBeVisible();
     await expect.poll(() => headerButtons(page)).toEqual(data);
   });
+}
+
+for (const state of ["NO_POLICY", "NOT_EXTRACTED"] as const) {
+  for (const role of ["teacher", "ta"] as const) {
+    test(`gradebook ${state} ${role}: 0 nút ở đầu trang khi đang tải, có dữ liệu hoặc lỗi bảng (X3)`, async ({ page, context }) => {
+      await page.setViewportSize({ width: 1440, height: 900 });
+      await asDemo(context, role);
+      let phase: "loading" | "data" | "error" = "loading";
+      let gridReads = 0;
+      let release!: () => void;
+      const hold = new Promise<void>((ok) => { release = ok; });
+      const { calls } = await gradebookApi(page, {
+        students: 5, scheme: false, status: state,
+        h: { "GET gradebook": async (r, next) => {
+          gridReads++;
+          if (phase === "error") return r.fulfill(json({ code: "INTERNAL", message: "x", trace_id: "t" }, 500));
+          if (phase === "loading") await hold;
+          return next(r);
+        } },
+      });
+      const statusIn = () => page.waitForResponse((r) => r.url().includes("grade-scheme/status") && r.ok());
+      const statuses = async () => {
+        await expect(page.getByText("Chưa có công thức điểm", { exact: true })).toHaveCount(1);
+        await expect.poll(() => headerButtons(page)).toEqual([]);
+        await expect(page.getByRole("link", { name: "Thiết lập công thức" })).toHaveCount(role === "teacher" ? 1 : 0);
+        await expect(page.getByText("Công thức điểm chưa xác nhận")).toHaveCount(0);
+      };
+      const a = statusIn();
+      await page.goto("/gradebook", { waitUntil: "domcontentloaded" });
+      await a;
+      await expect(page.locator("[aria-busy=true]").first()).toBeVisible();
+      await statuses();
+      phase = "data";
+      release();
+      await expect(page.locator("[aria-busy=true]")).toHaveCount(0);
+      await statuses();
+      phase = "error";
+      const b = statusIn();
+      await page.reload({ waitUntil: "domcontentloaded" });
+      await b;
+      const error = page.getByRole("main").getByRole("alert");
+      await expect(error).toBeVisible();
+      await statuses();
+      const before = gridReads;
+      phase = "data";
+      await page.getByRole("button", { name: "Thử lại", exact: true }).click();
+      await expect(error).toHaveCount(0);
+      expect(gridReads).toBe(before + 1);
+      await statuses();
+      if (role === "teacher") {
+        await page.getByRole("link", { name: "Thiết lập công thức" }).click();
+        await expect(page).toHaveURL(/\/gradebook\/scheme/);
+        expect(calls.filter(c => c.method !== "GET")).toHaveLength(0);
+      }
+    });
+  }
 }
 
 for (const [name, opts] of [["đã chốt", { locked: true }], ["chưa chốt", {}], ["chưa có công thức", { scheme: false }]] as const satisfies ReadonlyArray<readonly [string, Opts]>) {

@@ -1,12 +1,10 @@
-.drop { display: flex; align-items: center; justify-content: space-between; gap: var(--ep-space-4); min-height: 56px; padding: var(--ep-space-3) var(--ep-space-4); border: 1px dashed var(--ep-rule-strong, var(--ep-rule)); border-radius: var(--ep-radius-md); cursor: pointer; color: var(--ep-ink-2); }
-.drop:focus-visible { outline: 2px solid var(--ep-ink); outline-offset: 2px; }
-.dropOver { border-color: var(--ep-ink); color: var(--ep-ink); background: var(--ep-surface-subtle); }
+.dropzone { position: relative; min-width: 0; }
+.dropOver { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; border: 1px dashed var(--ep-ink); border-radius: var(--ep-radius-panel); color: var(--ep-ink); background: var(--ep-surface); }
 .strip { margin: 0; color: var(--ep-ink-2); font-size: var(--ep-text-label); }
 .stack { display: grid; gap: var(--ep-space-4); }
 .uploads { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ep-space-2); }
 .upload { display: flex; align-items: center; justify-content: space-between; gap: var(--ep-space-3); flex-wrap: wrap; font-size: var(--ep-text-label); }
-.name { font-weight: 600; color: var(--ep-ink); overflow-wrap: anywhere; background: none; border: 0; padding: 0; text-align: start; cursor: pointer; font: inherit; font-weight: 600; min-height: 32px; }
-@media (hover: hover) and (pointer: fine) { .name:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.name { color: var(--ep-ink); overflow-wrap: anywhere; font-weight: 500; }
 .meta { color: var(--ep-ink-3); font-size: var(--ep-text-meta); }
 .chunk { display: grid; gap: var(--ep-space-2); padding: var(--ep-space-3) 0; border-top: 1px solid var(--ep-rule); }
 .chunkText { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.55; }
@@ -14,7 +12,6 @@
 .actions { display: flex; gap: var(--ep-space-2); flex-wrap: wrap; align-items: center; }
 .filters { display: grid; grid-template-columns: minmax(0, 1fr) 11rem 10rem; gap: var(--ep-space-3); align-items: end; }
 @media (max-width: 719px) { .filters { grid-template-columns: minmax(0, 1fr); } }
-select.type { width: auto; max-width: 100%; } /* ô Loại theo nhãn dài nhất, không cắt chữ (US-UX91-18 AC1) */
 
 /* Lý do lỗi dài (thông báo của bộ trích) không được nới cột Trạng thái và ép cột Tên còn một ký tự mỗi dòng (D-R-05): một dòng, cắt bằng …, đủ chữ ở title. */
 .statusClip { display: inline-block; max-width: 22ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }

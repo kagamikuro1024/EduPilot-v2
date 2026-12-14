@@ -270,7 +270,7 @@ export function DataTable<T>({
             const href = allowed ? rowHref?.(row) : undefined;
             const run = allowed && onRowClick ? () => onRowClick(row) : undefined;
             return (
-              <li key={key} aria-current={key === activeKey ? "true" : undefined} className={[s.item, selection ? s.itemSelectable : "", key === activeKey ? s.itemActive : "", href || run ? s.clickable : ""].join(" ")}>
+              <li key={key} data-row-key={key} aria-current={key === activeKey ? "true" : undefined} className={[s.item, selection ? s.itemSelectable : "", key === activeKey ? s.itemActive : "", href || run ? s.clickable : ""].join(" ")}>
                 {selection && (
                   <label className={s.itemCheck}>
                     <input type="checkbox" aria-label="Chọn hàng" checked={selection.selected.has(key)} onChange={() => toggle(key)} />

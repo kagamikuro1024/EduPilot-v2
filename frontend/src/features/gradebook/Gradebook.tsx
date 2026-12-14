@@ -69,14 +69,16 @@ const ago = (iso?: string) => {
   return m < 1 ? "vừa xong" : m < 60 ? `${m} phút trước` : `${Math.round(m / 60)} giờ trước`;
 };
 
-/** Đầu trang khi chưa có dữ liệu (đang tải / lỗi / chưa chọn lớp): nút phụ thuộc trạng thái công thức / khoá CHỈ hiện khi đã biết trạng thái và đúng như lúc có dữ liệu; chưa biết thì không hiện (TL 14.6; P-11-58). «Xem công thức» luôn hiện. */
+const hasDraft = (status?: SchemeStatus) => status?.state === "DRAFT_READY" || status?.state === "DRAFT_UNCLEAR";
+
+/** Khi chưa biết trạng thái công thức: chỉ hiện «Xem công thức» (P-11-58). */
 function IdleHeader({ teacher, status }: { teacher: boolean; status?: SchemeStatus }) {
   const sealed = status?.state === "CONFIRMED" && status.gradebook.status === "LOCKED";
   return (
     <PageHeader
       title="Sổ điểm"
-      primary={teacher && status && !sealed ? { label: "Chốt điểm", disabled: true } : undefined}
-      secondary={[SCHEME_ACTION]}
+      primary={teacher && status && !sealed ? { label: "Chốt điểm", disabled: true, reason: status.finalize_blocked_reason } : undefined}
+      secondary={hasDraft(status) ? undefined : [SCHEME_ACTION]}
       more={teacher && status?.state === "CONFIRMED" ? [{ label: "Xuất XLSX", disabled: true }] : []}
     />
   );
@@ -99,7 +101,8 @@ export function Gradebook() {
 function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boolean }) {
   const qc = useQueryClient();
   const q = useGradebook(courseId);
-  const status = useSchemeStatus(courseId).data;
+  const schemeStatus = useSchemeStatus(courseId);
+  const status = schemeStatus.data;
   const [drafts, setDrafts] = useState<ReadonlyMap<string, string>>(new Map());
   const [cells, setCells] = useState<Record<string, CellState>>({});
   const [pending, setPending] = useState<ReadonlySet<string>>(new Set());
@@ -332,7 +335,21 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
     },
   ];
 
+  if (status?.state === "NO_POLICY" || status?.state === "NOT_EXTRACTED") {
+    return (
+      <Page kind="work">
+        <PageHeader title="Sổ điểm" />
+        <Panel>
+          <EmptyState title="Chưa có công thức điểm" action={teacher ? <ButtonLink {...SCHEME_LINK}>Thiết lập công thức</ButtonLink> : undefined} />
+          {q.isPending && <Skeleton lines={5} />}
+        </Panel>
+        {q.isError && <PageState query={q} showTechnical>{null}</PageState>}
+      </Page>
+    );
+  }
+
   const hasScheme = first?.scheme != null;
+  const draft = hasDraft(status);
   async function download() {
     const blob = await exportXlsx(courseId);
     const a = document.createElement("a");
@@ -341,8 +358,8 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
     a.click();
     URL.revokeObjectURL(a.href);
   }
-  const banner = status && status.state !== "CONFIRMED" && (
-    <InlineNotice tone="warning" compact action={<ButtonLink size="sm" {...SCHEME_LINK}>{teacher ? (status.state === "NO_POLICY" ? "Tải quy chế" : "Xác nhận công thức") : "Xem công thức"}</ButtonLink>}>
+  const banner = draft && (
+    <InlineNotice tone="warning" compact action={<ButtonLink size="sm" {...SCHEME_LINK}>{teacher ? "Xác nhận công thức" : "Xem công thức"}</ButtonLink>}>
       Công thức điểm chưa xác nhận
     </InlineNotice>
   );
@@ -361,8 +378,8 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
   const chotDiem: HeaderAction | undefined =
     teacher && status?.state === "CONFIRMED" && !locked
       ? { label: "Chốt điểm", onClick: () => setFinalizing(true) }
-      : teacher && status && status.state !== "CONFIRMED"
-        ? { label: "Chốt điểm", disabled: true, reason: status.finalize_blocked_reason ?? "Chưa có công thức điểm đã xác nhận" }
+      : teacher && draft
+        ? { label: "Chốt điểm", disabled: true, reason: status?.finalize_blocked_reason ?? "Chưa có công thức điểm đã xác nhận" }
         : undefined;
 
   // MỘT PageHeader cho tải / lỗi / có dữ liệu (TL 14.6): nút cần dữ liệu hiện nhưng khoá, liên kết bấm được
@@ -371,14 +388,14 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
     <Page kind="work">
       <PageState
         query={{ isPending: q.isPending, isError: q.isError, error: q.error, data: q.data, refetch: q.refetch }}
-        header={noData}
-        loading={<>{noData}<Panel><Skeleton lines={10} /></Panel></>}
+        header={<>{noData}{banner}</>}
+        loading={<>{noData}<Panel>{banner}<Skeleton lines={10} /></Panel></>}
         showTechnical
       >
         <PageHeader
           title="Sổ điểm"
           primary={chotDiem}
-          secondary={[SCHEME_ACTION]}
+          secondary={draft ? undefined : [SCHEME_ACTION]}
           more={moreItems}
           meta={[
             locked && <StatusText key="m0" tone="green">{`Đã chốt v${first?.state.snapshot_version}${snaps?.[0] ? ` · ${formatWhen(snaps[0].locked_at)}` : ""}`}</StatusText>,
@@ -414,7 +431,7 @@ function RealGradebook({ courseId, teacher }: { courseId: string; teacher: boole
             </InlineNotice>
           ))}
           {!hasScheme ? (
-            <EmptyState title="Chưa có công thức điểm" action={teacher ? <ButtonLink {...SCHEME_LINK}>Thiết lập công thức</ButtonLink> : undefined} />
+            <PageState query={schemeStatus} showTechnical>{null}</PageState>
           ) : rows.length === 0 ? (
             <EmptyState title="Lớp chưa có sinh viên" />
           ) : (

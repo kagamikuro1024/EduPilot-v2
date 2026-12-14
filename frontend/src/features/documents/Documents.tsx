@@ -11,7 +11,7 @@ export function Documents() {
   const { role } = useSession();
   return (
     <CourseGate title="Tài liệu" kind="work" demo={<DemoDocuments />}>
-      {(id) => <RealDocuments courseId={id} canDelete={role === "teacher"} />}
+      {(id) => <RealDocuments key={id} courseId={id} canDelete={role === "teacher"} />}
     </CourseGate>
   );
 }

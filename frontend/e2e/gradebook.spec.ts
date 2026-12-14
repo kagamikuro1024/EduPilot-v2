@@ -426,7 +426,9 @@ test("gradebook states: chưa công thức, lớp rỗng, lỗi có Thử lại"
   await sheet(page, context, { scheme: false });
   await expect(page.getByText("Chưa có công thức điểm", { exact: true })).toBeVisible();
   await expect(page.getByRole("link", { name: "Thiết lập công thức" })).toBeVisible();
-  await expect(page.getByText("Công thức điểm chưa xác nhận")).toBeVisible();
+  await expect(page.getByText("Công thức điểm chưa xác nhận")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Chốt điểm" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Xem công thức" })).toHaveCount(0);
   await expect(page.locator("input[data-cell]")).toHaveCount(0);
 
   const p2 = await context.newPage();
@@ -507,12 +509,16 @@ test("gradebook banner unconfirmed + finalize locked reason: công thức chưa 
   await expect(btn).toHaveAttribute("aria-disabled", "true");
   await btn.focus();
   await expect(page.getByRole("tooltip")).toHaveText("Chưa có công thức điểm đã xác nhận");
-  await expect(page.getByRole("link", { name: "Xác nhận công thức" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Xác nhận công thức" })).toHaveAttribute("href", "/gradebook/scheme");
+  await expect(page.locator("[data-ep-page-header]").getByRole("link", { name: "Xem công thức" })).toHaveCount(0);
+  await expect(page.getByText("Chưa có công thức điểm", { exact: true })).toHaveCount(0);
   const p2 = await context.newPage();
   await asDemo(context, "ta");
   await gradebookApi(p2, { scheme: false, status: "DRAFT_READY" });
   await p2.goto("/gradebook");
-  await expect(p2.getByRole("link", { name: "Xem công thức" }).first()).toBeVisible();
+  await expect(p2.getByRole("link", { name: "Xem công thức", exact: true })).toHaveCount(1);
+  await expect(p2.getByRole("link", { name: "Xem công thức", exact: true })).toBeVisible();
+  await expect(p2.getByRole("link", { name: "Xác nhận công thức" })).toHaveCount(0);
   await expect(p2.getByRole("button", { name: "Chốt điểm" })).toHaveCount(0);
 });
 
