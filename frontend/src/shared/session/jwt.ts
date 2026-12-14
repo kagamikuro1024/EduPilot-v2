@@ -13,6 +13,18 @@ function b64urlJson(part: string): unknown {
   return JSON.parse(new TextDecoder().decode(bytes));
 }
 
+/** Chỉ phân biệt hai phiên cùng người ở client, không dùng để cấp quyền. Xoay token cùng SID giữ nguyên thế hệ. */
+export function readSessionId(token: string | null): string | null {
+  const payload = token?.split(".")[1];
+  if (!payload) return null;
+  try {
+    const claim = b64urlJson(payload);
+    return claim && typeof claim === "object" && "sid" in claim && typeof claim.sid === "string" && claim.sid ? claim.sid : null;
+  } catch {
+    return null;
+  }
+}
+
 export function checkToken(token: string, nowMs = Date.now()): TokenCheck {
   const parts = token.trim().split(".");
   if (parts.length !== 3 || parts.some((p) => !/^[A-Za-z0-9_-]+$/.test(p))) return { ok: false, reason: "invalid" };
