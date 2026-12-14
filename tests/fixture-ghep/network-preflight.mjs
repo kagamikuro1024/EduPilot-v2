@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { chromium, webkit } from 'playwright';
+import { chromium, webkit } from '@playwright/test';
 
 const url = 'https://localhost/__qc/preflight';
 const route = (path, predicate) => {

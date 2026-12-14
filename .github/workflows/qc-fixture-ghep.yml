@@ -36,7 +36,7 @@ jobs:
           persist-credentials: false
           path: worker
       - name: Đối chứng offline trực tiếp trên mạng cô lập
-        run: bash overlay/tests/fixture-ghep/run-preflight.sh
+        run: bash overlay/tests/fixture-ghep/run.sh
       - uses: actions/upload-artifact@v5
         if: ${{ always() }}
         with:
