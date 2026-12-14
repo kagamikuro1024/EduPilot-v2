@@ -19,6 +19,19 @@ const cols: Column<UsageItem>[] = [
   { key: "degraded", header: "Chạy rút gọn", render: (r) => fmtInt(r.degraded), align: "end" },
 ];
 
+// API gửi tiền chi ở 4 chữ số lẻ, hạn mức ở 2. So sánh trên cùng thang trước khi chia.
+function amount4(value: string) {
+  const [whole, fraction = ""] = value.split(".");
+  return BigInt(whole + fraction.padEnd(4, "0"));
+}
+
+function budgetMeter(spent: string, limit: string) {
+  const used = amount4(spent);
+  const cap = amount4(limit);
+  if (used >= cap) return { tone: "red", width: 100 }; // hạn mức 0 cũng đã cạn, kể cả chi 0
+  return { tone: BigInt(5) * used >= BigInt(4) * cap ? "amber" : "ink", width: Number(used) / Number(cap) * 100 };
+}
+
 function BudgetLine({ b, canEdit }: { b: Budget; canEdit: boolean }) {
   const qc = useQueryClient();
   const saver = useSaver(qc, [KEY.budget]);
@@ -26,9 +39,8 @@ function BudgetLine({ b, canEdit }: { b: Budget; canEdit: boolean }) {
   const [day, setDay] = useState(b.daily_limit ? String(Math.round(Number(b.daily_limit))) : "");
   const [month, setMonth] = useState(b.monthly_limit ? String(Math.round(Number(b.monthly_limit))) : "");
   const server = saver.error ? fieldErrors(saver.error) : {};
-  // Tỷ lệ trong phản hồi đã làm tròn một chữ số. Chỉ thanh hiển thị dùng số tiền gốc để không đổi màu trước ngưỡng.
-  const pct = b.daily_limit !== null ? Number(b.spent_today) / Number(b.daily_limit) * 100
-    : b.monthly_limit !== null ? Number(b.spent_month) / Number(b.monthly_limit) * 100 : null;
+  const meter = b.daily_limit !== null ? budgetMeter(b.spent_today, b.daily_limit)
+    : b.monthly_limit !== null ? budgetMeter(b.spent_month, b.monthly_limit) : null;
 
   async function save() {
     const ok = await saver.run((v) => apiClient.put("/admin/llm/budget", { daily_limit: day.trim() || null, monthly_limit: month.trim() || null, version: v ?? b.version }, { idempotent: true }));
@@ -43,9 +55,9 @@ function BudgetLine({ b, canEdit }: { b: Budget; canEdit: boolean }) {
         ]} />
         {canEdit && !edit && <Button variant="ghost" onClick={() => setEdit(true)}>Đổi hạn mức</Button>}
       </div>
-      {pct !== null && (
-        <div className={s.meter} data-part="budget-meter" data-tone={pct >= 100 ? "red" : pct >= 80 ? "amber" : "ink"} aria-hidden>
-          <span style={{ width: `${Math.min(100, pct)}%` }} />
+      {meter && (
+        <div className={s.meter} data-part="budget-meter" data-tone={meter.tone} aria-hidden>
+          <span style={{ width: `${meter.width}%` }} />
         </div>
       )}
       {b.state === "warn" && <InlineNotice tone="warning">Đã dùng 80 % ngân sách ngày. Đến 100 %, việc chạy nền sẽ tạm dừng và chat chuyển sang mô hình rẻ hơn.</InlineNotice>}

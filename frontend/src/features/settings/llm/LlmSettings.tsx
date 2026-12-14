@@ -10,6 +10,7 @@ import { EmbeddingSection } from "./EmbeddingSection";
 import { ProviderSection } from "./ProviderSection";
 import { FallbackSection, RouteTableSection } from "./RoutesSection";
 import { useProviders, useRoutes } from "./api";
+import s from "./llm.module.css";
 
 // Phần dưới màn hình: tách khỏi mã nạp đầu để việc đồng bộ lúc dựng trang ngắn lại (TBT, #19).
 const STAGES = 5;
@@ -41,7 +42,7 @@ export function LlmSettings() {
   return (
     <Page kind="work">
       <PageHeader title="Cấu hình LLM" />
-      {!canEdit && <InlineNotice tone="info">Chỉ quản trị viên được thay đổi cấu hình.</InlineNotice>}
+      {!canEdit && <div className={s.readOnly}><InlineNotice tone="info">Chỉ quản trị viên được thay đổi cấu hình.</InlineNotice></div>}
       {pending ? (
         <Panel>
           <Skeleton lines={8} />

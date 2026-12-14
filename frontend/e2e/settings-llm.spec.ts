@@ -419,6 +419,10 @@ test("S14-6: tỷ lệ chưa làm tròn quyết màu và trần chiều dài, kh
   const cases = [
     { daily_limit: "100", monthly_limit: "100", spent_today: "79.999", spent_month: "110", pct_today: 80, width: 79.999, tone: "ink" },
     { daily_limit: "100", monthly_limit: null, spent_today: "80", width: 80, tone: "amber" },
+    { daily_limit: "0.00", monthly_limit: "100.00", spent_today: "0.0000", spent_month: "1.0000", width: 100, tone: "red" },
+    { daily_limit: null, monthly_limit: "0.00", spent_month: "1.0000", width: 100, tone: "red" },
+    { daily_limit: null, monthly_limit: "5.65", spent_month: "4.5200", width: 80, tone: "amber" },
+    { daily_limit: null, monthly_limit: "5.65", spent_month: "4.5199", width: 4.5199 / 5.65 * 100, tone: "ink" },
     { daily_limit: null, monthly_limit: "100", spent_month: "99.999", pct_month: 100, width: 99.999, tone: "amber" },
     { daily_limit: null, monthly_limit: "100", spent_month: "100", width: 100, tone: "red" },
     { daily_limit: "100", monthly_limit: "100", spent_today: "110", spent_month: "2", width: 100, tone: "red" },
@@ -435,6 +439,36 @@ test("S14-6: tỷ lệ chưa làm tròn quyết màu và trần chiều dài, kh
       await expect(meter).toHaveAttribute("data-tone", tone);
       const painted = await meter.locator("span").evaluate((el) => Number.parseFloat(el.style.width));
       expect(painted).toBeCloseTo(width, 4);
+    }
+  }
+});
+
+test("S14: ở 720 và 1440, công tắc, kiểm tra và menu cùng hàng cả lúc đang kiểm tra", async ({ page }) => {
+  for (const width of [720, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    const decision = decisionProvider();
+    await openLlm(page, "ADMIN", {
+      [`GET ${P}/providers`]: [{ body: providers([provider(), decision]) }],
+      ...Object.fromEntries([IDS.openai, decision.id].map((id) => [
+        `POST ${P}/providers/${id}/test`, [{ body: { ok: true, latency_ms: 420 }, delay: 1200 }],
+      ])),
+    });
+    for (const part of ["provider-row", "decision-provider"]) {
+      const row = page.locator(`[data-part="${part}"]`);
+      const toggle = row.getByRole("switch");
+      const menu = row.getByRole("button", { name: /^Thêm hành động cho / });
+      const testButton = row.getByRole("button", { name: "Kiểm tra kết nối" });
+      const sameLine = async (button: typeof testButton) => {
+        const [a, b, c] = await Promise.all([toggle.boundingBox(), button.boundingBox(), menu.boundingBox()]);
+        expect(a && b && c && a.y < b.y + b.height && a.y + a.height > b.y && c.y < b.y + b.height && c.y + c.height > b.y &&
+          a.x + a.width <= b.x && b.x + b.width <= c.x, `${width} px, ${part}`).toBe(true);
+      };
+      await expect(testButton).toBeVisible();
+      await sameLine(testButton);
+      await testButton.click();
+      const busy = row.getByRole("button", { name: "Đang kiểm tra…" });
+      await expect(busy).toBeVisible();
+      await sameLine(busy);
     }
   }
 });

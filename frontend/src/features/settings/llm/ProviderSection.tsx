@@ -119,7 +119,7 @@ export function ProviderSection({ providers, canEdit, envFallback, decision }: {
       {canEdit && form?.mode === "add" && <ProviderForm mode="add" initialType={decision ? "decision" : undefined} onClose={() => setForm(null)} />}
       {canEdit && form?.mode !== "add" && (
         <div>
-          <Button variant={decision ? "ghost" : "text"} onClick={() => setForm({ mode: "add" })}>
+          <Button className={s.addProvider} variant={decision ? "ghost" : "text"} onClick={() => setForm({ mode: "add" })}>
             {decision ? (providers.length ? "Thêm mô hình quyết định" : "Thêm") : "Thêm nhà cung cấp"}
           </Button>
         </div>
