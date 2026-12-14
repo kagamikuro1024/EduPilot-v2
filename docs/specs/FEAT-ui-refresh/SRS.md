@@ -728,11 +728,17 @@ Tệp: `members/ClassSettings.tsx`, `ThresholdSection.tsx`, `RiskSection.tsx`, `
 
 **Điều kiện của ACK (P-11-322):** phiên bản dùng để chuyển base ở S07-3 phải thuộc chính giao dịch đã ghi, cùng phần cài đặt trong body và `ETag`. `PUT /settings` dựng `Detail` bằng queries của tx trước commit; chỉ trả `200` sau commit thành công. `409 VERSION_CONFLICT` đọc `current` và version trong tx đang giữ khoá, không dùng pool để đọc lại. Không đổi hợp đồng API hoặc quyền; FE không đoán `+N` từ số nhóm cài đặt. Áp PR backend riêng trước UI PR-07.
 
-**Vị trí và bán kính (S07-4/5, P-11-323).** Mỗi nháp bán kính giữ cặp `(lat, lng)` đã lưu tại lúc nhập; cặp này không tự đổi theo bản máy chủ. So cả hai thành phần khi đồng bộ, xử lý xung đột, chuyển base, ghép nháp và ngay trước khi gửi PUT. Cùng cặp thì vẫn lưu theo luồng thường. Thiếu tọa độ hoặc khác chỉ một thành phần cũng chặn nháp: giữ nguyên chữ, lỗi tại ô «Chọn vị trí trước khi lưu bán kính.», không gửi giá trị nháp kể cả trong PUT của dòng khác. Không báo nháp đã lưu hay đã bị bỏ. Chặn rời theo S07-5; dòng hợp lệ khác vẫn lưu riêng.
+**Vị trí và bán kính (S07-4/5, P-11-323).** Mỗi nháp bán kính giữ cặp `(lat, lng)` đã lưu tại lúc nhập; cặp này không tự đổi theo bản máy chủ. So cả hai thành phần khi đồng bộ, xử lý xung đột, chuyển base, ghép nháp và ngay trước khi gửi PUT. Cùng cặp thì vẫn lưu theo luồng thường. Thiếu tọa độ hoặc khác chỉ một thành phần cũng chặn nháp: giữ nguyên chữ, không gửi giá trị nháp kể cả trong PUT của dòng khác, không báo nháp đã lưu hay đã bị bỏ. Chặn rời theo S07-5; dòng hợp lệ khác vẫn lưu riêng.
 
-Khóa nhập bán kính khi đang lấy hoặc đổi vị trí, tới khi có ACK lưu vị trí. Gắn «Đang lưu vị trí.» ngay vào ô khóa, không thêm dòng riêng. Không cho đổi vị trí khi nháp bán kính còn chờ ghi, kể cả chưa hết debounce; khi nháp đã bị chặn vì mất hay lệch vị trí, vẫn cho chọn lại. Không ghép chung hai thay đổi vị trí và nháp bán kính.
+Không cho đổi vị trí khi nháp bán kính còn chờ ghi, kể cả chưa hết debounce; khi nháp đã bị chặn vì mất hay lệch vị trí, vẫn cho chọn lại. Không ghép chung hai thay đổi vị trí và nháp bán kính. Ba pha của nháp bị chặn:
 
-Chỉ bật «Giữ bán kính» khi ACK thuộc chính lượt chọn lại và cặp trong ACK khớp cặp mới nhất đã biết. ACK đến muộn không được mở lối giữ nếu GET mới hơn đã đổi cặp. Chỉ khi người dùng chọn «Giữ bán kính» mới dùng cặp vừa xác nhận cho lần lưu nháp; không tự gửi khi ACK về. «Bỏ thay đổi» dùng được ngay, chỉ bỏ nháp bán kính; phản hồi muộn không được khôi phục nháp.
+| Pha | Hiện ở ô bán kính |
+| --- | --- |
+| Cần chọn vị trí | Lỗi «Chọn vị trí trước khi lưu bán kính.» tại ô, có «Bỏ thay đổi». |
+| Đang lấy/đổi vị trí, chưa có ACK | Khóa nhập, gắn lý do «Đang lưu vị trí.» vào ô, không hiện lỗi yêu cầu chọn, không thêm dòng riêng. «Bỏ thay đổi» vẫn dùng được. |
+| ACK đúng lượt chọn lại, khớp cặp mới nhất đã biết | Chỉ còn hai lối «Giữ bán kính» và «Bỏ thay đổi», không còn lỗi vị trí, không báo «Đã lưu» cho bán kính. Hai nút cạnh nhau nếu đủ chỗ ở 390 px. |
+
+ACK muộn không mở lối giữ nếu GET mới hơn đã đổi cặp. Chỉ khi người dùng chọn «Giữ bán kính» mới dùng cặp vừa xác nhận cho lần lưu nháp; không tự gửi khi ACK vị trí về. «Bỏ thay đổi» dùng được ngay và chỉ bỏ nháp bán kính; phản hồi muộn không được khôi phục nháp. Khi đang lấy/đổi vị trí cả ngoài luồng nháp bị chặn, vẫn khóa ô bán kính đến ACK.
 
 Giữ: tooltip của «Cần giảng viên duyệt» (nói hệ quả), câu «Lớp này kiểm tra vị trí khi điểm danh.» (thông báo theo luật), hộp xác nhận tạo lại mã, «Dùng lại nội dung từ lớp khác».
 

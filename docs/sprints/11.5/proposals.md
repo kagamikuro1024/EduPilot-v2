@@ -350,6 +350,8 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-323 | Sau xung đột `/settings`, GET lỗi không được báo đã nạp. Nháp bán kính không được chuyển sang tọa độ khác chỉ vì bán kính trên máy chủ không đổi. | GET sau `409 VERSION_CONFLICT` lỗi: giữ nháp, chặn rời, «Thử lại» chỉ GET; nạp thành công mới báo đã nạp. Ghim cặp tọa độ của nháp và kiểm lại khi đồng bộ, xử lý xung đột, chuyển base, ghép và gửi. Cùng cặp vẫn lưu; mất hoặc lệch một thành phần thì giữ chữ, chặn nháp và dùng lỗi tại ô theo S07-4/5; dòng khác vẫn lưu riêng. Không đổi vị trí khi bán kính chờ ghi; khi nháp bị chặn vẫn chọn lại được. Khóa nhập bán kính khi đang lấy/đổi vị trí đến ACK. Chỉ cho «Giữ bán kính» khi ACK đúng lượt chọn khớp cặp mới nhất. «Bỏ thay đổi» dùng ngay, không hồi nháp khi phản hồi muộn. | S07-4/5 và bốn đối chứng trong phiếu PR-03–08 (TL, `3dbfb8ec`). Giữ chữ đã chốt, quyền, các kiểm cũ và hợp đồng API; không sửa test trong lô tài liệu. | **CHẤP NHẬN** |
 
+**P-11-323, hiển thị theo pha:** PO duyệt sau đối chiếu ảnh `03-coordinate-acked-keep-or-discard`. «Chọn vị trí trước khi lưu bán kính.» chỉ hiện khi cần chọn. Khi đang lấy/đổi vị trí, chỉ dùng lý do khóa đã chốt; sau ACK đúng, chỉ còn «Giữ bán kính» và «Bỏ thay đổi», không lỗi vị trí, chưa báo «Đã lưu» cho bán kính. Hai nút cạnh nhau nếu đủ chỗ ở 390 px. Không thêm chữ.
+
 ## P-11-322 — ACK của giao dịch lưu cài đặt lớp
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |

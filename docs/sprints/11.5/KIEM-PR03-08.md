@@ -50,6 +50,7 @@ Dùng G × PR trong plan. Ghi SHA, vai, bề rộng và kết quả theo từng 
   2. GET đổi cặp trước khi hết debounce, hoặc PUT đã gửi gặp `409` rồi GET đổi cặp: giữ chữ, chặn riêng nháp bán kính, không báo mất nháp và không tự gửi lại.
   3. Lượt chọn vĩ độ `22` từ v9; GET v11 về vĩ độ `23`, sau đó ACK v10 cho `22` tới muộn: không bật «Giữ bán kính». Chỉ ACK của chính lượt chọn khớp cặp mới nhất mới cho giữ; chưa bấm giữ thì chưa gửi nháp. «Bỏ thay đổi» dùng được ngay cả trước ACK; phản hồi muộn không hồi nháp đã bỏ.
   4. Nháp bán kính đang chờ ghi thì không cho dùng «Dùng vị trí hiện tại» để đổi vị trí; chiều ngược lại, đang lấy/đổi vị trí thì không nhập bán kính. Không ghép chéo hai thay đổi. Nếu nháp đã bị chặn thì vẫn chọn lại vị trí được.
+- P-11-323, QC kiểm ba pha trên cùng nháp: thiếu/lệch tọa độ có lỗi tại ô; giữ ACK vị trí thì chỉ lý do «Đang lưu vị trí.» trên ô khóa, hết lỗi yêu cầu chọn; nhả ACK đúng thì thấy «Giữ bán kính» và «Bỏ thay đổi», không còn lỗi vị trí và chưa có «Đã lưu» cho bán kính. Ở 390 px, đủ chỗ thì hai nút cùng hàng. Giữ phép kiểm lỗi khi thiếu vị trí; chưa bấm «Giữ bán kính» thì không gửi nháp.
 
 ## PR-08 — Nhật ký
 
