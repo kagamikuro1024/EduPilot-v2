@@ -7,7 +7,7 @@ import { ApiError, apiClient } from "@/shared/data";
 import { formatTime } from "@/shared/lib/datetime";
 import { useSession } from "@/shared/session/session";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
-import { Button, Field, InlineNotice, Input, Page, PageHeader, Panel, Skeleton, StatusText, type HeaderAction } from "@/shared/ui";
+import { Button, EmptyState, Field, InlineNotice, Input, Page, PageHeader, Panel, Skeleton, StatusText, type HeaderAction } from "@/shared/ui";
 import { signWithDeviceKey } from "./deviceKey";
 import { hasAttestPlugin, nativeMockLocation, signNative } from "./nativeDevice";
 import { canScanQr, hasBarcodeDetector, Scanner } from "./Scanner";
@@ -343,7 +343,7 @@ export function CheckinScreen() {
           )}
           {checking && <Skeleton lines={2} />}
           {archived && <p data-part="checkin-archived">Lớp này đã được lưu trữ.</p>}
-          {disabled && <p data-part="checkin-disabled">Lớp này không điểm danh bằng mã.</p>}
+          {disabled && <div data-part="checkin-disabled"><EmptyState title="Lớp này không điểm danh bằng mã" hint="Giảng viên điểm danh trực tiếp trên lớp." /></div>}
           {view.k === "entry" && !archived && !disabled && !checking && (canScan && !codeMode ? (
             <Button variant="ghost" onClick={() => setCodeMode(true)}>Nhập mã</Button>
           ) : (

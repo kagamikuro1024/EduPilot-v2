@@ -268,13 +268,55 @@ for (const [w, h] of [[1440, 900], [375, 812]] as const) test(`student page @${w
   expect(await page.locator("main").innerText()).not.toMatch(/^\s*#{1,6} /m);
 });
 
+test("S11-3/4: thông tin dưới tiêu đề, thân đề 16 px, vùng thả và trạng thái nộp", async ({ page, context }, info) => {
+  desktopOnly(info);
+  await openStudent(page, context, { mine: mineOut({
+    state: "SUBMITTED",
+    submission: { version: 3, file_name: "bt03.pdf", received_at: "2026-10-23T01:10:00Z", late_days: 0 },
+  }) });
+  const pageHead = page.getByRole("heading", { name: "Bài tập 03 · Phân tích nhật ký", level: 1 });
+  const facts = page.locator("main dl").filter({ has: page.getByText("Số lần nộp", { exact: true }) });
+  await expect(facts.locator("dt")).toHaveText(["Hạn nộp", "Điểm tối đa", "Số lần nộp"]);
+  await expect(facts.locator("dd")).toHaveText([/^Thứ Sáu, 20\/11 · 14:00 · còn /, "10", "3"]);
+  const factsBox = (await facts.boundingBox())!;
+  expect(factsBox.y).toBeGreaterThan((await pageHead.boundingBox())!.y);
+  expect(factsBox.y + factsBox.height).toBeLessThan((await page.getByRole("heading", { name: "Đề bài", exact: true }).boundingBox())!.y);
+  const terms = await facts.locator("dt").evaluateAll((els) => els.map((e) => e.getBoundingClientRect().x));
+  expect(terms[1]).toBeGreaterThan(terms[0]);
+  expect(terms[2]).toBe(terms[0]);
+
+  const prompt = page.locator("[data-part=markdown]");
+  await expect(prompt).toHaveCSS("font-size", "16px");
+  const section = page.getByRole("heading", { name: "Bài nộp của bạn" }).locator("..");
+  await expect(section.getByRole("status")).toContainText("Đã nộp");
+  const drop = page.locator("[data-part=dropzone]");
+  await expect(drop).toHaveCSS("border-top-style", "dashed");
+  await expect(drop).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  const color = (name: string) => page.evaluate((token) => {
+    const sample = document.createElement("i");
+    sample.style.color = `var(${token})`;
+    document.body.append(sample);
+    const value = getComputedStyle(sample).color;
+    sample.remove();
+    return value;
+  }, name);
+  await expect(drop).toHaveCSS("border-top-color", await color("--ep-control-border"));
+  await drop.dispatchEvent("dragover");
+  await expect(drop).toHaveCSS("border-top-color", await color("--ep-ink"));
+  await expect(drop).toHaveCSS("background-color", await color("--ep-surface-subtle"));
+  await drop.dispatchEvent("dragleave");
+  await expect(drop).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+});
+
 test("student page states: bốn trạng thái, đề bài Markdown, tiêu chí, có mục «Bài tập» ở thanh điều hướng (P-11-14)", async ({ page, context }, info) => {
   desktopOnly(info);
   await openStudent(page, context);
   await expect(page.locator("[data-part=due-left]")).toHaveText(/^(còn|đã quá hạn) /);
   await expect(page.locator("[data-part=markdown] li").first()).toHaveText("Nêu ba dấu hiệu");
-  await expect(page.locator("main dt").first()).toHaveText("Phát hiện dấu hiệu");
-  await expect(page.locator("main dd").first()).toHaveText("6 điểm");
+  // P-11-340: DefinitionList của bài đứng trước; hai giá trị dưới đây vẫn đo Tiêu chí chấm.
+  const rubric = page.locator("[data-ep-panel-section]").filter({ has: page.getByRole("heading", { name: "Tiêu chí chấm" }) });
+  await expect(rubric.locator("dt").first()).toHaveText("Phát hiện dấu hiệu");
+  await expect(rubric.locator("dd").first()).toHaveText("6 điểm");
   await expect(page.locator("[data-part=dropzone]")).toBeVisible();
   await expect(statusLine(page)).toHaveText("Chưa nộp");
   await expect(page.getByRole("button", { name: "Nộp bài" })).toBeVisible();

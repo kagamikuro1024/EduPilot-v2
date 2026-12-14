@@ -141,7 +141,7 @@ export type MineOut = {
 export const STATE_LABEL: Record<MyState, string> = { NOT_SUBMITTED: "Chưa nộp", SUBMITTED: "Đã nộp", GRADING: "Đang chấm", GRADED: "Đã có điểm" };
 
 export const myAssignmentsKey = (course: string) => ["assignments-mine", course] as const;
-export const useMyAssignments = (course: string) => useCursorList<StudentListItem>(myAssignmentsKey(course), path(course), { limit: 50 });
+export const useMyAssignments = (course: string, refetchOnWindowFocus?: false) => useCursorList<StudentListItem>(myAssignmentsKey(course), path(course), { limit: 50, refetchOnWindowFocus });
 
 export const mineKey = (course: string, id: string) => ["assignment-mine", course, id] as const;
 export const useMine = (course: string, id: string) =>

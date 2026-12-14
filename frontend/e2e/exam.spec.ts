@@ -5,6 +5,8 @@ import { loadAudit, runAudit } from "./support/audit";
 import { BASE_URL } from "./support/env";
 import { asJwt } from "./support/session";
 import { chatApi, frame, json as chatJson, sse as chatSse, MID } from "./support/chat-fixtures";
+import { examWindow, primaryExam } from "../src/features/exam/studentExamAction";
+import type { StudentExam } from "../src/features/exam/examApi";
 
 // US-PE-03 AC13 — `/questions` thật (ngân hàng câu hỏi). Gateway giả bằng page.route; bản chạy với gateway thật là `@real` (không chạy ở CI).
 
@@ -816,7 +818,7 @@ function studentRows(): SV[] {
 }
 
 async function studentSetup(page: Page, rows: SV[]) {
-  await asJwt(page, "STUDENT");
+  await asJwt(page, "STUDENT", { expIn: 366 * 86400 });
   const course = { id: C1, class_code: "761987", subject_code: "INT1006", name: "An ninh mạng", semester: "2026-2027-HK1", status: "ACTIVE" };
   await page.route("**/api/v1/me/courses**", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ items: [{ course, role_in_course: "STUDENT", enrollment_status: "ACTIVE" }], next_cursor: null }) }));
   await page.route("**/api/v1/me/today**", (r) => r.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ no_course: false, email_verified: true, recommended: null, timeline: [], continue: [] }) }));
@@ -824,16 +826,29 @@ async function studentSetup(page: Page, rows: SV[]) {
   await page.route(/\/api\/v1\/courses\/[^/]+\/exams/, (route) => route.fulfill({ status: 200, contentType: "application/json", headers: cors, body: JSON.stringify({ items: rows, next_cursor: null }) }));
 }
 
-test("student exam list: mỗi hàng một hành động, nhóm theo trạng thái, không tràn ngang; ở 375 px vùng chạm ≥ 44 px", async ({ page }, info) => {
-  await studentSetup(page, studentRows());
+test("student exam list: một CTA, từng bài giữ đúng đích, nhóm theo trạng thái; 375 px không tràn và vùng chạm ≥ 44 px", async ({ page }, info) => {
+  if (info.project.name === "mobile") await page.setViewportSize({ width: 375, height: 812 });
+  await page.clock.setFixedTime(new Date("2026-12-01T01:30:00Z"));
+  const rows = studentRows();
+  await studentSetup(page, [
+    ...rows,
+    { ...rows[3], id: "s-6", title: "Không dự thi", my_attempt: null, my_score: null },
+    { ...rows[3], id: "s-7", title: "Chưa công bố điểm cá nhân", my_score: null },
+    { ...rows[3], id: "s-8", title: "Bài có điểm 0", my_score: "0.00" },
+  ]);
   await page.goto("/exams");
   await expect(page.getByRole("heading", { name: "Bài thi", level: 1 })).toBeVisible();
   for (const g of ["Đang mở", "Sắp tới", "Đã có điểm", "Đã đóng"]) await expect(page.getByRole("heading", { name: g, level: 2 })).toBeVisible();
   const row = (t: string) => page.getByRole("listitem").filter({ hasText: t });
-  await expect(row("Tuần 9").getByRole("link", { name: "Bắt đầu làm bài" })).toHaveAttribute("href", "/exams/s-1/take");
+  await expect(row("Tuần 9").getByRole("link", { name: "Tuần 9", exact: true })).toHaveAttribute("href", "/exams/s-1/take");
+  await expect(row("Giữa kỳ").getByRole("link", { name: "Giữa kỳ", exact: true })).toHaveAttribute("href", "/exams/s-2/take");
   await expect(row("Giữa kỳ").getByRole("link", { name: "Tiếp tục" })).toHaveAttribute("href", "/exams/s-2/take");
-  await expect(row("Tuần 8").getByRole("link", { name: "Xem kết quả" })).toHaveAttribute("href", "/exams/s-4/take");
-  await expect(row("Tuần 8")).toContainText("Điểm 8,50 / 10,00");
+  await expect(page.locator('main [data-variant="primary"]')).toHaveCount(1);
+  await expect(row("Tuần 8").getByRole("link", { name: "Tuần 8", exact: true })).toHaveAttribute("href", "/exams/s-4/take");
+  await expect(row("Tuần 8")).toContainText("8,5 / 10");
+  await expect(row("Bài có điểm 0")).toContainText("0 / 10");
+  await expect(row("Không dự thi")).toContainText("Không làm bài");
+  await expect(row("Chưa công bố điểm cá nhân")).toContainText("Chưa có điểm");
   await expect(row("Tuần 10").getByRole("link")).toHaveCount(0); // sắp tới: chưa có hành động
   await expect(row("Tuần 7").getByRole("link")).toHaveCount(0);
   await expect(row("Tuần 7")).toContainText("Đã nộp — điểm hiện khi giảng viên công bố");
@@ -844,6 +859,114 @@ test("student exam list: mỗi hàng một hành động, nhóm theo trạng th�
   const a = await runAudit(page, AUDIT_SRC);
   expect(a).toEqual({ ox: 0, cut: [], ell: [] });
   if (info.project.name === "mobile") expect(await page.evaluate(TOUCH_SRC)).toEqual([]); // vùng chạm chỉ đo ở dự án 375 px
+});
+
+test("S11-6: hạn lượt trước giờ đóng, bỏ bài hết hạn, đồng hạn chọn hàng trước", async ({ page }) => {
+  await page.clock.install({ time: new Date("2026-12-01T01:30:00Z") });
+  const [, active] = studentRows();
+  await studentSetup(page, [
+    { ...active, title: "Lượt đầu đồng hạn", closes_at: "2026-12-01T02:00:00Z" },
+    { ...active, id: "expired", title: "Lượt đã hết", my_attempt: { ...active.my_attempt!, deadline_at: "2026-12-01T01:20:00Z" } },
+    { ...active, id: "tie", title: "Lượt sau đồng hạn", my_attempt: { ...active.my_attempt!, id: "other" } },
+    { ...active, id: "later", title: "Bài đóng sau hạn lượt", my_attempt: null, closes_at: "2026-12-01T02:00:30Z" },
+    { ...active, id: "cutoff", title: "Còn đúng 60 giây", my_attempt: null, closes_at: "2026-12-01T02:01:00Z" },
+    { ...active, id: "next", title: "Bài sắp đóng kế", my_attempt: null, closes_at: "2026-12-01T02:02:00Z" },
+  ]);
+  await page.goto("/exams");
+  const cta = page.locator('main [data-variant="primary"]');
+  await expect(page.getByRole("link", { name: "Lượt sau đồng hạn" })).toBeVisible();
+  await expect(cta).toHaveCount(1);
+  await expect(cta).toHaveAttribute("href", `/exams/${active.id}/take`);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+  await page.clock.fastForward(new Date("2026-12-01T02:00:00Z").getTime() - await page.evaluate(() => Date.now()));
+  await expect(cta).toHaveAttribute("href", "/exams/next/take");
+  await expect(cta).toHaveAttribute("title", "Đồng hồ chạy ngay khi bấm.");
+  await expect(page.getByRole("link", { name: "Lượt đã hết" })).toHaveAttribute("href", "/exams/expired/take");
+});
+
+test("S11-6: chọn A→B→A chỉ đọc bài lớp hiện hành; lớp lưu trữ không có CTA; mở bài không POST", async ({ page }) => {
+  await page.clock.setFixedTime(new Date("2026-12-01T01:30:00Z"));
+  const C2 = "00000000-0000-7000-8000-00000000c002";
+  const archived = "00000000-0000-7000-8000-00000000c003";
+  const [open] = studentRows();
+  await studentSetup(page, []);
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill(chatJson({ items: [C1, C2, archived].map((id, i) => ({
+    course: { id, class_code: `76198${7 + i}`, subject_code: "INT1006", name: `An ninh mạng ${i + 1}`, semester: "2026-2027-HK1", status: id === archived ? "ARCHIVED" : "ACTIVE" },
+    role_in_course: "STUDENT", enrollment_status: "ACTIVE",
+  })), next_cursor: null })));
+  const titles = ["Bài riêng lớp A", "Bài riêng lớp B", "Bài đã lưu trữ"];
+  const ids = [C1, C2, archived];
+  const reads: string[] = [];
+  const posts: string[] = [];
+  page.on("request", (req) => {
+    const path = new URL(req.url()).pathname;
+    if (req.method() === "POST" && path.includes("/exams/")) posts.push(path);
+  });
+  await page.route(/\/api\/v1\/courses\/[^/]+\/exams(\?|$)/, (r) => {
+    const id = new URL(r.request().url()).pathname.split("/")[4];
+    reads.push(id);
+    const i = ids.indexOf(id);
+    return r.fulfill(chatJson({ items: [{ ...open, id: `exam-${i}`, title: titles[i] }], next_cursor: null }));
+  });
+  const main = page.getByRole("main");
+  const row = (i: number) => main.getByRole("link", { name: titles[i], exact: true });
+  await page.goto(`/exams?course=${C1}`);
+  await expect(row(0)).toHaveAttribute("href", "/exams/exam-0/take");
+  expect(reads).toEqual([C1]);
+  await page.getByRole("button", { name: /^Chọn lớp, đang xem 761987/ }).click();
+  await expect(page.getByRole("menuitem", { name: "Tất cả lớp của tôi" })).toHaveCount(0);
+  await page.getByRole("menuitem", { name: /761988/ }).click();
+  await expect(row(1)).toHaveAttribute("href", "/exams/exam-1/take");
+  await expect(row(0)).toHaveCount(0);
+  expect(reads).toEqual([C1, C2]);
+  await page.getByRole("button", { name: /^Chọn lớp, đang xem 761988/ }).click();
+  await page.getByRole("menuitem", { name: /761987/ }).click();
+  await expect(row(0)).toHaveAttribute("href", "/exams/exam-0/take");
+  await expect(row(1)).toHaveCount(0);
+  expect(reads.slice(2).every((id) => id === C1)).toBe(true);
+  await row(0).click();
+  await expect(page).toHaveURL(/\/exams\/exam-0\/take$/);
+  expect(posts).toEqual([]);
+  reads.length = 0;
+  await page.goto(`/exams?course=${archived}`);
+  await expect(row(2)).toHaveAttribute("href", "/exams/exam-2/take");
+  await expect(main.locator('[data-variant="primary"]')).toHaveCount(0);
+  expect(reads).toEqual([archived]);
+  expect(posts).toEqual([]);
+});
+
+test("S11-6: cùng phép chọn trên tập hai lớp, đúng một ID và đồng hạn theo thứ tự hiển thị", () => {
+  function exam(id: string, closes: string, attempt?: string, status: StudentExam["status"] = "OPEN"): StudentExam {
+    return {
+      id, title: id, status, instructions: null, opens_at: "2026-12-01T01:00:00Z", closes_at: closes,
+      duration_minutes: 45, max_score: "10", kind: "MCQ", my_score: null,
+      my_attempt: attempt ? { id: `${id}-attempt`, status: "IN_PROGRESS", deadline_at: attempt, submitted_at: null } : null,
+    };
+  }
+  const expires = "2026-12-01T02:00:00Z";
+  const a = [
+    exam("expired-A", "2026-12-01T03:00:00Z", "2026-12-01T01:20:00Z"),
+    exam("first-A", "2026-12-01T03:00:00Z", expires),
+    exam("published-A", "2026-12-01T01:35:00Z", undefined, "PUBLISHED"),
+  ];
+  const b = [
+    exam("tie-B", expires, expires),
+    exam("later-B", "2026-12-01T02:00:30Z"),
+    exam("cutoff-B", "2026-12-01T02:01:00Z"),
+    exam("next-B", "2026-12-01T02:05:00Z"),
+  ];
+  const before = Date.parse(expires) - 1;
+  const after = before + 1;
+  const windows = (rows: StudentExam[]) => rows.flatMap((e) => examWindow(e, true) ?? []);
+  expect(primaryExam(windows([...a, ...b]), Date.parse("2026-12-01T01:30:00Z"))?.id).toBe("first-A");
+  expect(primaryExam(windows([...a, ...b]), before)?.id).toBe("first-A");
+  expect(primaryExam(windows([...b, ...a]), before)?.id).toBe("tie-B");
+  expect(primaryExam(windows([...a, ...b]), after)?.id).toBe("next-B");
+  expect(primaryExam(windows([b[2]]), before)?.id).toBe("cutoff-B");
+  expect(primaryExam(windows([b[2]]), after)).toBeUndefined();
+  expect(examWindow(b[2], false)).toBeUndefined();
+  expect(examWindow(a[1], false)).toBeUndefined();
+  expect(primaryExam(windows([...a, ...b]), Date.parse("2026-12-01T03:00:00Z"))).toBeUndefined();
 });
 
 test("student exam list: trạng thái rỗng", async ({ page }) => {

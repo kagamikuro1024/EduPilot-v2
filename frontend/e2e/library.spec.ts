@@ -20,12 +20,17 @@ test.beforeEach(async ({}, info) => {
 });
 void doc;
 
-test("layout: ô tìm kiếm trước, dòng gọn có dấu loại tệp bằng chữ, hành động Xem, không nút Luyện đề này", async ({ page, context }) => {
+test("layout: ô tìm kiếm trước, loại tệp ở dòng phụ, một liên kết mỗi tài liệu, không nút Luyện đề này", async ({ page, context }) => {
   await open(page, context, { [`GET ${L}`]: list([libItem(), libItem({ id: "d2", title: "Slide TLS", file_kind: "PPTX", can_ask_ai: false })]) });
   await expect(page.getByLabel("Tìm tài liệu")).toBeFocused();
   await expect(page.getByText("PDF", { exact: true })).toBeVisible();
   await expect(page.getByText("PPTX", { exact: true })).toBeVisible();
-  await expect(page.getByRole("link", { name: "Xem" })).toHaveCount(2);
+  await expect(page.getByRole("link", { name: "Xem", exact: true })).toHaveCount(0);
+  const rows = page.locator("[data-ep-action-list] > li");
+  await expect(rows.nth(0).getByRole("link")).toHaveCount(1);
+  await expect(rows.nth(0).getByRole("link", { name: "Quy chế học vụ", exact: true })).toHaveAttribute("href", `/library/${DID}`);
+  await expect(rows.nth(1).getByRole("link")).toHaveCount(1);
+  await expect(rows.nth(1).getByRole("link", { name: "Slide TLS", exact: true })).toHaveAttribute("href", "/library/d2");
   await expect(page.getByRole("button", { name: /Luyện đề này/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Luyện đề này/ })).toHaveCount(0);
   const body = await page.locator("main").innerText();
@@ -94,14 +99,23 @@ test("M4 @375: ô tìm không tự focus, bộ lọc gom một nút, danh sách 
 });
 
 // techlead-ui 2026-11-25 (65fe5fdb): 1440 — cột hành động thẳng hàng dù có hàng không có «⋯»; ô «Tuần» không rơi xuống hàng riêng.
-test("layout @1440: nút «Xem» thẳng cột dù hàng không có «⋯»; Loại / Chủ đề / Tuần cùng hàng", async ({ page, context }) => {
+test("layout @1440: dấu › thẳng cột cả khi không có menu; Loại / Chủ đề / Tuần cùng hàng; không hỏi AI khi thiếu quyền", async ({ page, context }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
-  await open(page, context, { [`GET ${L}`]: list([libItem({ category: "Quy chế" }), libItem({ id: "d2", title: "Slide TLS", file_kind: "PPTX", can_ask_ai: false, category: "Mật mã" }), libItem({ id: "d3", title: "Đề cương", can_ask_ai: true })]) });
-  const xs = await page.getByRole("link", { name: "Xem" }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
+  const calls = await open(page, context, {
+    [`GET ${L}`]: list([libItem({ category: "Quy chế" }), libItem({ id: "d2", title: "Slide TLS", file_kind: "PPTX", can_ask_ai: false, category: "Mật mã" }), libItem({ id: "d3", title: "Đề cương", can_ask_ai: true })]),
+    [`GET ${L}/d2`]: json(libDetail({ id: "d2", title: "Slide TLS", can_ask_ai: false })),
+  });
+  const xs = await page.locator('[data-ep-action-list] span[aria-hidden]').filter({ hasText: /^›$/ }).evaluateAll((els) => els.map((e) => Math.round(e.getBoundingClientRect().right)));
   expect(xs).toHaveLength(3);
-  expect(new Set(xs).size, `mép phải nút Xem ${xs}`).toBe(1);
+  expect(new Set(xs).size, `mép phải dấu › ${xs}`).toBe(1);
   const ys = await Promise.all(["Loại", "Chủ đề", "Tuần"].map(async (f) => Math.round((await page.getByLabel(f, { exact: true }).boundingBox())!.y)));
   expect(new Set(ys).size, `y ${ys}`).toBe(1);
+  const blocked = page.locator("[data-ep-action-list] > li").filter({ hasText: "Slide TLS" });
+  await expect(blocked.getByRole("button")).toHaveCount(0);
+  await blocked.getByRole("link", { name: "Slide TLS" }).click();
+  await expect(page.getByRole("heading", { name: "Slide TLS" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hỏi Trợ lý AI" })).toHaveCount(0);
+  expect(calls.filter((c) => c.method === "POST" && c.path === "/chat/sessions")).toHaveLength(0);
 });
 
 test("ask about document: tạo phiên có document_id rồi sang /chat?session=", async ({ page, context }) => {
@@ -109,7 +123,7 @@ test("ask about document: tạo phiên có document_id rồi sang /chat?session=
   await context.route(`**/api/v1/chat/sessions/${SID}/messages**`, (r) => r.fulfill(json({ items: [], next_cursor: null })));
   const calls = await open(page, context, { "POST /chat/sessions": json({ id: SID, title: null, last_message_at: "2026-10-11T02:00:00Z", document_id: DID }, 201) });
   await page.getByRole("button", { name: /Thêm với Quy chế học vụ/ }).click();
-  await page.getByRole("menuitem", { name: "Hỏi AI về tài liệu" }).click();
+  await page.getByRole("menuitem", { name: "Hỏi Trợ lý AI" }).click();
   await expect(page).toHaveURL(new RegExp(`/chat\\?session=${SID}`));
   expect(JSON.parse(calls.find((c) => c.method === "POST" && c.path === "/chat/sessions")!.body)).toEqual({ course_id: COURSE, document_id: DID });
 });
@@ -119,13 +133,13 @@ test("detail: PDF xem trước trong trang + Hỏi AI + Tải xuống; DOCX ch�
   await docApi(page, { [`GET ${L}/${DID}`]: json(libDetail()), [`GET ${L}/${DID}/download`]: json({ url: "http://localhost:9/f.pdf" }) });
   await page.goto(`/library/${DID}`);
   await expect(page.locator("[data-part=pdf-preview]")).toHaveAttribute("src", "http://localhost:9/preview.pdf");
-  await expect(page.getByRole("button", { name: "Hỏi AI về tài liệu" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Hỏi Trợ lý AI" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Tải xuống" })).toBeVisible();
   await page.unroute(`**/api/v1/courses/${COURSE}/library**`);
   await docApi(page, { [`GET ${L}/${DID}`]: json(libDetail({ file_kind: "DOCX", preview_url: null, can_ask_ai: false })) });
   await page.reload();
   await expect(page.locator("[data-part=pdf-preview]")).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Hỏi AI về tài liệu" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Hỏi Trợ lý AI" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Tải xuống" })).toBeVisible();
 });
 

@@ -13,8 +13,10 @@ const items = () => [
   studentItem({ id: A4, title: "Bài tập 01 · Mạng", my: { state: "GRADED", late_days: 0, submitted_at: "2026-10-10T01:10:00.000Z" } }),
 ];
 
-test("danh sách: ba nhóm theo trạng thái, hạn gần nhất trước, một hành động mỗi hàng", async ({ page, context }) => {
-  await asDemo(context, "student");
+// P-11-339: giữ nhóm, thứ tự, trạng thái và đích; chỉ bài gần hạn nhất còn mở có CTA.
+test("danh sách: ba nhóm theo trạng thái, hạn gần nhất trước, hết hạn vẫn mở chi tiết", async ({ page, context }) => {
+  await page.clock.setFixedTime(new Date("2026-12-03T07:00:00Z"));
+  await asDemo(context, "student", { expIn: 366 * 86400 });
   await studentApi(page, { items: items() });
   await page.goto("/assignments");
   await expect(page.getByRole("heading", { level: 1, name: "Bài tập" })).toBeVisible();
@@ -23,12 +25,50 @@ test("danh sách: ba nhóm theo trạng thái, hạn gần nhất trước, mộ
   await expect(rows).toHaveCount(4);
   await expect(rows.nth(0)).toContainText("Bài tập 03"); // hạn 20/11 trước 01/12
   await expect(rows.nth(1)).toContainText("Bài tập 04");
-  await expect(rows.nth(0).getByRole("link", { name: "Nộp bài" })).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  await expect(rows.nth(0)).toContainText("Quá hạn");
   await expect(rows.nth(2)).toContainText("Nộp muộn 1 ngày");
-  await expect(rows.nth(2).getByRole("link", { name: "Nộp lại" })).toBeVisible();
-  await expect(rows.nth(3).getByRole("link", { name: "Xem" })).toBeVisible();
-  for (const r of await rows.all()) await expect(r.getByRole("link", { name: /^(Nộp bài|Nộp lại|Xem)$/ })).toHaveCount(1);
+  await expect(rows.nth(3)).toContainText("Đã có điểm");
+  for (const a of items()) {
+    const row = rows.filter({ has: page.getByRole("link", { name: a.title, exact: true }) });
+    await expect(row.getByRole("link")).toHaveCount(1);
+    await expect(row.getByRole("link", { name: a.title, exact: true })).toHaveAttribute("href", `/assignments/${a.id}?course=${COURSE}`);
+  }
+  await expect(page.getByRole("main").locator('[data-variant="primary"]')).toHaveCount(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
   await expect(page.locator("main")).not.toContainText(/nháp|AI|cờ|rubric/i);
+});
+
+test("S11-1: một CTA theo hạn, đồng hạn chọn hàng trước, không tải lại khi qua hạn hoặc hiện tab", async ({ page, context }) => {
+  const start = new Date("2026-11-20T06:58:00Z");
+  await page.clock.install({ time: start });
+  await asDemo(context, "student", { expIn: 366 * 86400 });
+  const [, first, submitted] = items();
+  const due = Date.parse(first.due_at);
+  const nextDue = due + 60_000;
+  let gets = 0;
+  await studentApi(page, { items: [
+    first, studentItem({ id: A2, title: "Bài khác cùng hạn", due_at: first.due_at }),
+    submitted, studentItem({ id: A4, title: "Bài có hạn kế tiếp", due_at: new Date(nextDue).toISOString() }),
+  ] });
+  page.on("request", (r) => { if (r.method() === "GET" && /\/courses\/[^/]+\/assignments$/.test(new URL(r.url()).pathname)) gets++; });
+  await page.goto("/assignments");
+  const main = page.getByRole("main");
+  const cta = main.getByRole("link", { name: "Nộp bài", exact: true });
+  await expect(cta).toHaveCount(1);
+  await expect(cta).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  await page.clock.pauseAt(new Date(await page.evaluate(() => Date.now()) + 500));
+  await page.clock.fastForward(due - await page.evaluate(() => Date.now()));
+  await expect(cta).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  await page.clock.runFor(1);
+  await expect(cta).toHaveAttribute("href", `/assignments/${A4}?course=${COURSE}`);
+  await expect(main.getByRole("link", { name: first.title })).toHaveAttribute("href", `/assignments/${A1}?course=${COURSE}`);
+  // Nhảy đồng hồ không chạy timer: chỉ sự kiện tab hiện lại mới được cập nhật CTA.
+  await page.clock.setSystemTime(new Date(nextDue + 1));
+  await expect(cta).toHaveCount(1);
+  await page.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await expect(cta).toHaveCount(0);
+  await expect(main.getByRole("link", { name: "Bài có hạn kế tiếp" })).toBeVisible();
+  expect(gets).toBe(1);
 });
 
 test("danh sách: nhóm trống không hiện; không có bài thì «Chưa có bài tập» và không nút", async ({ page, context }) => {
@@ -145,6 +185,57 @@ test("Bài tập: chọn lớp A → B, tải lại vẫn chỉ thấy bài củ
   await expect(main.getByText("Bài chỉ có ở lớp B")).toBeVisible();
   await expect(main.getByText("Bài chỉ có ở lớp A")).toHaveCount(0);
   expect(calls).toEqual([classB]);
+});
+
+test("L28: mở thẳng /assignments khi chưa có lớp, không đọc bài lớp", async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === "mobile" ? 375 : 1440, height: 900 });
+  await asJwt(page, "STUDENT");
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill(j({ items: [], next_cursor: null })));
+  const calls: string[] = [];
+  await page.route("**/api/v1/courses/*/assignments**", (r) => {
+    calls.push(r.request().url());
+    return r.fulfill(e(403, "FORBIDDEN"));
+  });
+  await page.goto("/assignments");
+  await expect(page.getByText("Bạn chưa vào lớp nào")).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: /Tham gia lớp/ })).toHaveAttribute("href", "/join");
+  await expect(page).toHaveURL(/\/assignments$/);
+  expect(calls).toEqual([]);
+});
+
+test("L28: GET A về sau khi đã chọn B không thay danh sách B", async ({ page }, info) => {
+  await page.setViewportSize({ width: info.project.name === "mobile" ? 375 : 1440, height: 900 });
+  await asJwt(page, "STUDENT");
+  const held = Promise.withResolvers<void>();
+  const requested = Promise.withResolvers<void>();
+  const sent = Promise.withResolvers<void>();
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill(j({ items: myClasses, next_cursor: null })));
+  const calls: string[] = [];
+  await page.route("**/api/v1/courses/*/assignments**", async (r) => {
+    const id = new URL(r.request().url()).pathname.split("/")[4];
+    calls.push(id);
+    if (id === COURSE) {
+      requested.resolve();
+      await held.promise;
+      try { await r.fulfill(j({ items: [scopedAssignments.get(COURSE)], next_cursor: null })); }
+      finally { sent.resolve(); }
+      return;
+    }
+    return r.fulfill(j({ items: [scopedAssignments.get(id)], next_cursor: null }));
+  });
+  await page.goto(`/assignments?course=${COURSE}`);
+  await requested.promise;
+  try {
+    await page.getByRole("button", { name: /^Chọn lớp, đang xem KC106/ }).click();
+    await page.getByRole("menuitem", { name: /Lớp B thật/ }).click();
+    await expect(page.getByRole("link", { name: "Bài chỉ có ở lớp B" })).toHaveAttribute("href", `/assignments/${A2}?course=${classB}`);
+  } finally {
+    held.resolve();
+  }
+  await sent.promise;
+  await expect(page.getByRole("link", { name: "Bài chỉ có ở lớp B" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Bài chỉ có ở lớp A" })).toHaveCount(0);
+  expect(calls).toEqual([COURSE, classB]);
 });
 
 test("Staff mở /assignments: màn chặn, không gọi API bài tập", async ({ page, context }) => {
