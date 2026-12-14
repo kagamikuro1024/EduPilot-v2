@@ -223,6 +223,7 @@ export function Toolbar({ children, end, alignEnd }: { children: ReactNode; end?
  * `review`: 55 % / 45 % (màn duyệt bài chấm, DESIGN §14.13: trái 52–58 %, phải 42–48 %).
  * `list-detail`: MỘT panel sát mép, danh sách 380 px + chi tiết; `fill` = cao đúng phần còn lại của màn, hai ngăn cuộn riêng (chỉ khi `filled`: danh sách có dòng;
  * rỗng / lỗi thì panel thấp theo nội dung). Dưới 1100 px chỉ hiện một ngăn: danh sách, hoặc chi tiết khi `detailOpen`.
+ * `list-detail-flat`: cùng bố cục và hành vi với `list-detail`, không bọc `Panel`.
  */
 export function Split({
   main,
@@ -236,7 +237,7 @@ export function Split({
 }: {
   main: ReactNode;
   aside: ReactNode;
-  ratio?: "main-aside" | "half" | "review" | "list-detail";
+  ratio?: "main-aside" | "half" | "review" | "list-detail" | "list-detail-flat";
   /** `list-detail`: cao hết màn (chỉ khi có dòng) */
   fill?: boolean;
   /** `list-detail` dưới 1100 px: hiện ngăn chi tiết thay cho danh sách */
@@ -248,15 +249,14 @@ export function Split({
   /** `main-aside` / `half` dưới 1100 px: chỉ hiện một ngăn (màn có tab «Bài làm / Chấm») */
   only?: "main" | "aside";
 }) {
-  if (ratio === "list-detail") {
-    return (
-      <Panel>
-        <div className={s.listDetail} data-ep-split="list-detail" data-ep-split-fill={fill ? "" : undefined} data-detail-open={detailOpen ? "" : undefined} data-list-collapsed={listCollapsed ? "" : undefined} data-pending={pending ? "" : undefined}>
-          <div className={s.ldList}>{main}</div>
-          <div className={s.ldDetail}>{aside}</div>
-        </div>
-      </Panel>
+  if (ratio === "list-detail" || ratio === "list-detail-flat") {
+    const content = (
+      <div className={s.listDetail} data-ep-split="list-detail" data-ep-split-fill={fill ? "" : undefined} data-detail-open={detailOpen ? "" : undefined} data-list-collapsed={listCollapsed ? "" : undefined} data-pending={pending ? "" : undefined}>
+        <div className={s.ldList}>{main}</div>
+        <div className={s.ldDetail}>{aside}</div>
+      </div>
     );
+    return ratio === "list-detail-flat" ? content : <Panel>{content}</Panel>;
   }
   return (
     <div className={[s.split, ratio === "half" ? s.half : ratio === "review" ? s.review : ""].join(" ")} data-ep-split={ratio} data-ep-split-fill={fill ? "" : undefined} data-only={only}>
