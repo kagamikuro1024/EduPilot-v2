@@ -33,7 +33,10 @@ export function sourceStamp(raw,pins){
   const d=s.disk;
   if(d!==undefined) need(keys(d,['runnerTempPeakGiB','dockerPeakGiB','containerdPeakGiB','measurementSha256']) &&
     hex.test(d.measurementSha256) && ['runnerTemp','docker','containerd'].every(k=>Number.isSafeInteger(d[k+'PeakGiB'])&&d[k+'PeakGiB']>0&&d[k+'PeakGiB']<=120));
-  need(pins.tag==='qc-fe-app-ro-11.5-build-r2' && pins.repository==='kagamikuro1024/EduPilot-v2' && s.feApp.revision===pins.target_sha && s.feApp.pairSha256===pins.pair_sha256);
+  const measureR3=process.env.GITHUB_REF==='refs/tags/qc-no-pdf-measure-fe-11.5-r3' &&
+    process.env.QC_R3_MEASURE_APPROVAL==='no-pdf-fe-r3-measure-approved';
+  need(pins.tag===`qc-fe-app-ro-11.5-build-${measureR3?'r3':'r2'}` && pins.repository==='kagamikuro1024/EduPilot-v2' &&
+    s.feApp.revision===pins.target_sha && s.feApp.pairSha256===pins.pair_sha256 && (!measureR3 || d===undefined));
   // Public gateway database baseline #146, independent of the FE target SHA.
   need(s.goose===32 && keys(s.feApp,['revision','pairSha256','appSha256','treeSha256','buildId']) && git.test(s.feApp.revision) &&
     [s.feApp.pairSha256,s.feApp.appSha256,s.feApp.treeSha256].every(v=>id.test(v)) && /^[A-Za-z0-9_-]{1,127}$/.test(s.feApp.buildId));

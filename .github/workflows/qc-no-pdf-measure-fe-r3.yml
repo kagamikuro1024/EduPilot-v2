@@ -1,0 +1,75 @@
+name: 11.5 no-PDF FE R3 staging measurement only
+'on':
+  push:
+    tags: [qc-no-pdf-measure-fe-11.5-r3]
+permissions:
+  contents: read
+  actions: read
+jobs:
+  measure:
+    if: >-
+      github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private &&
+      github.event_name == 'push' && github.ref == 'refs/tags/qc-no-pdf-measure-fe-11.5-r3' &&
+      github.sha == github.event.after && github.event.created &&
+      !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      QC_R3_ACCEPT_SHA256: 719e72403eb65dd18a5768d12eb43f3fd093be6242ea1dd06ba2ec3d38328147
+      QC_R3_SOURCES_SHA256: 412313edf640aacb3f1ceb715cd21f78f5f13a94c7b1e768ec0012a6cf31d7e0
+      QC_R3_MEASUREMENT_SHA256: f9772a96d6cb882014a6eff9e8440d34d47353091ca606547fd347c2a179caa0
+      QC_R2_SOURCE_SHA256: 055253294478cae7d4048416b017341a9c34bf42662dc2cbb0a1bff75b0b3d30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Verify exact overlay and public source objects
+        shell: bash
+        env:
+          EVENT_AFTER: ${{ github.event.after }}
+        run: |
+          set +x
+          unset GH_TOKEN GITHUB_TOKEN
+          reject() { printf 'no-pdf R3 measure: %s\n' "$1" >&2; exit 64; }
+          parent=bc53ffbeb56226bb97a91f86dc3323174e0bc464
+          [[ $EVENT_AFTER == "$GITHUB_SHA" && $(git rev-list --parents -n1 HEAD) == "$GITHUB_SHA $parent" ]] || reject overlay_head
+          expected=$(cat <<'PATHS'
+          A	.github/workflows/qc-no-pdf-measure-fe-r3.yml
+          A	qc-no-pdf-r3-pins/SHA256SUMS
+          A	qc-no-pdf-r3-pins/accept-r3.json
+          A	qc-no-pdf-r3-pins/measurement.json
+          A	qc-no-pdf-r3-pins/sources.json
+          A	tests/fixture-luong/measure-no-pdf-fe-r3.py
+          M	tests/fixture-luong/no-pdf-images.mjs
+          A	tests/fixture-luong/no_pdf_r3_gate.py
+          A	tests/fixture-luong/r3_fe_consumer.py
+          M	tests/fixture-luong/stage-no-pdf-images.sh
+          A	tests/fixture-luong/test_measure_no_pdf_fe_r3.py
+          PATHS
+          )
+          [[ $(git diff --no-renames --name-status "$parent" HEAD) == "$expected" ]] || reject overlay_paths
+          [[ $(git ls-tree HEAD -- tests/fixture-luong/measure-no-pdf-fe-r3.py | cut -d' ' -f1) == 100755 ]] || reject runner_mode
+          p=qc-no-pdf-r3-pins/SHA256SUMS
+          printf '%s  %s\n' c5e949426933dae51f3a424e97068c438512f36a6c11704993fe52e555743644 "$p" | sha256sum --strict --check --status || reject manifest_pin
+          sha256sum --strict --check --status "$p" || reject input_pin
+          for sha in 28d8b5d5aec708668002d114253e6cb75a09eb4a 5da4f50ac997a00e9b71bfd609305b38ec200186 a271cb78ffd4484d569ff85c28c12e124b2a9d81 21581de814ebfbd8bb9df28a80d0e6d862f46b6c; do
+            if ! git cat-file -e "$sha^{commit}" 2>/dev/null; then
+              GIT_TERMINAL_PROMPT=0 git fetch --no-tags --depth=1 https://github.com/kagamikuro1024/EduPilot-v2.git "$sha" >/dev/null 2>&1 || reject source_fetch
+            fi
+            git cat-file -e "$sha^{commit}" 2>/dev/null || reject source_object
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          ref: ad946c7fd3e44f2b08369b3133e9241bf16df6ee
+          path: r3-verifier
+          persist-credentials: false
+      - name: Measure 17 staging phases and stop at target untar
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QC_R3_MEASURE_APPROVAL: no-pdf-fe-r3-measure-approved
+        run: |
+          set +x
+          umask 077
+          exec /usr/bin/python3 -IB "$GITHUB_WORKSPACE/tests/fixture-luong/measure-no-pdf-fe-r3.py"

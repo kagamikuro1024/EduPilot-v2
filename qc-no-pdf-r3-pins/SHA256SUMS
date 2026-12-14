@@ -1,0 +1,16 @@
+7c0857844861af19c39ca14d5765bc7ec6924cad0a190053f4bcce725fcf38a8  qc-no-pdf-pins/contexts/browser.tar
+76fa1f978fa959920b070437b54097ce22f193bb4c4bb16a4bcb782f137ebc10  qc-no-pdf-pins/contexts/gateway.tar
+c22345627092e918ecb39c41dc032b2d84d27c02625a707eef4ee58aa2dca199  qc-no-pdf-pins/contexts/worker.tar
+055253294478cae7d4048416b017341a9c34bf42662dc2cbb0a1bff75b0b3d30  qc-no-pdf-pins/no-pdf-sources.json
+79c8448c27de8ad4d7729dd6d377bb7c8b0c0345ed89beb651163b69c4799e20  qc-no-pdf-pins/recipes/browser.Dockerfile
+719e72403eb65dd18a5768d12eb43f3fd093be6242ea1dd06ba2ec3d38328147  qc-no-pdf-r3-pins/accept-r3.json
+f9772a96d6cb882014a6eff9e8440d34d47353091ca606547fd347c2a179caa0  qc-no-pdf-r3-pins/measurement.json
+412313edf640aacb3f1ceb715cd21f78f5f13a94c7b1e768ec0012a6cf31d7e0  qc-no-pdf-r3-pins/sources.json
+f69f51f3eb5db00e1fb4091f5abf3875722d30ff41622858625931aa3a162b95  tests/fixture-luong/guard-pdf.mjs
+7c3693de253370241c689f91bd1932cdb87562ca85eaeda6be7a38f56599bc2a  tests/fixture-luong/measure-no-pdf-fe-r3.py
+b43034e160ff9c832070bd86f9e8b7445b97730dba22d6cd9cdea1f30e717bf8  tests/fixture-luong/no-pdf-context.py
+a22808e06812aa9f68f89ae1e4f2a7e2541fea37b7b8987054608c3b0468efe3  tests/fixture-luong/no-pdf-images.mjs
+e7097394f44f018dd821fdf7f10289336624ae5d00af8b419ecef77c5c5da234  tests/fixture-luong/no_pdf_r3_gate.py
+f08e46ed59d96f4c55c051719303b5744583a634ffeea82c0f00b37dbb84ca5e  tests/fixture-luong/r3_fe_consumer.py
+cdd168023795042d9ae28c9a72976bd1ca7c21ccd599d9a6cdc4819b92d1d3a9  tests/fixture-luong/stage-no-pdf-images.sh
+cf0ecc1f6c4533af1d869e867429d6fe164eac9a5e1a7a328cfc783d6f9f2ffb  tests/fixture-luong/test_measure_no_pdf_fe_r3.py

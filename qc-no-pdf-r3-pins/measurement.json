@@ -1,0 +1,26 @@
+{
+  "engine": {
+    "version": "28.0.4",
+    "buildx": "0.39.1",
+    "storage": "overlay2",
+    "builder": "docker"
+  },
+  "filesystem": "ext4",
+  "block": 4096,
+  "initialBytes": 23622332416,
+  "initialInodes": 400000,
+  "stagingBytes": 12884914176,
+  "stagingInodes": 250000,
+  "patchSha256": "996c82db7d7533a648408459af4368c41652cc0b37adac9de9c70ed5c8b6f75e",
+  "zipBytes": 83834750,
+  "bundleFileBytes": {
+    "pair.json": 405,
+    "rollback/app.tar": 246241280,
+    "rollback/provenance.json": 4990,
+    "rollback/tree.json": 960696,
+    "target/app.tar": 246446080,
+    "target/provenance.json": 4990,
+    "target/tree.json": 960736
+  },
+  "targetInodes": 2929
+}

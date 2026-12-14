@@ -12,6 +12,9 @@ case ${GITHUB_REF:-} in
   refs/tags/qc-no-pdf-measure-11.5-r2)
     [[ ${QC_CAPACITY_APPROVAL:-} == no-pdf-measure-approved && ${QC_DISK_GUARD:-} == /* && -x $QC_DISK_GUARD ]] || reject images_measure_gate
     measure=1 ;;
+  refs/tags/qc-no-pdf-measure-fe-11.5-r3)
+    [[ ${QC_R3_MEASURE_APPROVAL:-} == no-pdf-fe-r3-measure-approved && ${QC_DISK_GUARD:-} == /* && -x $QC_DISK_GUARD ]] || reject images_measure_gate
+    measure=1 ;;
   *) exit 64 ;;
 esac
 [[ -z ${DOCKER_CONTEXT:-} && -z ${DOCKER_HOST:-} && -z ${DOCKER_CONFIG:-} && -z ${BUILDX_BUILDER:-} ]] || reject images_docker_env

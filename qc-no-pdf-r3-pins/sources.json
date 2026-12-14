@@ -1,0 +1,75 @@
+{
+  "goose": 32,
+  "feApp": {
+    "revision": "21581de814ebfbd8bb9df28a80d0e6d862f46b6c",
+    "pairSha256": "sha256:c95a2aaafb81670f0d0e2aa687026f39b94b3b5b9a4b0a098a506f1c6f096237",
+    "appSha256": "sha256:eb438ba2c556a5b1a43576b3e8e153ec033eaaedff2ab25ccd20681d26c1a47d",
+    "treeSha256": "sha256:26bcea908c46ae11c9c3dec87fad8518138e1f970dae8d0aeb0ccc6daa95cbd1",
+    "buildId": "JIZRzjRR-1VFmCzQgTUD-"
+  },
+  "upstream": {
+    "postgres": {
+      "ref": "registry-1.docker.io/pgvector/pgvector@sha256:4ca949433a6a599383ad36180a0503062f6fbd3863ab5343e00309870436313f",
+      "amd64Manifest": "sha256:4ca949433a6a599383ad36180a0503062f6fbd3863ab5343e00309870436313f",
+      "imageId": "sha256:40af0f43561f57e775c1a893bb9d2164d2fafaddfec1e1456c1d9ed4edd4d9cc"
+    },
+    "redis": {
+      "ref": "registry-1.docker.io/library/redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446",
+      "amd64Manifest": "sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446",
+      "imageId": "sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0"
+    },
+    "mailpit": {
+      "ref": "registry-1.docker.io/axllent/mailpit@sha256:895d2bb4e0ff1df1ed3560a100ed689cbf4efa78773adb5132adaaef7dc9aa52",
+      "amd64Manifest": "sha256:895d2bb4e0ff1df1ed3560a100ed689cbf4efa78773adb5132adaaef7dc9aa52",
+      "imageId": "sha256:d3238814e371a990ab3d08a8e9b13936953e448590a6648233270a2e3e8fcf75"
+    },
+    "minio": {
+      "ref": "registry-1.docker.io/pgsty/minio@sha256:2b36182f3479c58b5cba920f20479738ee85ce218de0596a244f9a1368268db9",
+      "amd64Manifest": "sha256:2b36182f3479c58b5cba920f20479738ee85ce218de0596a244f9a1368268db9",
+      "imageId": "sha256:025934b6646a7b6d87cccc894df7310a7eaa57e69e4804a5248fbe8f1fe3c03a"
+    },
+    "caddy": {
+      "ref": "registry-1.docker.io/library/caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
+      "amd64Manifest": "sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424",
+      "imageId": "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c"
+    },
+    "fe": {
+      "ref": "node@sha256:f20c179292581ef2924be1cd1ccbde34a37d485fe5fa4abeca0cb703c3b20b53",
+      "amd64Manifest": "sha256:f20c179292581ef2924be1cd1ccbde34a37d485fe5fa4abeca0cb703c3b20b53",
+      "imageId": "sha256:6d148c640b1e614c0f92fe98d9177a790d0caeaa0536de03b86873249fe1eb55"
+    }
+  },
+  "derivatives": {
+    "gateway": {
+      "revision": "28d8b5d5aec708668002d114253e6cb75a09eb4a",
+      "contextSha256": "76fa1f978fa959920b070437b54097ce22f193bb4c4bb16a4bcb782f137ebc10",
+      "dockerfileSha256": "cb0e827a5967543e1a53dc2eb4c0b130b5caff5a58ca3f323b93f9362e1f190f",
+      "bases": [
+        "registry-1.docker.io/library/golang@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8",
+        "gcr.io/distroless/static-debian12@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d"
+      ]
+    },
+    "worker": {
+      "revision": "5da4f50ac997a00e9b71bfd609305b38ec200186",
+      "contextSha256": "c22345627092e918ecb39c41dc032b2d84d27c02625a707eef4ee58aa2dca199",
+      "dockerfileSha256": "cb0e827a5967543e1a53dc2eb4c0b130b5caff5a58ca3f323b93f9362e1f190f",
+      "bases": [
+        "registry-1.docker.io/library/golang@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8",
+        "gcr.io/distroless/static-debian12@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d"
+      ]
+    },
+    "browser": {
+      "revision": "21581de814ebfbd8bb9df28a80d0e6d862f46b6c",
+      "contextSha256": "7c0857844861af19c39ca14d5765bc7ec6924cad0a190053f4bcce725fcf38a8",
+      "dockerfileSha256": "79c8448c27de8ad4d7729dd6d377bb7c8b0c0345ed89beb651163b69c4799e20",
+      "bases": [
+        "mcr.microsoft.com/playwright@sha256:bc6ab0d6d44ff4826e4cb8c1e6d801e185bfc42bb0753f8e2a30efc70db054c7"
+      ]
+    }
+  },
+  "baseImages": {
+    "registry-1.docker.io/library/golang@sha256:6fe2543c0b54c17b8b2f76b53fa15c6b4136bcf5bbb2f3f142546d688ca39ae8": "sha256:6902aa6f9c1ed2f90e85d0ce2d9e5d4f0e50de1d47dc7a3b4f1c2bcb2d5f0f03",
+    "gcr.io/distroless/static-debian12@sha256:52dcfbabb7457ea47c82f6e13af8c8a4a1d9f7b0145142b3ecab20f2b888411d": "sha256:12aa113e298cbae388b298c0dc163fa1547beba948153b23eb9094e16a07a770",
+    "mcr.microsoft.com/playwright@sha256:bc6ab0d6d44ff4826e4cb8c1e6d801e185bfc42bb0753f8e2a30efc70db054c7": "sha256:2c1f4e0fd6450f43ddb46d60c2a6df30855a8588e165b1f2559fb0eda8d7ff35"
+  }
+}
