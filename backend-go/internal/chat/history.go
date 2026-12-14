@@ -5,12 +5,12 @@ import (
 	"github.com/edupilot/backend-go/internal/store"
 )
 
-// historyAfterCrisis chỉ giữ các lượt mới hơn lần hỗ trợ gần nhất. Không lùi qua mốc này
-// để nhúng lại câu cũ hoặc dựng lời nhắc. rows mới nhất trước, chỉ dùng trong luồng sinh chữ.
+// historyAfterCrisis không lùi qua lượt hỗ trợ hoặc phản hồi cũ thiếu cả nhãn lẫn USER gốc.
+// rows mới nhất trước, chỉ dùng để dựng ngữ cảnh sinh chữ, không dùng cho lịch sử hiển thị.
 func historyAfterCrisis(rows []store.ChatHistoryRow) []store.ChatHistoryRow {
 	for i, row := range rows {
 		user := row.Role == store.ChatRoleUSER
-		if !row.Crisis && !(user && agent.DetectIntent(row.Content) == agent.IntentCrisis) &&
+		if !row.Crisis && !row.UnlinkedAssistant && !(user && agent.DetectIntent(row.Content) == agent.IntentCrisis) &&
 			!(row.UnlabeledSource != "" && agent.DetectIntent(row.UnlabeledSource) == agent.IntentCrisis) {
 			continue
 		}
