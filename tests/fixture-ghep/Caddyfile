@@ -5,6 +5,11 @@
 
 https://localhost {
   tls internal
+  handle /__qc/preflight {
+    header Cache-Control no-store
+    header X-QC-Network-Probe v1
+    respond "<!doctype html><title>QC network</title>" 200
+  }
   handle /api/v1/* {
     reverse_proxy gateway:8080 {
       flush_interval -1
