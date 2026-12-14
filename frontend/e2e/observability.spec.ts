@@ -35,6 +35,8 @@ async function openAdmin(page: Page, extra: Record<string, unknown[]> = {}) {
   await script(page, {
     [SUM]: [{ body: summary() }],
     [REQS]: [{ body: { items: [reqRow(1), reqRow(2, { status: "error", error_kind: "NETWORK", task: "GRADING", course_id: null, course_code: null, pii_masked_count: 0 })], next_cursor: null } }],
+    "GET /api/v1/admin/observability/failed-mail": [{ body: { items: [], next_cursor: null } }],
+    "GET /api/v1/admin/observability/decision": [{ body: { gates: [] } }],
     ...extra,
   } as never);
   await asJwt(page, "ADMIN", { email: "admin@ptit.edu.vn" });
@@ -43,9 +45,12 @@ async function openAdmin(page: Page, extra: Record<string, unknown[]> = {}) {
 
 test("ADMIN: dải 24 giờ, bảng 7 ngày, chi phí theo tác vụ, bảng yêu cầu KHÔNG có cột nội dung", async ({ page }) => {
   await openAdmin(page);
-  await expect(page.locator("[data-part=obs-today]")).toContainText("480 yêu cầu");
-  await expect(page.locator("[data-part=obs-today]")).toContainText("lỗi 2,5%");
-  await expect(page.locator("[data-part=obs-grading]")).toHaveText("Chấm bài: 3 chờ · 2 đang chạy · 4 lỗi hết lượt thử · p95 95 s"); // US-P7-07 AC10 (DEF-R9S-06)
+  const today = page.locator("[data-part=obs-today]");
+  await expect(today.locator("dt")).toHaveText(["Yêu cầu", "Phản hồi (95 %)", "Lỗi", "Dự phòng", "Chi phí"]);
+  await expect(today.locator("dd")).toHaveText(["480", "3,1 s", "2,5%", "4,2%", "21.040 đ"]);
+  const grading = page.locator("[data-part=obs-grading]");
+  await expect(grading.locator("dt")).toHaveText(["Chấm bài đang chờ", "Chấm bài đang chạy", "Lỗi hết lượt thử", "Chấm một bài (95 %)"]);
+  await expect(grading.locator("dd")).toHaveText(["3", "2", "4", "95 s"]); // US-P7-07 AC10 (DEF-R9S-06)
   await expect(page.getByRole("table", { name: "Số liệu theo ngày" }).locator("tbody tr")).toHaveCount(2);
   await expect(page.getByRole("table", { name: "Chi phí 7 ngày theo tác vụ" })).toContainText("Chấm bài");
   const t = page.getByRole("table", { name: /Yêu cầu gửi tới model/ });
@@ -94,10 +99,80 @@ test("nội dung hết hạn lưu (410 PAYLOAD_EXPIRED) → một dòng, không 
   await expect(page.getByText("Nội dung đã hết hạn lưu.")).toBeVisible();
 });
 
-test("lọc yêu cầu: «Có vấn đề» gọi lại với filter=problem", async ({ page }) => {
+test("lọc «Yêu cầu» chỉ gọi danh sách, không đổi số hay gọi lại tổng quan", async ({ page }) => {
   await openAdmin(page);
-  await page.getByRole("radio", { name: "Có vấn đề" }).click();
-  await expect.poll(async () => (await getLog(page, "/api/v1/admin/observability/requests")).some((e) => e.search.includes("filter=problem"))).toBe(true);
+  const requests = page.locator("section").filter({ has: page.getByRole("heading", { name: "Yêu cầu", exact: true }) });
+  const toolbar = requests.locator("[data-ep-toolbar]");
+  const numbers = page.locator('[data-part="obs-today"] dd, [data-part="obs-grading"] dd');
+  await expect(numbers).toHaveCount(9);
+  const original = await numbers.allTextContents();
+  const reads = () => getLog(page, "/api/v1/admin/observability/requests");
+  await toolbar.getByRole("radio", { name: "Có vấn đề" }).click();
+  await expect.poll(async () => (await reads()).some((e) => e.search.includes("filter=problem"))).toBe(true);
+  await toolbar.getByRole("radio", { name: "1 giờ" }).click();
+  await expect.poll(async () => (await reads()).length).toBe(3);
+  expect(new URLSearchParams((await reads()).at(-1)?.search).get("from")).not.toBe(new URLSearchParams((await reads())[0].search).get("from"));
+  await toolbar.getByLabel("Tác vụ").selectOption("GRADING");
+  await expect.poll(async () => (await reads()).at(-1)?.search).toContain("task=GRADING");
+  await expect(numbers).toHaveText(original);
+  expect((await getLog(page, "/api/v1/admin/observability/summary")).filter((r) => r.method === "GET")).toHaveLength(1);
+});
+
+const noActivity = () => ({
+  window: "24h",
+  totals: { requests: 0, p50_ms: 0, p95_ms: 0, errors: 0, error_rate: 0, fallbacks: 0, fallback_rate: 0, cost: "0", pii_masked: 0, window_seconds: 86400 },
+  grading: { jobs_total: { QUEUED: 0, RUNNING: 0, DONE: 0, FAILED: 0 }, queue_depth: 0, dead_total: 0, duration_p50_s: 0, duration_p95_s: 0 },
+  days: [],
+  tasks: [],
+});
+
+test("S12-4: không lượt gọi nhưng từng tín hiệu chấm vẫn mở khối 24 giờ", async ({ page }) => {
+  const zero = noActivity();
+  for (const { change, values } of [
+    { change: { queue_depth: 3 }, values: ["3", "0", "0", "0 ms"] },
+    { change: { jobs_total: { ...zero.grading.jobs_total, RUNNING: 2 } }, values: ["0", "2", "0", "0 ms"] },
+    { change: { dead_total: 4 }, values: ["0", "0", "4", "0 ms"] },
+    { change: { duration_p95_s: 95 }, values: ["0", "0", "0", "95 s"] },
+  ]) {
+    await openAdmin(page, { [SUM]: [{ body: { ...zero, grading: { ...zero.grading, ...change } } }] });
+    await expect(page.locator("[data-part=obs-grading] dd")).toHaveText(values);
+    await expect(page.getByText("Chưa có số liệu trong 7 ngày qua")).toBeVisible();
+  }
+});
+
+test("S12-4: tổng quan rỗng vẫn hiện dữ liệu Quyết định nhanh và Yêu cầu", async ({ page }) => {
+  await openAdmin(page, {
+    [SUM]: [{ body: noActivity() }],
+    "GET /api/v1/admin/observability/decision": [{ body: { gates: [
+      { gate: "CHAT_ROUTING", state: "on", courses_enabled: 2, courses_total: 12, calls: 23, fast_pct: 80, fallback_pct: 20, fail_closed_pct: 0, p50_ms: 140, p95_ms: 220, error_pct: 0, cost_vnd: "10" },
+    ] } }],
+  });
+  await expect(page.getByText("Chưa có hoạt động trong 24 giờ qua")).toBeVisible();
+  await expect(page.getByText("Chưa có số liệu trong 7 ngày qua")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Quyết định nhanh theo cổng" })).toContainText("23");
+  await expect(page.getByRole("table", { name: /Yêu cầu gửi tới model/ }).locator("tbody tr")).toHaveCount(2);
+});
+
+test("S12-4: Yêu cầu chỉ có một Tải thêm; lỗi trang sau giữ hàng và thử lại đúng con trỏ", async ({ page }) => {
+  await openAdmin(page, {
+    [REQS]: [
+      { body: { items: [reqRow(1)], next_cursor: "next" } },
+      err(500, "INTERNAL"),
+      { body: { items: [reqRow(2)], next_cursor: null } },
+    ],
+  });
+  const requests = page.locator("section").filter({ has: page.getByRole("heading", { name: "Yêu cầu", exact: true }) });
+  const more = requests.getByRole("button", { name: "Tải thêm", exact: true });
+  const rows = requests.getByRole("table", { name: /Yêu cầu gửi tới model/ }).locator("tbody tr");
+  await expect(more).toHaveCount(1);
+  await more.click();
+  await expect(requests.getByText("Chưa tải được", { exact: true })).toBeVisible();
+  await expect(rows).toHaveCount(1);
+  await requests.getByRole("button", { name: "Thử lại", exact: true }).click();
+  await expect(rows).toHaveCount(2);
+  await expect(more).toHaveCount(0);
+  const cursors = (await getLog(page, "/api/v1/admin/observability/requests")).filter((r) => r.method === "GET").map((r) => new URLSearchParams(r.search).get("cursor"));
+  expect(cursors).toEqual([null, "next", "next"]);
 });
 
 test("lỗi API tổng hợp → một dòng + Thử lại, không spinner riêng", async ({ page }) => {
@@ -130,6 +205,13 @@ test("ADMIN: các mục kề nhau cách đều 48 px (mục → mục), số «2
   const gaps = await page.locator("main [data-ep-section]").evaluateAll((els) => els.slice(1).map((e, i) => Math.round(e.getBoundingClientRect().top - els[i].getBoundingClientRect().bottom)));
   expect(gaps.length).toBeGreaterThanOrEqual(3);
   expect(gaps).toEqual(gaps.map(() => 48));
+  const week = page.locator("section").filter({ has: page.getByRole("heading", { name: "7 ngày qua", exact: true }) });
+  await expect(week.locator("[data-ep-panel]")).toHaveCount(1);
+  const parts = week.locator("[data-ep-panel-section]");
+  await expect(parts).toHaveCount(2);
+  await expect(parts.nth(0).getByRole("table", { name: "Số liệu theo ngày" })).toBeVisible();
+  await expect(parts.nth(1).getByRole("table", { name: "Chi phí 7 ngày theo tác vụ" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Thư chưa gửi được" })).toHaveCount(0);
 });
 
 async function openTeacher(page: Page, summaryBody: Record<string, unknown>) {
