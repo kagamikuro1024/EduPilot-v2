@@ -82,12 +82,20 @@ Rà từng luồng theo câu hỏi "một trường dùng thật thì chỗ nào
 - **E2E:** `private-chat.spec.ts`.
 
 ### F4. Hỏi bài công khai
-1. Soạn bài ở `/threads` → kiểm PII khi đang gõ → 2. bấm đăng → tường lửa; có nội dung cá nhân → hộp thoại hai lối → 3. bài được lưu → 4. AI trả lời kiểu Socratic kèm nguồn, ghi `Chờ xác nhận` → 5. giảng viên / TA nhận thông báo (gộp) → `Xác nhận` / `Chỉnh sửa` / `Loại` → 6. tri thức đã sửa nạp lại vector DB → 7. **người đăng được báo** khi có câu trả lời và khi câu trả lời được xác nhận.
-- **Tường lửa có decision (sprint 10.5; cờ mặc định tắt):** ở bước 2 luật tất định (regex, roster, mẫu câu, embedding) chạy trước và giữ nguyên. Phần luật cho qua được hỏi thêm decision «có phải câu hỏi riêng tư / nêu tên người cụ thể»; chỉ **thêm** chặn, **không bao giờ gỡ** chặn của luật; vùng lưỡng lự → LLM `Structured`. Bài bị chặn đi hộp thoại hai lối như cũ. Decision lỗi / hết hạn → xuống LLM `Structured`; LLM cũng lỗi → **chặn** (fail-closed) và hiện hộp thoại hai lối; kết quả luật không bao giờ bị mất. Đang gõ (precheck) và lúc chuyển sang kênh riêng không gọi decision. Bài khủng hoảng vẫn do luật xử lý trước và không tới decision.
+1. Soạn bài ở `/threads`; kiểm PII khi đang gõ.
+2. Bấm đăng: kiểm khủng hoảng, khoá giờ thi rồi tường lửa. Có nội dung cá nhân thì hiện hộp thoại hai lối.
+3. Bài được lưu.
+4. AI trả lời kèm nguồn; sinh viên thấy `Chờ giảng viên xác nhận`. Câu khái niệm được trả lời đầy đủ; câu xin lời giải chỉ được gợi ý. Ngoài phạm vi môn học thì chuyển 4b. Cả lớp có thể bình luận, trả lời theo nhánh một cấp, tag người hoặc tag `@AI` để hỏi tiếp khi được bật.
+   - 4b. AI không trả lời câu ngoài phạm vi; cả lớp vẫn thảo luận.
+5. Giảng viên / TA nhận thông báo gộp; có thể `Xác nhận`, `Chỉnh sửa`, `Loại` hoặc chọn câu hay nhất. Chọn câu AI đang chờ cũng xác nhận câu đó.
+6. Tri thức đã sửa được nạp lại vào vector DB.
+7. Báo chuông cho người đăng, người được trả lời, người được tag, người đã tag `@AI` hoặc tác giả câu được chọn theo từng sự kiện; mỗi người một lần. Thư chỉ gửi cho chủ câu hỏi khi có bình luận cấp đầu do người khác đăng hoặc khi Staff xác nhận/sửa câu AI đầu; chọn lại không gửi thêm. Điều kiện gửi thư xem [SRS Threads §7.7](specs/FEAT-thread-discussion/SRS.md#77-thông-báo).
+
+- **Tường lửa có decision (D60; cờ mặc định tắt):** luật đã chặn thì Jev không gỡ chặn. Hết lượt Jev: chỉ dùng luật, vẫn đăng nếu luật cho qua. Jev phân vân hoặc lỗi: hỏi `Structured`; nếu `Structured` cũng lỗi, không lưu và báo `503 POST_CHECK_UNAVAILABLE` («Chưa đăng được, thử lại sau.»), giữ nháp, không hiện hộp thoại hai lối. Nếu đã hết trần mô hình sinh chữ của hệ thống thì chỉ dùng luật. Không gọi Jev cho khủng hoảng, khi đang gõ hay lúc chuyển nháp sang chat riêng.
 - **Câu tương tự đã có đáp án được xác nhận (sprint 10.6, M4; cờ `THREAD_SUGGEST`, mặc định tắt):** ở bước 1, khi sinh viên soạn tiêu đề ≥ 3 từ, dưới ô hiện tối đa 3 thread **công khai** cùng lớp có câu trả lời AI đã `Xác nhận` / `Chỉnh sửa`, chưa bị ẩn (một lần nhúng, 0 lời gọi sinh chữ, độ tương tự ≥ 0,80); chỉ nguồn là bài đã đăng công khai, không dùng nội dung từ chat riêng. Không có kết quả hoặc lỗi → không hiện gì; không bắt buộc, vẫn đăng bình thường, tường lửa và gộp thread tương tự giữ nguyên. Đáp án cũ lỗi thời (tài liệu đổi) hoặc thread bị ẩn thì biến mất khỏi gợi ý. Bài `Loại` / `Chỉnh sửa` còn ghi thành ca kiểm thử hồi quy theo tham chiếu (M2) khi ADMIN bật.
 - **Kiểm duyệt:** ai cũng `Báo cáo` được một bài (lý do chọn sẵn) → việc cho giảng viên; giảng viên / TA `Ẩn bài` (người đăng thấy lý do); sinh viên sửa / xoá bài của mình (sửa thì chạy lại tường lửa); 3 báo cáo → tự ẩn chờ duyệt.
-- **Nhánh:** AI không đủ tin cậy → không tự trả lời, chỉ báo giảng viên. Bài bị `Loại` → biến mất với sinh viên và khỏi RAG.
-- **E2E:** `threads.spec.ts`.
+- **Nhánh:** đang thi thì khoá đăng câu hỏi, bình luận, trả lời và sửa; giữ nháp. Bài cha bị xoá giữ chỗ nếu còn trả lời mà người đọc thấy được. Hết lượt AI thì bài vẫn đăng. AI không đủ tin cậy thì không tự trả lời; câu AI bị `Loại` không hiện với sinh viên và không vào RAG.
+- **E2E:** `threads.spec.ts`, `threads-discussion.spec.ts`.
 
 ### F5. Escalation
 1. `confidence` < ngưỡng lớp, hoặc sinh viên bấm nhờ hỗ trợ → 2. ticket OPEN (idempotent) + outbox → 3. chuông tới giảng viên và TA của lớp → 4. một người `Nhận` → 5. trả lời trong app → 6. câu trả lời vào chat riêng + chuông + **mail** cho sinh viên → 7. sinh viên hỏi tiếp (mở lại) hoặc xác nhận đã rõ → đóng; 7 ngày không phản hồi → tự đóng → 8. tuỳ chọn lưu thành tri thức (đã che thông tin cá nhân).
@@ -193,7 +201,7 @@ Yêu cầu của thầy hướng dẫn (D54–D57). Điểm do **máy chấm** (
 - **E2E:** `exam.spec.ts` (trắc nghiệm + code, mất mạng giữa chừng, hết giờ tự nộp, xem điểm sau khi đóng, hai tab, rò đáp án).
 
 ## Decision cascade (dùng chung F3, F4, F9) — sprint 10.5, P-11-10 / P-11-11
-`gemini-decision-1` là lớp **thêm** xác suất, không bao giờ là cổng duy nhất, **không dùng cho điểm, mức rubric, escalate**; ba cổng: định tuyến chat (F3), tường lửa Threads (F4), cờ chèn lệnh (F9). Mọi cờ mặc định tắt; chỉ dữ liệu đã che; chạy thật khi PM cho phép.
+Jev là lớp **thêm** xác suất, không bao giờ là cổng duy nhất, **không dùng cho điểm, mức rubric, escalate**. Giữ ba cổng: `CHAT_ROUTING` (F3 và cổng phạm vi ở F4 theo S17), `THREADS_PRECHECK` (F4), `INJECTION_FLAG` (F9). Mọi cờ mặc định tắt; chỉ dữ liệu đã che. Giữ `CHAT_ROUTING` tắt trên web thật đến khi bộ kiểm mới đạt.
 ```mermaid
 flowchart TD
   I[Tin / bài / bài nộp] --> K{Khủng hoảng?}
@@ -203,13 +211,14 @@ flowchart TD
   D -->|đủ tin cậy| F[Dùng kết quả decision - FAST]
   D -->|vùng lưỡng lự| L[LLM Structured hoặc giữ luật - FALLBACK]
   D -->|lỗi / hết hạn / 400 safety| L
+  D -->|hết lượt ở tường lửa Threads| Q[Giữ luật, không hỏi mô hình sinh chữ]
   L -->|lỗi| X[Fail-closed theo cổng - FAIL_CLOSED]
 ```
 | Cổng | Decision hỏi | Đủ tin cậy / lưỡng lự | Fallback | Cả hai lỗi |
 | --- | --- | --- | --- | --- |
 | F3 định tuyến chat | nhãn ý định (khi luật rơi về mặc định) | ≥ ngưỡng → dùng nhãn | giữ kết quả luật (không LLM) | giữ kết quả luật |
-| F4 tường lửa Threads | «riêng tư / nêu tên người» | chỉ thêm chặn; «không» chỉ nhận khi xác suất «có» ≤ ε | LLM `Structured` | **chặn** |
+| F4 tường lửa Threads | «riêng tư / nêu tên người» | chỉ thêm chặn; «không» chỉ nhận khi xác suất «có» ≤ ε | Hết lượt: giữ luật. Phân vân hoặc lỗi: `Structured` nếu còn trần hệ thống | `503 POST_CHECK_UNAVAILABLE`; không lưu, giữ nháp |
 | F9 cờ chèn lệnh | «bài nộp có chèn lệnh» | chỉ thêm cờ | cờ theo `Structured` (gộp lượt chấm) và regex | cờ theo các tầng còn lại; lỗi không tự gắn cờ (vẫn không đổi điểm) |
 
-**Nhánh lỗi chung:** decision lỗi, hết hạn (theo cổng: `timeout_ms` 800 ms cho chat / Threads, 3 s cho chèn lệnh), hết hạn mức (429), khoá trống, lọc an toàn `400` → coi như «không đủ tin cậy» và đi fallback; không thử lại trên đường chat; chat và việc chấm không treo. Mỗi lần ghi `Path` (`FAST` / `FALLBACK` / `FAIL_CLOSED`) vào nhật ký LLM để Admin xem tỉ lệ ở `/observability`; tỉ lệ `FAIL_CLOSED` cao bất thường → chuông Admin («Quyết định nhanh»).
+**Nhánh lỗi chung:** decision lỗi, quá hạn hoặc bị lọc an toàn đi fallback theo cổng; không thử lại trên đường chat. Tường lửa Threads phân biệt `429` lẻ với hết lượt đã xác nhận theo [SRS đợt 0 §2.2–2.3](specs/FEAT-thread-discussion/SRS-DOT-0.md#22-429-kéo-dài-s03). Mỗi lần ghi `Path` (`FAST` / `FALLBACK` / `FAIL_CLOSED`) vào nhật ký LLM để ADMIN xem ở `/observability`; hết lượt không tính vào `FAIL_CLOSED`.
 **E2E:** `cascade.spec.ts` (provider `fake`: decision lỗi → fallback; cả hai lỗi → chặn Threads; tin khủng hoảng không có lời gọi decision), `TestCascadeThreadsHTTP` (HTTP thật + Postgres, nhánh a, b, c, f + `cascade_path`); chi tiết `docs/specs/FEAT-decision-model/US.md`.

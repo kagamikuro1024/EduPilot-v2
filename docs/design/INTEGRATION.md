@@ -59,6 +59,7 @@ Thành phần miền (domain component) được dựng ở phase có dữ liệ
 | `SubmissionReview` | P7 |
 | `QuestionReview` | P9 |
 | `KnowledgeGapTopic`, `RequestTraceDetail` | P10 |
+| `MentionTextarea` | Sprint 12, đợt 2b — dùng chung cho ô nhập Threads có tag |
 
 ## 4. Thứ `DESIGN.md` đòi mà backend phải cung cấp
 

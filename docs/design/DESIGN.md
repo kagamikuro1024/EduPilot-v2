@@ -622,7 +622,7 @@ Primary job: browse and ask public academic questions.
 Layout:
 - Single main feed + narrow optional topic filter rail on wide screens.
 - Filters collapse to popover under 1100px.
-- Thread rows use title, preview, topic/week, response state, latest activity.
+- Thread rows show the title, preview, topic/week, response state and latest activity. Staff also see the author's role. A chosen answer replaces the AI response state with `Đã có câu trả lời`.
 - Verified state is green text/icon, not green card fill.
 - Pinned thread uses subtle icon + ordering, not a special giant card.
 
@@ -637,12 +637,12 @@ Create thread flow:
 
 ## 14.4 `/threads/[id]` — Thread detail
 
-Primary job: understand one discussion and its verified answer.
+Primary job: understand one discussion, its best answer, and who replies to whom.
 
-- Thread content first.
-- Verified teacher answer receives a 1px green rule + verification label.
-- AI draft awaiting review is visually quieter and marked `Chờ xác nhận`.
-- Teacher review actions live directly beside the draft: `Xác nhận`, `Chỉnh sửa`, overflow `Loại`.
+- Show the question, chosen answer, then discussion. Use one `Panel` with `PanelSection` separators, not a new panel.
+- Indent replies exactly one level. Show up to three by default and open only one reply box at a time.
+- The chosen answer has the label `Câu trả lời hay nhất`. AI awaiting review shows `Chờ giảng viên xác nhận` to students and `Chờ xác nhận` to staff.
+- Keep `Xác nhận` and `Chỉnh sửa` beside the AI draft. Staff overflow: `Loại khỏi tri thức` and the applicable action `Chọn câu hay nhất`, `Xác nhận và chọn` or `Bỏ chọn`.
 - Citations expand inline.
 
 ---

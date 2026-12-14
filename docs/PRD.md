@@ -49,7 +49,7 @@ AI tự công bố điểm; nhận reply mail từ hộp thư giảng viên; quy
 | Lịch | Có | Có | Có | – |
 | Xem điểm, chuyên cần, điểm cộng, thời gian học | Của mình | Cả lớp | Cả lớp | Cả lớp |
 | Threads: đăng, trả lời | Có | Có | Có | – |
-| Threads: Verify / Correct / Reject | – | Có | Có | – |
+| Threads: Verify / Correct / Reject, chọn câu hay nhất | – | Có | Có | – |
 | Nhận và trả lời escalation | – | Có | Có | – |
 | Upload tài liệu, đề, ngân hàng câu hỏi | – | Có | Có | – |
 | Điểm danh, ghi phát biểu, observation | – | Có | Có | – |
@@ -108,9 +108,13 @@ sequenceDiagram
 - AC: bài Threads chứa MSSV hoặc hỏi điểm cá nhân không bao giờ lưu công khai; hỏi điểm MSSV khác bị từ chối + log; payload LLM không chứa MSSV/họ tên thật; sinh viên không bao giờ thấy chuỗi `[[…]]`.
 
 ### M2. Threads chuyên môn + Verify
-Giữ luồng Project III (AI Socratic + citation, Verify/Correct/Reject, nạp lại vector DB). Thêm: thông báo khi có câu trả lời AI chờ duyệt, nhãn "Đã được giảng viên xác nhận", lọc tuần/chủ đề, ghim.
-Kiểm duyệt: `Báo cáo` bài (3 báo cáo → tự ẩn chờ duyệt), giảng viên / TA `Ẩn bài` kèm lý do, sinh viên sửa / xoá bài của mình (sửa thì chạy lại tường lửa). Người đăng được báo khi có trả lời và khi câu trả lời được xác nhận.
-AC: câu trả lời bị Reject không hiện với sinh viên và không còn được RAG truy xuất.
+Giữ luồng AI kèm nguồn, Verify/Correct/Reject và nạp lại vector DB. AI trả lời đầy đủ câu khái niệm, chỉ gợi ý hướng làm khi được xin lời giải. Giữ thông báo câu AI chờ duyệt, nhãn «Đã được giảng viên xác nhận», lọc tuần/chủ đề và ghim.
+
+Trao đổi: trả lời theo nhánh một cấp, tag người trong lớp, tag `@AI` trong nhánh (dùng chung hạn mức với câu hỏi mới). Giảng viên hoặc trợ giảng chọn một câu hay nhất. Không lượt thích, không điểm, không xếp hạng.
+
+Kiểm duyệt: `Báo cáo` bài (3 báo cáo → tự ẩn chờ duyệt), giảng viên / TA `Ẩn bài` kèm lý do, sinh viên sửa / xoá bài của mình (sửa chạy lại tường lửa).
+
+AC: câu bị Reject không hiện với sinh viên và không còn được RAG truy xuất. Một việc báo mỗi người tối đa một lần. Các bảng Threads không lưu họ tên người được tag; phần danh tính gửi AI chỉ có vai.
 
 ### M3. Escalation, thông báo, thư qua mail
 Ticket không ai nhận: nhắc lại cả nhóm sau 24 giờ làm việc, nổi lên đầu "Hôm nay" sau 72 giờ; sinh viên luôn thấy trạng thái và thời gian đã chờ. Cùng hạ tầng ticket phục vụ phúc khảo (M8) và việc giảng viên chủ động nhắn sinh viên (M6).
