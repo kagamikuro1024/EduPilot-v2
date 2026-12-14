@@ -30,6 +30,7 @@ import { useSession } from "@/shared/session/session";
 import { simNowMs, useSimNow } from "@/shared/state/clock";
 import { useDemoSlice } from "@/shared/state/demo";
 import { Button, Composer, DefinitionList, EmptyState, InlineNotice, Page, PageHeader, PageState, Skeleton, Split, StatusText } from "@/shared/ui";
+import { CHAT_SUGGESTIONS, ChatDock } from "./ChatDock";
 import { SessionSheet, sessionMeta } from "./SessionSheet";
 import s from "./ChatScreen.module.css";
 
@@ -126,7 +127,7 @@ export function DemoChatScreen() {
       />
 
       <Split
-        ratio="list-detail"
+        ratio="list-detail-flat"
         fill
         detailOpen
         main={
@@ -141,6 +142,7 @@ export function DemoChatScreen() {
                   <button
                     type="button"
                     className={[s.historyItem, openSession === h.id ? s.historyOn : ""].join(" ")}
+                    aria-current={openSession === h.id ? "true" : undefined}
                     aria-pressed={openSession === h.id}
                     onClick={() => setOpenSession(openSession === h.id ? null : h.id)}
                   >
@@ -154,7 +156,7 @@ export function DemoChatScreen() {
         </nav>
         }
         aside={
-          <div className={s.convo}>
+          <div className={s.convo} data-part="chat-pane">
           <button
             type="button"
             className={s.sessionsBtn}
@@ -165,7 +167,7 @@ export function DemoChatScreen() {
             Phiên trước ({sessions.length})
           </button>
 
-          <div className={s.inner}>
+          <div className={`${s.inner} ${!past && msgs.length === 0 ? s.empty : ""}`}>
           <PageState
             loading={
               <div className={s.thread} data-part="chat-thread">
@@ -216,11 +218,11 @@ export function DemoChatScreen() {
                   ),
                 )
               )}
-              <div ref={endRef} />
+              <div ref={endRef} className={s.end} />
             </div>
           </PageState>
 
-          <div className={s.composer} data-part="chat-composer">
+          <ChatDock suggestions={!past && msgs.length === 0 && !quizDoing ? CHAT_SUGGESTIONS : undefined} onPick={setDraft}>
             {quizDoing && (
               <InlineNotice tone="warning" compact>
                 Bạn đang làm QUIZ01. Trong lúc làm bài, Chat riêng chỉ trả lời câu hỏi thủ tục.
@@ -243,7 +245,7 @@ export function DemoChatScreen() {
                 ) : undefined
               }
             />
-          </div>
+          </ChatDock>
           </div>
           </div>
         }
@@ -273,10 +275,7 @@ function Intro({ name }: { name: string }) {
   return (
     <div className={s.intro}>
       <p className="ep-item-title">Chào {name.split(" ").slice(-1)[0]}, bạn muốn hỏi gì?</p>
-      <p className={s.introText}>
-        Phiên chat này chỉ bạn đọc được. Bạn có thể hỏi về số buổi đã vắng, điểm cộng phát biểu, hạn nộp bài hoặc nội dung bài
-        giảng. Khi AI chưa đủ chắc chắn, câu hỏi sẽ được chuyển cho giảng viên.
-      </p>
+      <p className={s.introText}>Phiên chat này chỉ bạn đọc được.</p>
       <p className={s.introMeta}>Hôm nay {fmtTime(NOW)} · lớp đang học buổi 10</p>
     </div>
   );

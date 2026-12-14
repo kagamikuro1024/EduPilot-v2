@@ -268,17 +268,16 @@ test.describe("student routes", () => {
 });
 
 test.describe("student mock routes", () => {
-  test("/chat, /threads, /threads/[id], /practice/[id], /me, /calendar: panel đúng chỗ; Composer trong panel; bộ lọc ngoài panel", async ({ page, context }, info) => {
+  test("/chat ngoài Panel; /threads, /threads/[id], /practice/[id], /me, /calendar: Panel đúng chỗ", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     test.setTimeout(120_000);
     await asDemo(context, "student");
     await mockMe(page); // #32(B): /me thật cần ba API me/* giả
     await practiceApi(page); // /practice, /practice/history là màn thật (sprint 10): gateway giả theo hợp đồng
     await page.goto("/chat");
-    await page.locator("[data-part=chat-thread]").waitFor();
-    expect(await page.locator("[data-part=chat-thread]").evaluate((e) => !!e.closest("[data-ep-panel]"))).toBe(true);
-    expect(await page.locator("main textarea").first().evaluate((e) => !!e.closest("[data-ep-panel]")), "Composer trong panel").toBe(true);
-    expect(await page.locator("main [data-ep-panel] [data-ep-panel]").count()).toBe(0);
+    await expect(page.locator("[data-part=chat-thread]")).toBeVisible();
+    await expect(page.getByRole("textbox", { name: "Câu hỏi của bạn" })).toBeVisible();
+    await expect(page.locator("main [data-ep-panel]")).toHaveCount(0);
     const T = `/courses/${COURSE}/threads`;
     await threadApi(page, { [`GET ${T}`]: json({ items: [threadRow()], next_cursor: null }), [`GET ${T}/${TID}`]: json(threadView()), [`GET ${T}/${TID}/similar`]: json({ items: [] }) });
     await page.goto("/threads");

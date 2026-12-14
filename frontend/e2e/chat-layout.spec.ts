@@ -77,18 +77,27 @@ test("tải lại giữa chừng và thử lại: câu hỏi một lần", async
 const LONG = Array.from({ length: 24 }, (_, i) => (i % 2 ? msg({ id: `a${i}`, content: `Câu trả lời ${i}. ${"Nội dung bài học về mã hoá và xác thực. ".repeat(6)}`, citations: [] }) : user(`u${i}`, `Câu hỏi ${i}`))).reverse();
 const SHORT = [msg({ citations: [] }), user("u1", "Quy chế thi nói gì?")];
 
-for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]] as const) for (const [name, items] of [["ngắn", SHORT], ["dài", LONG]] as const)
+for (const [w, h] of [[1440, 900], [1280, 720], [1100, 900], [375, 812]] as const) for (const [name, items] of [["ngắn", SHORT], ["dài", LONG]] as const)
   test(`bố cục @${w}, hội thoại ${name}: ô nhập ở đáy, tin cuối ngay trên, cùng cột`, async ({ page, context }) => {
     await page.setViewportSize({ width: w, height: h });
     await open(page, context, { "GET /chat/sessions": json({ items: [session()], next_cursor: null }), [`GET /chat/sessions/${SID}/messages`]: json({ items, next_cursor: null }) }, `/chat?session=${SID}`);
     await thread(page).getByRole("button", { name: "Hữu ích", exact: true }).last().waitFor();
+    await expect(page.locator("main [data-ep-panel]")).toHaveCount(0);
+    if (w >= 1100) {
+      const history = page.getByRole("navigation", { name: "Phiên trước" });
+      const selected = history.getByRole("button", { name: /^Quy chế thi/ });
+      await expect(selected).toHaveAttribute("aria-current", "true");
+      await expect(history).toHaveCSS("background-color", "rgb(245, 245, 245)");
+      await expect(selected).toHaveCSS("background-color", "rgb(239, 239, 239)");
+      await expect(selected).toHaveCSS("border-left-width", "0px");
+    }
     await page.waitForTimeout(300);
     const g = await page.evaluate(() => {
       const q = (x: string) => document.querySelector(x)!;
       const box = (e: Element) => e.getBoundingClientRect();
       const th = q("[data-part=chat-thread]"), rows = [...th.children].filter((e) => box(e).height > 1);
       const form = q("[data-part=chat-composer] form"), last = box(rows[rows.length - 1]), nav = document.querySelector("[data-part=bottom-nav]");
-      const frame = nav && box(nav).height ? box(nav).top : box(th.closest("[data-ep-panel]")!).bottom;
+      const frame = nav && box(nav).height ? box(nav).top : box(q("[data-part=chat-pane]")).bottom;
       return { gapBottom: frame - box(form).bottom, gapLast: box(form).top - last.bottom, l: box(form).left - last.left, r: box(form).right - last.right, scroll: th.scrollHeight > th.clientHeight + 1, sw: document.documentElement.scrollWidth - innerWidth };
     });
     expect(g.gapBottom, "ô nhập sát đáy khung").toBeGreaterThanOrEqual(0);
@@ -104,6 +113,47 @@ for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]] as const) for (const
       await expect(thread(page).getByText("Câu hỏi 0", { exact: true })).toBeInViewport(); // tin đầu vẫn cuộn tới được
     }
   });
+
+test.describe("S13 ở 375 px, chữ 200% và bàn phím", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  test("chip vùng chạm 44 px chỉ điền, Gửi không bị che, có tin thì bỏ cả chip và chỗ chừa", async ({ page, context }) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    let sent = false;
+    const answer = "Bài tập 02 nộp trước 23:59 thứ Sáu.";
+    await open(page, context, {
+      "POST /chat/sessions": json(session(), 201),
+      [`POST /chat/sessions/${SID}/messages`]: (r: Route) => {
+        sent = true;
+        return r.fulfill(sse(frame("status", { message_id: MID, stage: "received" }, "1:1-0"),
+          frame("token", { off: 0, t: answer }, "1:2-0"),
+          frame("done", { message_id: MID, citations: [], low_confidence: false, degraded: false }, "1:3-0")));
+      },
+      [`GET /chat/sessions/${SID}/messages`]: (r: Route) => r.fulfill(json({ items: sent ? [msg({ content: answer, citations: [] }), user("u1", "Điểm quá trình của tôi hiện là bao nhiêu?")] : [], next_cursor: null })),
+    });
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    const chips = page.locator("[data-part=chat-suggestions] button");
+    await expect(chips).toHaveCount(2);
+    expect((await chips.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await chips.first().tap();
+    await expect(composer(page)).toHaveValue("Điểm quá trình của tôi hiện là bao nhiêu?");
+    expect(sent).toBe(false);
+    await composer(page).focus();
+    await page.setViewportSize({ width: 375, height: 420 });
+    const send = page.getByRole("button", { name: "Gửi" });
+    await expect(send).toBeInViewport({ ratio: 1 });
+    const sendY = (await send.boundingBox())!.y;
+    expect(sendY).toBeGreaterThan(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+
+    const dock = page.locator("[data-part=chat-composer]");
+    const before = (await dock.boundingBox())!.height;
+    await send.tap();
+    await expect(thread(page).getByText(answer, { exact: true })).toBeVisible();
+    await expect(chips).toHaveCount(0);
+    await expect.poll(async () => (await dock.boundingBox())!.height).toBeLessThan(before);
+    await expect.poll(() => thread(page).evaluate(e => parseFloat(getComputedStyle(e).paddingBottom))).toBeCloseTo((await dock.boundingBox())!.height, 0);
+  });
+});
 
 test("bố cục @375 có tai thỏ hai bên: mép ô soạn khớp mép tin", async ({ page, context }) => {
   await page.setViewportSize({ width: 375, height: 812 });

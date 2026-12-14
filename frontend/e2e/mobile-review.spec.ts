@@ -109,16 +109,14 @@ async function openChat(page: Page, context: BrowserContext) {
 const geom = (page: Page) =>
   page.evaluate(() => {
     const r = (s: string) => document.querySelector(s)!.getBoundingClientRect();
-    const panel = document.querySelector("[data-part=chat-thread]")!.closest("[data-ep-panel]")!;
-    const cs = getComputedStyle(panel);
-    return { panelLeft: Math.round(panel.getBoundingClientRect().left), panelBorder: cs.borderTopWidth, composerBottom: Math.round(r("[data-part=chat-composer]").bottom), navTop: Math.round(r("[data-part=bottom-nav]").top), composerTop: Math.round(r("[data-part=chat-composer]").top), ih: innerHeight };
+    return { paneLeft: Math.round(r("[data-part=chat-pane]").left), composerBottom: Math.round(r("[data-part=chat-composer]").bottom), navTop: Math.round(r("[data-part=bottom-nav]").top), composerTop: Math.round(r("[data-part=chat-composer]").top), ih: innerHeight };
   });
-test("M9 @375: Panel không khung, ô soạn dính đáy trên thanh dưới, bàn phím mở (khung nhìn thấp) vẫn dính", async ({ page, context }) => {
+test("M9 @375: không Panel, ô soạn dính đáy trên thanh dưới, bàn phím mở (khung nhìn thấp) vẫn dính", async ({ page, context }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await openChat(page, context);
   let g = await geom(page);
-  expect(g.panelBorder).toBe("0px");
-  expect(g.panelLeft).toBe(16); // SRS §5.2: cùng cột 16 px của trang
+  await expect(page.locator("main [data-ep-panel]")).toHaveCount(0);
+  expect(g.paneLeft).toBe(16); // SRS §5.2: cùng cột 16 px của trang
   expect(Math.abs(g.composerBottom - g.navTop)).toBeLessThanOrEqual(1);
   await page.setViewportSize({ width: 375, height: 420 }); // bàn phím ảo mở: khung nhìn co lại
   g = await geom(page);
