@@ -90,9 +90,15 @@ Theo [ngoại lệ gateway §4.2](../FEAT-llm-gateway/SRS.md#42-nhà-cung-cấp-
 
 ```mermaid
 flowchart TD
-  A[Câu hỏi mới] --> B{Luật nhờ làm hộ, sáng tác?}
-  B -- có --> X[SKIPPED]
-  B -- không --> C[Lấy vectơ và kết quả phạm vi nếu cổng bật]
+  A[Câu hỏi mới] --> R{Rào an toàn trên bản gốc cho qua?}
+  R -- không --> X[SKIPPED]
+  R -- có --> B{Luật nhờ làm hộ và sáng tác}
+  B -- không phạm --> C[Lấy vectơ và kết quả phạm vi nếu cổng bật]
+  B -- nhờ làm hộ khác bị chặn --> X
+  B -- có yêu cầu sáng tác --> P{Có vế học độc lập?}
+  P -- không --> X
+  P -- có --> V[Chỉ lấy nguyên văn vế học đã che]
+  V --> C
   C --> E[Tìm tài liệu được phép]
   E --> F{Có kết quả phạm vi dùng được?}
   F -- có --> D{Bảng ngưỡng phạm vi D2a}
@@ -105,21 +111,23 @@ flowchart TD
 
 | Điểm | Luật |
 | --- | --- |
-| Nhờ làm hộ, sáng tác (L33) | Luôn áp luật của chat (`agent.DetectIntent` = `OFF_TOPIC`, hàm `asksChore`) trước khi nhúng hoặc hỏi Jev, kể cả khi tắt cổng, lỗi hoặc hết lượt. Đây là ngoại lệ so với đường cũ: bài vẫn đăng, worker không nhúng, không hỏi Jev, không sinh chữ. Luật hiện có thơ, truyện, văn và lời bài hát kể cả chủ đề của môn; thêm «đóng vai» vào hàm dùng chung, kiểm cả hai kênh. |
-| Câu ghép (hỏi bài, rồi nhờ sáng tác) | luật không bắt. Lời nhắc của Threads ghi như chat sau A3: chỉ trả lời phần bài học |
-| Câu hỏi gửi Jev | **một** câu `pham_vi`, dùng nguyên chữ và ngữ cảnh môn học của D2a. Không gửi câu `duong` (12 nhãn): kênh công khai không có công cụ dữ liệu cá nhân nào |
-| Đầu vào | tiêu đề + nội dung, đã che tên, MSSV, email; không có tên người đăng |
+| Nhờ làm hộ, sáng tác (L33) | Giữ luật `agent.DetectIntent` / `asksChore` trước khi nhúng, hỏi Jev hoặc sinh chữ, kể cả khi tắt cổng, lỗi hoặc hết lượt. Không mở ngoại lệ cho nhờ làm hộ khác. Nhờ sáng tác mà không có vế học độc lập: bài đã hợp lệ vẫn hiện, worker không gọi gì. Giữ các ca thơ, truyện, văn, lời bài hát và đóng vai, kể cả về môn học. Không bắt nhầm câu học chỉ vì trùng chữ. |
+| Câu ghép có yêu cầu sáng tác (S22) | Chỉ tách nếu có vế học đứng độc lập. Kiểm D60, PII, quyền và hỏi hộ trên bản gốc trước; một rào từ chối thì không cứu vế học bằng cách cắt chữ. Sau khi qua rào, chỉ dùng nguyên văn vế học đã che cho nhúng, Jev, truy xuất và sinh chữ; không viết lại ý. Không đọc hoặc ghi cache câu trả lời của lượt ghép. Không dùng ngoại lệ này cho câu chỉ có nhiều ý cá nhân mà không nhờ sáng tác. |
+| Câu hỏi gửi Jev (S17) | Câu AI đầu dùng đúng một `pham_vi` qua `Cascade` khi cổng bật và lượt đủ điều kiện, không `duong`. Giữ ngữ cảnh môn học được phép; không gửi tác giả, ID, lịch sử hay log thô. Truy xuất, kể cả `search_library`, giữ quyền `STUDENT` dù giảng viên đăng. |
+| Đầu vào | Câu thường dùng tiêu đề và thân đã che tên, MSSV, email. Câu ghép S22 chỉ dùng phần học đã che. Không thay tiêu đề, thân hiển thị hay giao thức. |
 | Ngưỡng phạm vi (S06, S20) | Dùng chung bảng D2a ở `agent/route_decision.go`: không có tài liệu được phép hoặc cosine cao nhất `< 0,36` thì chặn; `0,36 ≤ cosine ≤ 0,52` chỉ chặn khi `pham_vi < 0,25`; `cosine > 0,52` thì qua bước phạm vi. Không lấy cosine của đoạn đứng đầu theo RRF. `pham_vi` hợp lệ `0,50` là `FAST`: với cosine `0,38` phải qua; cùng cosine đó, đường cũ chặn theo sàn `0,41`. Không dùng ngưỡng nhãn `duong` hay tạo khoảng phân vân số cho `pham_vi`. |
 | Ngưỡng nhãn chỉ ở Chat riêng | Mã #70 nhận `duong` khi độ chắc đạt `max(0,50, ngưỡng CHAT_ROUTING)`; riêng `NGUOI_KHAC` dùng `max(0,70, ngưỡng CHAT_ROUTING)`. Threads không hỏi `duong`, không dùng hai sàn nhãn đó để chặn câu công khai. |
 | Cổng và công tắc | dùng công tắc `CHAT_ROUTING` của hệ thống và của lớp. Không thêm cổng thứ tư: tên cổng bị ràng buộc trong DB, thêm là phải migration. `TestDecideCallersAllowlist` thêm một dòng `thread.…`, kèm proposal sửa D60 |
 | Làn | `NEAR_REALTIME`, chờ giấy phép trong hạn 800 ms; không tranh làn với chat |
 | Cổng tắt hoặc không có quyết định dùng được | Chỉ đi luật và sàn cũ khi cổng tắt, Cascade thật trả `UNSURE`, hoặc không có quyết định dùng được (ví dụ lỗi, hết lượt, quá hạn). Sàn nhánh tìm thông thường là `0,41`. Kiểm `UNSURE` và không có quyết định bằng hai ca riêng, không suy ra `UNSURE` từ điểm `pham_vi`. Không hỏi mô hình sinh chữ để quyết phạm vi, không báo lỗi cổng cho người dùng. Luật chặn nhờ sáng tác vẫn chạy trước. |
-| Câu hỏi tương tự | Vẫn cần vectơ khi bị chặn phạm vi: dùng lại vectơ đã có, nếu thiếu thì nhúng một lần. Nhánh luật nhờ làm hộ chặn trước khi nhúng nên không tạo câu tương tự. |
+| Vectơ và câu hỏi tương tự | Câu thường giữ đường cũ. Với câu ghép đã cắt, không dùng vectơ toàn bài cho RAG/cosine. Tính như thiếu vectơ đúng vế: tối đa một HTTP nhúng vế học mỗi lần xử lý, dùng tạm cho RAG/cosine; chỉ được dùng cache nhúng theo đúng chữ đã che và tuyến nhúng. Không ghi vectơ này vào cột embedding của toàn bài. `ThreadSimilar`/`ThreadSetSimilarOf` vẫn dùng embedding toàn bài đang lưu từ kiểm đăng đúng bản; nếu thiếu thì không gửi thêm HTTP để bù, không lấy vectơ vế học gán `similar_of`. Không đổi schema. |
 | Lý do ghi khi bị chặn | đợt 0: `LOW_SCORE`. Từ đợt 1a (migration cho phép): `OUT_OF_SCOPE`, và câu hỏi đó không thành việc của Staff (T-8) |
 | Trừ lượt | có, như dưới sàn |
 | Câu hỏi thứ hai «xin lời giải?» | để đợt 3 (US-TH-05 AC15). Hàm của D2a nhận thêm câu mà không phải sửa |
 
-**Ngân sách từng lần xử lý `Answer` hợp lệ — chỉ đợt 0a (S20).** Tối đa một yêu cầu HTTP thực gửi Jev cho `pham_vi` nếu cổng bật, một yêu cầu nhúng nếu thiếu vectơ, một yêu cầu sinh chữ nếu qua bước phạm vi. Có vectơ thì 0 nhúng; cổng tắt thì 0 Jev; luật chặn nhờ làm hộ thì 0 cả ba. Nhúng và Jev có thể chạy song song. Không nhân số lần gửi bằng retry hoặc chuyển đích trong gateway; không đổi hành vi người gọi khác. Đếm riêng `CheckPublish` (§2.3); quy tắc này không áp cho `@AI` đợt 3.
+**Ranh kiểm đăng (S22).** `CheckPublish`/`CheckPost` tiếp tục kiểm toàn văn khi tạo, sửa và kiểm lại bản đã che, gồm cả nhúng để kiểm riêng tư. Không dùng phần đã cắt thay đầu vào kiểm đăng. Đếm riêng HTTP lúc kiểm đăng và lúc `Answer`. Vectơ toàn bài chỉ dùng lại theo đúng phiên bản bài đã kiểm.
+
+**Ngân sách từng lần xử lý `Answer` hợp lệ — chỉ đợt 0a (S20).** Tối đa một HTTP Jev cho `pham_vi` nếu cổng bật, một HTTP nhúng nếu thiếu vectơ đúng đầu vào, một HTTP sinh chữ nếu qua bước phạm vi. Có vectơ đúng đầu vào thì 0 HTTP nhúng; cổng tắt thì 0 Jev; luật chặn nhờ làm hộ thì 0 cả ba. Nhúng và Jev có thể chạy song song. Không nhân số lần gửi bằng retry hoặc chuyển đích trong gateway; không đổi hành vi người gọi khác. Giữ ngưỡng, hạn 800 ms và fallback S06. Quy tắc đếm này không áp cho `@AI` đợt 3; ranh lọc ngữ cảnh đợt 3 theo US-TH-05 AC6.
 
 **Lỗi tạm và giao lại.** `unavailable` chốt `SKIPPED` (`LLM_UNAVAILABLE`) khi Redis ghi nhận lỗi tạm thứ ba trong cùng vòng đời khoá của câu; TTL được gia hạn 1 giờ sau mỗi lỗi ghi nhận. Hoãn do trần hệ thống không tăng bộ đếm lỗi. Redis lỗi, khoá hết TTL, tiến trình dừng trước ghi nhận hoặc việc giao song song: không suy ra tổng số lần thực gửi ≤ 3. Không bỏ việc để giữ số đó. Báo số HTTP theo Jev/nhúng/sinh cho từng lần xử lý và tổng; mọi lần thực gửi tính vào nhóm trần tương ứng theo §3.
 
@@ -229,7 +237,7 @@ Không màn mới. Ba chỗ đổi:
 | `TestDecideLaneNearRealtime` | làn ghi ở `llm_audit`; chat không phải chờ |
 | `TestThreadScopeGate` | Giữ ca không có tài liệu, các biên `0,36`/`0,52`/`0,25`, cổng tắt/lỗi/quá 800 ms/hết lượt và ngoại lệ sáng tác. Giữ vai và trường đã che, không tác giả hay `duong`. Cosine `0,38` + `pham_vi` hợp lệ `0,50` (`FAST`) qua; cosine `0,38` với `UNSURE` thật hoặc không có kết quả dùng được: tách hai ca, cả hai theo sàn cũ và chặn. Kiểm có/không vectơ, không sinh chữ khi chặn (S06/S20). |
 | Answer 0a — T0A-12/15 (S20) | Đếm HTTP từng lần xử lý và tổng theo loại. Tách ca: Redis ghi nhận 1, 2, 3 lỗi tạm cùng khoá (lỗi thứ ba chốt `SKIPPED`, TTL gia hạn 1 giờ), Redis lỗi, hết TTL, dừng trước ghi nhận, nhận trước ACK, giao song song, và hoãn do trần không tăng bộ đếm. Kiểm một kết quả, một lần tính lượt người và mỗi tác dụng phụ đúng một lần nếu đủ điều kiện. Giao lại sau `ANSWERED`/`SKIPPED`: 0 lần gửi và 0 tác dụng phụ. Không ép tổng ≤ 3 hoặc bỏ việc ở ca gián đoạn; giữ kiểm sáng tác và riêng tư. |
-| `TestThreadNoCreative` | L33: thơ, truyện, đóng vai về DDoS và về chuyện ngoài lớp, có dấu và không dấu; câu học tập gần giống vẫn qua; câu ghép; cùng kết quả với chat |
+| `TestThreadNoCreative` · T0A-15/18 | Giữ ca thuần sáng tác, câu học gần giống và bật/tắt/lỗi cổng. S22: spy ở nhúng, `pham_vi`, truy xuất và sinh chữ: câu ghép chỉ đưa nguyên văn vế học đã che. Kiểm cả khi có/không có embedding toàn bài và sau sửa; vectơ toàn bài không vào RAG/cosine, vectơ vế học không vào cột toàn bài hay `similar_of`. Đếm HTTP kiểm đăng toàn văn riêng. Spy S17 giữ đúng một `pham_vi`, quyền `STUDENT`, không ID/`duong`. Đối chiếu Chat `Send`, `Retry` và lượt sau; kiểm rào bản gốc không bị vượt. |
 | `TestSystemCapAlert` | 80 %, 100 %, không trùng trong ngày. Selector nghiệm thu giữ tên này và chọn đủ các package thực có ca, không chấp nhận lượt không chạy ca. |
 | `TestDailyCapConcurrent` | 50 lời gọi song song; ba nhóm; phần giữ cho giảng viên |
 | `TestDailyCapCounts` | Còn 1 lượt, 2 lô: chỉ lô đầu gửi. Lô sau lỗi rồi thử lại: mỗi lần gửi đều tính. Hết trần nhả permit, không fallback hay báo breaker. Probe sinh chữ/nhúng có tính, decision và probe decision vẫn chạy khi tổng đã đầy (S01). |
