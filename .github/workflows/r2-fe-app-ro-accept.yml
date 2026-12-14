@@ -1,0 +1,34 @@
+name: R2 public FE app acceptance
+
+on:
+  push:
+    tags: [qc-fe-app-ro-11.5-accept-r1]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GIT_NO_REPLACE_OBJECTS: "1"
+
+jobs:
+  verify-locked-artifact:
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fe-app-ro-11.5-accept-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Verify the independently approved tuple and existing artifact
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/tags/qc-fe-app-ro-11.5-accept-r1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          pins=.github/r2-fe-app-ro-accept-pins.json
+          test -f "$pins" || { echo 'PM must commit the exact artifact tuple after checking producer evidence'; exit 1; }
+          python3 -B .github/scripts/r2_fe_app_ro_accept.py "$pins" "$RUNNER_TEMP"

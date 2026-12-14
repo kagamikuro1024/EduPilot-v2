@@ -1,0 +1,69 @@
+name: R2 public FE app build
+
+on:
+  push:
+    tags: [qc-fe-app-ro-11.5-build-r1]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GIT_NO_REPLACE_OBJECTS: "1"
+
+jobs:
+  build-public-app-pair:
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fe-app-ro-11.5-build-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Build exactly the approved pair from public source
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/tags/qc-fe-app-ro-11.5-build-r1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          pins=.github/r2-fe-app-ro-build-pins.json
+          test -f "$pins" || { echo 'PM must commit approved target and rollback source pins before tagging'; exit 1; }
+          target=$(jq -er '.target_sha' "$pins")
+          rollback=$(jq -er '.rollback_sha' "$pins")
+          target_ref=$(jq -er '.target_ref' "$pins")
+          rollback_ref=$(jq -er '.rollback_ref' "$pins")
+          result=$(python3 -B .github/scripts/r2_fe_app_ro.py build-approved-pair \
+            --repo "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/r2-fe-app-ro" \
+            --target "$target" --target-ref "$target_ref" \
+            --rollback "$rollback" --rollback-ref "$rollback_ref")
+          pair_sha256=$(jq -er '.pair_sha256 | select(test("^sha256:[0-9a-f]{64}$"))' <<<"$result")
+          printf 'pair_sha256=%s\n' "$pair_sha256"
+          printf 'repository=%s tag=%s overlay_sha=%s run_id=%s run_attempt=%s target_sha=%s rollback_sha=%s\n' \
+            "$GITHUB_REPOSITORY" "${GITHUB_REF#refs/tags/}" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" "$target" "$rollback"
+      - name: Upload immutable app pair
+        id: upload
+        uses: actions/upload-artifact@v4
+        with:
+          name: r2-fe-app-ro-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            ${{ runner.temp }}/r2-fe-app-ro/pair.json
+            ${{ runner.temp }}/r2-fe-app-ro/target/app.tar
+            ${{ runner.temp }}/r2-fe-app-ro/target/tree.json
+            ${{ runner.temp }}/r2-fe-app-ro/target/provenance.json
+            ${{ runner.temp }}/r2-fe-app-ro/rollback/app.tar
+            ${{ runner.temp }}/r2-fe-app-ro/rollback/tree.json
+            ${{ runner.temp }}/r2-fe-app-ro/rollback/provenance.json
+          if-no-files-found: error
+          overwrite: false
+          retention-days: 5
+      - name: Print artifact tuple evidence
+        shell: bash
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+          ZIP_DIGEST: ${{ steps.upload.outputs.artifact-digest }}
+        run: |
+          set -euo pipefail
+          [[ "$ARTIFACT_ID" =~ ^[0-9]+$ && "$ZIP_DIGEST" =~ ^(sha256:)?[0-9a-f]{64}$ ]]
+          printf 'workflow=.github/workflows/r2-fe-app-ro-build.yml artifact_id=%s zip_sha256=sha256:%s\n' \
+            "$ARTIFACT_ID" "${ZIP_DIGEST#sha256:}"

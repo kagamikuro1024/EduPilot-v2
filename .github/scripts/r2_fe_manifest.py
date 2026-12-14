@@ -82,9 +82,9 @@ def sample(filesystems, floor_gib):
             raise SystemExit(f"{','.join(stats['locations'])}: {free} bytes free, below {floor_gib} GiB")
 
 
-def observed_base_digests(log):
+def observed_base_digests(log, base_ref="node:24-alpine"):
     digests = sorted(set(re.findall(
-        r"(?m)^#\d+ \[[^\]\n]+\] FROM docker\.io/library/node:24-alpine@(sha256:[0-9a-f]{64})(?=[ \t\r]|$)",
+        rf"(?m)^#\d+ \[[^\]\n]+\] FROM docker\.io/library/{base_ref}@(sha256:[0-9a-f]{{64}})(?=[ \t\r]|$)",
         log,
     )))
     if len(digests) != 1:
@@ -92,7 +92,7 @@ def observed_base_digests(log):
     return digests
 
 
-def build(context, revision, tag, report):
+def build(context, revision, tag, report, *, dockerfile=None, pinned_base=None, collect=None):
     def text(*args):
         return subprocess.check_output(args, text=True).strip()
 
@@ -115,7 +115,7 @@ def build(context, revision, tag, report):
             sample(filesystems, 10)
             with log.open("wb") as out, subprocess.Popen([
                 "docker", "buildx", "build", "--builder", builder, "--platform", "linux/amd64",
-                "--file", str(context / "frontend/Dockerfile"), "--tag", tag, "--progress", "plain",
+                "--file", str(dockerfile or context / "frontend/Dockerfile"), "--tag", tag, "--progress", "plain",
                 "--provenance=false", "--sbom=false",
                 "--output", f"type=oci,dest={archive},compression=gzip,force-compression=true", str(context),
             ], stdout=out, stderr=subprocess.STDOUT) as process:
@@ -138,7 +138,9 @@ def build(context, revision, tag, report):
             elapsed = monotonic() - start
             if status:
                 raise SystemExit(f"Production OCI build failed (exit {status}); no image or log exported")
-            base_digests = observed_base_digests(log.read_text(errors="replace"))
+            base_digests = observed_base_digests(log.read_text(errors="replace"), r"node(?::latest)?" if pinned_base else "node:24-alpine")
+            if pinned_base and base_digests != [pinned_base]:
+                raise SystemExit("BuildKit FROM digest did not match the approved pin")
             result = inspect_oci(archive)
             result.update({
                 "source_sha": revision, "oci_tag": tag, "python_version": sys.version.split()[0],
@@ -162,6 +164,13 @@ def build(context, revision, tag, report):
                     "limits": "Logical no-dedup sizing only; not physical usage or an upper bound for load.",
                 },
             })
+            if collect:
+                collect(archive, result, lambda: sample(filesystems, 4))
+                sample(filesystems, 4)
+                result["disk_sample"]["filesystems"] = [
+                    stats | {"sampled_peak_growth_bytes": stats["before_available_bytes"] - stats["min_available_bytes"]}
+                    for _, stats in filesystems.values()
+                ]
         finally:
             subprocess.run(["docker", "buildx", "rm", "--force", builder], check=True, stdout=subprocess.DEVNULL)
     report.write_text(json.dumps(result, indent=2) + "\n")
