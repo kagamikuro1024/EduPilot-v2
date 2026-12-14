@@ -41,12 +41,12 @@ async function putMark(api: APIRequestContext, token: string, n: number, records
     headers: { Authorization: `Bearer ${token}`, Origin: origin, 'Idempotency-Key': randomUUID() } });
   expect(r.status()).toBe(200);
 }
-async function intercept(page: Page, path: string, method: string) {
+async function intercept(page: Page, path: string, method: string, eligible = (_request: Request) => true) {
   let resolve!: (r: Route) => void;
   const pending = new Promise<Route>((r) => { resolve = r; });
   let picked = false;
   const handler = (r: Route) => {
-    if (picked || r.request().method() !== method) return r.fallback();
+    if (picked || r.request().method() !== method || !eligible(r.request())) return r.fallback();
     picked = true;
     resolve(r);
   };
@@ -345,12 +345,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     const freshWrites: Request[] = [];
     freshDocument.on('request', r => { if (r.method() !== 'GET' && new URL(r.url()).pathname === grid) freshWrites.push(r); });
     expect((await openGrid(freshDocument, 1, false)).headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
-    const serverRow = row(freshDocument, 3);
-    if (await serverRow.getAttribute('data-part') === 'att-row') {
-      await expect(serverRow.locator('[data-part=att-status]')).toHaveText('Chưa điểm danh');
-    } else {
-      await expect(serverRow.locator('input[data-status]:checked')).toHaveCount(0);
-    }
+    await mark(freshDocument, 3, 'PRESENT', false);
+    expect((await readState()).marks).toEqual([]);
     expect(freshWrites).toHaveLength(0);
     expect(await dirty(page)).toEqual(before);
     await freshDocument.close();
@@ -369,10 +365,34 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(handedOff).toMatchObject({ [userId(3)]: { status: 'LATE' } });
     await offline(page, false);
     const successor = await context.newPage();
+    const path = gridFor(2);
+    const lease = () => successor.evaluate(async name =>
+      (await navigator.locks.query()).held?.find(lock => lock.name === name)?.clientId, draftKey(2, 1));
+    const writes: Request[] = [];
+    const requestedAfterRelease = new WeakSet<Request>();
+    let releaseStarted = false;
+    successor.on('request', r => {
+      if (new URL(r.url()).pathname !== path) return;
+      if (releaseStarted) requestedAfterRelease.add(r);
+      if (r.method() !== 'GET') writes.push(r);
+    });
     await openGrid(successor, 2, false);
-    const freshRead = successor.waitForResponse(r => r.ok() && at(r, gridFor(2), 'GET'));
+    const initialOwner = await lease();
+    expect(initialOwner).toBeTruthy();
+    // Routing only on this separate document after the cache/Back proof.
+    const readGate = await intercept(successor, path, 'GET', r => requestedAfterRelease.has(r));
+    releaseStarted = true;
     await page.close();
-    await freshRead;
+    const newRead = await readGate.pending;
+    expect(await lease()).toBeTruthy();
+    expect(await lease()).not.toBe(initialOwner);
+    await expect(writeControl(successor)).toBeDisabled();
+    expect(writes).toHaveLength(0);
+    expect(await dirty(successor, 2)).toEqual(handedOff);
+    await readGate.off();
+    const response = await newRead.fetch({ maxRedirects: 0, maxRetries: 0 });
+    expect(response.status()).toBe(200);
+    await newRead.fulfill({ response });
     await expect(writeControl(successor)).toBeEnabled();
     await mark(successor, 3, 'LATE', false);
     expect(await dirty(successor, 2)).toEqual(handedOff);
