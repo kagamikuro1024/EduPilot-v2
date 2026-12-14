@@ -504,7 +504,7 @@ Nút chính của vùng: `Tạo lịch buổi học`. `Drawer`: Thứ (chọn nh
 
 ### 7.6 `/me` (thay mock — `DESIGN.md` §14.9)
 
-Tiêu đề "Kết quả của tôi" + bộ chọn lớp (thanh trên). Khối **Chuyên cần**: một câu + các buổi vắng / muộn; khối **Điểm cộng đã ghi**: một câu + sự kiện gần đây; cuối trang **Thời gian học**: `TrendChart` nhỏ 8 tuần + "Tuần này: 45 phút"; khi sinh viên đã tắt đo ở lớp cho phép tắt: "Đang tắt" thay biểu đồ (dữ liệu cũ vẫn đọc được ở lịch sử); khi lớp không cho tắt: biểu đồ như thường, không dòng giải thích. Không streak, xếp hạng, so sánh, vòng tiến độ, huy hiệu, câu động viên; số thập phân dấu phẩy. Khối chưa có dữ liệu thật (điểm, giải trình, "nếu cuối kỳ", việc sắp tới có điểm) **không hiển thị**.
+Tiêu đề «Kết quả của tôi» + bộ chọn lớp (thanh trên). **Chuyên cần**: một câu + các buổi vắng/muộn; **Điểm cộng đã ghi**: một câu phát biểu không dấu chấm cuối + sự kiện gần đây. **Thời gian học** ở cuối: nếu có mẫu, hiện một dòng số thật «Tuần này: … phút», kể cả toàn 0; chỉ vẽ `TrendChart` nhỏ khi số tuần khác nhau. Khi `weeks=[]` và số tuần này là `0` mặc định, không hiện khối; có số dương thì giữ dòng số, không dựng biểu đồ. Tắt đo vẫn hiện «Đang tắt», lịch sử cũ còn đọc được; không thêm lời giải thích ở lớp không cho tắt. Giữ gập ở 375 px theo US-UX91-20 AC8 (S11-10, P-11-326). Không streak, xếp hạng, so sánh, vòng tiến độ, huy hiệu, câu động viên; số thập phân dấu phẩy. Khối chưa có dữ liệu thật không hiển thị.
 
 ### 7.7 `/class/settings` — nhóm "Ngưỡng cần chú ý" (TEACHER)
 
