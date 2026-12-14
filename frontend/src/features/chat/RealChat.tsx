@@ -23,6 +23,7 @@ import {
   type ChatMessage,
   type ChatSession,
 } from "./chatApi";
+import { CHAT_SUGGESTIONS, ChatDock } from "./ChatDock";
 import { ChatSessionSheet } from "./ChatSessionSheet";
 import { StaffReplyActions } from "./StaffReplyActions";
 import { TicketAction } from "./TicketAction";
@@ -70,6 +71,7 @@ export function RealChat({ courseId }: { courseId: string }) {
   const [sheet, setSheet] = useState(false);
   const [collapsed, setCollapsed] = useState(false); // thu gọn cột lịch sử ở ≥ 1100 px
   const wide = useMinWidth(1100);
+  const splitScroll = useMinWidth(720);
   const [hidden, setHidden] = useState<Set<string>>(new Set());
   const [fb, setFb] = useState<Record<string, Feedback>>({});
   const [sendError, setSendError] = useState<ApiError | null>(null);
@@ -226,7 +228,8 @@ export function RealChat({ courseId }: { courseId: string }) {
   });
   const rec = today.data?.recommended;
   const fromToday = rec && suggestionOf(rec);
-  const suggestions = [...(fromToday ? [fromToday] : []), "Điểm quá trình của tôi hiện là bao nhiêu?", "Tuần này tôi có những buổi học nào?"];
+  const suggestions = fromToday ? [fromToday, ...CHAT_SUGGESTIONS] : CHAT_SUGGESTIONS;
+  const empty = showEmpty && !live;
 
 
   return (
@@ -235,8 +238,8 @@ export function RealChat({ courseId }: { courseId: string }) {
       {del.node}
       {sessions.isError && <ApiErrorNotice error={sessions.error} onRetry={() => void sessions.refetch()} />}
       <Split
-        ratio="list-detail"
-        fill
+        ratio="list-detail-flat"
+        fill={splitScroll}
         detailOpen
         listCollapsed={collapsed || noSessions || sessions.isError}
         pending={sessions.isPending}
@@ -250,12 +253,12 @@ export function RealChat({ courseId }: { courseId: string }) {
           </nav>
         }
         aside={
-          <div className={s.convo}>
+          <div className={s.convo} data-part="chat-pane">
 
           {!noSessions && !sessions.isError && (<button type="button" className={`${s.sessionsBtn} ${collapsed ? r.showSessions : ""}`} data-part="chat-sessions-button" onClick={() => (wide ? setCollapsed(false) : setSheet(true))} aria-haspopup={wide ? undefined : "dialog"}>
             Phiên trước ({items.length})
           </button>)}
-            <div className={`${s.inner} ${showEmpty && !live ? r.empty : ""}`} data-part="chat-inner">
+            <div className={`${s.inner} ${empty ? s.empty : ""}`} data-part="chat-inner">
               <PageState
                 query={sid && !(busy && messages.isPending) ? messages : undefined}
                 loading={
@@ -266,8 +269,11 @@ export function RealChat({ courseId }: { courseId: string }) {
                 }
               >
                 <div className={s.thread} data-part="chat-thread" aria-live="polite">
-                  {showEmpty && !live ? (
-                    <Intro suggestions={suggestions} onPick={draft.setValue} />
+                  {empty ? (
+                    <div className={s.intro}>
+                      <EmptyState title="Hỏi bất cứ điều gì về lớp này" />
+                      <p className={s.introText}>Phiên chat này chỉ bạn đọc được.</p>
+                    </div>
                   ) : (
                     <>
                       {list.map((m) => (live?.mid === m.id ? null : <Row key={m.id} m={m} fb={fb[m.id] ?? m.feedback} onVote={(v) => void vote.run({ mid: m.id, value: v, prev: fb[m.id] ?? m.feedback })} onRetry={() => void retry(m.id)} disabled={busy || locked} openTickets={openTickets} userId={identity?.sub} lastStaff={lastStaff.has(m.id)} onTicket={() => void qc.invalidateQueries({ queryKey: messagesKey(sid ?? "") })} />))}
@@ -279,7 +285,7 @@ export function RealChat({ courseId }: { courseId: string }) {
                 </div>
               </PageState>
 
-              <div className={s.composer} data-part="chat-composer">
+              <ChatDock suggestions={empty && !locked ? suggestions : undefined} onPick={draft.setValue}>
                 {locked && (
                   <p className={r.lock} role="status">
                     Chat tạm khóa trong lúc bạn làm bài thi.{until ? ` Dùng lại được sau ${formatTime(until)}.` : ""}
@@ -297,7 +303,7 @@ export function RealChat({ courseId }: { courseId: string }) {
                   error={sendError ? sendError.userMessage : undefined}
                   onRetry={sendError && sendError.code !== "DAILY_LIMIT_REACHED" ? () => void submit() : undefined}
                 />
-              </div>
+              </ChatDock>
             </div>
           </div>
         }
@@ -317,7 +323,7 @@ function SessionList({ items, current, loading, onOpen, onDelete }: { items: Cha
     <ul className={r.sheetList}>
       {items.map((x) => (
         <li key={x.id} className={r.rowActions}>
-          <button type="button" className={[s.historyItem, r.rowMain, current === x.id ? s.historyOn : ""].join(" ")} aria-pressed={current === x.id} onClick={() => onOpen(x.id)}>
+          <button type="button" className={[s.historyItem, r.rowMain, current === x.id ? s.historyOn : ""].join(" ")} aria-current={current === x.id ? "true" : undefined} aria-pressed={current === x.id} onClick={() => onOpen(x.id)}>
             <span className={`${s.historyTitle} ${r.clamp}`}>{x.title ?? "Cuộc trò chuyện mới"}</span>
             <span className={s.historyMeta}>{formatWhen(x.last_message_at)}</span>
           </button>
@@ -328,29 +334,12 @@ function SessionList({ items, current, loading, onOpen, onDelete }: { items: Cha
   );
 }
 
-/** Trạng thái đầu của phiên trống (US-UX91-13 AC5): lời chào + ≤ 3 gợi ý dạng hàng chữ; bấm chỉ điền vào ô nhập, không tự gửi. */
 /** Gợi ý từ việc đầu bảng của «Hôm nay»: chỉ các loại việc trợ lý trả lời được bằng dữ liệu của lớp; loại khác không gợi ý. */
 function suggestionOf(rec: { kind: string; title: string }): string | null {
   if (rec.kind === "EXAM_RESULT") return `Bài ${rec.title.replace(/^Điểm bài thi /, "").replace(/ đã công bố$/, "")} tôi được mấy điểm?`;
   if (rec.kind === "ASSIGNMENT_DUE") return `${rec.title.replace(/^Nộp /, "")} hạn nộp khi nào?`;
   if (rec.kind === "EXAM_UPCOMING" || rec.kind === "EXAM_OPEN") return "Lịch thi của lớp khi nào?";
   return null;
-}
-
-function Intro({ suggestions, onPick }: { suggestions: string[]; onPick: (text: string) => void }) {
-  return (
-    <div className={s.intro}>
-      <div><EmptyState title="Hỏi bất cứ điều gì về lớp này" /></div>
-      <p className={s.introText}>Phiên chat này chỉ bạn đọc được.</p>
-      <ul className={r.suggest} data-part="chat-suggestions">
-        {suggestions.map((t) => (
-          <li key={t}>
-            <button type="button" className={r.suggestBtn} onClick={() => onPick(t)}>{t}</button>
-          </li>
-        ))}
-      </ul>
-    </div>
-  );
 }
 
 function Row({ m, fb, onVote, onRetry, disabled, openTickets, onTicket, userId, lastStaff }: { m: ChatMessage; fb: Feedback; onVote: (v: Feedback) => void; onRetry: () => void; disabled: boolean; openTickets: number; onTicket: () => void; userId?: string; lastStaff: boolean }) {

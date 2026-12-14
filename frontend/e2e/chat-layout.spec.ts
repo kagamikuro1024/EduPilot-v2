@@ -77,18 +77,27 @@ test("tải lại giữa chừng và thử lại: câu hỏi một lần", async
 const LONG = Array.from({ length: 24 }, (_, i) => (i % 2 ? msg({ id: `a${i}`, content: `Câu trả lời ${i}. ${"Nội dung bài học về mã hoá và xác thực. ".repeat(6)}`, citations: [] }) : user(`u${i}`, `Câu hỏi ${i}`))).reverse();
 const SHORT = [msg({ citations: [] }), user("u1", "Quy chế thi nói gì?")];
 
-for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]] as const) for (const [name, items] of [["ngắn", SHORT], ["dài", LONG]] as const)
+for (const [w, h] of [[1440, 900], [1280, 720], [1100, 900], [375, 812]] as const) for (const [name, items] of [["ngắn", SHORT], ["dài", LONG]] as const)
   test(`bố cục @${w}, hội thoại ${name}: ô nhập ở đáy, tin cuối ngay trên, cùng cột`, async ({ page, context }) => {
     await page.setViewportSize({ width: w, height: h });
     await open(page, context, { "GET /chat/sessions": json({ items: [session()], next_cursor: null }), [`GET /chat/sessions/${SID}/messages`]: json({ items, next_cursor: null }) }, `/chat?session=${SID}`);
     await thread(page).getByRole("button", { name: "Hữu ích", exact: true }).last().waitFor();
+    await expect(page.locator("main [data-ep-panel]")).toHaveCount(0);
+    if (w >= 1100) {
+      const history = page.getByRole("navigation", { name: "Phiên trước" });
+      const selected = history.getByRole("button", { name: /^Quy chế thi/ });
+      await expect(selected).toHaveAttribute("aria-current", "true");
+      await expect(history).toHaveCSS("background-color", "rgb(245, 245, 245)");
+      await expect(selected).toHaveCSS("background-color", "rgb(239, 239, 239)");
+      await expect(selected).toHaveCSS("border-left-width", "0px");
+    }
     await page.waitForTimeout(300);
     const g = await page.evaluate(() => {
       const q = (x: string) => document.querySelector(x)!;
       const box = (e: Element) => e.getBoundingClientRect();
       const th = q("[data-part=chat-thread]"), rows = [...th.children].filter((e) => box(e).height > 1);
       const form = q("[data-part=chat-composer] form"), last = box(rows[rows.length - 1]), nav = document.querySelector("[data-part=bottom-nav]");
-      const frame = nav && box(nav).height ? box(nav).top : box(th.closest("[data-ep-panel]")!).bottom;
+      const frame = nav && box(nav).height ? box(nav).top : box(q("[data-part=chat-pane]")).bottom;
       return { gapBottom: frame - box(form).bottom, gapLast: box(form).top - last.bottom, l: box(form).left - last.left, r: box(form).right - last.right, scroll: th.scrollHeight > th.clientHeight + 1, sw: document.documentElement.scrollWidth - innerWidth };
     });
     expect(g.gapBottom, "ô nhập sát đáy khung").toBeGreaterThanOrEqual(0);
@@ -104,6 +113,124 @@ for (const [w, h] of [[1440, 900], [1280, 720], [375, 812]] as const) for (const
       await expect(thread(page).getByText("Câu hỏi 0", { exact: true })).toBeInViewport(); // tin đầu vẫn cuộn tới được
     }
   });
+
+test.describe("S13 ở 375 px, chữ 200% và bàn phím", () => {
+  test.use({ hasTouch: true, isMobile: true });
+  for (const withHistory of [false, true]) test(`${withHistory ? "có tin" : "chip 44 px chỉ điền"}: nháp dài, 503 rồi Gửi lại không bị che`, async ({ page, context, browserName }, info) => {
+    await page.setViewportSize({ width: 375, height: 812 });
+    let sent = false;
+    const questions: string[] = [];
+    const draft = "Em hỏi hạn nộp bài tập.\nEm cần kiểm tra lịch học.\nEm muốn so sánh với lịch ôn.\nNhờ thầy xác nhận ngày.\nEm cảm ơn.";
+    const answer = "Bài tập 02 nộp trước 23:59 thứ Sáu.";
+    const history = withHistory ? LONG : [];
+    await open(page, context, {
+      "GET /chat/sessions": json({ items: withHistory ? [session()] : [], next_cursor: null }),
+      "POST /chat/sessions": json(session(), 201),
+      [`POST /chat/sessions/${SID}/messages`]: (r: Route) => {
+        questions.push(r.request().postDataJSON().content);
+        if (questions.length === 1) return r.fulfill(json({ code: "CHAT_UNAVAILABLE", message: "Chưa gửi được.", trace_id: "t" }, 503));
+        sent = true;
+        return r.fulfill(sse(frame("status", { message_id: MID, stage: "received" }, "1:1-0"),
+          frame("token", { off: 0, t: answer }, "1:2-0"),
+          frame("done", { message_id: MID, citations: [], low_confidence: false, degraded: false }, "1:3-0")));
+      },
+      [`GET /chat/sessions/${SID}/messages`]: (r: Route) => r.fulfill(json({ items: sent ? [msg({ content: answer, citations: [] }), user("u1", draft), ...history] : history, next_cursor: null })),
+    }, withHistory ? `/chat?session=${SID}` : "/chat");
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    const chips = page.locator("[data-part=chat-suggestions] button");
+    await expect(chips).toHaveCount(withHistory ? 0 : 2);
+    if (!withHistory) {
+      expect((await chips.first().boundingBox())!.height).toBeGreaterThanOrEqual(44);
+      await chips.first().tap();
+      await expect(composer(page)).toHaveValue("Điểm quá trình của tôi hiện là bao nhiêu?");
+    }
+    expect(questions).toEqual([]);
+    const input = composer(page);
+    await input.focus();
+    await page.setViewportSize({ width: 375, height: 420 });
+    await input.fill(draft);
+    const send = page.getByRole("button", { name: "Gửi", exact: true });
+    const dock = page.locator("[data-part=chat-composer]");
+    const notCovered = async () => {
+      await expect(input).toBeInViewport({ ratio: 1 });
+      await expect(send).toBeInViewport({ ratio: 1 });
+      const bar = (await page.getByRole("banner").boundingBox())!;
+      expect((await input.boundingBox())!.y).toBeGreaterThanOrEqual(bar.y + bar.height);
+    };
+    await notCovered();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBe(0);
+    if (withHistory) {
+      const first = thread(page).getByText("Câu hỏi 0", { exact: true });
+      const banner = (await page.getByRole("banner").boundingBox())!;
+      const dockTop = (await dock.boundingBox())!.y;
+      expect(dockTop - banner.height).toBeGreaterThanOrEqual(64);
+      await page.mouse.move(120, (banner.height + dockTop) / 2);
+      const start = (await first.boundingBox())!.y;
+      expect(start).toBeLessThan(banner.height);
+      const delta = start - banner.height - 8;
+      if (browserName === "webkit") await page.evaluate(y => window.scrollBy(0, y), delta); // WebKit cảm ứng không hỗ trợ mouse.wheel
+      else await page.mouse.wheel(0, delta);
+      await expect.poll(async () => {
+        const box = (await first.boundingBox())!;
+        return box.y + box.height > banner.height && box.y < (await dock.boundingBox())!.y;
+      }).toBe(true);
+    }
+
+    await send.tap();
+    const retry = dock.getByRole("button", { name: "Gửi lại", exact: true });
+    await expect(retry).toBeInViewport({ ratio: 1 });
+    await notCovered();
+    await expect(input).toHaveValue(draft);
+    const error = dock.getByText("Chat chưa dùng được lúc này. Thử lại sau ít phút.", { exact: true });
+    await expect(error).toBeVisible();
+    const glyphs = await error.evaluate((e) => {
+      const composer = e.closest("[data-part=chat-composer]")!;
+      const host = e.getBoundingClientRect();
+      const form = composer.querySelector("form")!.getBoundingClientRect();
+      const input = composer.querySelector("textarea")!.getBoundingClientRect();
+      const retry = e.parentElement!.querySelector("button")!.getBoundingClientRect();
+      const range = document.createRange();
+      range.selectNodeContents(e);
+      const fullyRead = new Set<number>();
+      let overlaps = 0;
+      const fits = (line: DOMRect) => line.top >= host.top - 1 && line.bottom <= host.bottom + 1 && line.left >= host.left && line.right <= host.right;
+      const lines = () => [...range.getClientRects()].filter((r) => r.width > 0);
+      const count = lines().length;
+      const step = parseFloat(getComputedStyle(e).lineHeight);
+      for (let y = 0; y <= e.scrollHeight; y += step) {
+        e.scrollTop = y;
+        lines().forEach((r, i) => {
+          if (!fits(r)) return;
+          fullyRead.add(i);
+          if (r.bottom > form.top || (r.right > retry.left && r.bottom > retry.top && r.top < retry.bottom)) overlaps++;
+        });
+      }
+      e.scrollTop = 0;
+      return { count, fullyRead: fullyRead.size, overlaps, inputInsideForm: input.top >= form.top && input.bottom <= form.bottom + 1 };
+    });
+    expect(glyphs.count).toBeGreaterThan(1);
+    expect(glyphs).toMatchObject({ fullyRead: glyphs.count, overlaps: 0, inputInsideForm: true });
+    const before = (await dock.boundingBox())!.height;
+    const banner = (await page.getByRole("banner").boundingBox())!;
+    expect((await dock.boundingBox())!.y - banner.y - banner.height).toBeGreaterThanOrEqual(64);
+    expect((await retry.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+    await info.attach("503 · đầu thông báo", { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    if (browserName === "webkit") await error.evaluate((e) => { e.scrollTop = e.scrollHeight; });
+    else {
+      await error.hover();
+      await page.mouse.wheel(0, 1000);
+    }
+    await expect.poll(() => error.evaluate((e) => e.scrollHeight - e.clientHeight - e.scrollTop)).toBeLessThanOrEqual(1);
+    await info.attach("503 · cuối thông báo sau khi cuộn", { body: await page.screenshot({ animations: "disabled" }), contentType: "image/png" });
+    await retry.tap();
+    await expect(thread(page).getByText(answer, { exact: true })).toBeVisible();
+    await expect(input).toHaveValue("");
+    await expect(chips).toHaveCount(0);
+    if (!withHistory) await expect.poll(async () => (await dock.boundingBox())!.height).toBeLessThan(before);
+    await expect.poll(() => thread(page).evaluate(e => parseFloat(getComputedStyle(e).paddingBottom))).toBeCloseTo((await dock.boundingBox())!.height, 0);
+    expect(questions).toEqual([draft, draft]);
+  });
+});
 
 test("bố cục @375 có tai thỏ hai bên: mép ô soạn khớp mép tin", async ({ page, context }) => {
   await page.setViewportSize({ width: 375, height: 812 });

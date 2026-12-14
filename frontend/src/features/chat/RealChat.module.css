@@ -16,14 +16,6 @@
 .showSessions.showSessions { display: flex; }
 .clamp { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
-/* Gợi ý của phiên trống: hàng chữ, không nút bo (AC5). */
-.suggest { list-style: none; margin: 0; padding: 0; display: grid; max-width: 60ch; }
-.suggestBtn { width: 100%; min-height: 44px; padding: var(--ep-space-2) 0; border: 0; border-top: 1px solid var(--ep-rule); background: none; font: inherit; font-size: var(--ep-text-label); color: var(--ep-ink-2); text-align: left; cursor: pointer; }
-@media (hover: hover) and (pointer: fine) { .suggestBtn:hover { color: var(--ep-ink); } }
-.suggestBtn:focus-visible { outline: 2px solid var(--ep-ink); outline-offset: 2px; }
-/* Phiên trống: lời chào và ô nhập đứng gần nhau, không dạt xuống đáy khung (AC5). */
-@media (min-width: 720px) { .empty.empty { grid-template-rows: auto auto; align-content: center; } }
-
 /* Tin mới của bạn hiện dần (AC11); tin AI đang sinh chữ không hoạt cảnh, `reduce` không hoạt cảnh. */
 @keyframes msgIn { from { opacity: 0; transform: translateY(4px); } }
 @media (prefers-reduced-motion: no-preference) { .enter { animation: msgIn 160ms var(--ep-ease-out); } }
