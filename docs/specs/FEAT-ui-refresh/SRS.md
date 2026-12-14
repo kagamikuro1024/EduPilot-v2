@@ -671,7 +671,7 @@ Tệp: `attendance/RealAttendance.tsx`, `RealAttendance.module.css`, `shared/dom
 | S05-1 (F-53) | Lưới cuộn trong khung riêng (`stickyHeight="calc(100dvh - 18rem)"`) | bỏ; lưới cuộn cùng trang, đầu bảng dính dưới thanh trên, cột tên dính trái khi bảng rộng hơn khung | 60 sinh viên ở 1440 × 900: một thanh cuộn; cuộn tới cuối vẫn thấy đầu bảng |
 | S05-2 (F-53) | Nút lưu ở đầu trang khi ≥ 720, ở thanh đáy khi < 720 | **một thanh đáy ở mọi bề rộng** (`att-save-bar`, `data-ep-header-dock`). `≥ 720`: `position: sticky; bottom: 0` trong cột nội dung, nền trắng, kẻ trên 1 px, trạng thái lưu bên trái, nút bên phải. `< 720`: như hiện nay. Đầu trang **không còn** nút lưu và không còn nút «Mở điểm danh» | H6 của `frame.ts`; hàng cuối không bị thanh che |
 | S05-3 (F-55) | «Mở điểm danh» và «Lưu điểm danh» tranh nhau | theo bảng trạng thái dưới | chụp đủ 5 trạng thái |
-| S05-4 (P-11-224, P-11-251) | Trạng thái lưu nằm trong thanh công cụ | Chỉ hiện trong vùng lưu ở thanh đáy: «Chưa có thay đổi», «Đang lưu…», «Đã lưu 09:20», «Chờ mạng · 3 thay đổi», «Chưa lưu». Không có dòng hoàn tất riêng. Ở `< 720`, số có mặt/vắng và trạng thái đi cùng nút lưu, kể cả khi nút đó là nút phụ. Không đổi chữ «Mở điểm danh» hoặc «Đóng». Khi hoàn tất và chưa sửa thêm, chỉ đổi nút lưu thành «Đã lưu» và khoá. | `role="status"` chỉ đọc khi đổi chữ. Ở 375, lúc đang lưu, chờ mạng hoặc vừa lưu vẫn còn lối mở vòng đầu. |
+| S05-4 (P-11-224, P-11-251, P-11-293) | Trạng thái lưu nằm trong thanh công cụ | Chỉ hiện trong vùng lưu ở thanh đáy: «Chưa có thay đổi», «Đang lưu…», «Đã lưu 09:20», «Chờ mạng · 3 thay đổi», «Chưa lưu». Không có dòng hoàn tất riêng. Ở `< 720`, số đếm và trạng thái đi cùng nút lưu, kể cả khi nút đó là nút phụ. Số «vắng» chỉ gồm Vắng và Vắng phép. Nếu còn N sinh viên chưa điểm danh, thêm «· N chưa», không cộng họ vào «vắng». Khi đánh vắng hàng loạt, chỉ chuyển số đếm sau khi giảng viên xác nhận «Đánh vắng N sinh viên?» và các hàng thành Vắng. Không đổi chữ «Mở điểm danh» hoặc «Đóng». Khi hoàn tất và chưa sửa thêm, chỉ đổi nút lưu thành «Đã lưu» và khoá. | `role="status"` chỉ đọc khi đổi chữ. Ở 375, lúc đang lưu, chờ mạng hoặc vừa lưu vẫn còn lối mở vòng đầu. Kiểm đủ Vắng, Vắng phép và chưa điểm danh: mở hộp xác nhận chưa làm đổi số; sau khi đánh vắng thành công, cập nhật số «vắng» và bỏ «· N chưa» nếu không còn sinh viên chưa điểm danh. |
 | S05-5 | Nút tròn viền `rule` gần như không thấy | viền `control-border`; «Có mặt» chọn: mực; Muộn, Vắng phép, Vắng chọn: **đỏ** (PM quyết 14/12, giữ US-UX91-12) | |
 | S05-6 (F-31) | | giữ phím tắt trong đầu cột ở ≥ 1100 | |
 
@@ -683,7 +683,7 @@ Tệp: `attendance/RealAttendance.tsx`, `RealAttendance.module.css`, `shared/dom
 | Đã đóng | «Lưu điểm danh» | – |
 | Đã lưu, chưa sửa thêm | Giữ nút chính theo trạng thái vòng; chỉ đổi nút «Lưu điểm danh» thành «Đã lưu», khoá. | Giữ các lối còn lại theo trạng thái vòng |
 
-`< 720`: nút lưu giữ dạng «Lưu điểm danh · 29 có mặt · 1 vắng». Khi có hai nút, nút chính chiếm phần còn lại. Mỗi buổi có tối đa một nút hành động chính; không đếm các ô chọn trong lưới (P-11-225). Sau khi đóng, giữ «Mở vòng n» trong «⋯» và giới hạn số vòng hiện có. Ở 375 px, dùng Tab và mũi tên tới hàng cuối: thanh đáy không che ô đang focus.
+`< 720`: nút lưu giữ dạng «Lưu điểm danh · 29 có mặt · 1 vắng» khi không còn sinh viên chưa điểm danh. Khi còn, thêm số «chưa» theo S05-4. Khi có hai nút, nút chính chiếm phần còn lại. Mỗi buổi có tối đa một nút hành động chính; không đếm các ô chọn trong lưới (P-11-225). Sau khi đóng, giữ «Mở vòng n» trong «⋯» và giới hạn số vòng hiện có. Ở 375 px, dùng Tab và mũi tên tới hàng cuối: thanh đáy không che ô đang focus.
 
 ### 6.4 PR-06: Luyện đề
 
@@ -1207,6 +1207,7 @@ Luật: chỉ đổi **giá trị, điểm kiểm hoặc cách thao tác** mà b
 | `contrast.spec.ts` | cặp màu cũ | cặp T2 và nền nav `surface-strong` đã có ở #64; giữ phép đo khi kiểm PR-09 | 01 đã làm, 09 kiểm lại |
 | `panels.spec.ts` 33–66 | token (a), bóng, bo 14, đệm 24 | xám mới, `box-shadow: none`, bo 12, đệm 24 | 01, 02 |
 | `panels.spec.ts` 122–158 | nền đầu bảng, ô soạn, ghi đè năm token | bỏ token bóng khỏi ca ghi đè; còn lại giữ | 01 |
+| `panels.spec.ts:322` | K2 dùng chi tiết Threads làm mẫu hai Panel | Chuyển phép đo K2 sang màn còn ít nhất hai Panel liền nhau, như `/exams` của sinh viên có hai nhóm bài thi. Giữ cả ba cặp bề rộng → khoảng cách: 375 → 32 px, 719 → 32 px, 720 → 24 px. Thêm ca chi tiết Threads theo S04-1: đúng một Panel; có đủ bốn `PanelSection` khi có câu hỏi tương tự; giữa các phần liền nhau có đường kẻ 1 px. | 04 (P-11-294) |
 | `panels.spec.ts` ~708 | đỏ < 8 % | **giữ** | – |
 | `panels.spec.ts:413`; `today.spec.ts:256,342`; `support/screens.ts:28` | chữ cũ ở dữ liệu giả | chữ ở 4.3. Giữ test `today.spec.ts:70` đọc mã URL và `panels.spec.ts:662` kiểm không lộ mã. | 00 |
 | `assignments-list.spec.ts:16–33` | phải có nút riêng ở từng hàng | Theo P-11-183: chỉ bài chưa nộp gần hạn nhất chưa quá có «Nộp bài»; các hàng khác vẫn mở đúng chi tiết. Thêm ca đồng hồ giả trước, đúng và sau hạn. Không đổi các kiểm L28 về không có lớp, lỗi và thử lại. | 11 (P-11-204) |
