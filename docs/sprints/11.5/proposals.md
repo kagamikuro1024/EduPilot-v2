@@ -269,3 +269,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | --- | --- | --- | --- | --- |
 | P-11-297 | `audit.spec.ts:92` đòi thấy bảng ở 375 px, trái S08-6. `qc-real-audit.spec.ts` còn ghim cột «Khoá đổi», bảng và thao tác gõ đối tượng `qc_audit`. | Ca 375 px tìm danh sách mang tên «Nhật ký kiểm toán» và kiểm đúng 2 mục; giữ bề rộng và phép kiểm trang không tràn ngang. QC tự cập nhật ca thật theo S08 trước lượt chạy thật, không nới kiểm. | PR-08, S08-6, SRS §7.5; ca `qc-real-audit.spec.ts` thuộc QC. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-298 | Khi dòng 2 của danh sách Nhật ký trên điện thoại xuống dòng, dấu «·» giữa «Người: …» và «Thời điểm: …» bị treo cuối dòng. | Bỏ dấu «·» giữa hai cụm, thay bằng khoảng cách theo token. Giữ dấu «·» giữa tên và vai trò. | PR-08, SRS S08-6. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-14 — Tên truy cập của công tắc
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-299 | S14-4 chưa nói rõ công tắc nào dùng «Bật {tên}». Thêm «Bật» vào tên của cổng làm trình đọc màn hình đọc khác nhãn nhìn thấy. | Chỉ dùng `aria-label` «Bật {tên}» cho công tắc nhà cung cấp không có nhãn riêng nhìn thấy, thay chữ «Đang bật / Đang tắt». Ba công tắc cổng trong `SettingRow` dùng đúng nhãn hàng nhìn thấy đã gắn với công tắc, không thêm «Bật»; vai `switch` báo trạng thái. | PR-14, S14-4. Chỉ làm rõ tài liệu; giữ mã và các ca `decision-settings.spec.ts:44,59`. | **CHẤP NHẬN** 14/12/2026 |
