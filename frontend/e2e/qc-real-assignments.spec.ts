@@ -4,8 +4,10 @@ import { needReal, noOverflow, shot, sql, uiLogin } from "./qc-real-lib";
 // QC sprint 11 — P-11-14: /assignments (STUDENT) trên ep-qc thật.
 needReal();
 
-test("@real ASG-1 SV: nhóm, một hành động mỗi hàng, khớp DB, nav (TC-A1…A3)", async ({ page }) => {
+test("@real ASG-1 SV: nhóm, liên kết theo ID, CTA toàn trang, khớp DB, nav (TC-A1…A3; P-11-326)", async ({ page }) => {
   await uiLogin(page, "sv.kha");
+  const now = new Date();
+  await page.clock.setFixedTime(now);
   await page.goto("/assignments");
   await expect(page.getByRole("heading", { name: "Bài tập", level: 1 })).toBeVisible();
   await expect(page.getByText("Cần nộp", { exact: true })).toBeVisible();
@@ -14,13 +16,42 @@ test("@real ASG-1 SV: nhóm, một hành động mỗi hàng, khớp DB, nav (TC
   const i = nav.indexOf("Bài tập");
   expect(nav[i - 1], "«Bài tập» sau «Hỏi đáp công khai»").toBe("Hỏi đáp công khai");
   expect(nav[i + 1], "«Bài tập» trước «Luyện đề»").toBe("Luyện đề");
-  const rows = page.locator("main li, main [role=row], main article").filter({ hasText: /Bài tập 0\d/ });
-  const n = await rows.count();
-  const db = Number(sql(`select count(*) from assignments a join courses c on c.id=a.course_id where c.class_code='761987' and a.published_at is not null`)[0][0]);
-  expect.soft(n, `số hàng trên màn (${n}) = bài tập đã công bố của lớp (${db})`).toBe(db);
-  for (let k = 0; k < n; k++) {
-    const acts = await rows.nth(k).locator("a[href], button").evaluateAll((els) => els.filter((e) => /^(Nộp bài|Nộp lại|Xem|Xem điểm|Xem kết quả)/.test((e.textContent ?? "").trim())).length);
-    expect.soft(acts, `hàng ${k + 1}: đúng một hành động chính`).toBe(1);
+  const main = page.getByRole("main");
+  const rows = main.locator('[data-part="assignment-row"]');
+  const db = sql(`
+    select a.id, a.course_id, a.title,
+           (date_trunc('milliseconds', a.due_at) >= '${now.toISOString()}'::timestamptz
+            and not exists (
+              select 1 from submissions s join users u on u.id = s.student_id
+              where s.course_id = a.course_id and s.assignment_id = a.id
+                and s.match_status = 'MATCHED' and u.email = 'sv.kha@edupilot.local'
+            )) as eligible
+    from assignments a join courses c on c.id = a.course_id
+    where c.class_code = '761987' and a.published_at is not null
+    order by date_trunc('milliseconds', a.due_at), a.created_at desc, a.id desc
+  `);
+  const detail = 'a[href^="/assignments/"]:not([data-variant="primary"])';
+  const hrefOf = (id: string, courseId: string) => `/assignments/${id}?course=${courseId}`;
+  const rowFor = (href: string) => rows.filter({ has: page.locator(`${detail}[href="${href}"]`) });
+  await expect.soft(rows, "số hàng khớp bài tập đã công bố của lớp").toHaveCount(db.length);
+  for (const [id, courseId, title] of db) {
+    const row = rowFor(hrefOf(id, courseId));
+    await expect.soft(row, `đúng một hàng cho bài ${id}`).toHaveCount(1);
+    const link = row.locator(detail);
+    await expect.soft(link, `đúng một liên kết chi tiết cho bài ${id}`).toHaveCount(1);
+    await expect.soft(link, `tên bài ${id}`).toHaveAccessibleName(title);
+  }
+  const first = db.find(([, , , eligible]) => eligible === "t");
+  const submit = main.getByRole("link", { name: "Nộp bài", exact: true });
+  const primary = main.locator('[data-variant="primary"]')
+    .or(submit).or(main.getByRole("button", { name: "Nộp bài", exact: true }));
+  await expect(primary, "toàn trang chỉ có CTA của bài hợp lệ gần hạn nhất").toHaveCount(first ? 1 : 0);
+  if (first) {
+    const [id, courseId] = first;
+    const href = hrefOf(id, courseId);
+    const cta = rowFor(href).getByRole("link", { name: "Nộp bài", exact: true });
+    await expect.soft(cta).toHaveAttribute("href", href);
+    await expect.soft(cta).toHaveAttribute("data-variant", "primary");
   }
 });
 
