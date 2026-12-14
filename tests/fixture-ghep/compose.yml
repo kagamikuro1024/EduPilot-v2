@@ -26,6 +26,7 @@ networks:
 
 services:
   postgres:
+    logging: &no_log { driver: none }
     image: pgvector/pgvector:pg18
     environment:
       POSTGRES_USER: postgres
@@ -38,6 +39,7 @@ services:
       timeout: 3s
       retries: 25
   redis:
+    logging: *no_log
     image: redis:7.4-alpine
     healthcheck:
       test: [CMD, redis-cli, ping]
@@ -45,8 +47,10 @@ services:
       timeout: 2s
       retries: 20
   mailpit:
+    logging: *no_log
     image: axllent/mailpit:v1.27
   minio:
+    logging: *no_log
     image: pgsty/minio:RELEASE.2026-08-04T00-00-00Z
     command: [server, /data, --console-address, ":9001"]
     environment:
@@ -58,6 +62,7 @@ services:
       timeout: 4s
       retries: 25
   gateway:
+    logging: *no_log
     build:
       context: ${QC_ROOT:?}/gateway/backend-go
       target: gateway
@@ -68,6 +73,7 @@ services:
     volumes:
       - ${QC_GENERATED:?}/demo.json:/fixture/demo.json:ro
   worker:
+    logging: *no_log
     build:
       context: ${QC_ROOT:?}/worker/backend-go
       target: worker
@@ -81,11 +87,13 @@ services:
       timeout: 4s
       retries: 30
   fe:
+    logging: *no_log
     build:
       context: ${QC_ROOT:?}/fe
       dockerfile: frontend/Dockerfile
       labels: { org.opencontainers.image.revision: "${FE_SHA:?}" }
   caddy:
+    logging: *no_log
     image: caddy:2.11-alpine
     volumes:
       - ${QC_FIXTURE:?}/Caddyfile:/etc/caddy/Caddyfile:ro
@@ -95,6 +103,7 @@ services:
       timeout: 4s
       retries: 30
   browser:
+    logging: *no_log
     build:
       context: ${QC_ROOT:?}/fe
       dockerfile: ${QC_FIXTURE:?}/Browser.Dockerfile

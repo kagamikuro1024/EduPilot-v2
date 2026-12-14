@@ -2,8 +2,8 @@
 set +x
 set -Eeuo pipefail
 [[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r2 ]] || exit 1
-[[ ${FE_SHA:?} =~ ^[0-9a-f]{40}$ && ${FE_TARGET_SHA:?} =~ ^[0-9a-f]{40}$ && $FE_SHA != "$FE_TARGET_SHA" ]] || exit 1
-[[ ${QC_FE_PAIR_SHA256:?} =~ ^sha256:[0-9a-f]{64}$ ]]
+[[ ${FE_SHA:?} == 1316396521834e3ac8e1ec3de437eae7318d0557 && ${FE_TARGET_SHA:?} == 92b73b0c8f7cee6c173806ac93cc6ed0194e9156 ]] || exit 1
+[[ ${QC_FE_PAIR_SHA256:?} == sha256:622430f838ee2599e718b285ff1d341ffb02e5907d6171c4784bcac7b5e4d3bc ]]
 [[ ${GATEWAY_SHA:?} == 28d8b5d5aec708668002d114253e6cb75a09eb4a ]]
 [[ ${WORKER_SHA:?} == 5da4f50ac997a00e9b71bfd609305b38ec200186 ]]
 QC_R2=1
@@ -40,7 +40,8 @@ for side in target rollback; do
   browser_rc=0
   (ulimit -f 8192; compose run --rm --no-deps --pull never browser) > "$QC_GENERATED/browser.json" 2>/dev/null || browser_rc=$?
   filter_rc=0
-  node "$QC_SMOKE_SOURCE/report.mjs" "$QC_GENERATED/browser.json" > "$out/$side-browser.txt" 2>/dev/null || filter_rc=$?
+  printf 'fe_sha=%s\n' "$selected" > "$out/$side-browser.txt"
+  node "$QC_SMOKE_SOURCE/report.mjs" "$QC_GENERATED/browser.json" >> "$out/$side-browser.txt" 2>/dev/null || filter_rc=$?
   rm -f -- "$QC_GENERATED/browser.json"
   cat "$out/$side-browser.txt"
   note "$side browser_exit=$browser_rc filter_exit=$filter_rc"
@@ -73,8 +74,8 @@ SQL
   ) || fail audit_sql
   [[ $counts =~ ^[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+\|[0-9]+$ ]] || fail audit_shape
   read -r decisions chat_courses no_context threads enabled <<< "${counts//|/ }"
-  printf 'route_decisions=%s\nchat_courses_two_ok=%s\nthreads_skipped_no_context=%s\nthreads_total=%s\nrouting_enabled=%s\n' \
-    "$decisions" "$chat_courses" "$no_context" "$threads" "$enabled" > "$out/$side-audit.txt"
+  printf 'fe_sha=%s\nroute_decisions=%s\nchat_courses_two_ok=%s\nthreads_skipped_no_context=%s\nthreads_total=%s\nrouting_enabled=%s\n' \
+    "$selected" "$decisions" "$chat_courses" "$no_context" "$threads" "$enabled" > "$out/$side-audit.txt"
   [[ $decisions == 0 && $enabled == 0 ]] || fail audit_routing
   ((browser_rc == 0 && filter_rc == 0)) || fail "browser_$side"
   [[ $chat_courses == 3 ]] || fail audit_chat_incomplete
@@ -83,4 +84,12 @@ SQL
   started=false
   rm -f -- "$QC_GENERATED/control/target"
   disk "after_$side" 4
+done
+for side in target rollback; do
+  if [[ $side == target ]]; then selected=$FE_TARGET_SHA; else selected=$FE_SHA; fi
+  for kind in browser audit; do
+    evidence="$out/$side-$kind.txt"
+    [[ -s $evidence && $(head -n 1 "$evidence") == "fe_sha=$selected" ]] || fail "evidence_${side}_${kind}"
+    awk 'NR>1 && NF{n++} END{exit !n}' "$evidence" || fail "evidence_${side}_${kind}"
+  done
 done

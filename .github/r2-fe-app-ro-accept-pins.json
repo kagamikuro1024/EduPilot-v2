@@ -1,0 +1,14 @@
+{
+  "repository": "kagamikuro1024/EduPilot-v2",
+  "workflow": ".github/workflows/r2-fe-app-ro-build.yml",
+  "tag": "qc-fe-app-ro-11.5-build-r2",
+  "overlay_sha": "18079acb5b7203a0f595dddd987f1b3ea1faab23",
+  "run_id": 49375624350,
+  "run_attempt": 1,
+  "job_id": 151960020515,
+  "artifact_id": 16801717300,
+  "zip_sha256": "sha256:416cc60ada349277931dd190be0c3f28c5dd54aad02b5137b044578386766d87",
+  "pair_sha256": "sha256:622430f838ee2599e718b285ff1d341ffb02e5907d6171c4784bcac7b5e4d3bc",
+  "target_sha": "92b73b0c8f7cee6c173806ac93cc6ed0194e9156",
+  "rollback_sha": "1316396521834e3ac8e1ec3de437eae7318d0557"
+}
