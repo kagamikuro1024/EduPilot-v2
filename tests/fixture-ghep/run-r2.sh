@@ -5,8 +5,8 @@ set -Eeuo pipefail
 [[ ${GATEWAY_SHA:?} == 28d8b5d5aec708668002d114253e6cb75a09eb4a ]]
 [[ ${WORKER_SHA:?} == 5da4f50ac997a00e9b71bfd609305b38ec200186 ]]
 # Approved release inputs are pinned by the receiving workflow, never read from the artifact.
-[[ ${FE_SHA:?} =~ ^[0-9a-f]{40}$ && ${FE_TARGET_SHA:?} =~ ^[0-9a-f]{40}$ && $FE_SHA != "$FE_TARGET_SHA" ]]
-[[ ${QC_FE_PAIR_SHA256:?} =~ ^sha256:[0-9a-f]{64}$ ]]
+[[ ${FE_SHA:?} == 1316396521834e3ac8e1ec3de437eae7318d0557 && ${FE_TARGET_SHA:?} == 92b73b0c8f7cee6c173806ac93cc6ed0194e9156 ]]
+[[ ${QC_FE_PAIR_SHA256:?} == sha256:622430f838ee2599e718b285ff1d341ffb02e5907d6171c4784bcac7b5e4d3bc ]]
 QC_R2=1
 source "$(dirname -- "${BASH_SOURCE[0]}")/stack.sh"
 

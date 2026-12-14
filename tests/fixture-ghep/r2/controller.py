@@ -53,6 +53,8 @@ def serve(root: Path, cell: str, p: int, n: int, psql: list[str]) -> None:
             if req.get('case') != cell or req.get('nonce') != nonce:
                 raise ValueError('mailbox scope')
             path.unlink()
+            if any(inbox.iterdir()):
+                raise ValueError('mailbox has an extra entry')
             ack = {'case': cell, 'nonce': nonce}
             if req.get('side') in ('rollback', 'target') and set(req) == {'case', 'nonce', 'side'}:
                 toggle(marker, req['side'] == 'target')

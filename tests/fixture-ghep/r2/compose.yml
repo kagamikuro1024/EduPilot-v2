@@ -1,5 +1,6 @@
 x-next: &next
   image: ${QC_R2_BASE_IMAGE:?}
+  logging: { driver: none }
   user: node
   working_dir: /app
   command: [node, frontend/server.js]

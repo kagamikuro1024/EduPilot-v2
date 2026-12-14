@@ -200,6 +200,7 @@ probe_app() {
 }
 
 start_cell() {
+local side
 started=true
 step start_store compose up --detach --no-build --pull never --wait --wait-timeout 90 postgres redis mailpit minio
 internal=$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{.Internal}}' 2>/dev/null) || fail network_inspect
