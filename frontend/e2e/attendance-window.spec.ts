@@ -468,6 +468,66 @@ for (const outcome of ["PUT v2 về muộn", "409 v2 đã cũ", "sửa tiếp kh
   });
 }
 
+for (const latest of ["EXCUSED", "ABSENT"] as const) {
+  test(`S05 ghép lưới: GET v3 (${latest}) → GET v1 → 409 v2 vẫn dùng bản và người đánh dấu v3`, async ({ page, context }, info) => {
+    desktopOnly(info);
+    const ack = Promise.withResolvers<void>();
+    const closed = win({ closed_at: new Date(NOW).toISOString() });
+    const initial = [mark(1, "PRESENT"), student(2), student(3)];
+    const latestRow = student(1, { record: { ...conflict(1, "EXCUSED", latest, "Cô Lan").current, version: 3 } });
+    const sent: unknown[] = [];
+    let closedOnServer = false, bulk = false;
+    await setup(page, context, { windows: [win()], rows: [crow(2)], grid: gridBody(2, initial), put: async (r) => {
+      const body = r.request().postDataJSON();
+      sent.push(body);
+      if (sent.length > 1) return r.fulfill(json({ records: body.records.map((record: object) => ({ ...record, version: 4 })), done_at: null }));
+      await ack.promise;
+      return r.fulfill(json({ code: "VERSION_CONFLICT", message: "Xung đột", details: { conflicts: [conflict(1, "EXCUSED", "LATE")] } }, 409));
+    } });
+    await page.route(`${BASE}/sessions/${SESSION}/attendance`, (r) => {
+      if (r.request().method() !== "GET") return r.fallback();
+      if (bulk) return r.fulfill(json(gridBody(2, [initial[0], mark(2, "PRESENT"), mark(3, "ABSENT")])));
+      return r.fulfill(json(gridBody(2, closedOnServer ? [latestRow, mark(2, "PRESENT"), initial[2]] : initial)));
+    });
+    await page.route(`${BASE}/sessions/${SESSION}/checkin-windows`, (r) => r.fulfill(json({ items: [closedOnServer ? closed : win()] })));
+    await page.route(`${BASE}/checkin-windows/${WID}/close`, (r) => {
+      closedOnServer = true;
+      return r.fulfill(json({ window: closed, written: { present: 1, late: 0 }, unchecked: 1, skipped_existing: 1 }));
+    });
+    await page.route(`${BASE}/sessions/${SESSION}/absent-unchecked`, (r) => {
+      bulk = true;
+      return r.fulfill(json({ marked: 1 }));
+    });
+    const one = row(page, 1);
+    try {
+      await one.getByRole("radio", { name: "Vắng phép — Sinh Viên 01", exact: true }).check();
+      await expect.poll(() => sent.length).toBe(1);
+      await page.getByRole("button", { name: "Đóng", exact: true }).click();
+      await expectMark(page, 1440, 2, "Có mặt");
+      await page.getByRole("button", { name: "Đánh vắng 1 SV chưa điểm danh", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Đánh vắng", exact: true }).click();
+      await expectMark(page, 1440, 3, "Vắng");
+      const rejected = page.waitForResponse((r) => r.request().method() === "PUT" && r.status() === 409);
+      ack.resolve();
+      await rejected;
+      if (latest === "EXCUSED") {
+        await expect(page.locator("[data-part=att-save-state]")).toHaveText(/^Đã lưu /);
+        await expect(one.getByRole("button", { name: "Giữ của tôi", exact: true })).toHaveCount(0);
+        await expectMark(page, 1440, 1, "Vắng phép");
+        await one.getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true }).check();
+      } else {
+        await expect(one.getByRole("button", { name: "Lấy của Cô Lan", exact: true })).toBeVisible();
+        await expect(one.getByRole("button", { name: "Lấy của Thầy Nam", exact: true })).toHaveCount(0);
+        await one.getByRole("button", { name: "Giữ của tôi", exact: true }).click();
+      }
+      await expect.poll(() => sent.length).toBe(2);
+      expect(sent[1]).toEqual({ complete: false, records: [{ student_id: sid(1), status: latest === "EXCUSED" ? "LATE" : "EXCUSED", version: 3 }] });
+    } finally {
+      ack.resolve();
+    }
+  });
+}
+
 test("S05 ghép lưới: một +1 không bị đếm đôi trước và sau phản hồi POST; Hoàn tác xóa đúng sự kiện", async ({ page, context }, info) => {
   desktopOnly(info);
   const ack = Promise.withResolvers<void>();

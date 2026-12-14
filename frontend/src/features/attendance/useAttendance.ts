@@ -13,7 +13,7 @@ import { newUuid } from "../../shared/lib/compat";
 const COMPLETE = "complete";
 type Mark = { kind: "mark"; status: Status; version?: number | null };
 type Item = Mark | { kind: "speak"; student_id: string } | { kind: "complete"; unresolved?: number };
-type Base = Record<string, { status: Status | null; version: number | null }>;
+type Base = Record<string, { status: Status | null; version: number | null; record?: Conflict["current"] }>;
 type SpeakCount = { count: number; pending: number; settledAt: number };
 type DraftState = {
   base: Base;
@@ -47,10 +47,10 @@ function baseFrom(grid: Grid, fallback: Status | null, previous?: Base): Base {
   const base: Base = {};
   for (const { id, record } of grid.students) {
     const old = previous?.[id];
-    if (old?.version != null && old.version >= (record?.version ?? 0)) {
+    if (old?.version != null && old.version > (record?.version ?? 0)) {
       base[id] = old;
     } else {
-      base[id] = { status: record?.status ?? fallback, version: record?.version ?? null };
+      base[id] = { status: record?.status ?? fallback, version: record?.version ?? null, record: record ?? undefined };
     }
   }
   return base;
@@ -211,13 +211,13 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
           if (list.length) {
             // Chốt có cả ô không sửa. Nếu ô đó xung đột, giữ phiên bản đã gửi để reload vẫn phải hỏi.
             const waiting = queue.pending();
-            const latest = draft.read().grid.students;
+            const { base: latest } = draft.read();
             const conflicts: Conflict[] = [];
             for (const conflict of list) {
               const { student_id: id, mine } = conflict;
-              const record = latest.find((s) => s.id === id)?.record;
+              const record = latest[id]?.record;
               const current = record && record.version > conflict.current.version ? record : conflict.current;
-              draft.read().base[id] = { status: current.status, version: current.version };
+              latest[id] = { status: current.status, version: current.version, record: current };
               const mark = waiting[id];
               if (current.status === (mark?.kind === "mark" ? mark.status : mine.status)) {
                 queue.discard(id);
@@ -227,7 +227,8 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
               conflicts.push({ ...conflict, current });
             }
             draft.write((state) => { state.conflicts = conflicts; });
-            return { ok: false, fatal: conflicts.length > 0 };
+            if (conflicts.length) return { ok: false, fatal: true };
+            return { ok: queue.state.pending === 0 };
           }
         }
         throw e;
@@ -235,7 +236,7 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       const newer = queue.pending();
       draft.write((state) => {
         for (const { student_id: id, status, version } of res.data.records) {
-          if ((state.base[id]?.version ?? 0) <= version) state.base[id] = { status, version };
+          if ((state.base[id]?.version ?? 0) < version) state.base[id] = { status, version };
         }
         if (complete) {
           state.doneAt = res.data.done_at ?? state.doneAt;
@@ -453,7 +454,7 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       if (!c) return;
       const left = conflicts.filter((x) => x.student_id !== studentId);
       draft.write((state) => {
-        state.base[studentId] = { status: c.current.status, version: c.current.version };
+        state.base[studentId] = { status: c.current.status, version: c.current.version, record: c.current };
         state.conflicts = left;
       });
       if (choice === "theirs") queue.discard(studentId);
