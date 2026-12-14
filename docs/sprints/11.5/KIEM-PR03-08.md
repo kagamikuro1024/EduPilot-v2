@@ -37,8 +37,10 @@ Dùng G × PR trong plan. Ghi SHA, vai, bề rộng và kết quả theo từng 
 ## PR-07 — Cài đặt lớp
 
 - Tệp §6.5 còn đúng: `members/ClassSettings.tsx` và năm tệp mục cài đặt cùng CSS. `e2e/class-join.spec.ts:750–808`: kiểm tự lưu tại dòng. Khi 422, giá trị `3` vẫn trong ô và GET giữ giá trị đã lưu. Dòng 845/847/854 và 1178/1189 đổi cách hiện tỷ lệ theo S07-10 (P-11-253); dòng 861 chỉ đổi «0,60» thành «60 %», giữ TA chỉ xem và 0 PUT (P-11-318). Giữ ca sao chép/tạo lại mã, thân PUT, hoàn nguyên và các lối giải quyết 409.
-- Giữ PUT đầu, đổi ba trường cùng `/settings`: đúng một PUT kế, đủ ba thay đổi, dùng version mới. Nhập sĩ số sai trong lúc tên miền lưu: không gửi sai, không mất nháp/focus sau 200 hoặc 409. Chỉ `VERSION_CONFLICT` là xung đột; 409 nghiệp vụ không tự gửi lại. «Học từ lần sửa» dùng API riêng và giữ «Hoàn tác».
-- Đổi màn/lớp với nháp hợp lệ: ghi lớp cũ rồi mới đi. Lỗi hoặc nháp sai: ở lại. Tải lại khi còn thay đổi: thấy xác nhận; chọn ở lại, chờ lưu rồi đọc lại GET. Trợ giảng không phát sinh PUT.
+- Giữ PUT đầu, đổi ba trường cùng `/settings`: đúng một PUT kế, đủ ba thay đổi, dùng version máy chủ vừa trả. Nhập sĩ số sai trong lúc tên miền lưu: không gửi sai, không mất nháp/focus sau 200 hoặc 409. Chỉ `VERSION_CONFLICT` là xung đột; 409 nghiệp vụ không tự gửi lại. «Học từ lần sửa» dùng API riêng và giữ «Hoàn tác».
+- P-11-319: kiểm hai chiều `join-settings ↔ settings`, cùng lớp không có hai PUT đang chạy. Chỉ chuyển version từ phản hồi thành công của chính mình nếu base đích kia khớp version đã gửi. Thử version trả không bằng +1, base không khớp, lỗi/mất ACK và người khác ghi xen; ngoại lệ không nâng base, giữ lối 409 riêng từng đích.
+- `class-join.spec.ts:1227–1245`: khi hàng đợi trống, blur chu kỳ `20`, đợi PUT đi với v3/`WEB` và đủ trường. Sau đó chọn «Chỉ app»: PUT kế v4/`APP`, chu kỳ vẫn `20`. Dời chỉ số lượt sau, giữ vị trí, bán kính, 422 CIDR `khong-hop-le` từ máy chủ, chữ còn và TA bị khoá/0 PUT. Không bắt tách nếu cả hai thay đổi chưa gửi.
+- Đổi màn/lớp với nháp hợp lệ: ghi lớp cũ rồi mới đi, không mang version sang lớp mới. Lỗi hoặc nháp sai: ở lại. Tải lại khi còn thay đổi: thấy xác nhận; chọn ở lại, chờ lưu rồi đọc lại GET. Trợ giảng không phát sinh PUT.
 
 ## PR-08 — Nhật ký
 

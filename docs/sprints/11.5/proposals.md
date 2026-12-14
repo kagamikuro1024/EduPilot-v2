@@ -318,6 +318,12 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | --- | --- | --- | --- | --- |
 | P-11-304 | Từ giả định, thành phần điểm, «đạt» và số hoặc ngưỡng chữ có thể xuất hiện ở cả hai đích hỏi. Nhắc quy chế cũng không có nghĩa người hỏi chỉ cần tra quy định. | Áp cả khi bật và tắt `CHAT_ROUTING`: tra quy định chung thì tìm nguồn, không đọc sổ điểm; tính tổng hoặc điểm cần đạt cho chính mình thì Go tính, thiếu số hỏi lại. Câu có cả hai: tách vế, chỉ vế quy định đi tìm nguồn và sinh chữ nếu cần; không cache câu trả lời của cả lượt. Hỏi hộ từ chối cả lượt. | SRS Chat riêng §4.5; D2a-01/04/06. Giữ ngưỡng, công tắc và điều kiện bật; kiểm bằng ca tự soạn, không dùng dữ liệu kín. | **CHẤP NHẬN** 14/12/2026 |
 
+## PR-07 — Tuần tự hai hàng đợi cùng phiên bản lớp
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-319 | S07-3 cho một PUT mỗi đích nhưng cả `join-settings` và `settings` cùng tăng `courses.version`. Ca Điểm danh cũ cũng ghim gộp chu kỳ và chế độ dù PUT đầu có thể đã đi. | Nháp, debounce và lỗi riêng từng đích. Cùng lớp chỉ một PUT đang chạy. Chỉ chuyền version thật từ phản hồi thành công của chính mình khi cùng lớp và base đích kia khớp version vừa gửi. Không nâng sau lỗi, mất ACK, `409` hay theo sửa đổi ngoài. Kiểm hai chiều, sửa xen gây 409 đúng đích và đổi lớp không mang version. Ca Điểm danh: khi hàng đợi trống, blur chu kỳ `20`, đợi PUT đầy đủ v3/`WEB` đi rồi chọn «Chỉ app», PUT kế v4/`APP` vẫn `20`. Không bắt tách nếu cả hai chưa gửi. | S07-3, US-UIR-07 AC2, §7.5, `KIEM-PR03-08.md`. Với `class-join.spec.ts:1227–1245`, chỉ dời chỉ số lượt sau kịch bản mới, giữ vị trí/bán kính, 422 CIDR `khong-hop-le` từ máy chủ, chữ giữ nguyên và TA khoá/0 PUT. Không đổi API hay sửa test trong đợt tài liệu. | **CHẤP NHẬN** 14/12/2026; tách khỏi P-11-318. |
+
 ## Soát điều kiện PR-07, 09, 10a–c
 
 Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#3-các-pr) đã có trên `main`: PR-07 cần PR-02 (#77); PR-09 và 10a–c cần PR-03 (#95); 10c còn cần K4 (#47, #48). Thứ tự PM giao khi rà: dev làm 09 sau D60, 0a và bản mã P-11-304; dev2 làm 07 sau L52, rồi 10a. Đây là thứ tự giao việc, không phải cổng nghiệm thu mới. Các dòng đã duyệt được đồng bộ vào tài liệu, không đổi mã, ca chạy hay hợp đồng API.
