@@ -1,26 +1,70 @@
 #!/bin/sh
 set -eu
-export LC_ALL=C
+export LC_ALL=C PATH=/usr/bin:/bin
 
 die() {
     printf '%s\n' "deploy/dc: $1" >&2
     exit 2
 }
 
-release=/etc/edupilot/frontend-release
-trusted() {
-    [ ! -L "$1" ] || return 1
-    mode=$(stat -c '%u:%a' -- "$1") || return 1
-    case "$mode" in 0:755|0:750|0:700|0:644|0:640|0:600|0:444|0:440|0:400) ;; *) return 1 ;; esac
+uid=$(id -u)
+[ "$uid" != 0 ] && [ "$uid" = "$(id -ru)" ] || die "cần đúng UID deploy, không chạy root"
+account=$(getent -s files passwd "$uid") || die "không thấy tài khoản deploy cục bộ"
+IFS=: read -r _ _ account_uid _ _ home _ <<EOF
+$account
+EOF
+[ "$account_uid" = "$uid" ] || die "UID deploy không khớp"
+case "$home" in
+    ''|/|*[!a-zA-Z0-9/._-]*|*//*|*/./*|*/../*|*/.|*/..|*/) die "HOME trong passwd không hợp lệ" ;;
+    /*) ;;
+    *) die "cần HOME tuyệt đối" ;;
+esac
+release=$home/.edupilot/frontend-release
+cd "$(dirname "$0")/.." || die "không mở được checkout"
+case "$release/" in "$(pwd -P)/"*) die "release phải nằm ngoài checkout" ;; esac
+
+snapshot_dirs() {
+    path=$release
+    while :; do
+        [ -d "$path" ] && [ ! -L "$path" ] || return 1
+        meta=$(stat -c '%u:%a:%d:%i' -- "$path") || return 1
+        case "$path" in
+            "$release"|"$home/.edupilot") [ "${meta%:*:*}" = "$uid:700" ] || return 1 ;;
+            "$home") case "$meta" in "$uid:700:"*|"$uid:750:"*|"$uid:755:"*) ;; *) return 1 ;; esac ;;
+            *) case "$meta" in 0:700:*|0:750:*|0:755:*|"$uid:700:"*|"$uid:750:"*|"$uid:755:"*) ;; *) return 1 ;; esac ;;
+        esac
+        printf '%s\n' "$meta"
+        [ "$path" != / ] || break
+        path=${path%/*}
+        path=${path:-/}
+    done
 }
+
+snapshot_files() {
+    for name in deploy.uid active target.sha256 rollback.sha256 target.compose.yml rollback.compose.yml; do
+        path=$release/$name
+        [ -f "$path" ] && [ ! -L "$path" ] || return 1
+        meta=$(stat -c '%u:%a:%h:%d:%i:%s:%y:%z' -- "$path") || return 1
+        case "$meta" in "$uid:600:1:"*) ;; *) return 1 ;; esac
+        printf '%s\n' "$meta"
+    done
+}
+
 file_digest() {
-    [ -f "$1" ] && trusted "$1" || return 1
     checksum=$(sha256sum -- "$1") || return 1
     printf '%s\n' "${checksum%% *}"
 }
 
-[ -d "${release%/*}" ] && trusted "${release%/*}" &&
-    [ -d "$release" ] && trusted "$release" || die "thiếu thư mục release tin cậy"
+dirs=$(snapshot_dirs) || die "đường release không tin cậy"
+inode=$(stat -c '%d:%i' -- "$release") || die "không đọc được inode release"
+[ "$(stat -Lc '%d:%i' -- "/proc/$$/fd/9")" = "$inode" ] && flock -xn 9 ||
+    die "cần FD 9 giữ khóa đúng thư mục release"
+[ "$(snapshot_dirs)" = "$dirs" ] || die "đường release đổi khi lấy khóa"
+files=$(snapshot_files) || die "tệp release không tin cậy"
+[ "$(stat -c '%s' -- "$release/deploy.uid")" = "$((${#uid} + 1))" ] &&
+    IFS= read -r approved_uid < "$release/deploy.uid" && [ "$approved_uid" = "$uid" ] ||
+    die "UID không khớp pin deploy"
+case "$(stat -c '%s' -- "$release/active")" in 7|9) ;; *) die "độ dài active không hợp lệ" ;; esac
 active=$(file_digest "$release/active") || die "không đọc được active"
 target=$(printf 'target\n' | sha256sum)
 rollback=$(printf 'rollback\n' | sha256sum)
@@ -34,8 +78,8 @@ esac
 for name in target rollback; do
     pin=$release/$name.sha256
     override=$release/$name.compose.yml
-    [ -f "$pin" ] && trusted "$pin" || die "thiếu pin override"
-    want=$(cat -- "$pin") || die "không đọc được pin override"
+    [ "$(stat -c '%s' -- "$pin")" = 65 ] && IFS= read -r want < "$pin" ||
+        die "pin override phải đúng 64 hex và LF"
     actual=$(file_digest "$override") || die "không đọc được override"
     [ "$actual" = "$want" ] || die "hash override không khớp"
 done
@@ -95,8 +139,11 @@ case "$verb" in
     *) die "lệnh Compose không được phép với release FE" ;;
 esac
 
-cd "$(dirname "$0")/.." || die "không mở được checkout"
-# A shell export must not override a value from .env.local or select another Docker context.
-exec env -i PATH="$PATH" HOME="$HOME" LC_ALL=C COMPOSE_PROFILES=ingest \
-    docker compose --env-file .env.local -f docker-compose.local.yml -f deploy/vps.compose.yml \
+[ "$(snapshot_files)" = "$files" ] && [ "$(snapshot_dirs)" = "$dirs" ] &&
+    [ "$(stat -Lc '%d:%i' -- "/proc/$$/fd/9")" = "$inode" ] ||
+    die "release đổi sau khi kiểm pin"
+[ ! -e /nonexistent ] && [ ! -L /nonexistent ] || die "không thể cô lập cấu hình Docker CLI"
+exec env -i PATH=/usr/bin:/bin HOME=/nonexistent LC_ALL=C COMPOSE_PROFILES=ingest COMPOSE_REMOVE_ORPHANS=false \
+    /usr/bin/docker --config /nonexistent --host unix:///var/run/docker.sock \
+    compose --env-file .env.local -f docker-compose.local.yml -f deploy/vps.compose.yml \
     -f "$release/$side.compose.yml" -p edupilot --profile ingest "$verb" "$@"
