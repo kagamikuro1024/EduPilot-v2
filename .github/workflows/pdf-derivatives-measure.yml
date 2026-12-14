@@ -1,0 +1,70 @@
+name: PDF derivative capacity (FE r3)
+
+on:
+  push:
+    tags: [qc-pdf-derivatives-11.5-r1]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GIT_NO_REPLACE_OBJECTS: "1"
+
+jobs:
+  measure-pdf-capacity:
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-pdf-derivatives-11.5-r1' && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - name: Require independently approved R3 pins before checkout or measurement
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/tags/qc-pdf-derivatives-11.5-r1
+          test "$GITHUB_RUN_ATTEMPT" = 1
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          for file in accept-r3.json capacity-r3.json; do
+            path="qc-pdf-measure-pins/$file"
+            test -f "$path" && test ! -L "$path" && git diff --quiet HEAD -- "$path" && git cat-file -e "HEAD:$path" || {
+              echo 'pilot: approved_r3_pins_missing'
+              exit 64
+            }
+          done
+          /usr/bin/python3 -IB -c 'import sys; sys.exit(0 if sys.version_info >= (3, 12) else 64)'
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: kagamikuro1024/EduPilot-v2
+          ref: ad946c7fd3e44f2b08369b3133e9241bf16df6ee
+          path: verifier-r3
+          persist-credentials: false
+      - name: Measure public derivatives and untar only the verified FE target
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QC_CAPACITY_APPROVAL: pdf-derivatives-approved
+        run: |
+          set -euo pipefail
+          umask 077
+          export QC_FE_ACCEPT_PINS="$GITHUB_WORKSPACE/qc-pdf-measure-pins/accept-r3.json"
+          export QC_CAPACITY_LOCK="$GITHUB_WORKSPACE/qc-pdf-measure-pins/capacity-r3.json"
+          export QC_LOCKED_BUILD_CONTEXTS="$GITHUB_WORKSPACE/qc-pdf-measure-pins/contexts"
+          export QC_R2_VERIFY_CLI="$GITHUB_WORKSPACE/verifier-r3/.github/scripts/r2_fe_app_ro.py"
+          for path in "$QC_FE_ACCEPT_PINS" "$QC_CAPACITY_LOCK"; do
+            test ! -L "$path"
+            git diff --quiet HEAD -- "${path#"$GITHUB_WORKSPACE"/}"
+          done
+          QC_FE_ACCEPT_PINS_SHA256=$(git show "$GITHUB_SHA:qc-pdf-measure-pins/accept-r3.json" | sha256sum | cut -d' ' -f1)
+          QC_CAPACITY_LOCK_SHA256=$(git show "$GITHUB_SHA:qc-pdf-measure-pins/capacity-r3.json" | sha256sum | cut -d' ' -f1)
+          export QC_FE_ACCEPT_PINS_SHA256 QC_CAPACITY_LOCK_SHA256
+          root="$GITHUB_WORKSPACE/tests/fixture-pdf-measure"
+          /usr/bin/python3 -IB "$root/pilot_disk.py" "$root/accept-and-stage.sh" | tee "$RUNNER_TEMP/pdf-measure.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pdf-derivative-capacity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pdf-measure.txt
+          if-no-files-found: error
+          retention-days: 3
