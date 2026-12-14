@@ -344,6 +344,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | P-11-310 | **10b.** AC nền ghim vùng thả trên bảng, công tắc và hai dòng đáp án; lối tải quy chế vốn mở trình chọn. | Tải chung/thả mặc định Bài giảng. Lối «Tải quy chế môn học» giữ trình chọn và loại Quy chế môn học chỉ cho lượt đó, cả khi huỷ rồi tải chung. Dùng chữ và menu theo S10-15…18; giữ phím, rollback/thử lại, vùng chạm, quyền từng lệnh và đủ hai nội dung đáp án trên một dòng. | FEAT-docs-calendar, FEAT-uiux-91, DESIGN §14.14 và §7.5 `course policy reminder`. Không đổi API, giới hạn tải hay luồng trạng thái. | **CHẤP NHẬN** 14/12/2026 |
 | P-11-311 | **10c.** AC nền còn ghim tab «Điểm thi» và U10C-01 chưa phân biệt khung trang với từng biểu đồ. | Giữ «Theo bài / Theo tuần», không tab, mỗi biểu đồ một khung. P-11-288: nhãn trục không chồng, xem đủ khi trỏ/chạm; bảng 390 không cuộn ngang; UI lọc `wrong_rate > 0` theo số gốc. Không còn câu phù hợp thì chỉ khối đó rỗng. | US-P10-06/SRS §7, U10C-01, S10-23/plan/phiếu. Giữ API, số, thứ tự, con trỏ, AC4/AC8, L41, lọc thành viên và quyền «Gỡ». | **CHẤP NHẬN** 14/12/2026 |
 
+## P-11-323 — Giữ nháp khi nạp lại lỗi hoặc mất tọa độ
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-323 | Sau xung đột `/settings`, có thể báo đã nạp khi GET lỗi. Bán kính phụ thuộc tọa độ đã lưu; gửi nháp quá sớm hoặc bỏ chữ khi mất tọa độ đều sai. | GET sau `409 VERSION_CONFLICT` lỗi: giữ nháp, chặn rời, «Thử lại» chỉ GET; nạp thành công mới báo đã nạp. Chờ ACK vị trí thì khóa ô bán kính, gắn «Đang lưu vị trí.» vào ô, không dòng riêng. Mất tọa độ khi có nháp: giữ chữ, lỗi «Chọn vị trí trước khi lưu bán kính.», không gửi nháp hay báo đã lưu, chặn rời; dòng hợp lệ khác vẫn lưu riêng. Chọn lại và nhận ACK mới cho «Giữ bán kính». «Bỏ thay đổi» dùng được ngay và chỉ bỏ nháp bán kính. | S07-4/5 và phiếu PR-03–08. Giữ lời báo nạp thành công, chữ chính sách Vị trí, quyền và các kiểm cũ. Không đổi API hay sửa test trong lô tài liệu. | **CHẤP NHẬN** |
+
 ## P-11-322 — ACK của giao dịch lưu cài đặt lớp
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
