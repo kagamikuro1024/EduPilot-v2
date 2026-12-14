@@ -29,10 +29,13 @@ export function unsavedCount(): number {
   return n;
 }
 
+export const DRAFTS_WIPING = "ep:drafts-wiping";
+
 /** Xoá mọi khoá nháp `ep:draft:<userId>:<area>:…` của người này (đăng xuất ở máy dùng chung). */
 export function wipeDrafts(userId: string, area: string) {
-  if (typeof localStorage === "undefined") return;
   const prefix = `ep:draft:${userId}:${area}:`;
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new CustomEvent(DRAFTS_WIPING, { detail: prefix }));
   try {
     for (let i = localStorage.length - 1; i >= 0; i--) {
       const k = localStorage.key(i);
