@@ -153,9 +153,13 @@ const fullActions = new Map<string, string>([
 ]);
 
 const actionSuffixes = new Map<string, string>([
+  ["create", "Thêm"],
   ["created", "Thêm"],
+  ["update", "Sửa"],
+  ["patch", "Sửa"],
   ["edit", "Sửa"],
   ["delete", "Xoá"],
+  ["set", "Đặt"],
   ["put", "Đặt"],
   ["test", "Kiểm tra"],
   ["publish", "Công bố"],
@@ -168,6 +172,7 @@ const actionSuffixes = new Map<string, string>([
   ["match", "Khớp bài"],
   ["dismiss", "Bỏ qua"],
   ["undismiss", "Đưa lại"],
+  ["view", "Xem"],
   ["view_detail", "Xem"],
   ["view_list", "Xem danh sách"],
   ["view_observations", "Xem ghi chú"],
@@ -183,6 +188,7 @@ const actionSuffixes = new Map<string, string>([
   ["regrade", "Chấm lại"],
   ["item_override", "Sửa điểm một câu"],
   ["score_adjust", "Điều chỉnh điểm"],
+  ["answer", "Trả lời"],
   ["answered", "Trả lời"],
   ["review", "Duyệt"],
   ["archive", "Lưu trữ"],

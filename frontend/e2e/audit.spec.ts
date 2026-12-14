@@ -139,6 +139,36 @@ test("S08-1: mã đầy đủ thắng hậu tố; giữ mã lạ, bỏ version v
   await expect(page.locator("code").filter({ hasText: "x_y", visible: true })).toHaveCount(2);
 });
 
+test("S08-1: cả 53 hậu tố với tiền tố chưa biết, hoa và thường", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "cùng bảng nhãn với danh sách di động");
+  // Chữ kỳ vọng từ SRS §6.6, không lấy bảng nhãn từ mã đang kiểm.
+  const examples = [
+    ["create created", "Thêm"], ["update patch edit", "Sửa"], ["delete", "Xoá"],
+    ["set put", "Đặt"], ["test", "Kiểm tra"], ["publish", "Công bố"], ["send", "Gửi"],
+    ["confirm", "Xác nhận"], ["finalize", "Chốt"], ["unlock", "Mở khoá"],
+    ["import", "Nhập"], ["export", "Xuất"], ["match", "Khớp bài"], ["dismiss", "Bỏ qua"], ["undismiss", "Đưa lại"],
+    ["view view_detail", "Xem"], ["view_list", "Xem danh sách"], ["view_observations", "Xem ghi chú"],
+    ["generate", "Tạo lịch"], ["clone", "Nhân bản"], ["items", "Đổi câu trong đề"], ["rubric", "Sửa tiêu chí"], ["set_tags", "Gắn thẻ"],
+    ["schedule", "Lên lịch"], ["unschedule", "Huỷ lịch"], ["extend", "Gia hạn"], ["hold", "Giữ công bố"], ["regrade", "Chấm lại"],
+    ["item_override", "Sửa điểm một câu"], ["score_adjust", "Điều chỉnh điểm"], ["answer answered", "Trả lời"],
+    ["review approve", "Duyệt"], ["archive", "Lưu trữ"], ["reject", "Loại"], ["hide", "Ẩn"], ["unhide", "Hiện lại"],
+    ["auto_hide", "Tự ẩn"], ["dismiss_reports", "Bỏ qua báo cáo"], ["open", "Mở"],
+    ["headcount", "Nhập số đầu người"], ["clear_flags", "Bỏ cờ"], ["apply", "Áp dụng"],
+    ["claimed", "Nhận xử lý"], ["released", "Trả lại"], ["dismissed", "Đóng"], ["autoclosed", "Tự đóng"],
+  ].flatMap(([codes, label]) => codes.split(" ").map((code) => ({ code, label })));
+  expect(examples).toHaveLength(53);
+  await open(page, (r) => {
+    const upper = new URL(r.request().url()).searchParams.has("cursor");
+    const items = examples.map(({ code }, i) => row(i + (upper ? 100 : 0), { action: `unlisted.prefix.${upper ? code.toUpperCase() : code}` }));
+    return r.fulfill(json(200, { items, next_cursor: upper ? null : "hoa" }));
+  });
+  const actions = page.getByRole("table", { name: /Nhật ký kiểm toán/ }).locator("tbody tr td:nth-child(4)");
+  const labels = examples.map(({ label }) => label);
+  await expect(actions).toHaveText(labels);
+  await page.getByRole("button", { name: "Tải thêm", exact: true }).click();
+  await expect(actions).toHaveText([...labels, ...labels]);
+});
+
 test("S08-3: Tab hoặc chạm 390 mở đủ giờ Việt Nam, không mở lọc hay GET", async ({ browser }, info) => {
   test.skip(info.project.name !== "desktop", "hai ngữ cảnh tự đặt viewport");
   for (const touch of [false, true]) {
@@ -163,6 +193,40 @@ test("S08-3: Tab hoặc chạm 390 mở đủ giờ Việt Nam, không mở lọ
     await expect(page.getByRole("menuitem", { name: "Chỉ xem người này" })).toHaveCount(0);
     expect(calls).toBe(1);
     await context.close();
+  }
+});
+
+test("Audit 390/1440: mép bộ lọc, cỡ giờ, vùng chạm và nhịp dòng", async ({ page }, info) => {
+  test.skip(info.project.name !== "desktop", "hai viewport đặt riêng");
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    await open(page, (r) => r.fulfill(json(200, { items: [row(1, { actor_name: "Nguyễn Thị Quản Trị", at: "2026-09-20T18:20:07Z" })], next_cursor: null })));
+    const entity = page.getByLabel("Đối tượng", { exact: true });
+    const desktop = width === 1440;
+    const start = desktop
+      ? page.getByRole("columnheader", { name: "Thời điểm" })
+      : page.getByRole("list", { name: /Nhật ký kiểm toán/ }).getByRole("listitem");
+    const filter = await entity.boundingBox();
+    const edge = await start.boundingBox();
+    expect(Math.abs((edge?.y ?? -100) - ((filter?.y ?? 0) + (filter?.height ?? 0)) - 12)).toBeLessThanOrEqual(1);
+
+    const clock = page.getByRole("button", { name: "21/09/2026 · 01:20:07" });
+    const time = clock.locator("time").filter({ visible: true });
+    if (desktop) {
+      const range = await page.getByRole("radiogroup", { name: "Khoảng thời gian" }).boundingBox();
+      expect(Math.abs(((range?.y ?? -100) + (range?.height ?? 0)) - ((filter?.y ?? 0) + (filter?.height ?? 0)))).toBeLessThanOrEqual(1);
+      await expect(time).toHaveCSS("font-size", await page.getByRole("cell", { name: "Nguyễn Thị Quản Trị · Quản trị", exact: true }).evaluate((cell) => getComputedStyle(cell).fontSize));
+    } else {
+      const person = start.getByText("Người: Nguyễn Thị Quản Trị · Quản trị", { exact: true });
+      const fields = start.getByText("Mục đã đổi: lý do", { exact: true });
+      const [personBox, timeBox, fieldsBox, touchBox] = await Promise.all([person.boundingBox(), time.boundingBox(), fields.boundingBox(), clock.boundingBox()]);
+      const above = (timeBox?.y ?? -100) - (personBox?.y ?? 0);
+      const below = (fieldsBox?.y ?? -100) - (timeBox?.y ?? 0);
+      expect(above).toBeGreaterThan(0);
+      expect(Math.abs(above - below)).toBeLessThanOrEqual(5);
+      expect(Math.min(touchBox?.width ?? 0, touchBox?.height ?? 0)).toBeGreaterThanOrEqual(44);
+      await expect(time).toHaveCSS("font-size", await person.evaluate((p) => getComputedStyle(p).fontSize));
+    }
   }
 });
 

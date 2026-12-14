@@ -103,22 +103,24 @@ export function AdminAudit() {
     <Page kind="work">
       <PageHeader title="Nhật ký" />
       <Panel fault={list.isError && list.items.length === 0 ? <ApiErrorNotice error={list.error} showTechnical onRetry={() => void list.refetch()} /> : null}>
-        <Toolbar>
-          <SegmentedControl label="Khoảng thời gian" value={range} onChange={(value) => apply({ range: value })} options={[{ value: "24h", label: "24 giờ" }, { value: "7d", label: "7 ngày" }, { value: "30d", label: "30 ngày" }]} />
-          <Field label="Đối tượng">
-            {(id) => (
-              <Select id={id} value={entity} onChange={(e) => apply({ entity: e.target.value })}>
-                <option value="">Mọi đối tượng</option>
-                {AUDIT_ENTITY_GROUPS.map(([group, options]) => (
-                  <optgroup key={group} label={group}>
-                    {options.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
-                  </optgroup>
-                ))}
-              </Select>
-            )}
-          </Field>
-          {person && <Button size="sm" iconEnd={<X aria-hidden />} onClick={() => apply({ person: null })} aria-label="Bỏ lọc người">{`Người: ${person.label}`}</Button>}
-        </Toolbar>
+        <div className={s.auditFilters}>
+          <Toolbar alignEnd>
+            <SegmentedControl label="Khoảng thời gian" value={range} onChange={(value) => apply({ range: value })} options={[{ value: "24h", label: "24 giờ" }, { value: "7d", label: "7 ngày" }, { value: "30d", label: "30 ngày" }]} />
+            <Field label="Đối tượng">
+              {(id) => (
+                <Select id={id} value={entity} onChange={(e) => apply({ entity: e.target.value })}>
+                  <option value="">Mọi đối tượng</option>
+                  {AUDIT_ENTITY_GROUPS.map(([group, options]) => (
+                    <optgroup key={group} label={group}>
+                      {options.map(([code, label]) => <option key={code} value={code}>{label}</option>)}
+                    </optgroup>
+                  ))}
+                </Select>
+              )}
+            </Field>
+            {person && <Button size="sm" iconEnd={<X aria-hidden />} onClick={() => apply({ person: null })} aria-label="Bỏ lọc người">{`Người: ${person.label}`}</Button>}
+          </Toolbar>
+        </div>
         <PageState query={list} isEmpty={() => list.items.length === 0} empty={<EmptyState title="Không có dòng nào trong khoảng này" />} showTechnical>
           <DataTable
             caption="Nhật ký kiểm toán, mới nhất trước"
@@ -131,7 +133,10 @@ export function AdminAudit() {
               <div className={s.auditMobile}>
                 <div>
                   <div className={s.auditMain}>{actionLabel(r)} · {entityLabel(r)}</div>
-                  <div className={s.auditMeta}>Người: {personLabel(r)} · <span className={s.auditMoment}>Thời điểm: <AuditTime at={r.at} /></span></div>
+                  <div className={s.auditMeta}>
+                    <span>Người: {personLabel(r)}</span>
+                    <span className={s.auditMoment}>Thời điểm: <AuditTime at={r.at} /></span>
+                  </div>
                   <div className={s.auditFields}>Mục đã đổi: <ChangedFields fields={r.changed_fields} /></div>
                 </div>
                 <PersonMenu row={r} pick={pickPerson} />
