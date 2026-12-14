@@ -362,6 +362,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-321 | `exam.spec.ts:1696` tại `a00d3cdb` tìm khung cha có `overflowY` rồi gán `scrollTop`, trái đường cuộn trang của S10-9. | Cuộn `window` tới cuối. Giữ nguyên tiêu đề, fixture 1.000 dòng, «Sinh viên 0000» hiện, < 120 dòng DOM ban đầu, «Sinh viên 0999» hiện sau cuộn. Thêm trần K6: ≤ 60 dòng dữ liệu trong DOM sau cuộn, không tính tiêu đề bảng. Không đổi ca `:1512`. | PR-10a, SRS §7.5 và `KIEM-PR09-12-14.md`. Không đổi test trong lô tài liệu. | **CHẤP NHẬN** |
 
+## P-11-324 — PR-10a: neo dùng chung của Sinh viên và Bài thi
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-324 | `a11y.spec.ts:179,193` ở `b25ad3d8` kiểm kết quả thi 1.000 dòng nhưng §7.5 còn xếp PR-03. CRM-360 còn gộp cột. Đổi `kind` Staff có thể kéo theo đổi nhóm/Panel ngoài phạm vi. | Chuyển neo axe sang 10a: chỉ `virtual-page` + cuộn `window`; giữ < 120, axe `critical`/`serious`, ArrowDown/End và `aria-activedescendant` trong/ngoài. Đồng bộ bốn cột CRM theo S10-1, chỉ bỏ Bài đăng ở bảng; giữ bảng `mobile="scroll"`, ngang `data-scroll-x` khi cần, dọc cùng trang và lối Enter/Back. Bài thi giữ nhóm, số Panel và rỗng cả hai vai; chỉ Staff đổi `kind`, hàng và ngày theo S10-8, SV giữ `read`. | SRS UI §6.8/7.5, CRM-360 US AC8/SRS, phiếu PR-09–12/14. Không đổi Sổ điểm, quyền, API, test hay helper trong lô tài liệu. | **CHẤP NHẬN** |
+
 ## PR-10a — Neo cột Sinh viên và điểm đo kết quả thi
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
