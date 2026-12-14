@@ -6,6 +6,7 @@ import { loadAudit } from "./support/audit";
 import { COLOR_TOOLS, rgbOf } from "./support/colors";
 import { settleGoto } from "./support/hydrate";
 import { asDemo, asJwt, sessionBody, type DemoRole } from "./support/session";
+import { attApi } from "./support/att-fixtures";
 
 // US-PU-04: khung ứng dụng. Chỉ chạy ở dự án desktop (tự đặt bề rộng); bản dựng `build:gate` (mock bật, DEV_AUTH bật).
 // Ca `no-backend` chạy ở bản dựng NEXT_PUBLIC_MOCK_SCREENS=0; các ca còn lại bị bỏ qua ở bản đó.
@@ -54,6 +55,49 @@ test("metrics: sidebar 216 / 72 / ẩn; header 56; thu gọn nhớ ở ep:ui:sid
   // nhãn có tên truy cập khi thu gọn
   await size(page, 900);
   await expect(page.locator("[data-part=sidebar] nav a").first()).toHaveAttribute("aria-label", /.+/);
+});
+
+test("chữ trên dải mất mạng đọc được: sidebar rộng, thu gọn, 375 và trang không sidebar", async ({ page, context, browser }) => {
+  await asDemo(context, "teacher");
+  await attApi(page);
+  await size(page, 1440);
+  await page.goto("/attendance");
+  const sidebar = page.locator("[data-part=sidebar]");
+  const offline = (p: Page) => p.locator("[data-part=offline-banner] [role=status]");
+  const geometry = (p: Page) => offline(p).evaluate((el) => {
+    const range = new Range();
+    range.selectNodeContents(el.lastChild!);
+    const rects = Array.from(range.getClientRects());
+    return {
+      left: el.getBoundingClientRect().left,
+      readable: rects.length > 0 && rects.every((r) =>
+        [r.left + 1, r.right - 1].every((x) => el.contains(document.elementFromPoint(x, (r.top + r.bottom) / 2)))),
+    };
+  });
+  await expect(page.getByRole("table", { name: /^Điểm danh buổi/ })).toBeVisible();
+  await context.setOffline(true);
+  await page.locator("[data-part=att-save-bar]").getByRole("button", { name: "Lưu điểm danh" }).click();
+  await expect(offline(page)).toHaveText("Chưa có mạng · 1 thay đổi chờ lưu");
+  expect(await geometry(page)).toEqual({ left: (await sidebar.boundingBox())!.width, readable: true });
+  await page.getByRole("button", { name: "Thu gọn thanh bên", exact: true }).click();
+  await expect(sidebar).toHaveAttribute("data-collapsed", "true");
+  await expect.poll(() => geometry(page)).toEqual({ left: (await sidebar.boundingBox())!.width, readable: true });
+  await size(page, 375);
+  await expect(sidebar).toBeHidden();
+  expect(await geometry(page)).toEqual({ left: 0, readable: true });
+
+  const guest = await browser.newContext({ baseURL: BASE_URL, viewport: { width: 1440, height: 900 } });
+  try {
+    const login = await guest.newPage();
+    await login.goto("/login");
+    await expect(login.getByRole("heading", { name: "Đăng nhập EduPilot", exact: true })).toBeVisible();
+    await expect(login.locator("[data-part=sidebar]")).toHaveCount(0);
+    await guest.setOffline(true);
+    await expect(offline(login)).toHaveText("Mất kết nối mạng.");
+    expect(await geometry(login)).toEqual({ left: 0, readable: true });
+  } finally {
+    await guest.close();
+  }
 });
 
 test("metrics: thanh dưới không che nút cuối nội dung (375)", async ({ page, context }) => {

@@ -217,7 +217,7 @@ export function AttendanceGrid({
         rowAttrs={(r) => ({ "data-part": "student-row", "data-student-id": r.id })}
         mobileRow={(r) => {
           const expanded = open === r.id;
-          const tone = r.status === "ABSENT" ? s.mStatusAbsent : r.status === "PRESENT" || r.status === null ? "" : s.mStatusOther;
+          const tone = r.status === "PRESENT" || r.status === null ? "" : s.mStatusMarked;
           return (
             <div className={s.mRow} data-part="att-row" data-student-id={r.id}>
               <div className={s.mTop}>

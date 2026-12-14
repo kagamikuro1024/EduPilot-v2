@@ -1,6 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
 import { NOW, attApi, err, gridBody, json, sessionRow, sid, student, students, COURSE } from "./support/att-fixtures";
 import { asDemo } from "./support/session";
+import { rgbOf } from "./support/colors";
 import { measureFrame } from "./support/frame";
 
 // US-AS-04…07, 11: điểm danh bằng mã trên /attendance (DESIGN §14.8 «Self check-in on this route»). Gateway giả theo hợp đồng thật.
@@ -52,12 +53,17 @@ for (const width of [1440, 375]) {
     desktopOnly(info);
     await page.setViewportSize({ width, height: 900 });
     const closed = win({ closed_at: new Date(NOW - 1000).toISOString() });
+    const roster = students(60);
+    roster[0] = mark(1, "LATE");
+    roster[1] = mark(2, "ABSENT");
+    roster[2] = mark(3, "EXCUSED");
+    const grid = gridBody(2, roster);
     const cases = [
-      { options: { selfCheckin: false }, primary: "Lưu điểm danh", save: "primary" },
-      { options: {}, primary: "Mở điểm danh", save: "secondary" },
-      { options: { windows: [win()] }, primary: null, save: "secondary" },
-      { options: { windows: [closed] }, primary: "Lưu điểm danh", save: "primary" },
-      { options: { grid: gridBody(2, students(), new Date(NOW).toISOString()) }, primary: "Mở điểm danh", save: "secondary", done: true },
+      { options: { selfCheckin: false, grid }, primary: "Lưu điểm danh", save: "primary", counts: "58 có mặt · 2 vắng" },
+      { options: { grid }, primary: "Mở điểm danh", save: "secondary", counts: "58 có mặt · 2 vắng" },
+      { options: { windows: [win()], grid }, primary: null, save: "secondary", counts: "1 có mặt · 2 vắng · 57 chưa" },
+      { options: { windows: [closed], grid }, primary: "Lưu điểm danh", save: "primary", counts: "1 có mặt · 2 vắng · 57 chưa" },
+      { options: { grid: gridBody(2, roster, new Date(NOW).toISOString()) }, primary: "Mở điểm danh", save: "secondary", counts: "58 có mặt · 2 vắng", done: true },
     ];
     for (const c of cases) {
       await setup(page, context, c.options);
@@ -75,12 +81,34 @@ for (const width of [1440, 375]) {
       const save = dock.getByRole("button", { name: c.done ? /^Đã lưu/ : /^Lưu điểm danh/ });
       await expect(save).toHaveAttribute("data-variant", c.save);
       if (c.done) await expect(save).toBeDisabled();
-      if (width === 375) await expect(save).toHaveAccessibleName(/ · \d+ có mặt · \d+ vắng$/);
+      if (width === 375) await expect(save).toHaveAccessibleName(`${c.done ? "Đã lưu" : "Lưu điểm danh"} · ${c.counts}`);
       await expect(page.locator("[data-part=att-save-state]")).toHaveCount(1);
       expect((await measureFrame(page, { wide: width === 1440 })).devs.filter((d) => d.code === "H6")).toEqual([]);
     }
   });
 }
+
+test("S05-5: màu ô chọn và tên trạng thái khớp; ô Buổi cách lưới 12 px ở 1440 và 375", async ({ page, context }, info) => {
+  desktopOnly(info);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await setup(page, context, { grid: gridBody(2, [mark(1, "PRESENT"), mark(2, "LATE"), mark(3, "ABSENT"), mark(4, "EXCUSED")]) });
+  const red = await rgbOf(page, "var(--ep-red)");
+  const ink = await rgbOf(page, "var(--ep-ink)");
+  const palette = await page.locator("[data-part=attendance-grid] input:checked:visible")
+    .evaluateAll((inputs) => inputs.map((input) => getComputedStyle(input).backgroundColor));
+  expect(await Promise.all(palette.map((css) => rgbOf(page, css)))).toEqual([ink, red, red, red]);
+  for (const width of [1440, 375]) {
+    await page.setViewportSize({ width, height: 900 });
+    const picker = (await page.getByRole("combobox", { name: "Buổi", exact: true }).boundingBox())!;
+    const grid = (await page.locator("[data-part=attendance-grid]").boundingBox())!;
+    expect(grid.y - picker.y - picker.height, `${width}px`).toBeCloseTo(12, 0);
+  }
+  const statuses = page.locator("[data-part=att-status]:visible");
+  for (const i of [1, 2, 3]) {
+    const css = await statuses.nth(i).evaluate((el) => getComputedStyle(el).color);
+    expect(await rgbOf(page, css)).toBe(red);
+  }
+});
 
 test("S05-4 @375: mất mạng không giấu lối mở vòng đầu; mở lúc đang gửi và Back không mất ô", async ({ page, context }, info) => {
   desktopOnly(info);
@@ -228,6 +256,56 @@ test("attendance checkin: Lưu điểm danh bị 422 CHECKIN_UNRESOLVED → cả
   const records = (JSON.parse(body) as { records: Array<{ student_id: string }> }).records;
   expect(records.map((x) => x.student_id)).toEqual([sid(1)]); // 29 ô trống không gửi
   await expect(row(page, 1).getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true })).toBeChecked();
+});
+
+test("S05: 422 khi đã rời buổi vẫn báo Chưa lưu; sửa tay ô còn thiếu rồi chốt đủ", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const release = Promise.withResolvers<void>();
+  const attempted = Promise.withResolvers<void>();
+  const submitted: Array<{ complete: boolean; records: Array<{ student_id: string; status: string }> }> = [];
+  await setup(page, context, {
+    windows: [win({ closed_at: new Date(NOW - 1000).toISOString() })],
+    grid: gridBody(2, [mark(1, "PRESENT"), student(2)]),
+    put: async (r) => {
+      const body = r.request().postDataJSON();
+      submitted.push(body);
+      if (submitted.length === 1) {
+        attempted.resolve();
+        await release.promise;
+        return r.fulfill(json({ code: "CHECKIN_UNRESOLVED", message: "Còn ô chưa điểm danh", details: { count: 1 } }, 422));
+      }
+      return r.fulfill(json({ done_at: new Date(NOW).toISOString(), records: body.records.map((record: object) => ({ ...record, version: 2 })) }));
+    },
+  });
+  await page.route(`${BASE}/sessions/${sessionRow(1).id}/attendance`, (r) => r.fulfill(json(gridBody(1))));
+  await page.route(`${BASE}/sessions/${sessionRow(1).id}/checkin-windows`, (r) => r.fulfill(json({ items: [] })));
+  const save = page.locator("[data-part=att-save-bar]");
+  const picker = page.getByRole("combobox", { name: "Buổi", exact: true });
+  await row(page, 1).getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true }).check();
+  await save.getByRole("button", { name: "Lưu điểm danh" }).click();
+  try {
+    await attempted.promise;
+    await picker.selectOption(sessionRow(1).id);
+    await expect(page.getByRole("table", { name: /^Điểm danh buổi 1/ })).toBeVisible();
+  } finally {
+    release.resolve();
+  }
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage)
+    .some((k) => k.includes(":attendance:") && localStorage.getItem(k)?.includes('"unresolved":1')))).toBe(true);
+  await picker.selectOption(SESSION);
+  await expect(save.getByRole("status")).toHaveText("Chưa lưu");
+  await expect(page.getByText("Còn 1 sinh viên chưa điểm danh", { exact: true })).toBeVisible();
+  await expect(row(page, 1).getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true })).toBeChecked();
+  await expect(picker).toHaveValue(SESSION);
+  await row(page, 2).getByRole("radio", { name: "Có mặt — Sinh Viên 02", exact: true }).check();
+  await save.getByRole("button", { name: "Lưu điểm danh" }).click();
+  await expect(save.getByRole("status")).toHaveText(/^Đã lưu \d{2}:\d{2}$/);
+  const completions = submitted.filter((r) => r.complete);
+  expect(completions).toHaveLength(2);
+  expect(completions[1].records).toEqual([
+    expect.objectContaining({ student_id: sid(1), status: "LATE" }),
+    expect.objectContaining({ student_id: sid(2), status: "PRESENT" }),
+  ]);
 });
 
 // D-AS-05: ở 375 cảnh báo «Còn N sinh viên chưa điểm danh» không bị nút ép xuống từng chữ: chữ tối đa 2 dòng, nút nằm DƯỚI chữ và dàn hết bề rộng khối.

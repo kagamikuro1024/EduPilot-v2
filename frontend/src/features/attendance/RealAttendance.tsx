@@ -9,11 +9,11 @@ import { ActionList, ActionRow, Button, ButtonLink, ConfirmIrreversible, Drawer,
 import { ApiError } from "@/shared/data";
 import { useSchemeStatus, useSchemes } from "../gradebook/gradeApi";
 import { formatDay, formatFull, formatTime } from "@/shared/lib/datetime";
-import { sessionsKey, useSessions, type SessionRow } from "../calendar/sessionsApi";
+import { useSessions, type SessionRow } from "../calendar/sessionsApi";
 import { gridKey, labelOf, useGrid, type Grid } from "./attendanceApi";
 import { CheckinWindowLine } from "./CheckinWindowLine";
 import { isOpen, useCheckinActions, useCheckins, useCoursePolicy, useWindows, windowsKey, type CheckinRow, type CheckinWindow } from "./checkinApi";
-import { useAttendance } from "./useAttendance";
+import { useAttendance, type AttendanceDrafts } from "./useAttendance";
 import s from "./RealAttendance.module.css";
 
 /** Điểm cộng mỗi lần phát biểu đọc từ công thức lớp (luật BONUS `per_speak`), dấu phẩy thập phân; chưa có công thức thì không có giá trị. */
@@ -52,7 +52,7 @@ function SaveDock({ state, children }: { state?: ReactNode; children: ReactNode 
 }
 
 export function RealAttendance({ courseId, userId, classCode }: { courseId: string; userId: string; classCode: string }) {
-  const router = useRouter();
+  const [drafts] = useState<AttendanceDrafts>(() => new Map());
   const list = useSessions(courseId);
   const picked = useSearchParams().get("session");
   // gần nhất trước
@@ -73,7 +73,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
   const picker = current && (
     <label className={s.picker}>
       <span className="ep-label">Buổi</span>
-      <Select data-part="att-session-select" value={current.id} onChange={(e) => router.replace(`/attendance?session=${e.target.value}`)}>
+      <Select data-part="att-session-select" value={current.id} onChange={(e) => window.history.replaceState(null, "", `/attendance?session=${e.target.value}`)}>
         {sessions.map((x) => (
           <option key={x.id} value={x.id}>
             {`Buổi ${x.session_no} · ${formatDay(x.starts_at)} · ${x.attendance?.done_at ? "Đã điểm danh" : "Chưa điểm danh"}`}
@@ -113,6 +113,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
             userId={userId}
             classCode={classCode}
             grid={grid.data}
+            drafts={drafts}
             picker={picker}
             selfCheckin={selfCheckin}
             rotate={policy.data?.rotate_seconds ?? 10}
@@ -126,11 +127,11 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
 }
 
 /** Một buổi đã tải. `key` là mã buổi nên đổi buổi dựng lại hàng đợi riêng; phần đang chờ của buổi cũ vẫn được gửi (xem `useAttendance`). */
-function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: Grid; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
+function Sheet({ courseId, userId, classCode, grid, drafts, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: Grid; drafts: AttendanceDrafts; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
   const qc = useQueryClient();
   const router = useRouter();
   const hasWindow = selfCheckin && windows.length > 0;
-  const a = useAttendance({ course: courseId, userId, grid, blank: hasWindow });
+  const a = useAttendance({ course: courseId, userId, grid, drafts, blank: hasWindow });
   const undo = useUndoLine();
   const st = grid.session;
   const scheme = useSchemeStatus(courseId).data;
@@ -158,9 +159,8 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
     const ev = a.speak(id);
     undo.push(`Đã ghi phát biểu · ${row.name}`, () => void a.undoSpeak(id, ev));
   }
-  async function complete() {
-    await a.complete();
-    void qc.invalidateQueries({ queryKey: sessionsKey(courseId) });
+  function complete() {
+    a.complete();
     undo.clear();
   }
 
@@ -288,24 +288,28 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   const saved = !a.changedSinceDone && a.doneAt != null && q.pending === 0;
   const savedAt = saved ? a.doneAt : q.savedAt;
   const state =
-    a.conflicts.length > 0 || a.fatal ? <StatusText tone="amber">Chưa lưu</StatusText>
-    : q.status === "offline" || a.completion === "offline" ? <StatusText tone="amber">Chờ mạng · {q.pending} thay đổi</StatusText>
-    : a.completion === "failed" || q.retryInMs != null ? <StatusText tone="amber">Chưa lưu</StatusText>
-    : q.status === "pending" || a.completion === "saving" ? <StatusText tone="neutral">Đang lưu…</StatusText>
+    a.unresolved !== null || q.status === "stopped" ? <StatusText tone="amber">Chưa lưu</StatusText>
+    : q.status === "offline" ? <StatusText tone="amber">Chờ mạng · {q.pending} thay đổi</StatusText>
+    : q.retryInMs != null ? <StatusText tone="amber">Chưa lưu</StatusText>
+    : q.status === "pending" ? <StatusText tone="neutral">Đang lưu…</StatusText>
     : savedAt ? <StatusText tone="green">Đã lưu {formatTime(new Date(savedAt))}</StatusText>
     : <StatusText tone="neutral">Chưa có thay đổi</StatusText>;
 
-  const present = rows.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
-  const absent = rows.length - present;
+  let present = 0, late = 0, absent = 0, unchecked = 0;
+  for (const { status } of rows) {
+    if (status === "PRESENT") present++;
+    else if (status === "LATE") late++;
+    else if (status === null) unchecked++;
+    else absent++; // ABSENT hoặc EXCUSED
+  }
   const firstWindow = selfCheckin && !hasWindow;
-  const locked = saved || a.conflicts.length > 0 || a.completion === "saving";
+  const locked = saved || q.status === "stopped" || (a.completing && q.retryInMs == null);
   const moreActions: HeaderAction[] = [];
   if (hasWindow && !open && windows.length < 3) moreActions.push({ label: `Mở vòng ${(latest?.round ?? 0) + 1}`, onClick: () => void openWindow() });
   if (hasWindow) {
     moreActions.push({ label: "Nhập số đầu người", onClick: () => setEditingHeadcount(true) });
     moreActions.push({ label: "Gọi ngẫu nhiên 5 người", onClick: openSpot });
   }
-  const unchecked = rows.filter((r) => r.status === null).length;
   const absentCount = a.unresolved ?? unchecked;
 
   return (
@@ -344,7 +348,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
             latest={latest}
             checkedIn={perStudent.size}
             active={rows.length}
-            summary={{ present: rows.filter((r) => r.status === "PRESENT").length, late: rows.filter((r) => r.status === "LATE").length, unchecked }}
+            summary={{ present, late, unchecked }}
             closeQueued={closeQueued}
             closing={acts.close.pending}
             displayHref={displayHref}
@@ -384,8 +388,8 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
       </Panel>
       <SaveDock state={state}>
         {firstWindow && <Button className={s.openWindow} variant="primary" loading={acts.open.isPending} onClick={() => void openWindow()}>Mở điểm danh</Button>}
-        <Button variant={firstWindow || open ? "secondary" : "primary"} disabled={locked} onClick={() => void complete()}>
-          <span>{saved ? "Đã lưu" : "Lưu điểm danh"}<span className={s.saveCounts}> · {present} có mặt · {absent} vắng</span></span>
+        <Button variant={firstWindow || open ? "secondary" : "primary"} disabled={locked} onClick={complete}>
+          <span>{saved ? "Đã lưu" : "Lưu điểm danh"}<span className={s.saveCounts}> · {present + late} có mặt · {absent} vắng{unchecked > 0 && ` · ${unchecked} chưa`}</span></span>
         </Button>
       </SaveDock>
       <ConfirmIrreversible

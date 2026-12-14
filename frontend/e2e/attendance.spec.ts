@@ -400,6 +400,99 @@ test("S05: lô tự lưu đang gửi, bấm Lưu hai lần vẫn hoàn tất m�
   expect(Date.now() - start).toBeLessThan(60_000);
 });
 
+test("S05: đổi buổi rồi quay lại A trước khi tự lưu xong vẫn chỉ chốt A một lần", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const hold = Promise.withResolvers<void>();
+  const api = await open(page, context, { h: { "PUT attendance": async (r, send) => {
+    if (!JSON.parse(r.request().postData()!).complete) await hold.promise;
+    await send(r);
+  } } });
+  const picker = page.locator("[data-part=att-session-select]");
+  try {
+    await radio(page, 3, "Vắng").check();
+    await expect.poll(() => api.puts().length).toBe(1);
+    await dock(page).getByRole("button", { name: "Lưu điểm danh" }).click();
+    await picker.selectOption(sessionRow(1).id);
+    await expect(page.getByRole("table", { name: /^Điểm danh buổi 1/ })).toBeVisible();
+    await picker.selectOption(sessionRow(2).id);
+    await expect(radio(page, 3, "Vắng")).toBeChecked();
+    expect(api.puts()).toHaveLength(1);
+    await expect(dock(page).getByRole("button", { name: "Lưu điểm danh" })).toBeDisabled();
+  } finally {
+    hold.resolve();
+  }
+  await expectSaved(page);
+  expect(api.puts()).toHaveLength(2);
+  expect(api.puts().map((r) => r.path.split("/").at(-2))).toEqual([sessionRow(2).id, sessionRow(2).id]);
+  const chot = bodyOf(api.puts()[1]);
+  expect(chot.complete).toBe(true);
+  expect(chot.records).toHaveLength(30);
+  expect(chot.records.find((r) => r.student_id === sid(3))?.status).toBe("ABSENT");
+});
+
+test("S05: sửa thêm ô sau khi bấm Lưu, trước khi chốt bay, vẫn nằm trong lượt chốt", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const hold = Promise.withResolvers<void>();
+  const api = await open(page, context, { h: { "PUT attendance": async (r, send) => {
+    if (r.request().postDataJSON().complete === false) await hold.promise;
+    await send(r);
+  } } });
+  try {
+    await radio(page, 3, "Vắng").check();
+    await expect.poll(() => api.puts().length).toBe(1);
+    await dock(page).getByRole("button", { name: "Lưu điểm danh" }).click();
+    await radio(page, 7, "Muộn").check();
+  } finally {
+    hold.resolve();
+  }
+  await expectSaved(page);
+  const cms = api.puts().map(bodyOf).filter((b) => b.complete);
+  expect(cms).toHaveLength(1);
+  expect(cms[0].records.filter((r) => r.status !== "PRESENT").map(({ student_id, status }) => [student_id, status])).toEqual([[sid(3), "ABSENT"], [sid(7), "LATE"]]);
+});
+
+test("S05: offline rỗng vẫn giữ chốt khi sang buổi khác; có mạng chỉ chốt buổi A", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const api = await open(page, context);
+  await context.setOffline(true);
+  await dock(page).getByRole("button", { name: "Lưu điểm danh" }).click();
+  await expect(dock(page).getByRole("status")).toHaveText("Chờ mạng · 1 thay đổi");
+  await page.locator("[data-part=att-session-select]").selectOption(sessionRow(1).id);
+  await expect(page).toHaveURL(new RegExp(sessionRow(1).id));
+  await expect(page.getByText(/1 thay đổi chờ lưu/)).toBeVisible();
+  expect(api.puts()).toHaveLength(0);
+  await context.setOffline(false);
+  await expect(page.getByRole("table", { name: /^Điểm danh buổi 1/ })).toBeVisible();
+  await expect.poll(() => api.puts().length).toBe(1);
+  expect(api.puts()[0].path).toContain(sessionRow(2).id);
+  expect(bodyOf(api.puts()[0])).toMatchObject({ complete: true });
+  expect(bodyOf(api.puts()[0]).records).toHaveLength(30);
+});
+
+test("S05: chốt offline đếm trong banner và hỏi khi đăng xuất, không gửi dưới tài khoản kế", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const api = await open(page, context);
+  await context.setOffline(true);
+  await dock(page).getByRole("button", { name: "Lưu điểm danh" }).click();
+  await expect(page.getByText(/1 thay đổi chờ lưu/)).toBeVisible();
+  await page.getByRole("button", { name: /Tài khoản|teacher|Người Thử/i }).first().click();
+  await page.getByRole("menuitem", { name: "Đăng xuất" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByText("Còn điểm danh chưa lưu")).toBeVisible();
+  // Cho tải shell đăng nhập trên localhost; trình duyệt và gateway điểm danh vẫn ở chế độ mất mạng.
+  await page.route(/\/login(?:\?|$)/, async (r) => r.fulfill({ response: await r.fetch() }));
+  await dialog.getByRole("button", { name: "Đăng xuất" }).click();
+  await expect(page).toHaveURL(/\/login/);
+  expect(await page.evaluate((k) => localStorage.getItem(k), QKEY())).toBeNull();
+  await asDemo(context, "ta");
+  await context.setOffline(false);
+  await page.goto("/attendance");
+  await expect(page.getByRole("table", { name: /^Điểm danh buổi 2/ })).toBeVisible();
+  await radio(page, 4, "Muộn").check();
+  await expect.poll(() => api.puts().length).toBe(1);
+  expect(bodyOf(api.puts()[0])).toEqual({ complete: false, records: [{ student_id: sid(4), status: "LATE" }] });
+});
+
 test("S05-4: lỗi hoàn tất khi hàng đợi rỗng báo Chưa lưu, bấm lại vẫn gửi đủ hàng", async ({ page, context }, info) => {
   desktopOnly(info);
   let fail = true;
