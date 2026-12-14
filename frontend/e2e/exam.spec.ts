@@ -1031,15 +1031,15 @@ const startExam = async (page: Page) => {
 };
 
 const otherMineCourse = "00000000-0000-7000-8000-00000000c002";
-async function twoMineCourses(page: Page) {
+async function mineCourses(page: Page, ids = [C1, otherMineCourse]) {
   await page.route("**/api/v1/me/courses**", (r) => r.fulfill({ headers: cors, json: {
-    items: [C1, otherMineCourse].map((id) => ({
-      course: { id, class_code: id === C1 ? "761987" : "761988", subject_code: "INT1006", name: "Mật mã", semester: "2026-2027-HK1", status: "ACTIVE" },
+    items: ids.map((id, i) => ({
+      course: { id, class_code: String(761987 + i), subject_code: "INT1006", name: "Mật mã", semester: "2026-2027-HK1", status: "ACTIVE" },
       role_in_course: "STUDENT", enrollment_status: "ACTIVE",
     })),
     next_cursor: null,
   } }));
-  return [C1, otherMineCourse].map((id) => `/api/v1/courses/${id}/exams/${E1}/attempts/mine`);
+  return ids.map((id) => `/api/v1/courses/${id}/exams/${E1}/attempts/mine`);
 }
 
 for (const mode of ["intro", "running", "done"] as const) {
@@ -1054,7 +1054,7 @@ for (const mode of ["intro", "running", "done"] as const) {
       answers: { q1: { option_ids: ["q1-o2"] } },
     });
     await takeSetup(page, f);
-    const [pathA, pathB] = await twoMineCourses(page);
+    const [pathA, pathB] = await mineCourses(page);
     const wrongClass = mode === "done" ? 404 : 403;
     const calls: string[] = [];
     const posts: string[] = [];
@@ -1114,7 +1114,7 @@ for (const mode of ["intro", "running", "done"] as const) {
 
 test("P-11-343: đổi lớp khi GET Thử lại chưa về, bỏ phản hồi lớp cũ", async ({ page }) => {
   await studentSetup(page, []);
-  const [pathA, pathB] = await twoMineCourses(page);
+  const [pathA, pathB] = await mineCourses(page);
   const held = Promise.withResolvers<void>();
   const calls: string[] = [];
   const mine = (title: string) => ({ attempt: null, exam: { ...studentRows()[0], id: E1, title } });
@@ -1150,9 +1150,53 @@ test("P-11-343: đổi lớp khi GET Thử lại chưa về, bỏ phản hồi l
   await expect(page.getByRole("heading", { name: "Kết quả cũ lớp A" })).toHaveCount(0);
 });
 
+for (const status of [403, 404]) {
+  test(`P-11-343: thử lại gặp ${status} thì chỉ dò lớp còn lại`, async ({ page }) => {
+    const first = "00000000-0000-7000-8000-00000000c003";
+    await studentSetup(page, []);
+    const [checked, failed, remaining] = await mineCourses(page, [first, C1, otherMineCourse]);
+    const calls: string[] = [];
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      const path = new URL(r.url()).pathname;
+      if (r.method() === "POST" && path.includes("/attempts")) posts.push(path);
+    });
+    let transient = true;
+    let remainingFails = status === 404;
+    for (const path of [checked, failed, remaining]) {
+      await page.route(`**${path}`, (r) => {
+        calls.push(path);
+        if (path === checked) return r.fulfill({ headers: cors, status: 404, json: { code: "NOT_FOUND" } });
+        if (path === remaining) return remainingFails
+          ? r.fulfill({ headers: cors, status: 503, json: { code: "SERVICE_UNAVAILABLE" } })
+          : r.fulfill({ headers: cors, json: { attempt: null, exam: { ...studentRows()[0], id: E1, title: "Bài ở lớp còn lại" } } });
+        const error = transient ? { status: 503, code: "SERVICE_UNAVAILABLE" } : { status, code: status === 403 ? "FORBIDDEN" : "NOT_FOUND" };
+        return r.fulfill({ headers: cors, status: error.status, json: { code: error.code } });
+      });
+    }
+    await page.goto(`/exams/${E1}/take?course=${first}`);
+    const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+    await expect(retry).toBeVisible();
+    expect(calls).toEqual([checked, failed, failed, failed]);
+    calls.length = 0;
+    transient = false;
+    await retry.click();
+    if (remainingFails) {
+      await expect(retry).toBeVisible();
+      expect(calls).toEqual([failed, remaining, remaining, remaining]);
+      calls.length = 0;
+      remainingFails = false;
+      await retry.click();
+    }
+    await expect(page.getByRole("heading", { name: "Bài ở lớp còn lại" })).toBeVisible();
+    expect(calls).toEqual(status === 404 ? [remaining] : [failed, remaining]);
+    expect(posts).toEqual([]);
+  });
+}
+
 test("P-11-343: 403/404 hết lớp chỉ báo không tìm thấy, không có Thử lại", async ({ page }) => {
   await studentSetup(page, []);
-  const [pathA, pathB] = await twoMineCourses(page);
+  const [pathA, pathB] = await mineCourses(page);
   const calls: string[] = [];
   for (const [path, status] of [[pathA, 403], [pathB, 404]] as const) {
     await page.route(`**${path}`, (r) => {

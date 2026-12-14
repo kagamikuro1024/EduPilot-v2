@@ -46,12 +46,13 @@ export function ExamTake({ id }: { id: string }) {
     (async () => {
       let last: unknown = null;
       let course: string | null = null;
-      for (const c of manual ? [manual] : scope.order) {
+      for (let i = manual ? scope.order.indexOf(manual) : 0; i < scope.order.length; i++) {
         if (signal.aborted) return;
+        const c = scope.order[i];
         course = c;
         try {
           // `writer.is_you` nhận ra người ghi của chính trang vừa tải lại (SRS 4.3.5).
-          const mine = await getMine(clock, c, scope.id, stored ?? undefined, signal, manual ? false : undefined);
+          const mine = await getMine(clock, c, scope.id, stored ?? undefined, signal, c === manual ? false : undefined);
           if (!signal.aborted) setResult({ scope, retry, value: { kind: "ready", course: c, mine, prevWriter: isRunning(mine) && mine.attempt.writer.is_you, startedHere: false } });
           return;
         } catch (e) {
