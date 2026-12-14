@@ -519,6 +519,16 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-347 | Cột «Bắt đầu được khi» ở plan §3 chặn PR-15 theo K7; chờ áp an toàn mới rà mã sẽ phát hiện lỗi tích hợp đăng nhập và trang giới thiệu muộn. | Sau khi PR-04…13 đã merge vào `main`, cho rà phần mã/test độc lập của PR-15 và CI `pull_request` trên nhánh Draft. Giữ Draft: không Ready for review, auto-merge, merge hay áp; không chụp, thay ảnh, cập nhật ảnh mốc hoặc đổi cặp gói đích/lùi. Không tính CI Draft là đạt K7, S15-7, AC13 hay G1–G8 cuối sprint. | Plan §1 K7, §3 cột «Bắt đầu được khi», §5 đợt E; Q-UI-11, SRS §6.13 và U15-01. Giữ điều kiện K7 gốc trước phần ảnh, không đổi nguồn hoặc thời điểm chụp. PM duyệt ảnh trước/sau theo ủy quyền trong `BAN-GIAO-PM.md`, lưu cho chủ dự án xem lại. Kiểm lại trên SHA cuối và giữ mọi cổng merge. | **CHẤP NHẬN** (PM, sau rà với Tech Lead) |
 
+## P-11-348 — G2: tương phản ngay khi mở lớp phủ
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-348 | Khi menu Lớp học ADMIN đang mở, QC thấy tương phản thấp nhất 2,44:1 trên `92b73b0c`. Mẫu Dialog trước đó đo 4,46:1 ở 390 px. Cả hai dưới 4,5:1; quét sau khi chuyển động kết thúc không thay kết quả lúc mở. Drawer thường cũng làm mờ cả mặt chứa chữ khi trượt vào. | Menu/popover, Dialog và Drawer thường: mặt chứa chữ và điều khiển giữ `opacity: 1` ngay từ khung hình đầu. Không làm mờ gián tiếp qua lớp cha. Menu/popover bắt đầu tại `translateY(-4px)`, giữ gốc ở nút mở và thời lượng hiện hành (≤ 160 ms). Dialog giữ dịch dọc 6 px; Drawer thường giữ trượt ngang 24 px. Giữ gốc và thời lượng hiện hành của Dialog/Drawer (≤ 200 ms). Sheet dưới 720 px vẫn không có animation. Giữ `reduce`, cách đặt vị trí, tự lật menu, lớp nền, focus, bàn phím và token. | Đồng bộ [US-UX91-04 AC6](../../specs/FEAT-uiux-91/US.md#us-ux91-04-mọi-người-dùng-muốn-thao-tác-trong-ứng-dụng-có-phản-hồi-ngắn-gọn-không-làm-chậm-việc-lặp-lại) và [TC-UX04-11](../9.1/qc/tc-wave-1.md); giữ AC3/8/9. Drawer không có AC bắt buộc làm mờ: giữ [FEAT-ui-foundation US-PU-02 AC7](../../specs/FEAT-ui-foundation/US.md) và FR-14 về kích thước, bẫy/trả focus, Esc và khóa nền. Giữ mọi assertion trong mã và ngưỡng. QC đo G2 ở 1440/390 ngay khi mở và sau khi ổn định, đối chứng `reduce` riêng, rà tay các mục `incomplete`. Không gộp lỗi Back hay mở K7. | **CHẤP NHẬN** (PM và Tech Lead), gồm Drawer thường. |
+
+**Gói R3 — chỉ vá bản đích.** Bản lùi khẩn cấp giữ `13163965` với P-11-344/345; không đưa P-11-348 vào bản lùi. Nếu phải lùi, ghi rủi ro tương phản khi mở Menu/popover, Dialog và Drawer; không ghi G2 đạt cho bản lùi. Kiểm lại G2 khi khôi phục bản đích.
+
+Khóa lại tuple R3 với đúng SHA đích sau P-11-348 và bản lùi `13163965`. Chạy lại 18/18 trên **mỗi** gói FE, ma trận 30 ô và bridge trên đúng cặp R3; không chuyển kết quả R2 sang. K7 giữ nguyên điều kiện và chỉ xét bằng chứng đúng cặp mới. Chưa cấp lượt áp, chụp hay mở K7.
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
