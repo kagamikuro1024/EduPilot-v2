@@ -102,6 +102,7 @@ select m.role, m.content, m.created_at,
   (coalesce(m.intent, reply.intent, '') in ('PERSONAL_GRADE', 'PERSONAL_ATTENDANCE', 'PERSONAL_PARTICIPATION', 'WHAT_IF_GRADE', 'PERSONAL_EXAM_SCORE', 'PERSONAL_ASSIGNMENT'))::bool as personal,
   (coalesce(m.intent, reply.intent, '') = 'OTHER_PERSON')::bool as other_person,
   (coalesce(m.intent = 'CRISIS', false) or coalesce(reply.intent = 'CRISIS', false))::bool as crisis,
+  (m.role = 'ASSISTANT' and m.intent is null and original.id is null)::bool as unlinked_assistant,
   coalesce(original.content, '')::text as unlabeled_source
 from chat_messages m
 left join lateral (
