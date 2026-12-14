@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 set +x
 set -Eeuo pipefail
-[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r3-lan ]] || exit 1
+[[ ${GITHUB_ACTIONS:-} == true && ${GITHUB_REPOSITORY:-} == kagamikuro1024/EduPilot-v2 && ${GITHUB_REF:-} == refs/tags/qc-fixture-ghep-11.5-pair-smoke-r3-lan \
+  && ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_RUN_ATTEMPT:-} == 1 ]] || exit 1
 # A separate lock commit supplies the approved R3 tuple before the tag can run.
 [[ ${FE_SHA:?} == 1316396521834e3ac8e1ec3de437eae7318d0557 && ${FE_TARGET_SHA:?} =~ ^[0-9a-f]{40}$ && $FE_TARGET_SHA != "$FE_SHA" && $FE_TARGET_SHA != 92b73b0c8f7cee6c173806ac93cc6ed0194e9156 ]]
 [[ ${QC_FE_PAIR_SHA256:?} =~ ^sha256:[0-9a-f]{64}$ && $QC_FE_PAIR_SHA256 != sha256:622430f838ee2599e718b285ff1d341ffb02e5907d6171c4784bcac7b5e4d3bc ]]

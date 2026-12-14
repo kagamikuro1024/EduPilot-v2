@@ -15,7 +15,11 @@ env:
 
 jobs:
   pair-smoke:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-r3-lan'
+    if: >-
+      github.repository == 'kagamikuro1024/EduPilot-v2' && toJSON(github.event.repository.private) == 'false'
+      && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-r3-lan' && github.event_name == 'push'
+      && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false'
+      && toJSON(github.event.forced) == 'false' && github.sha == github.event.after && github.run_attempt == '1'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -27,7 +31,11 @@ jobs:
         shell: bash
         run: |
           test "$(git -C overlay rev-parse HEAD)" = "$GITHUB_SHA"
-          test -f overlay/.github/r3-fe-app-ro-accept-pins.json || { echo 'R3_APP_PAIR_PINS_MISSING'; exit 1; }
+          pins=.github/r3-fe-app-ro-accept-pins.json
+          [[ -f overlay/$pins && ! -L overlay/$pins ]] || { echo 'R3_APP_PAIR_PINS_MISSING_OR_NOT_REGULAR'; exit 1; }
+          [[ $(git -C overlay ls-tree --format='%(objectmode) %(objecttype) %(objectname)' "$GITHUB_SHA" -- "$pins") \
+            == "100644 blob $(git -C overlay hash-object --no-filters -- "$pins")" ]] \
+            || { echo 'R3_APP_PAIR_PINS_NOT_MATCHED'; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: fe-producer
