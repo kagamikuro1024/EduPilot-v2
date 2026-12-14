@@ -212,7 +212,7 @@ for (const readerPath of ["/attendance", "/"] as const) {
     const readApi = await attApi(reader);
     const original = legacyKey(2);
     const expired = `ep:draft:${uid}:attendance:v2:${COURSE}:${sessionRow(3).id}`;
-    await reader.goto(readerPath);
+    await reader.goto("/");
     await reader.evaluate(({ original, expired, id }) => {
       const savedAt = Date.now();
       const item = { kind: "mark", status: "LATE" };
@@ -224,6 +224,10 @@ for (const readerPath of ["/attendance", "/"] as const) {
     await page.goto("/attendance");
     const legacy = page.getByText("Nháp cũ cần đối soát", { exact: true });
     await expect(legacy).toBeVisible();
+    if (readerPath === "/attendance") {
+      await reader.goto(readerPath);
+      await expect(reader.locator('[data-att-writer="read-only"]')).toBeVisible();
+    }
     const dirty = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}").dirty, v2);
     expect(dirty).toEqual({});
     await reader.evaluate((key) => localStorage.removeItem(key), original);
