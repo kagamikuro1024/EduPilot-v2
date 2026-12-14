@@ -390,6 +390,13 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-325 | Hôm nay Staff/Admin có hai cách ghi tiêu đề 0 việc. Đặc tả nền của Hôm nay SV còn yêu cầu nút mở màn nhập mã, khác ô nhập tại chỗ đang dùng. | Sau GET thành công, 0 việc: «Không có việc cần xử lý hôm nay» không dấu chấm, không khung việc rỗng. Giữ «Sắp tới» và «Lớp cần chú ý» nếu GV/TA có dữ liệu; ADMIN chỉ tiêu đề. Giữ ca lỗi → «Thử lại» đúng một GET. SV giữ ô nhập tại chỗ, C-1, xác minh email trước khi cần, một nút chính tối đa, preview/URL; không thêm lối nhập thứ hai. | S09-11/12/14, §7.5, US-UIR-09 AC2, FEAT-course-foundation, FEAT-ui-panels và phiếu. Không đổi API, quyền, test trong lô docs. | **CHẤP NHẬN** |
 
+## PR-10b/10c — Neo ca QC Tài liệu và Hộp thư
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-327 | TC-UX18 trong `qc-uiux91-w5b-real.spec.ts` và `qc-uiux91-w5e-real.spec.ts` còn dùng công tắc hoặc hàng theo vị trí. | Định vị theo ID, thao tác «⋯» đúng tài liệu. Lỗi ghi phải hoàn nguyên; bấm «Thử lại» và kiểm kết quả. Sau 5 lần đổi thành công, trạng thái đảo vẫn đúng sau tải lại; khôi phục ban đầu. Giữ lớp gốc, lớp nhận và SV. | PR-10b, §7.5 và phiếu. QC (`t1h`) sửa ca; dev không sửa `qc-*`. Không cấp quyền chạy web thật. | **CHẤP NHẬN** |
+| P-11-328 | TC-UX05 trong `qc-uiux91-w2-real.spec.ts` còn ghim câu/nút cũ; ca 375 đo nút sắp bỏ. | Sau GET 200 rỗng, kiểm tiêu đề «Chưa có câu hỏi cần xử lý», không câu/nút cũ. Ở 375 px, giữ không tràn và đo vùng bấm của bộ lọc «Tất cả» ≥ 44 px. Giữ ca lỗi/«Thử lại» và phân biệt với lúc đang tải. | PR-10c, §7.5 và phiếu. QC (`t1h`) sửa ca; dev không sửa `qc-*`. Không cấp quyền chạy web thật. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
