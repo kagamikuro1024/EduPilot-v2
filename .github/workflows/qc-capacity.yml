@@ -1,0 +1,76 @@
+name: QC 11.5 – runner capacity only
+
+on:
+  push:
+    tags: [qc-capacity-11.5-r1]
+
+permissions: {}
+
+jobs:
+  capacity:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Read runner capacity without checkout or image operations
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          stop() { echo "NO-GO: $1"; exit 1; }
+          [[ $GITHUB_REF == refs/tags/qc-capacity-11.5-r1 ]] || stop tag
+          [[ $RUNNER_OS == Linux && $RUNNER_ARCH == X64 ]] || stop platform
+          [[ -z ${DOCKER_HOST:-} && -z ${DOCKER_CONTEXT:-} ]] || stop docker_override
+          [[ $(docker context show 2>/dev/null) == default &&
+             $(docker context inspect default --format '{{.Endpoints.docker.Host}}' 2>/dev/null) == unix:///var/run/docker.sock ]] || stop docker_context
+
+          metric() {
+            [[ $2 =~ ^[A-Za-z0-9._+-]+$ ]] || stop "$1"
+            printf '%s=%s\n' "$1" "$2"
+          }
+          metric image_os "${ImageOS:-}"
+          metric image_version "${ImageVersion:-}"
+          metric arch "$RUNNER_ARCH"
+          metric cpus "$(nproc)"
+          metric mem_available_kib "$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
+          metric docker "$(docker version --format '{{.Server.Version}}' 2>/dev/null)"
+          metric compose "$(docker compose version --short 2>/dev/null)"
+          metric driver "$(docker info --format '{{.Driver}}' 2>/dev/null)"
+          store=$(docker info --format '{{json .DriverStatus}}' 2>/dev/null) || stop docker_store
+          if [[ $store == *io.containerd.snapshotter.v1* ]]; then
+            echo store=containerd
+          else
+            echo store=driver_native_or_unknown
+          fi
+          root=$(docker info --format '{{.DockerRootDir}}' 2>/dev/null) || stop docker_root
+          [[ $root == /* ]] || stop docker_root
+
+          # Các bí danh cùng device chia sẻ dung lượng. Không cộng các dòng.
+          failed=0
+          measure() {
+            local label=$1 dir=$2 device bytes inodes
+            if [[ ! -d $dir ]] || ! device=$(stat -Lc %d -- "$dir" 2>/dev/null) ||
+               ! bytes=$(df -B1 --output=size,avail -- "$dir" 2>/dev/null | tail -n 1) ||
+               ! inodes=$(df --output=itotal,iavail -- "$dir" 2>/dev/null | tail -n 1) ||
+               [[ ! $device =~ ^[0-9]+$ || ! $bytes =~ ^[[:space:]]*[0-9]+[[:space:]]+[0-9]+$ || ! $inodes =~ ^[[:space:]]*[0-9]+[[:space:]]+[0-9]+$ ]]; then
+              echo "NO-GO: missing_or_unreadable_fs=$label"
+              failed=1
+              return
+            fi
+            local total free itotal ifree
+            read -r total free <<< "$bytes"
+            read -r itotal ifree <<< "$inodes"
+            printf 'fs=%s device=%s total_bytes=%s free_bytes=%s total_inodes=%s free_inodes=%s\n' "$label" "$device" "$total" "$free" "$itotal" "$ifree"
+            if (( ifree == 0 )) || { [[ $label != shm ]] && (( free < 10 * 1024**3 )); }; then
+              echo "NO-GO: insufficient_capacity=$label"
+              failed=1
+            fi
+          }
+          measure workspace "$GITHUB_WORKSPACE"
+          measure temp "$RUNNER_TEMP"
+          measure evidence "$RUNNER_TEMP"
+          measure tmp /tmp
+          measure docker "$root"
+          measure containerd /var/lib/containerd
+          measure shm /dev/shm
+          (( failed == 0 )) || exit 1
+          echo 'MEASURED ONLY: peak space and runtime approval still required'
