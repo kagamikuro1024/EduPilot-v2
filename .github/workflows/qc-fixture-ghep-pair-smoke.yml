@@ -2,7 +2,7 @@ name: QC sáu đường trên mỗi FE RO 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-pair-smoke-lan-r1]
+    tags: [qc-fixture-ghep-11.5-pair-smoke-lan-r2]
 
 permissions:
   actions: read
@@ -15,7 +15,7 @@ env:
 
 jobs:
   pair-smoke:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-lan-r1'
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-lan-r2'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
