@@ -115,6 +115,11 @@ for (const width of [1440, 375]) {
     ] as const) {
       for (const value of values) await expect(examples.nth(i).getByText(value, { exact: i !== 2 }).first()).toBeVisible();
     }
+    const editedRow = examples.nth(1).getByText("Giải thích cách khai thác", { exact: true }).locator("..");
+    await expect(editedRow.locator("s")).toHaveText("2,00");
+    await expect(editedRow.getByText("2,50/3", { exact: true })).toBeVisible();
+    const courseTotal = examples.nth(2).getByText("Điểm học phần", { exact: true }).locator("..");
+    await expect(courseTotal.getByText("8,3", { exact: true })).toBeVisible();
   });
 }
 
