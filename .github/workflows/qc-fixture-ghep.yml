@@ -1,0 +1,49 @@
+name: QC fixture ghép 11.5
+
+on:
+  push:
+    tags: [qc-fixture-ghep-11.5-r1c]
+
+permissions:
+  contents: read
+
+jobs:
+  fixture:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      FE_SHA: d60e1f72a9df401f12bcb05c1cdc21bf641336e0
+      GATEWAY_SHA: 28d8b5d5aec708668002d114253e6cb75a09eb4a
+      WORKER_SHA: 5da4f50ac997a00e9b71bfd609305b38ec200186
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          path: overlay
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.FE_SHA }}
+          persist-credentials: false
+          path: fe
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.GATEWAY_SHA }}
+          persist-credentials: false
+          path: gateway
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ env.WORKER_SHA }}
+          persist-credentials: false
+          path: worker
+      - name: Nghiệm thu các bản ghép trên mạng cô lập
+        run: bash overlay/tests/fixture-ghep/run.sh
+      - uses: actions/upload-artifact@v5
+        if: ${{ always() }}
+        with:
+          name: fixture-ghep-ket-qua
+          path: |
+            ${{ runner.temp }}/fixture-ghep-evidence/preflight.txt
+            ${{ runner.temp }}/fixture-ghep-evidence/browser.txt
+            ${{ runner.temp }}/fixture-ghep-evidence/audit.txt
+          if-no-files-found: error
+          retention-days: 7
