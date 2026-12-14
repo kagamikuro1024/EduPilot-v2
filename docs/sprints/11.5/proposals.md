@@ -548,6 +548,18 @@ Giữ tuple R3 với đúng SHA đích sau P-11-348 và bản lùi `13163965`. G
 3. **Giữ biên nhận cho từng cảnh.** Ghi route, vai, trạng thái, SHA/hash/`BUILD_ID`, phiên bản API, cờ và quyền liên quan; kèm kết quả so bố cục, chữ và hành vi với web. Tách rõ phần so trực tiếp được với phần dùng bằng chứng thay thế đã duyệt. Lưu lệnh của PO, ảnh trước/sau, cỡ/DPR và checksum từng tệp. Nếu bất kỳ điều kiện nào trượt, web bị lùi hoặc đổi SHA, dừng dùng ảnh và đối chiếu lại trước khi tiếp tục.
 4. **Không đổi cổng.** Vẫn đủ 6 cảnh và 14 tệp, kiểm `currentSrc` theo bề rộng/DPR, giữ nguyên video. PO duyệt trước/sau trên SHA cuối và lưu hồ sơ để chủ dự án xem lại. Giữ hậu kiểm web, K7, AC13, kiểm tay và CI. Proposal không cấp quyền chụp, áp hay merge.
 
+## P-11-351 — RL5: phân biệt điều hướng Next tự nhiên khi đổi bản FE
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-351 | RL5 gốc giữ document trong lúc đổi upstream, rồi click Lịch và Back trong cùng tab. Fixture `6140591e` còn đòi cùng `performance.timeOrigin` sau click và Back. Next có thể tự tải document mới khi ID điều hướng không khớp. | Chỉ xét trường hợp Next tự chuyển sang điều hướng toàn trang (MPA) **sau cú click thật**, khi có bằng chứng lệch ID điều hướng từ chính phản hồi Next dùng cho click. Giữ các tiêu chí bên dưới. | Chỉ cân nhắc sửa README và assertion RL5 của fixture sau khi duyệt. Không đổi AC sản phẩm, P-11-344, P-11-345, P-11-349 hay cặp R3. | **CHỜ TECH LEAD VÀ PO DUYỆT** — chưa đổi README hay assertion |
+
+1. **Giữ document tới lúc click.** Từ khi đổi upstream đến trước click, tab gốc giữ nguyên URL và document, kể cả trong lúc prefetch. Phải có 0 lượt điều hướng trong khoảng đó. Click liên kết Lịch thật trong chính tab này. Không gọi reload, ép điều hướng, chèn redirect hay dùng tab mới để thay kết quả.
+2. **Chứng minh đúng nhánh Next.** Next 16.3.7 tại `fetch-server-response.js` so `NEXT_NAV_DEPLOYMENT_ID_HEADER ?? flightResponse.b` với ID điều hướng của client. Ghi cặp ID thực tế từ client cũ và phản hồi RSC mà Next dùng cho cú click, kể cả khi dùng lại prefetch. Hai `BUILD_ID` khác nhau trên đĩa, RSC 200 hay đổi `performance.timeOrigin` không đủ. Chỉ chấp nhận MPA khi chứng minh Next chọn nhánh lệch ID. Nếu ID khớp, giữ kiểm cùng document hiện có. Không giải thích được MPA, điều hướng trước click, redirect hoặc màn trắng đều không đạt.
+3. **Kiểm bản đích và tài nguyên thật.** Lịch mở đúng URL, đúng giao diện trong cùng tab. Nếu có document mới, HTML phải đến từ đúng FE đích theo chiều đang kiểm. Đối chiếu SHA upstream và chunk lazy mà trình duyệt thực sự tải với manifest và hash của đúng bản. Giữ cache trình duyệt và toàn bộ kiểm `HIT`/`MISS` hiện có; HTTP 200 riêng lẻ không thay được kiểm này.
+4. **Giữ mọi kiểm sau Back.** Back về đúng người, lớp, buổi và lựa chọn; giữ hàng đợi, khóa nháp, ID ý định và version gốc. Kiểm chủ khóa, tab không có khóa chỉ đọc và GET mới trước khi cho ghi nếu lấy lại khóa. Không ghi nghiệp vụ hay chốt sớm. Khi cho hàng đợi gửi, chứng minh đúng một kết quả bền ở DB, ACK đúng ý định và nháp được dọn đúng lúc. Giữ các đối chứng document mới và chuyển khóa; không lấy ca tab mới để thay ca Back.
+5. **Không đổi kết quả hay cổng áp.** Lượt [49417489777](https://github.com/kagamikuro1024/EduPilot-v2/actions/runs/49417489777) tại `6140591e` giữ nguyên **4 ĐẠT / 1 TRƯỢT / 25 CHƯA CHẠY**; chưa kết luận RL5 trượt do lệch ID. Vẫn cần 30/30 trên đúng cặp R3, đủ hai chiều và ba cấu hình trình duyệt. Không trộn ca tab cũ `5da4f50a`; không cấp lượt chạy, tag hay áp.
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
