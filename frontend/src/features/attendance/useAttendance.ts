@@ -1,19 +1,20 @@
 "use client";
 
 import { useQueryClient, type QueryClient } from "@tanstack/react-query";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { ApiError, apiClient } from "@/shared/data";
 import { authStore } from "@/shared/data/authSession";
 import { SaveQueue, type Dirty, type QueueState, type Sender } from "@/shared/lib/saveQueue";
 import { notifyUnsaved, registerUnsaved } from "@/shared/lib/unsavedWork";
 import { sessionsKey } from "../calendar/sessionsApi";
-import { queueKey, type Conflict, type Grid, type PutResult, type SpeakCreated, type Status } from "./attendanceApi";
+import { queueKey, type Conflict, type Grid, type GridSnapshot, type PutResult, type SpeakCreated, type Status } from "./attendanceApi";
 import { newUuid } from "../../shared/lib/compat";
 
 const COMPLETE = "complete";
 type Mark = { kind: "mark"; status: Status; version?: number | null };
 type Item = Mark | { kind: "speak"; student_id: string } | { kind: "complete"; unresolved?: number };
 type Base = Record<string, { status: Status | null; version: number | null }>;
+type SpeakCount = { count: number; pending: number; settledAt: number };
 type DraftState = {
   base: Base;
   doneAt: string | null;
@@ -21,8 +22,11 @@ type DraftState = {
   conflicts: Conflict[];
   fatal: string | null;
   views: number;
-  grid: Grid;
+  grid: GridSnapshot;
   fallback: Status | null;
+  speakCounts: Map<string, SpeakCount>;
+  speakWrites: Map<string, Promise<SpeakCreated>>;
+  localSpeaks: Set<string>;
   dispose: (() => void) | null;
 };
 type Draft = {
@@ -39,11 +43,11 @@ function registryFor(client: QueryClient) {
   return registry;
 }
 
-function baseFrom(grid: Grid, fallback: Status | null, previous?: Base, pending?: Dirty<Item>): Base {
+function baseFrom(grid: Grid, fallback: Status | null, previous?: Base): Base {
   const base: Base = {};
   for (const { id, record } of grid.students) {
     const old = previous?.[id];
-    if (old && (pending?.[id]?.kind === "mark" || (old.version !== null && old.version >= (record?.version ?? 0)))) {
+    if (old?.version != null && old.version >= (record?.version ?? 0)) {
       base[id] = old;
     } else {
       base[id] = { status: record?.status ?? fallback, version: record?.version ?? null };
@@ -100,7 +104,7 @@ export type Row = { id: string; name: string; code: string; status: Status | nul
  * Trạng thái điểm danh của một buổi (FEAT-crm-360 AC8, AC13): lựa chọn ghi NGAY vào kho ở máy (`SaveQueue`, khoá có người dùng), gửi `PUT` một lần cho cả lô sau 2 s yên lặng
  * và khi có mạng lại; phát biểu gửi ngay (mất mạng thì chờ trong cùng hàng đợi, `client_event_id` khử trùng). Xung đột 409 dừng hàng đợi, giữ chữ, chờ người dùng chọn từng dòng.
  */
-export function useAttendance({ course, userId, grid, blank = false }: { course: string; userId: string; grid: Grid; blank?: boolean }) {
+export function useAttendance({ course, userId, grid, blank = false }: { course: string; userId: string; grid: GridSnapshot; blank?: boolean }) {
   /** Hàng chưa có dòng điểm danh: ô trống khi buổi có cửa sổ điểm danh bằng mã (10.8), nếu không là «Có mặt» như trước. */
   const fallback: Status | null = blank ? null : "PRESENT";
   const session = grid.session.id;
@@ -130,14 +134,26 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       views: 0,
       grid,
       fallback,
+      speakCounts: new Map(),
+      speakWrites: new Map(),
+      localSpeaks: new Set(),
       dispose: null,
     };
     return { queue, read: () => state, write: (change) => change(state) };
   });
   const { queue } = draft;
-  const { base, doneAt, changedSinceDone, conflicts, fatal } = draft.read();
-  const [delta, setDelta] = useState<Record<string, number>>({});
-  const speakIds = useRef(new Map<string, string>());
+  const { base, doneAt, changedSinceDone, conflicts, fatal, speakCounts, speakWrites, localSpeaks } = draft.read();
+  const [speakRevision, bumpSpeakRevision] = useState(0);
+  const adjustSpeaks = useCallback((id: string, amount: number, pending: 1 | -1) => {
+    const { grid, speakCounts } = draft.read();
+    let current = speakCounts.get(id);
+    if (!current || (current.pending === 0 && grid.requestedAt >= current.settledAt)) {
+      if (pending < 0) return; // sự kiện khôi phục từ kho không có lớp đếm lạc quan
+      current = { count: grid.students.find((s) => s.id === id)?.speak_count ?? 0, pending: 0, settledAt: 0 };
+    }
+    speakCounts.set(id, { count: current.count + amount, pending: current.pending + pending, settledAt: performance.now() });
+    bumpSpeakRevision((n) => n + 1);
+  }, [draft]);
 
   const sender: Sender<Item> = async (items) => {
     if (!ownsQueue()) return { ok: false, fatal: true };
@@ -150,13 +166,23 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
     try {
       // Gửi phát biểu trước, để lỗi ở lối này không khiến một PUT hoàn tất đã thành công bị gửi lại.
       for (const { item_id, answer } of items) {
-        if (answer.kind !== "speak") continue;
+        if (answer.kind !== "speak" || queue.pending()[item_id] !== answer) continue;
         const eventId = item_id.slice("speak:".length);
+        if (speakWrites.has(eventId)) continue;
+        const write = apiClient.post<SpeakCreated>(`/courses/${course}/participation`, { student_id: answer.student_id, session_id: session, type: "SPEAK", client_event_id: eventId }, opts).then((r) => r.data);
+        speakWrites.set(eventId, write);
         try {
-          const res = await apiClient.post<SpeakCreated>(`/courses/${course}/participation`, { student_id: answer.student_id, session_id: session, type: "SPEAK", client_event_id: eventId }, opts);
-          speakIds.current.set(eventId, res.data.id);
+          await write;
+          if (localSpeaks.delete(eventId)) adjustSpeaks(answer.student_id, 0, -1);
         } catch (e) {
-          if (e instanceof ApiError && (e.status === 422 || e.status === 404)) continue;
+          speakWrites.delete(eventId);
+          const discarded = !(item_id in queue.pending());
+          if (e instanceof ApiError && (e.status === 422 || e.status === 404)) {
+            if (localSpeaks.delete(eventId)) adjustSpeaks(answer.student_id, discarded ? 0 : -1, -1);
+            queue.discard(item_id);
+            continue;
+          }
+          if (discarded && localSpeaks.delete(eventId)) adjustSpeaks(answer.student_id, 0, -1);
           return { ok: false, fatal: controller.signal.aborted };
         }
       }
@@ -185,11 +211,23 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
           if (list.length) {
             // Chốt có cả ô không sửa. Nếu ô đó xung đột, giữ phiên bản đã gửi để reload vẫn phải hỏi.
             const waiting = queue.pending();
-            for (const { student_id: id, mine } of list) {
-              if (waiting[id]?.kind !== "mark") queue.set(id, { kind: "mark", status: mine.status, version: base[id]?.version ?? null });
+            const latest = draft.read().grid.students;
+            const conflicts: Conflict[] = [];
+            for (const conflict of list) {
+              const { student_id: id, mine } = conflict;
+              const record = latest.find((s) => s.id === id)?.record;
+              const current = record && record.version > conflict.current.version ? record : conflict.current;
+              draft.read().base[id] = { status: current.status, version: current.version };
+              const mark = waiting[id];
+              if (current.status === (mark?.kind === "mark" ? mark.status : mine.status)) {
+                queue.discard(id);
+                continue;
+              }
+              if (mark?.kind !== "mark") queue.set(id, { kind: "mark", status: mine.status, version: records.find((r) => r.student_id === id)?.version ?? null });
+              conflicts.push({ ...conflict, current });
             }
-            draft.write((state) => { state.conflicts = list; });
-            return { ok: false, fatal: true };
+            draft.write((state) => { state.conflicts = conflicts; });
+            return { ok: false, fatal: conflicts.length > 0 };
           }
         }
         throw e;
@@ -239,17 +277,22 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       if (state.grid === grid && state.fallback === fallback) return;
       const pending = queue.pending();
       if (queue.state.status === "stopped") {
+        const hadConflicts = state.conflicts.length > 0;
         const conflicts = new Map(state.conflicts.map((c) => [c.student_id, c]));
-        for (const conflict of restoredConflicts(grid, pending)) {
-          const id = conflict.student_id;
-          if ((conflicts.get(id)?.current.version ?? state.base[id]?.version ?? 0) <= conflict.current.version) {
-            conflicts.set(id, conflict);
+        for (const { id, record } of grid.students) {
+          const mark = pending[id];
+          if (!record || mark?.kind !== "mark" || record.version < (conflicts.get(id)?.current.version ?? state.base[id]?.version ?? 0)) continue;
+          if (record.status === mark.status) {
+            if (conflicts.delete(id)) queue.discard(id);
+          } else if (mark.version !== record.version) {
+            conflicts.set(id, { student_id: id, mine: { status: mark.status }, current: record });
           }
         }
         state.conflicts = [...conflicts.values()];
+        if (hadConflicts && conflicts.size === 0 && !(pending[COMPLETE]?.kind === "complete" && pending[COMPLETE].unresolved !== undefined)) queue.restart();
       }
-      // Lưới tải lại khi đóng vòng/đánh vắng có thể về trước hoặc sau PUT. Giữ bản mới hơn và ô còn chờ.
-      state.base = baseFrom(grid, fallback, state.base, pending);
+      // Phiên bản gốc nằm trong mark, không phải base. Base giữ bản máy chủ mới nhất kể cả khi hàng còn đang gửi.
+      state.base = baseFrom(grid, fallback, state.base);
       state.doneAt = grid.session.attendance_done_at ?? state.doneAt; // máy chủ đặt một lần; GET cũ có thể chưa thấy
       state.grid = grid;
       state.fallback = fallback;
@@ -316,17 +359,21 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
   );
 
   const rows: Row[] = useMemo(
-    () =>
-      grid.students.map((s) => ({
+    () => grid.students.map((s) => {
+      const local = speakCounts.get(s.id);
+      // GET bắt đầu trước khi POST/DELETE xong có thể đã đếm sự kiện, hoặc chưa.
+      const speaks = local && (local.pending > 0 || grid.requestedAt < local.settledAt) ? local.count : s.speak_count;
+      return {
         id: s.id,
         name: s.full_name,
         code: s.student_code ?? "",
         status: statusOf(s.id),
-        speaks: Math.max(0, s.speak_count + (delta[s.id] ?? 0)),
+        speaks,
         conflict: conflicts.find((c) => c.student_id === s.id) ?? null,
-      })),
+      };
+    }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [grid.students, base, delta, conflicts, qstate],
+    [grid, base, speakRevision, conflicts, qstate],
   );
   const missing = rejectedCompletion ? rows.reduce((n, r) => n + Number(r.status === null), 0) : 0;
   const unresolved = missing > 0 ? missing : null;
@@ -342,7 +389,8 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       }
       if (queue.state.status === "stopped") return;
       draft.write((state) => { state.changedSinceDone = true; });
-      queue.set(id, { kind: "mark", status, version: draft.read().base[id]?.version ?? null });
+      const mark = queue.pending()[id];
+      queue.set(id, { kind: "mark", status, version: mark?.kind === "mark" ? mark.version : draft.read().base[id]?.version ?? null });
     },
     [queue, draft, currentStatus],
   );
@@ -357,34 +405,45 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
 
   /** Ghi một lần phát biểu: đếm tăng ngay, gửi ngay (không chờ 2 s). Trả mã sự kiện để hoàn tác. */
   const speak = useCallback(
-    (studentId: string): string => {
+    (studentId: string): string | undefined => {
+      if (queue.state.status === "stopped") return;
       const eventId = newUuid();
+      localSpeaks.add(eventId);
+      adjustSpeaks(studentId, 1, 1);
       queue.set(`speak:${eventId}`, { kind: "speak", student_id: studentId });
-      setDelta((d) => ({ ...d, [studentId]: (d[studentId] ?? 0) + 1 }));
       queue.resume();
       return eventId;
     },
-    [queue],
+    [queue, adjustSpeaks, localSpeaks],
   );
 
-  /** Hoàn tác phát biểu: chưa gửi thì bỏ khỏi hàng đợi, đã gửi thì `DELETE` (gửi lại cùng `client_event_id` trả đúng sự kiện cũ nếu chưa biết mã). */
+  /** Chưa gửi thì bỏ khỏi hàng đợi; đang gửi hoặc đã gửi thì đợi mã sự kiện rồi DELETE. */
   const undoSpeak = useCallback(
     async (studentId: string, eventId: string) => {
-      setDelta((d) => ({ ...d, [studentId]: (d[studentId] ?? 0) - 1 }));
       const key = `speak:${eventId}`;
-      if (key in queue.pending()) {
+      const write = speakWrites.get(eventId);
+      if (!write) {
+        if (!(key in queue.pending())) return;
         queue.discard(key);
+        if (localSpeaks.delete(eventId)) adjustSpeaks(studentId, -1, -1);
         return;
       }
+      adjustSpeaks(studentId, -1, 1);
+      queue.discard(key);
       try {
-        let id = speakIds.current.get(eventId);
-        if (!id) id = (await apiClient.post<SpeakCreated>(`/courses/${course}/participation`, { student_id: studentId, session_id: session, type: "SPEAK", client_event_id: eventId })).data.id;
-        await apiClient.delete(`/courses/${course}/participation/${id}`);
+        const event = await write.catch((error: unknown) => {
+          if (error instanceof ApiError && (error.status === 422 || error.status === 404)) return null;
+          throw error;
+        });
+        if (event && ownsQueue()) await apiClient.delete(`/courses/${course}/participation/${event.id}`);
+        adjustSpeaks(studentId, 0, -1);
       } catch {
-        setDelta((d) => ({ ...d, [studentId]: (d[studentId] ?? 0) + 1 })); // không hoàn tác được: đếm trả lại
+        adjustSpeaks(studentId, 1, -1); // không hoàn tác được: đếm trả lại
+      } finally {
+        speakWrites.delete(eventId);
       }
     },
-    [queue, course, session],
+    [queue, course, ownsQueue, speakWrites, adjustSpeaks, localSpeaks],
   );
 
   /** Chọn một dòng xung đột: giữ của mình (gửi lại với phiên bản mới) hoặc lấy của người kia (bỏ thay đổi của mình ở dòng này). */

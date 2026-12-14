@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Page } from "@playwright/test";
-import { NOW, attApi, err, gridBody, json, sessionRow, sid, student, students, COURSE } from "./support/att-fixtures";
+import { NOW, attApi, conflict, err, gridBody, json, sessionRow, sid, student, students, COURSE } from "./support/att-fixtures";
 import { asDemo } from "./support/session";
 import { rgbOf } from "./support/colors";
 import { measureFrame } from "./support/frame";
@@ -10,7 +10,7 @@ const WID = "00000000-0000-7000-8000-0000000007b1";
 const BASE = `**/api/v1/courses/${COURSE}`;
 const policy = { self_checkin: true, rotate_seconds: 10, late_after_min: 15, require: "WEB", geo_check: false };
 const win = (over: Record<string, unknown> = {}) => ({ id: WID, round: 1, opened_at: new Date(NOW - 60_000).toISOString(), closes_at: new Date(NOW + 600_000).toISOString(), closed_at: null, headcount: null, checked_in: 2, over_headcount: false, ...over });
-const mark = (i: number, status: string) => student(i, { record: { status, note: null, version: 1, marked_by: { full_name: "Hệ thống" }, marked_at: new Date(NOW).toISOString() } });
+const mark = (i: number, status: string, version = 1) => student(i, { record: { status, note: null, version, marked_by: { full_name: "Hệ thống" }, marked_at: new Date(NOW).toISOString() } });
 const crow = (i: number, over: Record<string, unknown> = {}) => ({ id: `00000000-0000-7000-8000-0000000008${String(i).padStart(2, "0")}`, window_id: WID, round: 1, student: { id: sid(i), full_name: `Sinh Viên ${String(i).padStart(2, "0")}`, student_code: `B22DCCN${100 + i}` }, created_at: "2026-10-07T00:03:00.000Z", channel: "WEB", assurance: 3, flags: [], cleared: false, ...over });
 
 type Calls = { absent: number; clear: string[]; opened: number; puts: string[]; patch: string[] };
@@ -394,6 +394,131 @@ test("S05 ghép lưới: GET cũ về sau PUT vẫn nhận hàng mới nhưng kh
   } finally {
     ack.resolve();
     staleGet.resolve();
+  }
+});
+
+for (const outcome of ["PUT v2 về muộn", "409 v2 đã cũ", "sửa tiếp khi PUT v2 đang bay"] as const) {
+  test(`S05 ghép lưới: ${outcome}, không bỏ bản v3 hoặc vượt qua 409`, async ({ page, context }, info) => {
+    desktopOnly(info);
+    const rejected = outcome === "409 v2 đã cũ";
+    const editWhilePending = outcome === "sửa tiếp khi PUT v2 đang bay";
+    const ack = Promise.withResolvers<void>();
+    const initial = [mark(1, "PRESENT"), student(2)];
+    let bulk = false;
+    const sent: unknown[] = [];
+    await setup(page, context, { windows: [win({ closed_at: new Date(NOW).toISOString() })], grid: gridBody(2, initial), put: async (r) => {
+      sent.push(r.request().postDataJSON());
+      if (sent.length > 1) {
+        if (editWhilePending) {
+          const c = conflict(1, "LATE", "ABSENT");
+          return r.fulfill(json({ code: "VERSION_CONFLICT", message: "Xung đột", details: { conflicts: [{ ...c, current: { ...c.current, version: 3 } }] } }, 409));
+        }
+        return r.fulfill(json({ records: [{ student_id: sid(1), status: "LATE", version: 4 }], done_at: null }));
+      }
+      await ack.promise;
+      return rejected
+        ? r.fulfill(json({ code: "VERSION_CONFLICT", message: "Xung đột", details: { conflicts: [conflict(1, "EXCUSED", "LATE")] } }, 409))
+        : r.fulfill(json({ records: [{ student_id: sid(1), status: "EXCUSED", version: 2 }], done_at: null }));
+    } });
+    const status3 = rejected ? "EXCUSED" : "ABSENT";
+    await page.route(`${BASE}/sessions/${SESSION}/attendance`, (r) => r.request().method() === "GET"
+      ? r.fulfill(json(gridBody(2, bulk ? [mark(1, status3, 3), mark(2, "ABSENT")] : initial))) : r.fallback());
+    await page.route(`${BASE}/sessions/${SESSION}/absent-unchecked`, (r) => {
+      bulk = true;
+      return r.fulfill(json({ marked: 1 }));
+    });
+    const one = row(page, 1);
+    const theirs = one.getByRole("button", { name: "Lấy của Thầy Nam", exact: true });
+    try {
+      await one.getByRole("radio", { name: "Vắng phép — Sinh Viên 01", exact: true }).check();
+      await expect.poll(() => sent.length).toBe(1);
+      if (rejected) {
+        ack.resolve();
+        await expect(theirs).toBeVisible();
+      }
+      await page.getByRole("button", { name: "Đánh vắng 1 SV chưa điểm danh", exact: true }).click();
+      await page.getByRole("dialog").getByRole("button", { name: "Đánh vắng", exact: true }).click();
+      await expectMark(page, 1440, 2, "Vắng");
+      await expectMark(page, 1440, 1, "Vắng phép");
+      if (editWhilePending) await one.getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true }).check();
+      ack.resolve();
+      if (editWhilePending) {
+        await expect(theirs).toBeVisible();
+        expect(sent).toEqual([
+          { complete: false, records: [{ student_id: sid(1), status: "EXCUSED", version: 1 }] },
+          { complete: false, records: [{ student_id: sid(1), status: "LATE", version: 2 }] },
+        ]);
+        await theirs.click();
+        await expectMark(page, 1440, 1, "Vắng");
+        return;
+      }
+      await expect(page.locator("[data-part=att-save-state]")).not.toHaveText(/Đang lưu|Chưa lưu/);
+      await expect(theirs).toHaveCount(0);
+      await expectMark(page, 1440, 1, rejected ? "Vắng phép" : "Vắng");
+      expect(sent).toHaveLength(1);
+      await one.getByRole("radio", { name: "Muộn — Sinh Viên 01", exact: true }).check();
+      await expect.poll(() => sent.length).toBe(2);
+      expect(sent).toEqual([
+        { complete: false, records: [{ student_id: sid(1), status: "EXCUSED", version: 1 }] },
+        { complete: false, records: [{ student_id: sid(1), status: "LATE", version: 3 }] },
+      ]);
+    } finally {
+      ack.resolve();
+    }
+  });
+}
+
+test("S05 ghép lưới: một +1 không bị đếm đôi trước và sau phản hồi POST; Hoàn tác xóa đúng sự kiện", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const ack = Promise.withResolvers<void>();
+  const closed = win({ closed_at: new Date(NOW).toISOString() });
+  const initial = [mark(1, "PRESENT"), student(2), student(3)];
+  let finalized = false, bulk = false, speaks = 0, deletes = 0;
+  await setup(page, context, { windows: [win()], rows: [crow(2)], grid: gridBody(2, initial) });
+  await page.route(`${BASE}/sessions/${SESSION}/attendance`, (r) => r.request().method() === "GET"
+    ? r.fulfill(json(gridBody(2, [{ ...initial[0], speak_count: speaks }, finalized ? mark(2, "PRESENT") : initial[1], bulk ? mark(3, "ABSENT") : initial[2]]))) : r.fallback());
+  await page.route(`${BASE}/sessions/${SESSION}/checkin-windows`, (r) => r.fulfill(json({ items: [finalized ? closed : win()] })));
+  await page.route(`${BASE}/checkin-windows/${WID}/close`, (r) => {
+    finalized = true;
+    return r.fulfill(json({ window: closed, written: { present: 1, late: 0 }, unchecked: 1, skipped_existing: 1 }));
+  });
+  await page.route(`${BASE}/sessions/${SESSION}/absent-unchecked`, (r) => {
+    bulk = true;
+    return r.fulfill(json({ marked: 1 }));
+  });
+  await page.route(`${BASE}/participation`, async (r) => {
+    if (r.request().method() !== "POST") return r.fallback();
+    speaks++;
+    await ack.promise;
+    return r.fulfill(json({ id: "speak-1" }, 201));
+  });
+  await page.route(`${BASE}/participation/speak-1`, (r) => {
+    if (r.request().method() !== "DELETE") return r.fallback();
+    speaks--;
+    deletes++;
+    return r.fulfill({ ...json({}), status: 204, body: "" });
+  });
+  const one = row(page, 1);
+  const tally = one.locator("[data-part=speak-count]");
+  try {
+    await one.getByRole("button", { name: /^Ghi phát biểu/ }).click();
+    await expect(tally).toHaveText(/^\+1\b/);
+    await expect.poll(() => speaks).toBe(1);
+    await page.getByRole("button", { name: "Đóng", exact: true }).click();
+    await expectMark(page, 1440, 2, "Có mặt");
+    await expect(tally).toHaveText(/^\+1\b/);
+    ack.resolve();
+    await expect(page.locator("[data-part=att-save-state]")).toHaveText(/^Đã lưu /);
+    await page.getByRole("button", { name: "Đánh vắng 1 SV chưa điểm danh", exact: true }).click();
+    await page.getByRole("dialog").getByRole("button", { name: "Đánh vắng", exact: true }).click();
+    await expectMark(page, 1440, 3, "Vắng");
+    await expect(tally).toHaveText(/^\+1\b/);
+    await page.getByRole("button", { name: "Hoàn tác", exact: true }).click();
+    await expect(tally).toHaveCount(0);
+    await expect.poll(() => deletes).toBe(1);
+    expect(speaks).toBe(0);
+  } finally {
+    ack.resolve();
   }
 });
 

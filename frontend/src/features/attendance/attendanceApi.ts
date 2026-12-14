@@ -17,6 +17,7 @@ export type Grid = {
   session: { id: string; session_no: number; starts_at: string; ends_at: string; room: string | null; topic: string | null; attendance_done_at: string | null };
   students: GridStudent[];
 };
+export type GridSnapshot = Grid & { requestedAt: number };
 export type PutResult = { records: Array<{ student_id: string; status: Status; version: number }>; done_at: string | null };
 export type Conflict = {
   student_id: string;
@@ -35,7 +36,11 @@ export const useGrid = (course: string, session: string | undefined) =>
     staleTime: Infinity,
     gcTime: 0,
     refetchOnWindowFocus: false,
-    queryFn: async ({ signal }) => (await apiClient.get<Grid>(`/courses/${course}/sessions/${session}/attendance`, { signal })).data,
+    queryFn: async ({ signal }): Promise<GridSnapshot> => {
+      const requestedAt = performance.now();
+      const { data } = await apiClient.get<Grid>(`/courses/${course}/sessions/${session}/attendance`, { signal });
+      return { ...data, requestedAt };
+    },
   });
 
 /** Khoá ở máy: có người dùng (máy dùng chung không lẫn của người trước). */

@@ -198,10 +198,11 @@ test("attendance two teachers conflict: 409 → 'Thầy Nam vừa đổi 1 dòng
   let calls = 0;
   const api = await open(page, context, {
     h: {
-      "PUT attendance": (r, dflt) => {
+      "PUT attendance": (r) => {
         calls++;
         if (calls === 1) return r.fulfill(json({ code: "VERSION_CONFLICT", message: "m", trace_id: "b".repeat(32), details: { conflicts: [conflict(3, "ABSENT", "LATE"), conflict(8, "ABSENT", "EXCUSED")] } }, 409));
-        return dflt(r);
+        const { records } = r.request().postDataJSON();
+        return r.fulfill(json({ records: records.map((record: { version?: number }) => ({ ...record, version: (record.version ?? 0) + 1 })), done_at: null }));
       },
     },
   });
@@ -656,8 +657,8 @@ test("S05 review: 409 đến sau khi sửa tiếp ô thì Giữ của tôi gửi
   desktopOnly(info);
   const release = Promise.withResolvers<void>();
   let submitted = 0;
-  const api = await open(page, context, { h: { "PUT attendance": async (r, send) => {
-    if (++submitted > 1) return send(r);
+  const api = await open(page, context, { h: { "PUT attendance": async (r) => {
+    if (++submitted > 1) return r.fulfill(json({ records: [{ student_id: sid(3), status: "EXCUSED", version: 3 }], done_at: null }));
     await release.promise;
     return r.fulfill(json({ code: "VERSION_CONFLICT", message: "m", details: { conflicts: [conflict(3, "ABSENT", "LATE")] } }, 409));
   } } });

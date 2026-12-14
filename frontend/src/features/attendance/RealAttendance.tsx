@@ -10,7 +10,7 @@ import { ApiError } from "@/shared/data";
 import { useSchemeStatus, useSchemes } from "../gradebook/gradeApi";
 import { formatDay, formatFull, formatTime } from "@/shared/lib/datetime";
 import { useSessions, type SessionRow } from "../calendar/sessionsApi";
-import { gridKey, labelOf, useGrid, type Grid } from "./attendanceApi";
+import { gridKey, labelOf, useGrid, type GridSnapshot } from "./attendanceApi";
 import { CheckinWindowLine } from "./CheckinWindowLine";
 import { isOpen, useCheckinActions, useCheckins, useCoursePolicy, useWindows, windowsKey, type CheckinRow, type CheckinWindow } from "./checkinApi";
 import { useAttendance } from "./useAttendance";
@@ -125,7 +125,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
 }
 
 /** Đổi người hoặc buổi dựng lại Sheet; tải lại lưới của cùng buổi giữ nguyên hàng đợi. */
-function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: Grid; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
+function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: GridSnapshot; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
   const qc = useQueryClient();
   const router = useRouter();
   const hasWindow = selfCheckin && windows.length > 0;
@@ -153,8 +153,9 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   function speak(id: string) {
     const row = a.rows.find((r) => r.id === id);
     if (!row) return;
-    dirty.current.add(id);
     const ev = a.speak(id);
+    if (!ev) return;
+    dirty.current.add(id);
     undo.push(`Đã ghi phát biểu · ${row.name}`, () => void a.undoSpeak(id, ev));
   }
   function complete() {
