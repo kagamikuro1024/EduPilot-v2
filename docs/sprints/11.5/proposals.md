@@ -294,6 +294,12 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | --- | --- | --- | --- | --- |
 | P-11-302 | `escalation.spec.ts:465–486` và AC9 cũ yêu cầu chữ «Không có thư lỗi» khi GET rỗng, trái S12-3 (F-87). | Theo S12-3: chỉ ẩn cả khối sau khi GET thành công và danh sách rỗng. GET lỗi phải hiện thông báo lỗi và «Thử lại». Giữ bảng khi ADMIN có dữ liệu, che người nhận, không lộ thân thư hay payload; giảng viên không thấy khối. | PR-12 (#117), SRS giao diện S12-3 và §7.5, SRS Thông báo §7.6 và US-P4-04 AC9. | **CHẤP NHẬN** 14/12/2026 |
 
+## L52 — Thu hồi khi không xác minh được chủ cookie
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-316 (L52-FE) | Khi không xác minh được cookie thuộc phiên A, đăng xuất theo cookie có thể tác động tới B, kể cả B đã đăng nhập trước khi tab A bấm đăng xuất. | Trước khi bỏ phiên A, chụp cặp Bearer A và SID UUID hợp lệ của chính phiên A. Nếu không xác minh được chủ cookie, chỉ gọi `DELETE /api/v1/me/sessions/{sid}` bằng cặp đó, `credentials: omit`, signal riêng; không retry, refresh hay `emitAuthExpired`. Thiếu/sai SID, thiếu Bearer hoặc cặp không khớp: 0 DELETE. Không gọi đường collection hoặc POST logout mù. `204` hoặc `SESSION_REVOKED` xác nhận thu hồi A. Nếu chưa xác nhận (gồm `401` khác, `404`, offline), giữ dấu và báo «Chưa xác nhận đăng xuất trên máy chủ.». Chỉ khi đồng thời không lưu được dấu bền, thêm «Nếu dùng máy chung, hãy xóa dữ liệu trang EduPilot trong trình duyệt.»; offline và không có dấu bền thì không bảo đảm sau tải lại. Chỉ một thông báo sau thao tác, không lặp, không tự mất trước khi đọc; thu hồi thành công thì không hiện. Không ghi đè hoặc chuyển cảnh báo sang B; không dùng thông báo đăng xuất thiết bị khác. | Chỉ fallback frontend; giữ đường thường, P-11-312, Q9 và hợp đồng API. QC kiểm không gửi cookie, B không mất phiên kể cả phản hồi yêu cầu xoá cookie, B đăng nhập trước lúc A logout, SID sai/rỗng, 0 đường collection, các kết quả xác nhận/chưa xác nhận, offline và kho bền bị chặn. | **CHẤP NHẬN** 14/12/2026; chưa duyệt triển khai, chờ QC/TL/CI. |
+
 ## L52 — Phạm vi bản sửa frontend
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |

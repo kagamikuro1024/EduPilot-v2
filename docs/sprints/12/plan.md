@@ -17,7 +17,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 | K3 | Thẩm định SRS: **xong**, 27 ý đã vào tài liệu (`TL-REVIEW.md`) | đợt 1 |
 | K4 | B-1 và B-2 đã lên `main` qua #35 (`104a1116`): `EditThread` kiểm khoá giờ thi và form sửa gửi cả `tags`, `week_no`. | đợt 1 |
 | K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |
-| K6 | PM sửa tài liệu nền theo SRS 10.2 | đợt 1 |
+| K6 | **Xong:** PO đã đối chiếu SRS §10.2; #121 (`8ec8c6f8`) và #122 (`bb411fe4`) đã vào `main` ngày 14/12. | – |
 | K7 | Jev chạy trên máy chủ thật có trần riêng (#43, đã vào `main`); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
 | K9 | **Xong:** D2a #70 (`378ea6df`), #47 (`ffd2b16b`) và Jev #43 (`4ea50e8a`, migration `00032`) đều đã vào `main`. Đây là nền cho 0a, không thay điều kiện bật D2a trên web. | – |

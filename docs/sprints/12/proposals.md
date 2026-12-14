@@ -29,6 +29,12 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 | S14 | Bỏ thoát `body` trước khi trả JSON làm tag thật trùng với chữ. | `\` là ký tự thoát; giữ dạng đã thoát qua POST → GET → PUT, chỉ bỏ khi dựng chữ. Đếm 8.000 ký tự trước thoát; bài cũ không tag vẫn hiện chữ gốc. | SRS §5.7, §6.2, §6.4, §7.3; US-TH-04 AC7 |
 | S16 | AC25 vẫn hứa nút khi tắt; câu hỏi mới vẫn có thể đưa việc vào hàng đang vét. | Chỉ hiện `Thử lại` khi bật và còn đủ điều kiện. Chuyển nguồn `thread.answer` mới về `ep:ingest` trước; vét outbox/hàng/việc đang chạy rồi mới hạ worker. | US-TH-05 AC25; SRS §5.14; plan §4–5 |
 
+## S18 — Tắt trần tổng khi lùi đợt 0
+
+| # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
+| --- | --- | --- | --- |
+| S18 | `MAX=0` tắt cả ba trần dù hai biến phụ còn dương, không truy cập Redis cho trần. Việc đã hoãn vẫn chạy đúng giờ. Chỉ so từng biến phụ ≤ `MAX` khi `MAX>0`; sai định dạng hoặc âm luôn báo lỗi. Đồng bộ SRS đợt 0 §3.3, §4 và §5. | QC 2 thêm ca lùi với cả hai biến phụ còn dương và kiểm giờ chạy lại. Selector giữ `TestSystemCapAlert`, chạy đúng các package có ca; không tính lượt không chạy ca. | **CHẤP NHẬN** 14/12/2026. Chỉ đặc tả; không bật cổng hay đổi máy. |
+
 ## S17 — Điểm gọi cổng phạm vi cho câu AI đầu
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
