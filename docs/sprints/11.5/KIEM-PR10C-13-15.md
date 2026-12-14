@@ -15,6 +15,11 @@ Nguồn: [US-UIR-10](../../specs/FEAT-ui-refresh/US.md), [SRS S10-20…24, §7.5
 
 P-11-261 đã duyệt: ngoài chữ ghim, kiểm riêng vạch `rule` và giữ phép cấm nhãn «Nên làm» màu đỏ. Không đổi hợp đồng L41 trên #65/P-11-222: không phục vụ báo cáo schema < 3; chủ đề không có câu mẫu trả danh sách từ khoá rỗng ở mọi hạng, cả khi không có LLM. Không lấy mock thành bằng chứng L41 trên bản thử. Kiểm phân lớp thật bằng `insights-course.spec.ts`, giữ xuất Markdown (`insights.spec.ts:151`).
 
+**Hộp thư — P-11-338.** Hai ca riêng, không thay kiểm quyền/nháp/lỗi hiện có:
+
+- `escalation.spec.ts:676`: đang mở «Lý do đóng» thì nhận `409` do người khác đã nhận. Vẫn ở đúng phiếu, thấy người nhận khi `CLAIMED`, nhóm xác nhận đóng và không tự hiện lại. Người kia bỏ nhận, GET trả `OPEN` với version mới; «Nhận» dùng được. Đếm 0 POST phát sinh giữa lúc `409` và lần bấm kế; lần bấm gửi đúng một `/claim` cho phiếu đó với version mới và mở ô soạn sau thành công.
+- Đổi lớp bằng bộ chọn khi đang ở Hộp thư lớp A với `?ticket=a`. Lớp B không có phiếu `a`: URL bỏ `ticket=a`, không còn chi tiết A và không phát GET chi tiết `a` dưới B. Trên cỡ hẹp vẫn về được danh sách B; giữ ca «Tất cả lớp của tôi» ở `escalation.spec.ts:259`.
+
 ## PR-13 — Chat riêng
 
 **K5 đã khép về phụ thuộc; PO mở PR-13.** Nền đối chiếu `cd9312e3` đã chứa #47, D2a #70 (`378ea6df`), mã A3 #85, 7b-1 #81, #95, #97 và #101. Canary A3 vẫn dừng. 7b-2 trượt kiểm tiêu đề; tách nợ ingest hai tiêu đề, không nạp hay đổi chỉ mục, OCR hoặc nguồn. Không dùng kết quả này để kết luận trích dẫn đúng.
