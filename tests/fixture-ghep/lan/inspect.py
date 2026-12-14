@@ -100,6 +100,18 @@ def config(obj, role, cid, host_net):
         require(len(binds) == len(mounts), 'shared_mount_type_or_duplicate')
     require(binds.keys() == bind_targets.get(role, set())
             and all(m['RW'] is (dest == '/fixture/signals') for dest, m in binds.items()), 'container_untrusted_mount')
+    if role == 'caddy':
+        root = STATE.parent
+        require(Path(binds['/fixture/control']['Source']) == root / 'control'
+                and Path(binds['/etc/caddy/Caddyfile']['Source']) == FIXTURE.parent / 'r2' / 'Caddyfile', 'caddy_sources')
+    if role in ('caddy', 'browser', 'browser-marker', 'browser-signals'):
+        for key in ('FE_SHA', 'FE_TARGET_SHA'):
+            values = [v for v in c['Env'] if v.startswith(key + '=')]
+            require(values == [f'{key}={os.environ[key]}'], 'fe_pins')
+    if role in ('browser', 'browser-marker', 'browser-signals'):
+        expected = os.environ['QC_EXPECTED_FE_SHA']
+        require(expected in (os.environ['FE_SHA'], os.environ['FE_TARGET_SHA'])
+                and [v for v in c['Env'] if v.startswith('QC_EXPECTED_FE_SHA=')] == [f'QC_EXPECTED_FE_SHA={expected}'], 'fe_expected')
     if '/fixture/signals' in binds:
         require(Path(binds['/fixture/signals']['Source']) == STATE.parent / 'signals', 'signals_source')
     if role in ('postgres', 'redis'):

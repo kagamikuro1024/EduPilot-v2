@@ -23,10 +23,10 @@ for p in 0 1 2; do
       export QC_CELL=$name QC_EXPECTED_FE_SHA=$FE_SHA
       if [[ $from == target ]]; then
         export QC_EXPECTED_FE_SHA=$FE_TARGET_SHA
-        : > "$QC_GENERATED/control/.target"
-        mv -- "$QC_GENERATED/control/.target" "$QC_GENERATED/control/target"
       fi
+      lan_select_fe "$from"
       start_cell
+      lan_check_control "$from"
       lan_marker "$name"
       if [[ $p == 0 && $from == rollback && $case_no == 1 ]]; then
         printf 'host-to-browser' > "$QC_GENERATED/signals/probe"

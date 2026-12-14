@@ -125,6 +125,37 @@ lan_run_helper() {
   step "remove_$role" docker rm -v "$cid"
 }
 
+lan_select_fe() {
+  local side=$1 path="$QC_GENERATED/control/target"
+  [[ ! -e $path && ! -L $path ]] || fail control_target_stale
+  case $side in
+    rollback) ;;
+    target)
+      (set -o noclobber; : > "$path.tmp") &&
+        chmod 0644 "$path.tmp" &&
+        mv -- "$path.tmp" "$path" || fail control_target_publish
+      ;;
+    *) fail control_side ;;
+  esac
+}
+
+lan_check_control() {
+  local side=$1 id result rc=0
+  id=$(lan_id caddy) || fail lan_id_caddy
+  result=$(docker exec -i "$id" /bin/sh -s -- "$side" \
+    < "$QC_FIXTURE/lan/check-control.sh" 2>/dev/null) || rc=$?
+  case "$rc:$result" in
+    "0:OK:$side") note "OK lan_control_$side" ;;
+    10:) fail lan_control_identity ;;
+    11:) fail lan_control_directory ;;
+    12:) fail lan_control_target_shape ;;
+    13:) fail lan_control_target_read ;;
+    14:) fail lan_control_rollback_absence ;;
+    15:) fail lan_control_pause_stale ;;
+    *) fail lan_control_sentinel ;;
+  esac
+}
+
 lan_filter_marker() {
   node "$QC_FIXTURE/lan/report-network.mjs" "$1" > "$2" || return 1
   awk '
@@ -153,7 +184,7 @@ lan_marker_startup() {
     /^(marker_boot=(shell|probe)|marker_http=200|marker_runtime=OK|marker_import=ok|marker_launch=(chromium|webkit)_ok)$/ {
       print; if ($0 != passes[++i]) bad=1; next
     }
-    /^marker_runtime=(proc|caps|nnp|uid|gid|cwd|fixture_read|tmp_(stat|bytes|inodes|write)|resolver(_read)?|expected_sha|signals_(read|value|write)|http_([2-5]xx|status|sha_(missing|wrong)|body|timeout|tls|connect))$/ ||
+    /^marker_runtime=(proc|caps|nnp|uid|gid|cwd|fixture_read|tmp_(stat|bytes|inodes|write)|resolver(_read)?|expected_sha|signals_(read|value|write)|http_([2-5]xx|status|sha_(missing|multiple|malformed|opposite|other)|body|timeout|tls|connect))$/ ||
     /^marker_import=(missing|failed)$/ || /^marker_launch=(chromium|webkit)_failed$/ { print; bad=1; next }
     /ERR_MODULE_NOT_FOUND|MODULE_NOT_FOUND/ { missing=1 }
     /EACCES|[Pp]ermission denied/ { permission=1 }

@@ -63,6 +63,8 @@ services:
       TMPDIR: /tmp
       QC_SIGNALS_PROBE: '1'
       QC_EXPECTED_FE_SHA: ${QC_EXPECTED_FE_SHA:-none}
+      FE_SHA: ${FE_SHA:?}
+      FE_TARGET_SHA: ${FE_TARGET_SHA:?}
       QC_RUNNER_UID: ${QC_RUNNER_UID:?}
       QC_RUNNER_GID: ${QC_RUNNER_GID:?}
     volumes:
