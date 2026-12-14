@@ -2,15 +2,15 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AttendanceGrid, type AttendanceGridRow } from "@/shared/domain/AttendanceGrid";
 import { useUndoLine } from "@/shared/lib/useUndoLine";
 import { ActionList, ActionRow, Button, ButtonLink, ConfirmIrreversible, Drawer, EmptyState, FilterChips, InlineNotice, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Toolbar, type HeaderAction } from "@/shared/ui";
 import { ApiError } from "@/shared/data";
 import { useSchemeStatus, useSchemes } from "../gradebook/gradeApi";
 import { formatDay, formatFull, formatTime } from "@/shared/lib/datetime";
-import { sessionsKey, useSessions, type SessionRow } from "../calendar/sessionsApi";
-import { gridKey, labelOf, useGrid, type Grid } from "./attendanceApi";
+import { useSessions, type SessionRow } from "../calendar/sessionsApi";
+import { gridKey, labelOf, useGrid, type GridSnapshot } from "./attendanceApi";
 import { CheckinWindowLine } from "./CheckinWindowLine";
 import { isOpen, useCheckinActions, useCheckins, useCoursePolicy, useWindows, windowsKey, type CheckinRow, type CheckinWindow } from "./checkinApi";
 import { useAttendance } from "./useAttendance";
@@ -32,8 +32,26 @@ function defaultSession(list: SessionRow[], now = Date.now()): SessionRow | unde
   return past ?? [...list].sort((a, b) => t(a.starts_at) - t(b.starts_at))[0];
 }
 
+function SaveDock({ state, children }: { state?: ReactNode; children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const dock = ref.current!;
+    const sheet = dock.parentElement!;
+    const size = () => sheet.style.setProperty("--ep-att-dock-height", `${dock.offsetHeight}px`);
+    const observer = new ResizeObserver(size);
+    size();
+    observer.observe(dock);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div className={s.saveBar} ref={ref} data-part="att-save-bar" data-ep-header-dock>
+      {state && <span role="status" data-part="att-save-state">{state}</span>}
+      <div className={s.saveButtons}>{children}</div>
+    </div>
+  );
+}
+
 export function RealAttendance({ courseId, userId, classCode }: { courseId: string; userId: string; classCode: string }) {
-  const router = useRouter();
   const list = useSessions(courseId);
   const picked = useSearchParams().get("session");
   // gần nhất trước
@@ -54,7 +72,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
   const picker = current && (
     <label className={s.picker}>
       <span className="ep-label">Buổi</span>
-      <Select data-part="att-session-select" value={current.id} onChange={(e) => router.replace(`/attendance?session=${e.target.value}`)}>
+      <Select data-part="att-session-select" value={current.id} onChange={(e) => window.history.replaceState(null, "", `/attendance?session=${e.target.value}`)}>
         {sessions.map((x) => (
           <option key={x.id} value={x.id}>
             {`Buổi ${x.session_no} · ${formatDay(x.starts_at)} · ${x.attendance?.done_at ? "Đã điểm danh" : "Chưa điểm danh"}`}
@@ -64,13 +82,8 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
     </label>
   );
 
-  // MỘT PageHeader cho mọi trạng thái (TL 14.6): nút cần dữ liệu hiện nhưng khoá; thanh dính đáy khoá nằm CUỐI trang để không chen giữa đầu trang và thân
-  const noData = <PageHeader title="Điểm danh" primary={{ label: "Lưu điểm danh", disabled: true, docked: true }} />;
-  const noDock = (
-    <div className={s.saveBar} data-part="att-save-bar" data-ep-header-dock>
-      <Button variant="primary" disabled>Lưu điểm danh</Button>
-    </div>
-  );
+  const noData = <PageHeader title="Điểm danh" />;
+  const noDock = <SaveDock><Button variant="primary" disabled>Lưu điểm danh</Button></SaveDock>;
   if (list.isPending) return <Page kind="work">{noData}<Panel><Skeleton lines={10} /></Panel>{noDock}</Page>;
   if (list.isError) return <Page kind="work">{noData}<PageState query={{ isPending: false, isError: true, error: list.error, data: null, refetch: list.refetch }}>{null}</PageState>{noDock}</Page>;
   if (!current) {
@@ -94,7 +107,7 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
       >
         {grid.data && checkinReady && (
           <Sheet
-            key={`${current.id}:${grid.dataUpdatedAt}:${selfCheckin && (windows.data?.length ?? 0) > 0}`}
+            key={`${userId}:${current.id}`}
             courseId={courseId}
             userId={userId}
             classCode={classCode}
@@ -106,13 +119,13 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
           />
         )}
       </PageState>
-      {!grid.data && noDock}
+      {(!grid.data || !checkinReady || grid.isError || windowsFailed) && noDock}
     </Page>
   );
 }
 
-/** Một buổi đã tải. `key` là mã buổi nên đổi buổi dựng lại hàng đợi riêng; phần đang chờ của buổi cũ vẫn được gửi (xem `useAttendance`). */
-function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: Grid; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
+/** Đổi người hoặc buổi dựng lại Sheet; tải lại lưới của cùng buổi giữ nguyên hàng đợi. */
+function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate, windows }: { courseId: string; userId: string; classCode: string; grid: GridSnapshot; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] }) {
   const qc = useQueryClient();
   const router = useRouter();
   const hasWindow = selfCheckin && windows.length > 0;
@@ -140,13 +153,13 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   function speak(id: string) {
     const row = a.rows.find((r) => r.id === id);
     if (!row) return;
-    dirty.current.add(id);
     const ev = a.speak(id);
+    if (!ev) return;
+    dirty.current.add(id);
     undo.push(`Đã ghi phát biểu · ${row.name}`, () => void a.undoSpeak(id, ev));
   }
-  async function complete() {
-    await a.complete();
-    void qc.invalidateQueries({ queryKey: sessionsKey(courseId) });
+  function complete() {
+    a.complete();
     undo.clear();
   }
 
@@ -272,24 +285,30 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
   }, [qSavedAt, q.pending]);
 
   const saved = !a.changedSinceDone && a.doneAt != null && q.pending === 0;
+  const savedAt = saved ? a.doneAt : q.savedAt;
   const state =
-    a.conflicts.length > 0 || a.fatal ? <StatusText tone="amber">Chưa lưu</StatusText>
+    a.unresolved !== null || q.status === "stopped" ? <StatusText tone="amber">Chưa lưu</StatusText>
     : q.status === "offline" ? <StatusText tone="amber">Chờ mạng · {q.pending} thay đổi</StatusText>
+    : q.retryInMs != null ? <StatusText tone="amber">Chưa lưu</StatusText>
     : q.status === "pending" ? <StatusText tone="neutral">Đang lưu…</StatusText>
-    : q.savedAt ? <StatusText tone="green">Đã lưu {formatTime(new Date(q.savedAt))}</StatusText>
+    : savedAt ? <StatusText tone="green">Đã lưu {formatTime(new Date(savedAt))}</StatusText>
     : <StatusText tone="neutral">Chưa có thay đổi</StatusText>;
 
-  const present = rows.filter((r) => r.status === "PRESENT" || r.status === "LATE").length;
-  const absent = rows.length - present;
-  const barState = q.status === "offline" ? "Chờ mạng" : saved ? "Đã lưu" : "Lưu điểm danh";
-  const locked = saved || a.conflicts.length > 0;
+  let present = 0, late = 0, absent = 0, unchecked = 0;
+  for (const { status } of rows) {
+    if (status === "PRESENT") present++;
+    else if (status === "LATE") late++;
+    else if (status === null) unchecked++;
+    else absent++; // ABSENT hoặc EXCUSED
+  }
+  const firstWindow = selfCheckin && !hasWindow;
+  const locked = saved || (q.status === "stopped" && !a.canRetryCompletion) || (a.completing && q.retryInMs == null);
   const moreActions: HeaderAction[] = [];
   if (hasWindow && !open && windows.length < 3) moreActions.push({ label: `Mở vòng ${(latest?.round ?? 0) + 1}`, onClick: () => void openWindow() });
   if (hasWindow) {
     moreActions.push({ label: "Nhập số đầu người", onClick: () => setEditingHeadcount(true) });
     moreActions.push({ label: "Gọi ngẫu nhiên 5 người", onClick: openSpot });
   }
-  const unchecked = rows.filter((r) => r.status === null).length;
   const absentCount = a.unresolved ?? unchecked;
 
   return (
@@ -297,8 +316,6 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
       <PageHeader
         title="Điểm danh"
         meta={[`Buổi ${st.session_no} · ${formatFull(st.starts_at)}–${formatTime(st.ends_at)}${st.room ? ` · ${st.room}` : ""}`]}
-        primary={{ label: saved ? "Đã lưu" : "Lưu điểm danh", disabled: locked, onClick: () => void complete(), docked: true }}
-        secondary={[selfCheckin && !hasWindow ? { label: "Mở điểm danh", onClick: () => void openWindow(), busy: acts.open.isPending } : undefined]}
         more={moreActions}
       />
       <Panel>
@@ -307,7 +324,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
             Còn {a.unresolved} sinh viên chưa điểm danh
           </InlineNotice>
         )}
-        <Toolbar end={<span data-part="att-save-state">{state}</span>}>
+        <Toolbar>
           {picker}
           {hasWindow && (
             <FilterChips
@@ -330,7 +347,7 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
             latest={latest}
             checkedIn={perStudent.size}
             active={rows.length}
-            summary={{ present: rows.filter((r) => r.status === "PRESENT").length, late: rows.filter((r) => r.status === "LATE").length, unchecked }}
+            summary={{ present, late, unchecked }}
             closeQueued={closeQueued}
             closing={acts.close.pending}
             displayHref={displayHref}
@@ -365,19 +382,15 @@ function Sheet({ courseId, userId, classCode, grid, picker, selfCheckin, rotate,
             Chưa lưu được. Thử lại
           </InlineNotice>
         )}
-        {a.completed && (
-          <InlineNotice tone="success" compact>
-            Đã lưu điểm danh · {a.completed.total} sinh viên · vắng {a.completed.absent}
-          </InlineNotice>
-        )}
-        <AttendanceGrid rows={gridRows} caption={`Điểm danh buổi ${st.session_no} lớp ${classCode}`} speakBonus={speakBonus} stickyHeight="calc(100dvh - 18rem)" onSet={setMark} onSpeak={speak} onResolve={a.resolve} />
+        <AttendanceGrid rows={gridRows} caption={`Điểm danh buổi ${st.session_no} lớp ${classCode}`} speakBonus={speakBonus} onSet={setMark} onSpeak={speak} onResolve={a.resolve} />
         {undo.node}
       </Panel>
-      <div className={s.saveBar} data-part="att-save-bar" data-ep-header-dock>
-        <Button variant="primary" disabled={locked} onClick={() => void complete()}>
-          {barState} · {present} có mặt · {absent} vắng
+      <SaveDock state={state}>
+        {firstWindow && <Button className={s.openWindow} variant="primary" loading={acts.open.isPending} onClick={() => void openWindow()}>Mở điểm danh</Button>}
+        <Button variant={firstWindow || open ? "secondary" : "primary"} disabled={locked} onClick={complete}>
+          <span>{saved ? "Đã lưu" : "Lưu điểm danh"}<span className={s.saveCounts}> · {present + late} có mặt · {absent} vắng{unchecked > 0 && ` · ${unchecked} chưa`}</span></span>
         </Button>
-      </div>
+      </SaveDock>
       <ConfirmIrreversible
         open={absentOpen}
         onClose={() => setAbsentOpen(false)}
