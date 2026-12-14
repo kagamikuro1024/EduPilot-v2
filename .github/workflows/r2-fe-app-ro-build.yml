@@ -2,7 +2,7 @@ name: R2 public FE app build
 
 on:
   push:
-    tags: [qc-fe-app-ro-11.5-build-r1]
+    tags: [qc-fe-app-ro-11.5-build-r2]
 
 permissions:
   actions: read
@@ -13,7 +13,7 @@ env:
 
 jobs:
   build-public-app-pair:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fe-app-ro-11.5-build-r1'
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fe-app-ro-11.5-build-r2'
     runs-on: ubuntu-24.04
     timeout-minutes: 35
     steps:
@@ -25,7 +25,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$GITHUB_REF" = refs/tags/qc-fe-app-ro-11.5-build-r1
+          test "$GITHUB_REF" = refs/tags/qc-fe-app-ro-11.5-build-r2
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           pins=.github/r2-fe-app-ro-build-pins.json
           test -f "$pins" || { echo 'PM must commit approved target and rollback source pins before tagging'; exit 1; }

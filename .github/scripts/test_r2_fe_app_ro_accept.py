@@ -42,6 +42,7 @@ class Accept(unittest.TestCase):
         self.assertEqual(gate.validate_origin(self.pins, self.run_data, self.job, self.art), 88)
         for who, key, wrong in [
             (0, "run_attempt", 1), (0, "path", ".github/workflows/something.yml"), (0, "head_branch", "main"),
+            (0, "head_branch", "qc-fe-app-ro-11.5-build-r1"),
             (1, "id", 16), (1, "run_attempt", 1), (1, "head_sha", "1" * 40), (1, "steps", []),
             (2, "id", 30), (2, "digest", "sha256:" + "0" * 64), (2, "expired", True),
             (2, "created_at", "2026-12-15T02:00:00Z"), (2, "name", "r2-fe-app-ro-50-1"),
@@ -50,6 +51,8 @@ class Accept(unittest.TestCase):
             data[who][key] = wrong
             with self.subTest(who=who, key=key), self.assertRaises(ValueError):
                 gate.validate_origin(self.pins, *data)
+        with self.assertRaisesRegex(ValueError, "Unexpected producer"):
+            gate.validate_pins(self.pins | {"tag": "qc-fe-app-ro-11.5-build-r1"})
         with self.assertRaisesRegex(ValueError, "ZIP and pair SHA-256"):
             gate.validate_pins(self.pins | {"pair_sha256": ""})
         with self.assertRaisesRegex(ValueError, "Tag"):
