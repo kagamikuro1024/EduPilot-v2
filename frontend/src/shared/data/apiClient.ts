@@ -19,6 +19,8 @@ export type RequestOpts = {
   signal?: AbortSignal;
   /** hạn riêng (ms) cho lời gọi chạm nhà cung cấp ngoài (Test kết nối tới 30 s); mặc định TIMEOUT_MS. */
   timeoutMs?: number;
+  /** Không tự thử lại lỗi tạm. Vẫn làm mới phiên với 401 như mặc định. */
+  retryTransient?: false;
   /** PUT / PATCH / DELETE tự sinh Idempotency-Key (POST luôn có); `false` = POST chỉ đọc (xem trước) không gửi khoá. */
   idempotent?: boolean;
   /** ép khoá (gửi lại cùng ý định). */
@@ -217,7 +219,7 @@ async function request<T>(method: string, path: string, body: unknown, opts: Req
     }
   };
 
-  return withRetry(attempt, upper, Boolean(key), opts.signal);
+  return upper === "GET" && opts.retryTransient === false ? attempt() : withRetry(attempt, upper, Boolean(key), opts.signal);
 }
 
 export const apiClient = {

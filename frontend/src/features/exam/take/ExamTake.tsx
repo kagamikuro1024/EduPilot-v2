@@ -1,7 +1,7 @@
 "use client";
 
 import { useSearchParams } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { ApiError, ApiErrorNotice, useIdempotentMutation, useSSE, type ApiResult } from "@/shared/data";
 import { Markdown } from "@/shared/domain";
 import { makeExamClock } from "@/shared/lib/examClock";
@@ -15,7 +15,8 @@ import { getMine, isNone, isRunning, newTabId, sleep, startAttempt, type Mine, t
 import { readStoredTab } from "./useWriter";
 import s from "./Take.module.css";
 
-type Load = { kind: "loading" } | { kind: "error"; error: unknown } | { kind: "ready"; course: string; mine: Mine; prevWriter: boolean; startedHere: boolean };
+type Ready = { kind: "ready"; course: string; mine: Mine; prevWriter: boolean; startedHere: boolean };
+type Load = { kind: "error"; error: unknown; course: string | null } | Ready;
 const hhmmss = (iso: string) => new Date(Date.parse(iso) + 7 * 3600_000).toISOString().slice(11, 19);
 
 /**
@@ -27,36 +28,45 @@ export function ExamTake({ id }: { id: string }) {
   const { realCourses, realCourseId, identity } = useSession();
   const [clock] = useState(makeExamClock);
   const [tab] = useState(newTabId); // mã tab: sinh mỗi lần tải trang, chỉ ở bộ nhớ của trang
-  const [load, setLoad] = useState<Load>({ kind: "loading" });
-  const stored = useRef<string | null>(null);
-
+  const subject = identity?.sub;
   const courses = (realCourses ?? []).filter((c) => c.role_in_course === "STUDENT").map((c) => c.id);
-  const order = [hint, realCourseId && realCourseId !== "all" ? realCourseId : null, ...courses].filter((c, i, a): c is string => !!c && courses.includes(c) && a.indexOf(c) === i);
-  const orderKey = order.join(",");
+  // Session chuyển `?course=` thành lớp đã chọn rồi xóa tham số; cùng thứ tự có quyền thì vẫn là một lượt đọc.
+  const orderKey = realCourses ? [hint, realCourseId, ...courses].filter((c, i, a): c is string => !!c && courses.includes(c) && a.indexOf(c) === i).join(",") : null;
+  const scope = useMemo(() => orderKey === null ? null : { id, order: orderKey ? orderKey.split(",") : [], subject }, [id, orderKey, subject]);
+  const [retry, setRetry] = useState<{ scope: typeof scope; course: string } | null>(null);
+  const [result, setResult] = useState<{ scope: typeof scope; retry: typeof retry; value: Load } | null>(null);
+  const load = result?.scope === scope && result.retry === retry ? result.value : null;
 
   useEffect(() => {
-    if (!realCourses) return;
-    let alive = true;
-    stored.current = readStoredTab(id);
+    if (!scope) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const manual = retry?.scope === scope ? retry.course : null;
+    const stored = readStoredTab(scope.id);
     (async () => {
       let last: unknown = null;
-      for (const c of orderKey.split(",").filter(Boolean)) {
+      let course: string | null = null;
+      for (const c of manual ? [manual] : scope.order) {
+        if (signal.aborted) return;
+        course = c;
         try {
-          // lần đầu hỏi bằng id tab đã nhớ: `writer.is_you` cho biết người ghi cũ có phải chính trang vừa tải lại không (SRS 4.3.5)
-          const mine = await getMine(clock, c, id, stored.current ?? undefined);
-          if (alive) setLoad({ kind: "ready", course: c, mine, prevWriter: isRunning(mine) && mine.attempt.writer.is_you, startedHere: false });
+          // `writer.is_you` nhận ra người ghi của chính trang vừa tải lại (SRS 4.3.5).
+          const mine = await getMine(clock, c, scope.id, stored ?? undefined, signal, manual ? false : undefined);
+          if (!signal.aborted) setResult({ scope, retry, value: { kind: "ready", course: c, mine, prevWriter: isRunning(mine) && mine.attempt.writer.is_you, startedHere: false } });
           return;
         } catch (e) {
           last = e;
           if (!(e instanceof ApiError && (e.status === 404 || e.status === 403))) break;
         }
       }
-      if (alive) setLoad({ kind: "error", error: last ?? new ApiError({ status: 404, code: "NOT_FOUND" }) });
+      if (!signal.aborted) setResult({ scope, retry, value: { kind: "error", error: last ?? new ApiError({ status: 404, code: "NOT_FOUND" }), course } });
     })();
-    return () => {
-      alive = false;
-    };
-  }, [realCourses, orderKey, id, clock]);
+    return () => controller.abort();
+  }, [scope, retry, clock]);
+
+  function setReady(value: Ready) {
+    setResult((current) => current?.scope === scope && current.retry === retry ? { ...current, value } : current);
+  }
 
   /** Hỏi lại máy chủ (sau khi nộp / hết giờ): lặp tới khi `until` đúng. */
   async function refresh(course: string, until: (m: Mine) => boolean) {
@@ -64,7 +74,7 @@ export function ExamTake({ id }: { id: string }) {
       try {
         const mine = await getMine(clock, course, id, tab);
         if (until(mine)) {
-          setLoad({ kind: "ready", course, mine, prevWriter: false, startedHere: false });
+          setReady({ kind: "ready", course, mine, prevWriter: false, startedHere: false });
           return;
         }
       } catch {
@@ -76,22 +86,25 @@ export function ExamTake({ id }: { id: string }) {
 
   // Công bố (hoặc điểm đổi sau công bố): đọc lại trạng thái để màn đã nộp chuyển sang kết quả (SRS 4.8.2).
   useSSE("exam.published", () => {
-    if (load.kind === "ready") void refresh(load.course, (m) => !isRunning(m));
+    if (load?.kind === "ready") void refresh(load.course, (m) => !isRunning(m));
   });
 
-  if (load.kind === "loading") return <Page kind="read"><PageHeader title="Bài thi" back={{ href: "/exams", label: "Bài thi" }} /><Panel><Skeleton lines={5} /></Panel></Page>;
+  if (!load) return <Page kind="read"><PageHeader title="Bài thi" back={{ href: "/exams", label: "Bài thi" }} /><Panel><Skeleton lines={5} /></Panel></Page>;
   if (load.kind === "error") {
     const gone = load.error instanceof ApiError && (load.error.status === 404 || load.error.status === 403);
     return (
       <Page kind="read">
         <PageHeader title="Bài thi" back={{ href: "/exams", label: "Bài thi" }} />
-        {gone ? <Panel><EmptyState title="Không tìm thấy bài thi" /></Panel> : <ApiErrorNotice error={load.error} onRetry={() => setLoad({ kind: "loading" })} />}
+        {gone ? <Panel><EmptyState title="Không tìm thấy bài thi" /></Panel> : <ApiErrorNotice error={load.error} onRetry={() => {
+          const course = load.course;
+          if (course) setRetry((current) => current === retry ? { scope, course } : current);
+        }} />}
       </Page>
     );
   }
   const { course, mine } = load;
   if (isNone(mine)) {
-    return <Intro mine={mine} onStarted={(r) => setLoad({ kind: "ready", course, mine: r, prevWriter: false, startedHere: true })} start={(key) => startAttempt(clock, course, id, tab, key)} />;
+    return <Intro mine={mine} onStarted={(r) => setReady({ kind: "ready", course, mine: r, prevWriter: false, startedHere: true })} start={(key) => startAttempt(clock, course, id, tab, key)} />;
   }
   if (isRunning(mine)) {
     return (

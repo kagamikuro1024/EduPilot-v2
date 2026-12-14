@@ -1030,6 +1030,142 @@ const startExam = async (page: Page) => {
   await expect(page.getByText("Câu 1/3")).toBeVisible();
 };
 
+const otherMineCourse = "00000000-0000-7000-8000-00000000c002";
+async function twoMineCourses(page: Page) {
+  await page.route("**/api/v1/me/courses**", (r) => r.fulfill({ headers: cors, json: {
+    items: [C1, otherMineCourse].map((id) => ({
+      course: { id, class_code: id === C1 ? "761987" : "761988", subject_code: "INT1006", name: "Mật mã", semester: "2026-2027-HK1", status: "ACTIVE" },
+      role_in_course: "STUDENT", enrollment_status: "ACTIVE",
+    })),
+    next_cursor: null,
+  } }));
+  return [C1, otherMineCourse].map((id) => `/api/v1/courses/${id}/exams/${E1}/attempts/mine`);
+}
+
+for (const mode of ["intro", "running", "done"] as const) {
+  test(`P-11-343: MCQ thử lại GET đúng lớp, phục hồi ${mode}`, async ({ page }, info) => {
+    await page.setViewportSize({ width: info.project.name === "mobile" ? 390 : 1440, height: 860 });
+    const now = Date.now();
+    const f = fakeTake({
+      started: mode !== "intro",
+      writer: "tab-khac",
+      durationMs: 4 * 60_000,
+      deadline: mode === "done" ? now - 500 : now + 4 * 60_000,
+      answers: { q1: { option_ids: ["q1-o2"] } },
+    });
+    await takeSetup(page, f);
+    const [pathA, pathB] = await twoMineCourses(page);
+    const wrongClass = mode === "done" ? 404 : 403;
+    const calls: string[] = [];
+    const posts: string[] = [];
+    page.on("request", (r) => {
+      const p = new URL(r.url()).pathname;
+      if (r.method() === "GET" && p.endsWith("/attempts/mine")) calls.push(p);
+      if (r.method() === "POST" && p.includes("/attempts")) posts.push(p);
+    });
+    await page.route(`**${pathB}`, (r) => r.fulfill({
+      headers: cors, status: wrongClass,
+      json: { code: wrongClass === 404 ? "NOT_FOUND" : "FORBIDDEN" },
+    }));
+    const held = Promise.withResolvers<void>();
+    let phase: "initial-503" | "manual-503" | "ok" = "initial-503";
+    await page.route(`**${pathA}`, async (r) => {
+      if (phase === "ok") return r.fallback();
+      if (phase === "manual-503") await held.promise;
+      return r.fulfill({ headers: cors, status: 503, json: { code: "SERVICE_UNAVAILABLE" } });
+    });
+    await page.goto(`/exams/${E1}/take?course=${otherMineCourse}`);
+    const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+    await expect(retry).toBeVisible();
+    expect(calls).toEqual([pathB, pathA, pathA, pathA]); // GET đầu vẫn có retry ngầm như cũ.
+    calls.length = 0;
+    if (mode === "intro") {
+      phase = "manual-503";
+      try {
+        await retry.evaluate((b: HTMLButtonElement) => { b.click(); b.click(); });
+        await expect.poll(() => calls).toEqual([pathA]);
+        await expect(retry).toBeHidden();
+      } finally {
+        held.resolve();
+      }
+      await expect(retry).toBeVisible();
+      expect(calls).toEqual([pathA]); // 503 của lần bấm hiển thị lỗi, không tự thử nữa.
+      calls.length = 0;
+    }
+    phase = "ok";
+    await retry.click();
+    if (mode === "intro") {
+      await expect(page.getByRole("heading", { name: "Tuần 9" })).toBeVisible();
+      await expect(page.getByText(/^Bạn có 45 phút\. Đồng hồ chạy ngay/)).toBeVisible();
+    } else if (mode === "running") {
+      await expect(page.getByText("Bài đang mở ở nơi khác")).toBeVisible();
+      await expect(timer(page)).toHaveText(/^0[34]:[0-5]\d$/);
+      await expect(page.getByLabel("Đáp án B của q1")).toBeChecked();
+      await expect(page.getByLabel("Đáp án B của q1")).toBeDisabled();
+      expect(f.st.writer).toBe("tab-khac");
+    } else {
+      await expect(page.getByText(/^Hết giờ — bài của bạn đã được nộp lúc/)).toBeVisible();
+      await expect(page.getByRole("radio")).toHaveCount(0);
+    }
+    expect(calls).toEqual([pathA]);
+    expect(posts).toEqual([]);
+  });
+}
+
+test("P-11-343: đổi lớp khi GET Thử lại chưa về, bỏ phản hồi lớp cũ", async ({ page }) => {
+  await studentSetup(page, []);
+  const [pathA, pathB] = await twoMineCourses(page);
+  const held = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const mine = (title: string) => ({ attempt: null, exam: { ...studentRows()[0], id: E1, title } });
+  let retryStarted = false;
+  await page.route(`**${pathA}`, async (r) => {
+    calls.push(pathA);
+    if (!retryStarted) return r.fulfill({ headers: cors, status: 503, json: { code: "SERVICE_UNAVAILABLE" } });
+    await held.promise;
+    // Sau khi quan sát abort bên dưới, có thể không còn socket nhận phản hồi đã giữ.
+    return r.fulfill({ headers: cors, json: mine("Kết quả cũ lớp A") }).catch(() => undefined);
+  });
+  await page.route(`**${pathB}`, (r) => {
+    calls.push(pathB);
+    return r.fulfill({ headers: cors, json: mine("Màn lớp B") });
+  });
+  try {
+    await page.goto(`/exams/${E1}/take?course=${C1}`);
+    const retry = page.getByRole("button", { name: "Thử lại", exact: true });
+    await expect(retry).toBeVisible();
+    expect(calls).toEqual([pathA, pathA, pathA]);
+    calls.length = 0;
+    retryStarted = true;
+    const aborted = page.waitForEvent("requestfailed", (r) => new URL(r.url()).pathname === pathA);
+    await retry.click();
+    await expect.poll(() => calls).toEqual([pathA]);
+    await page.evaluate((course) => window.history.pushState(null, "", "?course=" + course), otherMineCourse);
+    await expect(page.getByRole("heading", { name: "Màn lớp B" })).toBeVisible();
+    await aborted;
+    expect(calls).toEqual([pathA, pathB]);
+  } finally {
+    held.resolve();
+  }
+  await expect(page.getByRole("heading", { name: "Kết quả cũ lớp A" })).toHaveCount(0);
+});
+
+test("P-11-343: 403/404 hết lớp chỉ báo không tìm thấy, không có Thử lại", async ({ page }) => {
+  await studentSetup(page, []);
+  const [pathA, pathB] = await twoMineCourses(page);
+  const calls: string[] = [];
+  for (const [path, status] of [[pathA, 403], [pathB, 404]] as const) {
+    await page.route(`**${path}`, (r) => {
+      calls.push(path);
+      return r.fulfill({ headers: cors, status, json: { code: status === 403 ? "FORBIDDEN" : "NOT_FOUND" } });
+    });
+  }
+  await page.goto(`/exams/${E1}/take?course=${C1}`);
+  await expect(page.getByText("Không tìm thấy bài thi", { exact: true })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toHaveCount(0);
+  expect(calls).toEqual([pathA, pathB]);
+});
+
 test("take: còn 7 phút trước giờ đóng, cảnh báo chỉ hiện giờ Việt Nam", async ({ page }) => {
   await studentSetup(page, []);
   await page.clock.setFixedTime(new Date("2026-10-30T03:58:00Z"));

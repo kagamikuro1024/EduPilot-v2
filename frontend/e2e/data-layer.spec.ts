@@ -269,6 +269,19 @@ test("auto refresh: 5 request cùng 401 TOKEN_EXPIRED ⇒ đúng 1 refresh, mỗ
   expect(rf.n).toBe(3);
 });
 
+test("P-11-343: GET không tự thử lỗi tạm vẫn phát lại sau 401 hợp lệ", async ({ page }) => {
+  const rf = await routeRefresh(page, [{ status: 401, body: { code: "UNAUTHENTICATED" } }, { status: 200, body: SESSION }]);
+  await script(page, { "GET /api/v1/a": [err(401, "TOKEN_EXPIRED"), err(503, "SERVICE_UNAVAILABLE"), { body: { extra: true } }] });
+  await open(page);
+  await expect.poll(() => rf.n).toBe(1);
+  await call(page, 'ep.tokenStore.set("old.tok.en")');
+  const r = await call(page, 'ep.apiClient.get("/a", { retryTransient: false })');
+  expect(r.error.code).toBe("SERVICE_UNAVAILABLE");
+  expect(rf.n).toBe(2);
+  const a = (await getLog(page, "/api/v1/a")).log;
+  expect(a.map((entry) => entry.headers.authorization)).toEqual(["Bearer old.tok.en", "Bearer n.e.w"]);
+});
+
 test("auto refresh: refresh thất bại ⇒ auth:expired, KHÔNG phát lại; SESSION_REVOKED ⇒ không làm mới", async ({ page }) => {
   const rf = await routeRefresh(page, [{ status: 401, body: { code: "UNAUTHENTICATED", message: "m", trace_id: "b" } }]);
   await script(page, {

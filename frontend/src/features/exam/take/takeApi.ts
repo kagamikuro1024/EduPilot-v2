@@ -55,8 +55,8 @@ const attemptTime = (d: unknown) => {
   return x.server_time ?? x.attempt?.server_time;
 };
 
-export const getMine = (clock: ExamClock, course: string, exam: string, tab?: string, signal?: AbortSignal) =>
-  timed<Mine>(clock, () => apiClient.get<Mine>(`${examBase(course, exam)}/attempts/mine`, { headers: tab ? tabHeader(tab) : undefined, signal }), attemptTime).then((r) => r.data);
+export const getMine = (clock: ExamClock, course: string, exam: string, tab?: string, signal?: AbortSignal, retryTransient?: false) =>
+  timed<Mine>(clock, () => apiClient.get<Mine>(`${examBase(course, exam)}/attempts/mine`, { headers: tab ? tabHeader(tab) : undefined, signal, retryTransient }), attemptTime).then((r) => r.data);
 
 export const startAttempt = (clock: ExamClock, course: string, exam: string, tab: string, key: string) =>
   timed<Running>(clock, () => apiClient.post<Running>(`${examBase(course, exam)}/attempts`, undefined, { headers: tabHeader(tab), idempotencyKey: key }), attemptTime);
