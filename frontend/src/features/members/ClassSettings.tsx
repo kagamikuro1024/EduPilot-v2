@@ -7,7 +7,7 @@ import { guardAppNavigation } from "@/shared/lib/appNavigation";
 import { Button, ConfirmIrreversible, EmptyState, Page, PageHeader, PageState, Panel, Section, Skeleton } from "@/shared/ui";
 import s from "./ClassSettings.module.css";
 import { classKey, useClassCourse, type JoinInfo } from "./classApi";
-import { AttendanceSection, RADIUS_FIELD } from "./AttendanceSection";
+import { AttendanceSection, GEO_FIELD, RADIUS_FIELD, samePosition } from "./AttendanceSection";
 import { GuidanceFlagsSection } from "./GuidanceFlagsSection";
 import { RiskSection } from "./RiskSection";
 import { StudyTimeSetting } from "./StudyTimeSetting";
@@ -70,7 +70,8 @@ function Settings({ courseId, code, canManage }: { courseId: string; code: strin
     },
     onSaved: (data) => qc.setQueryData(courseKey, data),
     fields: (d) => ({ ...d.settings, attendance: d.attendance, allow_study_time_opt_out: d.allow_study_time_opt_out }),
-    blocked: (field, d) => field === RADIUS_FIELD && !d.attendance?.geofence
+    dependsOn: (field) => field === RADIUS_FIELD ? GEO_FIELD : undefined,
+    blocked: (field, d, before) => field === RADIUS_FIELD && !samePosition(d.attendance?.geofence, before?.attendance?.geofence)
       ? "Chọn vị trí trước khi lưu bán kính."
       : undefined,
   });

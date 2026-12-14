@@ -1436,7 +1436,16 @@ for (const resolve of ["chọn lại", "bỏ nháp"] as const) {
       await expect(radius).toBeEnabled();
       await expect(radius).toHaveValue("200");
       expect(api.settings()[2]).toMatchObject({ version: 9, attendance: { geofence: { lat: 21.006, lng: 105.844, radius_m: 150 } } });
-      await page.getByRole("button", { name: "Giữ bán kính", exact: true }).click();
+      const keep = page.getByRole("button", { name: "Giữ bán kính", exact: true });
+      const discard = page.getByRole("button", { name: "Bỏ thay đổi", exact: true });
+      await expect(keep).toBeEnabled();
+      await expect(discard).toBeEnabled();
+      await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toHaveCount(0);
+      await expect(keep.locator("../..").getByText("Đã lưu", { exact: true })).toHaveCount(0);
+      const [a, b] = await Promise.all([keep.boundingBox(), discard.boundingBox()]);
+      expect(Math.abs(a!.y - b!.y)).toBeLessThanOrEqual(1);
+      expect(api.settings()).toHaveLength(3);
+      await keep.click();
       await expect.poll(() => api.st.cfg.attendance.geofence).toEqual({ lat: 21.006, lng: 105.844, radius_m: 200 });
       expect(api.settings()[3]).toMatchObject({ version: 10, attendance: { geofence: { lat: 21.006, lng: 105.844, radius_m: 200 } } });
       await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toHaveCount(0);
@@ -1445,6 +1454,165 @@ for (const resolve of ["chọn lại", "bỏ nháp"] as const) {
     await expect.poll(() => new URL(page.url()).pathname).toBe("/");
   });
 }
+
+for (const coord of ["lat", "lng"] as const) {
+  test(`class settings review: 409 dòng khác không ghép bán kính cùng số nhưng khác ${coord}`, async ({ page }) => {
+    const original = { lat: 21.005, lng: 105.843, radius_m: 150 };
+    const g = gate();
+    const api = await openCourse(page, "TEACHER", { attendance: { self_checkin: true, geofence: original }, hook: holdFirst(g, "settings") });
+    const radius = page.getByLabel("Bán kính (m)");
+    await page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" }).fill("0.65");
+    await expect.poll(() => api.settings().length).toBe(1);
+    await radius.fill("200");
+    await radius.blur();
+    api.st.version = 8;
+    api.st.cfg.attendance.geofence = { ...original, [coord]: original[coord] + 1 };
+    g.open();
+    await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toBeVisible();
+    await expect(radius).toBeDisabled();
+    await expect(radius).toHaveValue("200");
+    await expect(page.getByRole("button", { name: "Giữ bán kính" })).toHaveCount(0);
+    expect(api.settings()).toEqual([{ version: 3, escalation_threshold: "0.65" }]);
+    await page.getByRole("button", { name: "Bỏ thay đổi", exact: true }).click();
+    await expect(radius).toHaveValue("150");
+  });
+}
+
+async function refreshPolicy(page: Page) {
+  const refreshed = page.waitForResponse((r) => r.url().endsWith(`/courses/${C1}`) && r.request().method() === "GET");
+  await page.evaluate(() => {
+    window.dispatchEvent(new Event("offline"));
+    window.dispatchEvent(new Event("online"));
+  });
+  await refreshed;
+}
+
+for (const during of ["debounce", "put"] as const) {
+  test(`class settings review: đổi tọa độ khi bán kính đang ${during} giữ nháp, không tự PUT`, async ({ page }) => {
+    if (during === "debounce") await page.clock.install();
+    const g = gate();
+    const api = await openCourse(page, "TEACHER", {
+      attendance: { self_checkin: true, geofence: { lat: 21.005, lng: 105.843, radius_m: 150 } },
+      hook: holdFirst(g, "settings"),
+    });
+    const radius = page.getByLabel("Bán kính (m)");
+    await expect(radius).toBeEnabled();
+    if (during === "debounce") await page.clock.pauseAt(new Date(Date.now() + 30_000));
+    try {
+      await radius.fill("200");
+      if (during === "put") {
+        await radius.blur();
+        await expect.poll(() => api.settings().length).toBe(1);
+      }
+      api.st.version = 8;
+      api.st.cfg.attendance.geofence = { lat: 22.005, lng: 105.843, radius_m: 150 };
+      await refreshPolicy(page);
+      g.open();
+      if (during === "debounce") await page.clock.runFor(810);
+      await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toBeVisible();
+      await expect(radius).toHaveValue("200");
+      await expect(radius).toBeDisabled();
+      await page.getByRole("link", { name: "Hôm nay", exact: true }).click();
+      await expect(page).toHaveURL(/\/class\/settings$/);
+      expect(api.settings()).toHaveLength(during === "put" ? 1 : 0);
+      expect((api.st.cfg.attendance.geofence as Json).radius_m).toBe(150);
+    } finally { g.open(); }
+  });
+}
+
+for (const response of [200, 409, 500] as const) {
+  test(`class settings review: GET tọa độ người khác không phải ACK của mình, ${response} về muộn`, async ({ page, context }) => {
+    const old = { lat: 21.005, lng: 105.843, radius_m: 150 };
+    const chosen = { lat: 22.005, lng: 105.844, radius_m: 150 };
+    const external = { ...chosen, lng: 106.844 };
+    await context.grantPermissions(["geolocation"]);
+    await context.setGeolocation({ latitude: chosen.lat, longitude: chosen.lng });
+    const first = gate();
+    const location = gate();
+    const api = await openCourse(page, "TEACHER", {
+      attendance: { self_checkin: true, geofence: old },
+      hook: async (_lane, n, payload) => {
+        if (n === 1) await first.wait;
+        if (n !== 2) return;
+        await location.wait;
+        if (response === 409) return; // máy chủ thật sánh version rồi trả bản hiện hành
+        if (response === 500) return { status: 500, body: apiErr("INTERNAL_ERROR") };
+        return { status: 200, body: { settings: { version: 9, escalation_threshold: "0.80", risk: RISK0 }, attendance: payload.attendance } };
+      },
+    });
+    const radius = page.getByLabel("Bán kính (m)");
+    const discard = page.getByRole("button", { name: "Bỏ thay đổi", exact: true });
+    const keep = page.getByRole("button", { name: "Giữ bán kính", exact: true });
+    try {
+      await page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" }).fill("0.65");
+      await expect.poll(() => api.settings().length).toBe(1);
+      await radius.fill("200");
+      await radius.blur();
+      api.st.version = 8;
+      delete api.st.cfg.attendance.geofence;
+      first.open();
+      await expect(discard).toBeVisible();
+      await page.getByRole("switch", { name: "Vị trí", exact: true }).click();
+      await expect.poll(() => api.settings().length).toBe(2);
+      expect(api.settings()[1]).toMatchObject({ version: 8, attendance: { geofence: chosen } });
+      api.st.version = 10;
+      api.st.cfg.attendance.geofence = external;
+      api.st.cfg.escalation_threshold = "0.85";
+      await refreshPolicy(page);
+      await expect(page.getByRole("slider", { name: "Ngưỡng chuyển cho giảng viên" })).toHaveValue("0.85");
+      await expect(radius).toBeDisabled();
+      await expect(keep).toHaveCount(0);
+      await expect(discard).toBeEnabled();
+      await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toHaveCount(0);
+      if (response === 200) await discard.click(); // không cho ACK cũ hồi nháp đã bỏ
+      location.open();
+      await expect.poll(() => api.log.running).toBe(0);
+      await expect(page.getByText("22,0050 · 106,8440")).toBeVisible();
+      await expect(radius).toBeDisabled();
+      await expect(keep).toHaveCount(0);
+      await expect(radius).toHaveValue(response === 200 ? "150" : "200");
+      expect(api.settings()).toHaveLength(2);
+      if (response !== 200) {
+        await discard.click();
+        await expect(radius).toHaveValue("150");
+      }
+    } finally { first.open(); location.open(); }
+  });
+}
+
+test("class settings review: không gộp đổi vị trí với bán kính đang gửi, cả hai chiều", async ({ page, context }) => {
+  const first = gate();
+  const second = gate();
+  await context.grantPermissions(["geolocation"]);
+  await context.setGeolocation({ latitude: 22.005, longitude: 106.844 });
+  const api = await openCourse(page, "TEACHER", {
+    attendance: { self_checkin: true, geofence: { lat: 21.005, lng: 105.843, radius_m: 150 } },
+    hook: async (_lane, n) => {
+      if (n === 1) await first.wait;
+      if (n === 2) await second.wait;
+      return undefined;
+    },
+  });
+  const locate = page.getByRole("button", { name: "Dùng vị trí hiện tại", exact: true });
+  const radius = page.getByLabel("Bán kính (m)");
+  try {
+    await radius.fill("200");
+    await radius.blur();
+    await expect.poll(() => api.settings().length).toBe(1);
+    await expect(locate).toBeDisabled();
+    first.open();
+    await expect(locate).toBeEnabled();
+    await locate.click();
+    await expect.poll(() => api.settings().length).toBe(2);
+    await expect(radius).toBeDisabled();
+    second.open();
+    await expect(radius).toBeEnabled();
+    expect(api.settings()).toMatchObject([
+      { version: 3, attendance: { geofence: { lat: 21.005, lng: 105.843, radius_m: 200 } } },
+      { version: 4, attendance: { geofence: { lat: 22.005, lng: 106.844, radius_m: 200 } } },
+    ]);
+  } finally { first.open(); second.open(); }
+});
 
 // --- Rời màn / đổi lớp khi còn thay đổi chưa ghi (S07-5) ---
 

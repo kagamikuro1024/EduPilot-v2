@@ -11,7 +11,12 @@ type Editor = SettingsEditor<CourseDetail, CoursePatch>;
 
 const vi4 = (n: number) => n.toFixed(4).replace(".", ",");
 const GEO_DENIED = "Chưa lấy được vị trí. Hãy cho phép trình duyệt dùng vị trí.";
-export const RADIUS_FIELD = "attendance.geofence.radius_m";
+export const GEO_FIELD = "attendance.geofence";
+export const RADIUS_FIELD = `${GEO_FIELD}.radius_m`;
+
+export function samePosition(a: Geofence | null | undefined, b: Geofence | null | undefined) {
+  return !!a && !!b && a.lat === b.lat && a.lng === b.lng;
+}
 
 // Hợp đồng thật: backend-go/api/openapi.yaml (`PUT /courses/{id}/settings {attendance}` thay TOÀN BỘ chính sách), nên mỗi dòng ghép trường của mình vào chính sách trong thân PUT.
 function put(p: CoursePatch, base: CourseDetail, change: Partial<Policy>) {
@@ -20,8 +25,9 @@ function put(p: CoursePatch, base: CourseDetail, change: Partial<Policy>) {
 }
 
 /** Cấp module để kiểu phần tử không đổi giữa các lần vẽ: nếu không, ô đang gõ bị dựng lại và mất focus. */
-function Row({ editor, name, label, locked, details, children }: { editor: Editor; name: string; label: string; locked?: string; details?: ReactNode; children: (id: string, describedBy?: string) => ReactNode }) {
-  return <ClassSettingRow label={label} meta={editor.state(name)} retry={() => editor.retry(name)} locked={locked} details={details}>{children}</ClassSettingRow>;
+function Row({ editor, name, label, locked, details, hideMessage, children }: { editor: Editor; name: string; label: string; locked?: string; details?: ReactNode; hideMessage?: boolean; children: (id: string, describedBy?: string) => ReactNode }) {
+  const meta = editor.state(name);
+  return <ClassSettingRow label={label} meta={hideMessage && meta ? { ...meta, message: undefined } : meta} retry={() => editor.retry(name)} locked={locked} details={details}>{children}</ClassSettingRow>;
 }
 
 /**
@@ -30,19 +36,24 @@ function Row({ editor, name, label, locked, details, children }: { editor: Edito
  */
 export function AttendanceSection({ editor, canManage }: { editor: Editor; canManage: boolean }) {
   const [locating, setLocating] = useState(false);
+  const [chosen, setChosen] = useState<Geofence | null>(null);
   const locateRequest = useRef(0);
   useEffect(() => () => { locateRequest.current++; }, []);
   const server = editor.server?.attendance;
   if (!server || typeof server.self_checkin !== "boolean") return null; // máy chủ chưa trả chính sách: không dựng công tắc không có trạng thái
 
   const on = editor.value("attendance.self_checkin", server.self_checkin);
-  const geo = editor.value<Geofence | null>("attendance.geofence", server.geofence ?? null);
+  const geo = editor.value<Geofence | null>(GEO_FIELD, server.geofence ?? null);
+  const geoPhase = editor.state(GEO_FIELD)?.phase;
+  const geoChanging = locating || geoPhase === "pending" || geoPhase === "saving";
+  const geoAck = editor.ack(GEO_FIELD);
+  const chosenConfirmed = samePosition(chosen, geoAck?.attendance?.geofence) && samePosition(chosen, server.geofence);
   const rotate = editor.value("attendance.rotate_seconds", String(server.rotate_seconds));
   const late = editor.value("attendance.late_after_min", String(server.late_after_min));
   const radius = editor.value(RADIUS_FIELD, String(geo?.radius_m ?? ""));
   const radiusState = editor.state(RADIUS_FIELD);
   const radiusBlocked = radiusState?.phase === "blocked";
-  const radiusLocked = !geo || !server.geofence;
+  const radiusLocked = geoChanging || !samePosition(geo, server.geofence) || ((!!chosen || radiusBlocked) && !chosenConfirmed);
   const cidrs = editor.value("attendance.campus_cidrs", (server.campus_cidrs ?? []).join("\n"));
   const bad = (name: string) => { const phase = editor.state(name)?.phase; return phase === "invalid" || phase === "reject"; };
   const unsaved = (name: string) => {
@@ -56,16 +67,16 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
   function setNum(name: string, key: "rotate_seconds" | "late_after_min" | "radius_m", v: string, lo: number, hi: number, msg: string) {
     const t = v.trim();
     const n = /^\d+$/.test(t) ? Number(t) : NaN;
-    if (!(n >= lo && n <= hi)) return editor.invalid(name, v, msg);
+    if (!(n >= lo && n <= hi)) return editor.invalid(name, v, msg, key === "radius_m" ? editor.server : undefined);
     if (key === "radius_m") editor.edit(name, v, (p, b) => {
       const g = p.attendance?.geofence ?? b.attendance!.geofence!;
       put(p, b, { geofence: { ...g, radius_m: n } });
-    }, 800);
+    }, 800, editor.server);
     else editor.edit(name, v, (p, b) => put(p, b, { [key]: n }), 800);
   }
 
   function locate() {
-    if (!navigator.geolocation) return;
+    if (!navigator.geolocation || (radiusPending && !radiusBlocked)) return;
     const request = ++locateRequest.current;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
@@ -73,7 +84,8 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
         if (request !== locateRequest.current) return;
         setLocating(false);
         const g = { lat: coords.latitude, lng: coords.longitude, radius_m: geo?.radius_m ?? 150 };
-        editor.edit("attendance.geofence", g, (p, b) => {
+        setChosen(g);
+        editor.edit(GEO_FIELD, g, (p, b) => {
           const radius = (p.attendance ?? b.attendance)?.geofence?.radius_m;
           put(p, b, { geofence: radius == null ? g : { ...g, radius_m: radius } });
         });
@@ -81,7 +93,7 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
       () => {
         if (request !== locateRequest.current) return;
         setLocating(false);
-        editor.notice("attendance.geofence", GEO_DENIED);
+        editor.notice(GEO_FIELD, GEO_DENIED);
       },
       { enableHighAccuracy: true, timeout: 15000 },
     );
@@ -115,26 +127,27 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
             </Row>
             <Row
               editor={editor}
-              name="attendance.geofence"
+              name={GEO_FIELD}
               label="Vị trí"
               locked={canManage && geo && radiusPending ? pendingReason : undefined}
               details={geo && (
                 <>
                   <span data-part="geo-notice">Lớp này kiểm tra vị trí khi điểm danh.</span>
                   <StatusText tone="neutral">{vi4(geo.lat)} · {vi4(geo.lng)}</StatusText>
-                  <Button size="sm" disabled={!canManage || locating} onClick={locate}>Dùng vị trí hiện tại</Button>
+                  <Button size="sm" disabled={!canManage || geoChanging || (radiusPending && !radiusBlocked)} onClick={locate}>Dùng vị trí hiện tại</Button>
                 </>
               )}
             >
-              {(id, d) => <Switch id={id} aria-describedby={d} checked={Boolean(geo)} disabled={!canManage || locating || (Boolean(geo) && radiusPending)} onChange={(v) => (v ? locate() : editor.edit("attendance.geofence", null, (p, b) => put(p, b, { geofence: null })))} />}
+              {(id, d) => <Switch id={id} aria-describedby={d} checked={Boolean(geo)} disabled={!canManage || geoChanging || (Boolean(geo) && radiusPending)} onChange={(v) => { if (v) locate(); else { setChosen(null); editor.edit(GEO_FIELD, null, (p, b) => put(p, b, { geofence: null })); } }} />}
             </Row>
             {(geo || radiusPending) && (
               <Row
                 editor={editor} name={RADIUS_FIELD} label="Bán kính (m)"
-                locked={canManage && geo && !server.geofence ? "Đang lưu vị trí." : undefined}
+                locked={canManage && geoChanging ? "Đang lưu vị trí." : undefined}
+                hideMessage={radiusBlocked && (geoChanging || chosenConfirmed)}
                 details={canManage && radiusBlocked && (
                   <>
-                    {!radiusLocked && !radiusState.invalid && <Button size="sm" onClick={() => editor.retry(RADIUS_FIELD)}>Giữ bán kính</Button>}
+                    {!radiusLocked && !radiusState.invalid && geoAck && <Button size="sm" onClick={() => editor.retry(RADIUS_FIELD, { field: GEO_FIELD, ack: geoAck })}>Giữ bán kính</Button>}
                     <Button size="sm" onClick={() => editor.discard(RADIUS_FIELD)}>Bỏ thay đổi</Button>
                   </>
                 )}
