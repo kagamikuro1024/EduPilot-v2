@@ -483,6 +483,104 @@ test("verify page: xác minh tự động đúng một lần, token rời khỏi
   expect(res.headers()["cache-control"]).toContain("no-store");
 });
 
+const VERIFY_NOTICE = "Đã nhận yêu cầu gửi thư xác minh.";
+const rateLimitedMail = (r: Route) => json(r, 429, err("RATE_LIMITED"), {
+  "Retry-After": "17",
+  "Access-Control-Expose-Headers": "Retry-After",
+});
+
+async function expireMailWait(page: Page, seconds: number) {
+  const resend = page.getByRole("button", { name: /^Gửi lại thư/ });
+  for (let left = seconds; left > 0; left--) {
+    await expect(resend).toHaveText(`Gửi lại thư (${left} giây)`);
+    await expect(resend).toBeDisabled();
+    await page.clock.runFor(1000);
+  }
+  await expect(resend).toHaveText("Gửi lại thư");
+  await expect(resend).toBeEnabled();
+}
+
+for (const [kind, email] of [
+  ["có tài khoản", "uyen@sv.example"],
+  ["không có tài khoản", "khong.co@sv.example"],
+]) {
+  test(`PR15 thư đăng ký: ${kind}, 202/429 và gửi lại sau đếm lùi, chỉ một lời báo`, async ({ page }) => {
+    const register: unknown[] = [];
+    const resends: unknown[] = [];
+    await page.route("**/api/v1/auth/refresh", (r) => json(r, 401, err("UNAUTHENTICATED")));
+    await page.route("**/api/v1/auth/register", (r) => {
+      register.push(r.request().postDataJSON());
+      return register.length === 1 ? rateLimitedMail(r) : json(r, 202, { message: REGISTER_MSG });
+    });
+    await page.route("**/api/v1/auth/resend-verification", (r) => {
+      resends.push(r.request().postDataJSON());
+      return resends.length === 1 ? rateLimitedMail(r) : json(r, 202, { message: REGISTER_MSG });
+    });
+    const time = new Date("2026-12-15T00:00:00Z");
+    await page.clock.install({ time });
+    await page.clock.pauseAt(new Date(time.getTime() + 1000));
+    await page.goto("/register");
+    const password = "Edupilot#2026-demo";
+    await page.getByLabel("Họ và tên").fill("Sinh Viên Mẫu");
+    await page.getByLabel("Email").fill(email);
+    await page.getByLabel("Mật khẩu", { exact: true }).fill(password);
+    const submit = page.getByRole("button", { name: "Tạo tài khoản", exact: true });
+    const notice = page.getByText(VERIFY_NOTICE, { exact: true });
+    await submit.click();
+    await expect(page.locator("main").getByRole("alert")).toHaveText("Bạn thao tác hơi nhanh. Thử lại sau 17 giây.");
+    await expect(notice).toHaveCount(0);
+    await expect(page.getByLabel("Email")).toHaveValue(email);
+    await submit.click();
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveCount(1);
+    await expect(page.getByText("Liên kết xác minh chỉ dùng một lần.", { exact: true })).toBeVisible();
+    expect(resends).toEqual([]);
+
+    await expireMailWait(page, 60);
+    await page.getByRole("button", { name: "Gửi lại thư", exact: true }).click();
+    await expect(notice).toHaveCount(1); // vẫn chỉ có câu từ lần đăng ký, không thêm báo đã gửi
+    await expect(page.getByRole("status").filter({ hasText: VERIFY_NOTICE })).toHaveCount(0);
+    await expireMailWait(page, 17);
+    await page.getByRole("button", { name: "Gửi lại thư", exact: true }).click();
+    await expect(page.getByRole("status").filter({ hasText: VERIFY_NOTICE })).toBeVisible();
+    await expect(notice).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Gửi lại thư (60 giây)" })).toBeDisabled();
+    const payload = { email, password, full_name: "Sinh Viên Mẫu" };
+    expect(register).toEqual([payload, payload]);
+    expect(resends).toEqual([{ email }, { email }]);
+  });
+
+  test(`PR15 thư xác minh hết hạn: ${kind}, chỉ báo 202, gửi lại sau Retry-After 429`, async ({ page }) => {
+    const resends: unknown[] = [];
+    await page.route("**/api/v1/auth/refresh", (r) => json(r, 401, err("UNAUTHENTICATED")));
+    await page.route("**/api/v1/auth/verify-email", (r) => json(r, 410, err("LINK_INVALID", "m", { details: { reason: "expired" } })));
+    await page.route("**/api/v1/auth/resend-verification", (r) => {
+      resends.push(r.request().postDataJSON());
+      return resends.length === 2 ? rateLimitedMail(r) : json(r, 202, { message: REGISTER_MSG });
+    });
+    const time = new Date("2026-12-15T00:00:00Z");
+    await page.clock.install({ time });
+    await page.clock.pauseAt(new Date(time.getTime() + 1000));
+    await page.goto(`/verify-email?token=${"A".repeat(43)}`);
+    await expect(page.getByRole("heading", { name: "Liên kết đã hết hạn." })).toBeVisible();
+    const send = page.getByRole("button", { name: "Gửi lại thư", exact: true });
+    const notice = page.getByText(VERIFY_NOTICE, { exact: true });
+    await page.getByLabel("Email").fill(email);
+    await send.click();
+    await expect(notice).toBeVisible();
+    await expect(notice).toHaveCount(1);
+    await expireMailWait(page, 60);
+    await send.click();
+    await expect(notice).toHaveCount(0);
+    await expireMailWait(page, 17);
+    await send.click();
+    await expect(page.getByRole("status").filter({ hasText: VERIFY_NOTICE })).toBeVisible();
+    await expect(notice).toHaveCount(1);
+    await expect(page.getByRole("button", { name: "Gửi lại thư (60 giây)" })).toBeDisabled();
+    expect(resends).toEqual([{ email }, { email }, { email }]);
+  });
+}
+
 const FORGOT_MSG = "Nếu email này có tài khoản, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.";
 
 test("forgot page: một ô email, một nút Gửi hướng dẫn, câu chung bất kể email, nút gửi lại khoá đếm ngược", async ({ page }) => {

@@ -106,6 +106,15 @@ for (const width of [1440, 375]) {
     }
     const res = await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa", "wcag21aa", "wcag22aa"]).analyze();
     expect(res.violations.filter((v) => v.impact === "critical" || v.impact === "serious").map((v) => `${v.id}: ${v.nodes.length}`)).toEqual([]);
+    const examples = page.locator("#bai-nop [data-ui]");
+    await expect(examples).toHaveCount(3);
+    for (const [i, values] of [
+      [0, ["Ví dụ duyệt bài", "3,00/4", "2,00/3", "2,50/3", "7,50"]],
+      [1, ["Ví dụ duyệt bài", "3,00/4", "2,00", "2,50/3", "8,00"]],
+      [2, ["Ví dụ quy chế lớp mẫu", "9,0 × 10%", "8,0 × 30%", "8,3 × 60%", "Nguồn: Quy chế lớp mẫu", "Làm tròn một chữ số thập phân"]],
+    ] as const) {
+      for (const value of values) await expect(examples.nth(i).getByText(value, { exact: i !== 2 }).first()).toBeVisible();
+    }
   });
 }
 
@@ -267,6 +276,54 @@ test("landing vai: hai tab Giảng viên / Sinh viên (bấm, mũi tên, ảnh �
   await expect(s2.getByText("Nộp bài tập", { exact: true })).toBeVisible();
   await noJs.close();
 });
+
+for (const [width, height] of [[375, 812], [390, 844], [1440, 900]]) {
+  test(`landing S15-9: bốn mục mỗi vai đọc được ở ${width}, cả khi không có JS`, async ({ page, browser }) => {
+    const viewport = { width, height };
+    const names = [
+      ["Hôm nay", "Chấm bài", "Sổ điểm", "Theo dõi lớp"],
+      ["Chat riêng", "Nộp bài tập", "Kết quả của tôi", "Hỏi đáp công khai"],
+    ];
+    const checkLists = async (p: Page, noJs = false) => {
+      const sec = p.locator("#vai");
+      const panels = sec.locator("[role=tabpanel]");
+      const shots = sec.locator("[data-role-shots]");
+      const shotY = async () => (await shots.boundingBox())!.y;
+      for (const [i, terms] of names.entries()) {
+        if (!noJs) await sec.getByRole("tab").nth(i).click();
+        const panel = panels.nth(i);
+        await expect(panel.locator("dt")).toHaveText(terms);
+        await expect(panel.locator("dd")).toHaveCount(4);
+        for (const item of await panel.locator("dt, dd").all()) await expect(item).toBeVisible();
+        const box = (await panel.boundingBox())!;
+        if (width < 640) expect(await shotY()).toBeGreaterThanOrEqual(box.y + box.height);
+        await expect(shots.locator("img.is-on")).toBeVisible();
+        if (!noJs) expect((await sec.boundingBox())!.height).toBeLessThanOrEqual(height);
+      }
+      if (noJs) {
+        await expect(sec.getByRole("tab")).toHaveCount(0);
+        const [first, second] = await Promise.all([panels.nth(0).boundingBox(), panels.nth(1).boundingBox()]);
+        expect(second!.y).toBeGreaterThanOrEqual(first!.y + first!.height);
+      }
+    };
+
+    await page.setViewportSize(viewport);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await anonymous(page);
+    await page.goto("/");
+    await checkLists(page);
+
+    const noJs = await browser.newContext({ javaScriptEnabled: false, viewport });
+    try {
+      const p2 = await noJs.newPage();
+      await anonymous(p2);
+      await p2.goto(`${BASE_URL}/`);
+      await checkLists(p2, true);
+    } finally {
+      await noJs.close();
+    }
+  });
+}
 
 test("landing khung ghim: ở 1440 khung dính và ba màn đổi theo cuộn; ở 1024 và reduce xếp dọc không ghim", async ({ page }) => {
   await anonymous(page);

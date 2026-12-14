@@ -298,9 +298,9 @@
   .stats { row-gap: 16px; } .stats__shot { aspect-ratio: 3 / 2; }
   .stat { padding: 16px 0; } .close .h2 { font-size: var(--t-1p875); }
   .seg { display: grid; justify-self: stretch; border-bottom: 0; } .seg button { padding: 0 16px; font-size: var(--t-1); }
-  /* mục vai vừa MỘT màn ở 390 (cao ≤ 844): chữ mục 15 px, ảnh vai dưới danh sách (không ẩn, AC10) */
+  /* Ảnh vai dưới bốn mục; cả khối vừa một màn ở 390 (AC10). */
   .items > div { grid-template-columns: 1fr; row-gap: 2px; padding: 8px 0; } .items > div:first-child { padding-top: 0; } .items dd { font-size: var(--t-p9375); line-height: 1.5; }
-  .vai__shot { min-height: 0; aspect-ratio: 2 / 1; } .vaisec .items > div:nth-child(4) { display: none; } /* 390: ba mục đầu mỗi vai (tối đa 4, AC10) để mục vừa một màn kèm ảnh */ .grid { row-gap: 16px; } .vaisec .head { margin-bottom: 16px; }
+  .vai__shot { width: 100%; align-self: start; min-height: 0; aspect-ratio: 2 / 1; } .grid { row-gap: 16px; } .vaisec .head { gap: var(--ep-space-2); margin-bottom: 16px; }
 }
 
 .pause[data-paused="1"] .pause__p, .pause:not([data-paused="1"]) .pause__pl { display: none; }
