@@ -142,6 +142,33 @@ test("S10-23: khung biểu đồ riêng; tên dài không đè trục, trỏ/ch�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
 });
 
+test("S10-23: nhãn đầu và cuối chữ rộng không đè nhãn kề", async ({ page }, info) => {
+  const width = info.project.name === "mobile" ? 375 : 1440;
+  await page.setViewportSize({ width, height: 900 });
+  const titles = Array.from({ length: 5 }, (_, i) => `WWWWWWWWWWW — tên đầy đủ ${i + 1}`);
+  await open(page, { trend: titles.map((title, i) => ({ ...TREND[0], exam_id: `wide-${i}`, title })) });
+  const trend = page.getByRole("img", { name: "Điểm trung bình theo bài thi", exact: true });
+  await expect(trend.locator("[data-part=chart-point]")).toHaveCount(titles.length);
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+  const { box, labels } = await trend.evaluate(svg => {
+    const { left, right } = svg.getBoundingClientRect();
+    return { box: { left, right }, labels: Array.from(svg.querySelectorAll("[data-part=chart-x-label]"), node => {
+      const { left, right } = node.getBoundingClientRect();
+      return { left, right };
+    }) };
+  });
+  expect(labels.length).toBeGreaterThanOrEqual(2);
+  expect(labels[0].left).toBeGreaterThanOrEqual(box.left);
+  expect(labels.at(-1)!.right).toBeLessThanOrEqual(box.right);
+  for (let i = 1; i < labels.length; i++) expect(labels[i].left).toBeGreaterThanOrEqual(labels[i - 1].right);
+  const points = trend.locator("[data-part=chart-point]");
+  const caption = trend.locator("xpath=parent::figure").locator("figcaption");
+  await points.first().focus();
+  await expect(caption).toContainText(titles[0]);
+  await points.last().focus();
+  await expect(caption).toContainText(titles[4]);
+});
+
 test("S10-23: lọc câu sai bằng tỷ lệ gốc, giữ con trỏ qua trang toàn 0", async ({ page }, info) => {
   const asked: Array<[string | null, string | null]> = [];
   const mobile = info.project.name === "mobile";

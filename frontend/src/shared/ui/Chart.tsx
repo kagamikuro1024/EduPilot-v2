@@ -26,7 +26,8 @@ export function TrendChart({
 }) {
   const [active, setActive] = useState<number | null>(null);
   const point = active === null ? undefined : points[active];
-  const tickGap = Math.ceil((points.length - 1) / 4);
+  // Nhãn mép căn vào trong: chừa nửa trục cho một nhãn giữa nếu chia đều được.
+  const tickGap = Math.ceil((points.length - 1) / 2);
   const w = 560;
   const pad = { t: 18, r: 12, b: 24, l: 48 };
   const ys = points.map((p) => p.y).concat(goal ? [goal.y] : []);

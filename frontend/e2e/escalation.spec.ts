@@ -192,6 +192,150 @@ for (const width of [390, 1440]) {
   });
 }
 
+for (const wake of ["SSE", "refocus", "retry GET", "refocus đổi người nhận"] as const) {
+  test(`S10-24: thua nhận phiếu, chỉ nhận lại với version mới qua ${wake}`, async ({ page, context }) => {
+    await page.setViewportSize({ width: wake === "SSE" ? 1440 : 390, height: 900 });
+    if (wake.startsWith("refocus")) await page.clock.install();
+    await asDemo(context, "teacher");
+
+    const base = `/courses/${COURSE}/tickets/${TID}`;
+    const writes: Array<[string, unknown]> = [];
+    let current = ticket();
+    let claimLost = false;
+    let detailReadsAfterConflict = 0;
+    let finishClaim!: () => void;
+    const claimResponse = new Promise<void>((resolve) => { finishClaim = resolve; });
+    let sendNotification!: () => void;
+    const notification = new Promise<void>((resolve) => { sendNotification = resolve; });
+    await page.route("**/api/v1/events", async r => {
+      if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: json({}).headers });
+      await notification;
+      return r.fulfill(sse(READY + frame("notification", { ...note(), read: false, unread_count: 1 }, "1000-1"))).catch(() => undefined);
+    });
+    await page.route("**/api/v1/courses/*/tickets**", async r => {
+      const req = r.request();
+      if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: json({}).headers });
+      const path = new URL(req.url()).pathname.replace("/api/v1", "");
+      if (req.method() === "GET") {
+        if (path === base) {
+          if (claimLost && ++detailReadsAfterConflict === 1 && wake === "retry GET")
+            return r.fulfill(json({ code: "INTERNAL", message: "m", trace_id: "b".repeat(32) }, 500));
+          return r.fulfill(json(detail(current)));
+        }
+        return r.fulfill(json({ items: current.status === "OPEN" ? [row(current)] : [], next_cursor: null }));
+      }
+      writes.push([path, req.postDataJSON()]);
+      if (!claimLost && path === `${base}/claim`) {
+        await claimResponse;
+        claimLost = true;
+        // Nhánh retry: người kia đã nhả trước cả GET đầu, không quan sát được CLAIMED.
+        if (wake === "retry GET") current = ticket({ version: 3 });
+        // Nhánh SSE: lần nạp ngay sau 409 vẫn trả OPEN v1.
+        if (wake.startsWith("refocus")) current = ticket({ version: 2, status: "CLAIMED", claimed_by: { id: "other", full_name: "Cô Hoa" } });
+        return r.fulfill(json({ code: "TICKET_ALREADY_CLAIMED", message: "m", trace_id: "b".repeat(32), details: { claimed_by: { id: "other", full_name: "Cô Hoa" }, claimed_at: "2026-10-11T03:07:00Z" } }, 409));
+      }
+      if (path === `${base}/claim`) {
+        current = ticket({ version: current.version + 1, status: "CLAIMED", claimed_by: { id: SUB, full_name: "Giảng Viên Thử" } });
+        return r.fulfill(json({ ticket: current }));
+      }
+      throw new Error(`Ghi ngoài kịch bản: ${path}`);
+    });
+
+    try {
+      await page.goto(`/inbox?ticket=${TID}`);
+      const pane = page.locator("[data-part=inbox-detail]");
+      const claim = pane.getByRole("button", { name: "Nhận", exact: true });
+      const close = pane.getByRole("button", { name: "Đóng không trả lời", exact: true });
+      const reasons = pane.getByRole("group", { name: "Lý do đóng" });
+      await close.click();
+      await expect(reasons).toBeVisible();
+      await claim.click();
+      await expect(reasons.getByRole("button", { name: "Ngoài phạm vi" })).toBeDisabled();
+      await expect(close).toBeDisabled();
+      finishClaim();
+
+      if (wake === "retry GET") {
+        await expect(pane.getByRole("alert")).toBeVisible();
+        await expect(claim).toHaveCount(0);
+        await expect(reasons).toHaveCount(0);
+        await pane.getByRole("button", { name: "Thử lại", exact: true }).click();
+        expect(writes).toEqual([[`${base}/claim`, { version: 1 }]]);
+      } else {
+        const refocus = async () => {
+          await page.clock.fastForward(31_000); // GET thành stale; không chờ 30 giây thật
+          await page.evaluate(() => window.dispatchEvent(new Event("visibilitychange")));
+        };
+        await expect(pane.getByText("Cô Hoa đã nhận lúc 10:07.", { exact: true })).toBeVisible();
+        await expect(claim).toHaveCount(0);
+        await expect(reasons).toHaveCount(0);
+        await expect(close).toHaveCount(0);
+        await expect.poll(() => detailReadsAfterConflict).toBe(1);
+        if (wake === "SSE") {
+          await expect(pane.getByText("Đang chờ", { exact: true })).toBeVisible(); // GET v1 không gỡ guard
+        } else {
+          await expect(pane.getByText("Đã nhận", { exact: true })).toBeVisible(); // GET v2
+          await expect(page.locator(`[data-ticket-id="${TID}"]`)).toHaveCount(0);
+        }
+        if (wake === "refocus đổi người nhận") {
+          current = ticket({ version: 3, status: "CLAIMED", claimed_by: { id: "third", full_name: "Thầy Minh" } });
+          await refocus();
+          await expect(pane.getByText("Thầy Minh đã nhận.", { exact: true })).toBeVisible();
+          await expect(pane.getByText(/Cô Hoa đã nhận/)).toHaveCount(0);
+          await expect(claim).toHaveCount(0);
+        }
+        current = ticket({ version: wake === "refocus đổi người nhận" ? 4 : 3 });
+        if (wake === "SSE") sendNotification();
+        else await refocus();
+      }
+      await expect(claim).toBeVisible();
+      await expect(page).toHaveURL(new RegExp(`ticket=${TID}$`));
+      await expect(pane.getByText(/Cô Hoa đã nhận/)).toHaveCount(0);
+      await expect(reasons).toHaveCount(0);
+      expect(writes).toEqual([[`${base}/claim`, { version: 1 }]]);
+      await claim.click();
+      await expect(pane.getByRole("textbox", { name: "Câu trả lời gửi sinh viên" })).toBeVisible();
+      expect(writes).toEqual([[`${base}/claim`, { version: 1 }], [`${base}/claim`, { version: wake === "refocus đổi người nhận" ? 4 : 3 }]]);
+    } finally {
+      finishClaim();
+      sendNotification();
+    }
+  });
+}
+
+test("S10-24 @390: đổi lớp khi đang xem phiếu A, thấy danh sách B, không hỏi A dưới B", async ({ page }) => {
+  const nextCourse = "00000000-0000-7000-8000-00000000c002";
+  const nextTicket = "00000000-0000-7000-8000-0000000000f8";
+  const a = ticket();
+  const b = ticket({ id: nextTicket, student: { id: "student-b", full_name: "Sinh viên lớp B" }, course: { id: nextCourse, class_code: "761988" } });
+  const details: string[] = [];
+  await page.setViewportSize({ width: 390, height: 844 });
+  await asJwt(page, "TEACHER");
+  await page.route("**/api/v1/me/courses**", r => r.fulfill(json({ items: [
+    { course: { id: COURSE, class_code: "761987", name: "Lớp A", course_code: "INT1006" }, role_in_course: "TEACHER", enrollment_status: "ACTIVE" },
+    { course: { id: nextCourse, class_code: "761988", name: "Lớp B", course_code: "INT1006" }, role_in_course: "TEACHER", enrollment_status: "ACTIVE" },
+  ], next_cursor: null })));
+  await page.route("**/api/v1/courses/*/tickets**", r => {
+    if (r.request().method() === "OPTIONS") return r.fulfill({ status: 204, headers: json({}).headers });
+    const path = new URL(r.request().url()).pathname;
+    const t = path.includes(nextCourse) ? b : a;
+    if (path.endsWith("/tickets")) return r.fulfill(json({ items: [row(t)], next_cursor: null }));
+    details.push(path);
+    return r.fulfill(path.endsWith(`/${t.id}`) ? json(detail(t)) : json({ code: "NOT_FOUND", message: "m", trace_id: "b".repeat(32) }, 404));
+  });
+  await page.goto(`/inbox?course=${COURSE}&ticket=${TID}`);
+  await expect(page.locator("[data-part=inbox-detail]").getByRole("heading", { name: "Sinh Viên Thử" })).toBeVisible();
+  await page.getByRole("button", { name: /^Chọn lớp, đang xem/ }).click();
+  await page.getByRole("dialog", { name: "Chọn lớp" }).getByRole("menuitem", { name: /761988/ }).click();
+  const list = page.locator("[data-part=inbox-list]");
+  await expect(list.getByText("Sinh viên lớp B", { exact: true })).toBeVisible();
+  await expect(page).not.toHaveURL(/[?&]ticket=/);
+  await expect(page.locator("[data-part=inbox-detail]").getByRole("heading", { name: "Sinh Viên Thử" })).toHaveCount(0);
+  await list.locator(`[data-ticket-id="${nextTicket}"]`).click();
+  await expect(page.locator("[data-part=inbox-detail]").getByRole("heading", { name: "Sinh viên lớp B" })).toBeVisible();
+  expect(details).toContain(`/api/v1/courses/${nextCourse}/tickets/${nextTicket}`);
+  expect(details).not.toContain(`/api/v1/courses/${nextCourse}/tickets/${TID}`);
+});
+
 test("S10-24 @390: Back từ phiếu giữa danh sách dài giữ đúng hàng và vị trí", async ({ page, context }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await asDemo(context, "ta");
