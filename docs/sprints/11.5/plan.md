@@ -16,7 +16,7 @@ Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.2), `proposals.md`, b�
 | K3 | Soát mã đã đổi (mục 2) | mọi PR |
 | K4 | **Xong:** #47 (`ffd2b16b`, N-1, N-3, N-4) và #48 (`433b6bfb`, N-2) đã lên `main` | – |
 | K4b | #52 có nhánh lỗi L28; [#55](https://github.com/kagamikuro1024/EduPilot-v2/pull/55) làm tiêu đề và khung xương khi chờ danh sách lớp. Sau khi #55 vào `main`, PR-02 chỉ kiểm lại, không làm lại. PR-11 kiểm đủ AC L28 (P-11-211). | PR-02, PR-11 |
-| K5 | #47 (gộp #42) và D2a (#70, `378ea6df`) đã vào `main`; còn chờ A3, 7b. Merge D2a không cho bật cổng trên web thay P-11-246. | PR-13 |
+| K5 | **Đã khép về phụ thuộc; PO mở PR-13.** Nền đối chiếu `cd9312e3` đã chứa #47, D2a #70, mã A3 #85, 7b-1 #81, #95, #97 và #101. Canary A3 vẫn dừng; 7b-2 trượt, tách nợ ingest hai tiêu đề. Web thật vẫn tắt `CHAT_ROUTING` theo P-11-246. | – |
 | K6 | #43 đã lên `main`: **xong** (`4ea50e8a`) | – |
 | K7 | PR-04…PR-13 đã lên web trước khi chụp ảnh sản phẩm; chủ dự án xem ảnh trước/sau trước merge. | PR-15 |
 
@@ -73,7 +73,7 @@ So theo các tệp đổi sau `49333eca` và các chỗ SRS chỉ đích danh. �
 | 10c | **Đã có** ẩn «Hoạt động» và bỏ thanh tab của màn số liệu thật: `analytics/AnalyticsScreen.tsx` dựng thẳng `ExamStats` trong `CourseGate` (#47). Giữ «Theo bài / Theo tuần»; áp S10-23 (bố cục, màu, nhãn trục, bảng hẹp và lọc `wrong_rate > 0` chỉ ở UI theo P-11-288). Thành viên đã có «Tải thêm» (#48); vẫn làm S10-20. |
 | 11 | `StudentAssignmentList` dùng `CourseGate`; nhánh lỗi thuộc #52, nhánh chờ thuộc #55. PR-11 kiểm đủ [AC L28](../../specs/FEAT-assignments/AC-L28.md) và giữ nguyên màn chưa vào lớp. Số phiên theo P-11-179/S11-11: thiết bị này + ba phiên mới nhất. P-11-183 và P-11-204 chốt nút nộp chuyển khi qua hạn; bài quá hạn chỉ là liên kết vào chi tiết. |
 | 12 | **Đã có** `pagination` ở Người dùng (`AdminUsers.tsx:209`) và Lớp học (`AdminCourses.tsx:113`); giữ hồi quy #48. Còn cột trạng thái, hàng trên điện thoại, Quan sát AI và Tích hợp. |
-| 13 | #47 đã vào `main`: vỏ `ChatScreen.tsx` dùng cổng lớp; bản trả lời lại giữ nguồn, độ tin cậy và kiểm tài liệu còn hiện (P-11-164). Đã đối chiếu #70 tại `378ea6df` trong [phiếu PR-13](KIEM-PR10C-13-15.md#pr-13--chat-riêng): giữ hợp đồng SSE và đọc lại tin, không thêm logic định tuyến ở UI. K5 vẫn chờ A3 và 7b; giữ bốn sửa của #33. |
+| 13 | #47: vỏ `ChatScreen.tsx` dùng cổng lớp; bản trả lời lại giữ nguồn, độ tin cậy và kiểm tài liệu còn hiện (P-11-164). Giữ hợp đồng SSE, đọc lại tin và bốn sửa của #33; không thêm logic định tuyến ở UI. Dùng [phiếu PR-13](KIEM-PR10C-13-15.md#pr-13--chat-riêng), đối chiếu lại và ghi SHA nền thực khi mở nhánh sau PR-09; `cd9312e3` chỉ là mốc đóng phụ thuộc. |
 | 14 | #43 **đã có**: mô hình quyết định dùng chung `ProviderSection.tsx` và `ProviderForm.tsx`; không sửa mẫu nhập riêng đã bị xoá khỏi `DecisionSection.tsx`. Còn S14-1…8; nhãn «Test kết nối» nằm ở `ProviderSection.tsx:99`, thử cả cấu hình thường lẫn Jev. Giữ các ca đổi địa chỉ cần nhập lại khoá, không hiện lại khoá và giới hạn lượt mỗi ngày. |
 | 15 | `app/login/LoginForm.tsx:87–95` có `method="post"`, `name` và `autocomplete` từ #31; giữ nguyên. Chụp lại mọi nguồn ảnh sản phẩm đang dùng sau PR-04…13, kể cả `-800.webp`; chủ dự án duyệt ảnh trước/sau theo K7. |
 
@@ -100,7 +100,7 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox`. Kiểm cột «Vào lớp» khi tải thêm/đổi lọc, một dòng tiến độ, biểu đồ và «Gỡ» theo §7.5 (P-11-271…273). |
 | 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm gộp lớp, trùng hạn chọn hàng đứng trước, và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
 | 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối khi tổng quan rỗng. Vai không có quyền thử kết nối: 0 nút theo cả tên cũ và tên mới (§7.5); giữ quyền đồng bộ hiện có. |
-| 13 | US-UIR-13 | M | 03, K5 | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Sau K5 và đối chiếu SHA merge D2a, kiểm S13-7; mới chuyển neo đo từ `Panel` sang ngăn hội thoại/thanh dưới (P-11-244, P-11-274). |
+| 13 | US-UIR-13 | M | 03, sau 09; K5 đã khép | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Khi mở nhánh, chốt SHA nền thực; kiểm S13-7 trên SHA ứng viên, không đổi ngưỡng. Chuyển neo đo từ `Panel` sang ngăn hội thoại/thanh dưới (P-11-244, P-11-274). |
 | 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau thu gọn và bốn tổ hợp nhà cung cấp. Kiểm mức dùng qua ngưỡng; cả hai hạn mức dùng tỷ lệ ngày, không hạn mức không vẽ thanh. |
 | 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7. Kiểm riêng hai khối số và nguồn ảnh; ở màn tài khoản chỉ đổi chữ và thứ tự Tab, giữ luồng xác thực và câu trả về giống hệt cho email có/không có tài khoản (P-11-275/276). |
 
@@ -133,7 +133,7 @@ US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 | 01 | Được, có một chỗ chung: `ChatScreen.module.css`, `RealChat.module.css`, `llm.module.css`. PR-01 **chỉ đổi giá trị màu, độ đậm**, không đổi cấu trúc; ai merge sau thì gộp lại |
 | 02 | Được. Trong `features/chat/` và `settings/llm/` chỉ sửa chỗ **không biên dịch được** vì prop bị xoá |
 | 03…12 | Được, không chạm tệp của việc AI |
-| 13 | **Không.** Chờ K5 |
+| 13 | K5 đã khép; mở nhánh sau PR-09. Không gộp canary A3, ingest 7b-2 hay bật `CHAT_ROUTING` vào PR giao diện. |
 | 14 | Được, sau 03 |
 
 **Giữa các PR của sprint**
@@ -235,7 +235,7 @@ Lùi: mỗi PR là một commit gộp, `revert` được riêng. PR-01 lùi thì
 | Ảo hoá theo trang làm mất vị trí cuộn khi bấm lùi | US-UIR-03 AC4; thử trên Safari |
 | Tự lưu ở Cài đặt lớp gây `409` với chính mình | S07-3, test gạt ba công tắc liền nhau |
 | Đầu bảng không dính vì cha có `overflow` | chỉ đặt `overflow-x` khi bảng thật sự rộng hơn khung; K6 đo vị trí |
-| Việc AI và sprint cùng đổi màn Chat | K5; PR-13 làm cuối |
+| Việc AI và sprint cùng đổi màn Chat | K5 đã khép; đối chiếu SHA nền khi mở PR-13 sau PR-09, kiểm S13-7 trên SHA ứng viên. |
 | Mã đổi nhiều trước khi code | mục 2 |
 
 ## 9. Xong sprint khi

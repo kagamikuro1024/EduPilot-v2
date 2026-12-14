@@ -17,7 +17,9 @@ P-11-261 đã duyệt: ngoài chữ ghim, kiểm riêng vạch `rule` và giữ 
 
 ## PR-13 — Chat riêng
 
-**Đã đối chiếu mã [#70](https://github.com/kagamikuro1024/EduPilot-v2/pull/70) tại `378ea6df`, chưa chạy E2E.** #47 và D2a đã vào `main`; K5 vẫn chờ A3 và 7b. #70 không sửa `RealChat`, `useChatRun` hay các test giao diện dưới đây. Theo P-11-246, web thật giữ `CHAT_ROUTING` tắt tới khi QC đạt D2a-09 trên bản thử riêng; kiểm giao diện không thay cổng bộ kín.
+**K5 đã khép về phụ thuộc; PO mở PR-13.** Nền đối chiếu `cd9312e3` đã chứa #47, D2a #70 (`378ea6df`), mã A3 #85, 7b-1 #81, #95, #97 và #101. Canary A3 vẫn dừng. 7b-2 trượt kiểm tiêu đề; tách nợ ingest hai tiêu đề, không nạp hay đổi chỉ mục, OCR hoặc nguồn. Không dùng kết quả này để kết luận trích dẫn đúng.
+
+**Chưa chạy E2E.** Khi mở nhánh sau PR-09, đối chiếu lại và ghi SHA nền thực. Kiểm S13-7 trên SHA ứng viên, gồm SSE, đọc lại chữ/khối/nguồn và các nhánh dưới đây; không đổi ngưỡng hoặc thêm logic định tuyến vào UI. Web thật giữ `CHAT_ROUTING` tắt theo P-11-246; hồi quy giao diện không thay cổng D2a-09 trên bản thử riêng.
 
 - **Neo khung (P-11-274).** `private-chat.spec.ts:24–28` bắt phải có `Panel`; `chat-layout.spec.ts:80–104` lấy đáy của `closest("[data-ep-panel]")` khi không có thanh dưới. Dòng 116 hiện là kiểm viền/focus, không phải neo khung. `mobile-review.spec.ts` ca M9 (:109–126) cũng lấy hình học từ `Panel`. PR-02 chỉ đổi lề M9 thành 16 theo P-11-269. PR-13 mới kiểm không còn `Panel` theo S13-1; đo đáy theo ngăn hội thoại/thanh dưới thật, giữ toàn bộ kiểm mép, cuộn, focus và khi bàn phím mở; thêm 1100, không bỏ 1280/1440.
 - **Phiên và chip.** Ở S13-2…6, kiểm nền cột phiên và `aria-current`, bỏ vạch đỏ; giữ nguyên «Phiên chat này chỉ bạn đọc được.». Hai ca `private-chat.spec.ts:53–74` giữ số, nguồn gợi ý và chứng minh bấm không POST; thêm chip dưới ô soạn, vùng chạm 44 px từ ca 375, chiều cao thật khi chip xuống nhiều dòng ở chữ 200%, có tin thì chip biến mất và không chừa lỗ. Giữ màu Gửi, dấu mực khi đang trả lời và «Hữu ích».
