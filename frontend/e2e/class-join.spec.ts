@@ -1564,17 +1564,29 @@ for (const response of [200, 409, 500] as const) {
       await expect(keep).toHaveCount(0);
       await expect(discard).toBeEnabled();
       await expect(page.getByText("Chọn vị trí trước khi lưu bán kính.")).toHaveCount(0);
-      if (response === 200) await discard.click(); // không cho ACK cũ hồi nháp đã bỏ
+      if (response === 200) {
+        await discard.click(); // không cho ACK cũ hồi nháp đã bỏ
+        await expect(radius).toBeDisabled();
+      }
       location.open();
       await expect.poll(() => api.log.running).toBe(0);
       await expect(page.getByText("22,0050 · 106,8440")).toBeVisible();
-      await expect(radius).toBeDisabled();
       await expect(keep).toHaveCount(0);
       await expect(radius).toHaveValue(response === 200 ? "150" : "200");
       expect(api.settings()).toHaveLength(2);
       if (response !== 200) {
+        await expect(radius).toBeDisabled();
         await discard.click();
         await expect(radius).toHaveValue("150");
+      }
+      if (response === 500) {
+        await expect(radius).toBeDisabled(); // còn lỗi vị trí chưa xử lý
+      } else {
+        await expect(radius).toBeEnabled();
+        await radius.fill("201");
+        await radius.blur();
+        await expect.poll(() => api.settings().length).toBe(3);
+        expect(api.settings()[2]).toMatchObject({ version: 10, attendance: { geofence: { ...external, radius_m: 201 } } });
       }
     } finally { first.open(); location.open(); }
   });
@@ -1611,6 +1623,18 @@ test("class settings review: không gộp đổi vị trí với bán kính đan
       { version: 3, attendance: { geofence: { lat: 21.005, lng: 105.843, radius_m: 200 } } },
       { version: 4, attendance: { geofence: { lat: 22.005, lng: 106.844, radius_m: 200 } } },
     ]);
+    const external = { lat: 23.005, lng: 106.844, radius_m: 150 };
+    api.st.version = 8;
+    api.st.cfg.attendance.geofence = external;
+    await refreshPolicy(page);
+    await expect(page.getByText("23,0050 · 106,8440")).toBeVisible();
+    await expect(radius).toBeEnabled();
+    await expect(radius).toHaveValue("150");
+    await expect(page.getByRole("button", { name: "Giữ bán kính" })).toHaveCount(0);
+    await radius.fill("201");
+    await radius.blur();
+    await expect.poll(() => api.settings().length).toBe(3);
+    expect(api.settings()[2]).toMatchObject({ version: 8, attendance: { geofence: { ...external, radius_m: 201 } } });
   } finally { first.open(); second.open(); }
 });
 

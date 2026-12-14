@@ -46,6 +46,7 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
   const geo = editor.value<Geofence | null>(GEO_FIELD, server.geofence ?? null);
   const geoPhase = editor.state(GEO_FIELD)?.phase;
   const geoChanging = locating || geoPhase === "pending" || geoPhase === "saving";
+  const geoUnresolved = locating || (geoPhase !== undefined && geoPhase !== "saved" && geoPhase !== "notice");
   const geoAck = editor.ack(GEO_FIELD);
   const chosenConfirmed = samePosition(chosen, geoAck?.attendance?.geofence) && samePosition(chosen, server.geofence);
   const rotate = editor.value("attendance.rotate_seconds", String(server.rotate_seconds));
@@ -53,7 +54,7 @@ export function AttendanceSection({ editor, canManage }: { editor: Editor; canMa
   const radius = editor.value(RADIUS_FIELD, String(geo?.radius_m ?? ""));
   const radiusState = editor.state(RADIUS_FIELD);
   const radiusBlocked = radiusState?.phase === "blocked";
-  const radiusLocked = geoChanging || !samePosition(geo, server.geofence) || ((!!chosen || radiusBlocked) && !chosenConfirmed);
+  const radiusLocked = geoUnresolved || !samePosition(geo, server.geofence) || (radiusBlocked && !chosenConfirmed);
   const cidrs = editor.value("attendance.campus_cidrs", (server.campus_cidrs ?? []).join("\n"));
   const bad = (name: string) => { const phase = editor.state(name)?.phase; return phase === "invalid" || phase === "reject"; };
   const unsaved = (name: string) => {
