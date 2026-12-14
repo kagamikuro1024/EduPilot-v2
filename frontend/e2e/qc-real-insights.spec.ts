@@ -5,6 +5,8 @@ import { call, courseId, login, needReal, noOverflow, shot, sql, uiLogin } from 
 // QC sprint 11 — US-P10-05 / F17: màn /insights thật trên ep-qc (đã có ≥ 1 báo cáo ở lớp 761987). Các kiểm không chặn nhau (expect.soft).
 needReal();
 
+const PIN_QUESTION = "Ghim câu hỏi cho lớp";
+
 async function openInsights(page: Page, user = "teacher") {
   await uiLogin(page, user);
   await page.goto("/insights");
@@ -29,7 +31,7 @@ test("@real INS-1 đọc latest, cấu trúc màn, meta, Xuất (TC-05-02/04/05/
   expect.soft(body.match(/Câu hỏi đã ẩn danh, dùng để cải thiện giảng dạy/g)?.length ?? 0, "TC-05-18 (P-11-128): không còn dòng meta").toBe(0);
   expect.soft(await page.getByRole("button", { name: "Tạo báo cáo mới" }).count(), "một nút Tạo báo cáo mới").toBe(1);
   const moreTopics = await page.getByText("Chủ đề khác").count();
-  const shown = await page.locator("main").getByRole("button", { name: /Tạo thread ghim/ }).filter({ visible: true }).count();
+  const shown = await page.locator("main").getByRole("button", { name: PIN_QUESTION, exact: true }).filter({ visible: true }).count();
   expect.soft(shown, `TC-05-04: ≤ 8 chủ đề ở khung nhìn đầu (có «Chủ đề khác»: ${moreTopics})`).toBeLessThanOrEqual(8);
   const others = page.getByText(/^Chủ đề khác/).first();
   if (await others.count()) await others.click();
@@ -58,8 +60,8 @@ test("@real INS-2 thread ghim + buổi ôn tập (TC-05-11/12/14/15)", async ({ 
   await openInsights(page);
   const cid = await courseId(request, "teacher", await shownCode(page));
   const before = Number(sql(`select count(*) from forum_threads where course_id='${cid}' and pinned_at is not null`)[0][0]);
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  const grp = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: PIN_QUESTION, exact: true }).first().click();
+  const grp = page.getByRole("group", { name: PIN_QUESTION, exact: true });
   await expect(grp.getByLabel("Tiêu đề")).toBeVisible();
   const title = `QC ghim ${Date.now().toString(36)}`;
   expect.soft(Number(sql(`select count(*) from forum_threads where course_id='${cid}' and pinned_at is not null`)[0][0]), "TC-05-11: mở nháp chưa tạo thread ghim nào").toBe(before);
@@ -103,6 +105,9 @@ test("@real INS-3 quyền, lỗi, 375 px (TC-05-19/20/21)", async ({ page, brows
     await p.waitForTimeout(1500);
     expect.soft(await p.getByRole("link", { name: "Lỗ hổng kiến thức" }).count(), `${u}: menu không có mục /insights`).toBe(0);
     expect.soft(await p.getByRole("button", { name: "Tạo báo cáo mới" }).count(), `${u}: không có nút tạo báo cáo`).toBe(0);
+    for (const role of ["button", "group"] as const) {
+      await expect.soft(p.getByRole(role, { name: /^(Ghim câu hỏi cho lớp|Tạo thread ghim)$/ }), `${u}: không có ${role} ghim câu hỏi`).toHaveCount(0);
+    }
     await shot(p, `ins-direct-${u}`);
     await ctx.close();
   }
@@ -200,8 +205,8 @@ test("@real INS-6 job chạy nền (TC-05-07)", async ({ page, request }) => {
 test("@real INS-7 POST threads lỗi 500 giữ nháp (TC-05-13)", async ({ page }) => {
   await openInsights(page);
   await page.route("**/api/v1/courses/*/threads", (r) => (r.request().method() === "POST" ? r.fulfill({ status: 500, contentType: "application/json", body: JSON.stringify({ code: "INTERNAL", message: "Lỗi hệ thống.", trace_id: "qc" }) }) : r.continue()));
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  const grp = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: PIN_QUESTION, exact: true }).first().click();
+  const grp = page.getByRole("group", { name: PIN_QUESTION, exact: true });
   const title = `QC nháp ${Date.now().toString(36)}`;
   await grp.getByLabel("Tiêu đề").fill(title);
   const body = (await grp.getByLabel("Nội dung").inputValue()) + " (QC sửa)";
@@ -215,8 +220,8 @@ test("@real INS-7 POST threads lỗi 500 giữ nháp (TC-05-13)", async ({ page 
   await page.unroute("**/api/v1/courses/*/threads");
   await page.reload();
   await expect(page.getByRole("heading", { name: "Lỗ hổng kiến thức", level: 1 })).toBeVisible();
-  await page.getByRole("button", { name: "Tạo thread ghim" }).first().click();
-  const g2 = page.getByRole("group", { name: "Tạo thread ghim" });
+  await page.getByRole("button", { name: PIN_QUESTION, exact: true }).first().click();
+  const g2 = page.getByRole("group", { name: PIN_QUESTION, exact: true });
   await expect.soft(g2.getByLabel("Nội dung"), "TC-05-13: tải lại → nháp (nội dung) còn").toHaveValue(body);
   await expect.soft(g2.getByLabel("Tiêu đề"), "luật «không mất chữ đã gõ» (51c14cd8): tiêu đề cũng còn sau tải lại").toHaveValue(title);
 });
