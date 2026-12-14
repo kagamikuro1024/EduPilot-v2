@@ -40,9 +40,34 @@ services:
     environment:
       HOME: /tmp
       TMPDIR: /tmp
+      QC_CELL: ${QC_CELL:-none}
+      QC_EXPECTED_FE_SHA: ${QC_EXPECTED_FE_SHA:-none}
+      QC_RUNNER_UID: ${QC_RUNNER_UID:?}
+      QC_RUNNER_GID: ${QC_RUNNER_GID:?}
       FE_SHA: ${FE_SHA:?}
       FE_TARGET_SHA: ${FE_TARGET_SHA:?}
     volumes:
       - ${QC_GENERATED:?}/signals:/fixture/signals:rw
       - ${QC_GENERATED:?}/static.json:/fixture/static.json:ro
-    command: ["./node_modules/.bin/playwright", test, -c, fixture/r2/playwright.config.ts]
+    command: ["/bin/sh", "-ec", "node fixture/lan/marker-runtime.mjs; exec ./node_modules/.bin/playwright test -c fixture/r2/playwright.config.ts"]
+  browser-signals:
+    profiles: [lan-helpers]
+    image: ${COMPOSE_PROJECT_NAME:?}-browser
+    network_mode: service:caddy
+    user: '${QC_RUNNER_UID:?}:${QC_RUNNER_GID:?}'
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    logging: {driver: none}
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=256m,nr_inodes=32768,mode=1777"]
+    environment:
+      HOME: /tmp
+      TMPDIR: /tmp
+      QC_SIGNALS_PROBE: '1'
+      QC_EXPECTED_FE_SHA: ${QC_EXPECTED_FE_SHA:-none}
+      QC_RUNNER_UID: ${QC_RUNNER_UID:?}
+      QC_RUNNER_GID: ${QC_RUNNER_GID:?}
+    volumes:
+      - ${QC_FIXTURE:?}/lan:/app/frontend/fixture:ro
+      - ${QC_GENERATED:?}/signals:/fixture/signals:rw
+    command: [node, fixture/marker-runtime.mjs]

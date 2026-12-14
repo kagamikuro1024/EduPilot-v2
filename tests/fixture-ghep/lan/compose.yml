@@ -1,0 +1,117 @@
+networks:
+  default:
+    driver: bridge
+    internal: true
+    enable_ipv6: false
+    driver_opts:
+      com.docker.network.bridge.gateway_mode_ipv4: isolated
+    ipam:
+      config:
+        - subnet: 172.29.250.0/27
+          ip_range: 172.29.250.16/28
+          gateway: 172.29.250.1
+
+x-capless: &capless
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  logging: {driver: none}
+x-endpoint: &endpoint
+  driver_opts: {com.docker.network.endpoint.sysctls: "net.ipv6.conf.IFNAME.disable_ipv6=1"}
+x-lan-owner: &lan-owner
+  <<: *capless
+  dns: [127.0.0.1]
+  sysctls:
+    net.ipv4.ip_forward: '0'
+    net.ipv4.conf.all.proxy_arp: '0'
+    net.ipv4.conf.default.proxy_arp: '0'
+    net.ipv6.conf.all.disable_ipv6: '1'
+    net.ipv6.conf.default.disable_ipv6: '1'
+    net.ipv6.conf.lo.disable_ipv6: '1'
+  networks:
+    default: *endpoint
+
+services:
+  postgres:
+    <<: *lan-owner
+    cap_add: [CHOWN, FOWNER, SETGID, SETUID]
+    healthcheck:
+      test: [CMD, gosu, postgres, pg_isready, -h, 127.0.0.1, -p, '5432', -U, postgres, -d, qc]
+  redis:
+    <<: *lan-owner
+    cap_add: [CHOWN, SETGID, SETUID]
+    healthcheck:
+      test: [CMD, gosu, redis, redis-cli, ping]
+  mailpit: *lan-owner
+  minio: *lan-owner
+  gateway:
+    <<: *lan-owner
+    image: ${COMPOSE_PROJECT_NAME:?}-gateway
+  worker: *lan-owner
+  fe-target: *lan-owner
+  fe-rollback: *lan-owner
+  caddy:
+    <<: *lan-owner
+    networks:
+      default:
+        <<: *endpoint
+        ipv4_address: 172.29.250.2
+  peer:
+    <<: *lan-owner
+    image: caddy:2.11-alpine
+    networks:
+      default:
+        <<: *endpoint
+        ipv4_address: 172.29.250.3
+    volumes:
+      - ${QC_FIXTURE:?}/lan/Caddyfile.peer:/etc/caddy/Caddyfile:ro
+  gateway-migrate:
+    <<: *capless
+    profiles: [lan-helpers]
+    image: ${COMPOSE_PROJECT_NAME:?}-gateway
+    network_mode: service:postgres
+    command: [migrate, up]
+    environment:
+      APP_ENV: dev
+      DATABASE_URL: postgres://postgres:${QC_DB_PASS:?}@127.0.0.1:5432/qc?sslmode=disable
+      APP_DB_PASSWORD: ${QC_APP_PASS:?}
+  route-init:
+    <<: *capless
+    profiles: [lan-helpers]
+    image: caddy:2.11-alpine
+    network_mode: service:caddy
+    cap_add: [NET_ADMIN]
+    read_only: true
+    entrypoint: [/bin/sh, -ec]
+    command:
+      - |
+        grep -Eq '^CapEff:[[:space:]]+0000000000001000$$' /proc/self/status || exit 10
+        grep -Eq '^CapPrm:[[:space:]]+0000000000001000$$' /proc/self/status || exit 11
+        grep -Eq '^CapBnd:[[:space:]]+0000000000001000$$' /proc/self/status || exit 12
+        grep -Eq '^NoNewPrivs:[[:space:]]+1$$' /proc/self/status || exit 13
+        routes=$$(ip -4 route show default) || exit 14
+        test -z "$$routes" || exit 15
+        ip -4 route add default via 172.29.250.3 dev eth0 || exit 16
+    tmpfs: ["/data:ro,nosuid,nodev,noexec", "/config:ro,nosuid,nodev,noexec"]
+  browser:
+    <<: *capless
+    image: ${COMPOSE_PROJECT_NAME:?}-browser
+  browser-marker:
+    <<: *capless
+    profiles: [lan-helpers]
+    image: ${COMPOSE_PROJECT_NAME:?}-browser
+    network_mode: service:caddy
+    user: '${QC_RUNNER_UID:?}:${QC_RUNNER_GID:?}'
+    read_only: true
+    tmpfs: ["/tmp:rw,nosuid,nodev,size=256m,nr_inodes=32768,mode=1777"]
+    environment:
+      CI: 'true'
+      HOME: /tmp
+      TMPDIR: /tmp
+      QC_EXPECTED_FE_SHA: ${QC_EXPECTED_FE_SHA:-none}
+      QC_RUNNER_UID: ${QC_RUNNER_UID:?}
+      QC_RUNNER_GID: ${QC_RUNNER_GID:?}
+    ipc: private
+    shm_size: 1gb
+    volumes:
+      - ${QC_FIXTURE:?}/lan:/app/frontend/fixture:ro
+    command: ["/bin/sh", "-ec", "node fixture/marker-runtime.mjs; exec node fixture/network-preflight.mjs"]

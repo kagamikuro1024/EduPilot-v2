@@ -1,0 +1,129 @@
+# Sourced by the tag-guarded public pair/rollback runners only.
+lan_id() {
+  local id
+  id=$(compose ps --all --quiet "$1" 2>/dev/null) || return 1
+  [[ $id =~ ^[0-9a-f]{64}$ ]] || return 1
+  printf '%s\n' "$id"
+}
+
+lan_assert() {
+  local stage=${1//-/_} output rc=0
+  shift
+  output=$(python3 -B "$QC_FIXTURE/lan/inspect.py" "$@" 2>/dev/null) || rc=$?
+  if ((rc == 0)) && [[ $output == OK:lan_stack ]]; then
+    note "OK lan_$stage"
+  elif ((rc != 0)) && [[ $output =~ ^FAIL:[a-z_0-9]+$ ]]; then
+    fail "lan_${stage}_${output#FAIL:}"
+  else
+    fail "lan_${stage}_sentinel"
+  fi
+}
+
+lan_prepare() {
+  compose --profile lan-helpers config --format json 2>/dev/null | lan_assert freeze freeze
+}
+
+lan_create_owners() {
+  local role id
+  step "create_$1" compose create --no-recreate --no-build --pull never "$@"
+  for role; do
+    id=$(lan_id "$role") || fail "lan_id_$role"
+    lan_assert "pre_$role" owner "$role" "$id"
+  done
+}
+
+lan_phase() {
+  local phase=$1 role id
+  local roles=(postgres redis mailpit minio peer) args=()
+  if [[ $phase != stores ]]; then roles+=(fe-rollback fe-target caddy); fi
+  if [[ $phase == full-* ]]; then roles+=(gateway worker); fi
+  for role in "${roles[@]}"; do
+    id=$(lan_id "$role") || fail "lan_id_$role"
+    args+=("$role=$id")
+  done
+  lan_assert "$phase" phase "$phase" "${args[@]}"
+}
+
+lan_create_shared() {
+  local role=$1 owner=$2 cid parent
+  step "create_$role" compose create --no-recreate --no-build --pull never "$role"
+  cid=$(lan_id "$role") || fail "lan_id_$role"
+  parent=$(lan_id "$owner") || fail "lan_id_$owner"
+  lan_assert "pre_$role" shared "$role" "$cid" "$parent"
+  lan_container=$cid lan_owner=$parent
+}
+
+lan_get_exit() {
+  local role=$1 cid=$2 parent=$3 status
+  status=$(python3 -B "$QC_FIXTURE/lan/inspect.py" exited "$role" "$cid" "$parent" 2>/dev/null) || fail "lan_exit_state_$role"
+  [[ $status =~ ^EXIT:([0-9]{1,3})$ ]] || fail "lan_exit_sentinel_$role"
+  lan_exit=${BASH_REMATCH[1]}
+}
+
+lan_run_helper() {
+  local role=$1 owner=$2 deadline=$3 cid parent
+  lan_create_shared "$role" "$owner"
+  cid=$lan_container parent=$lan_owner
+  step "start_$role" docker start "$cid"
+  if ! timeout "$deadline" docker wait "$cid" >/dev/null 2>&1; then
+    step "stop_$role" docker stop --time 1 "$cid"
+    fail "lan_timeout_$role"
+  fi
+  lan_get_exit "$role" "$cid" "$parent"
+  if [[ $role == route-init ]]; then
+    case $lan_exit in
+      0) ;;
+      10) fail lan_init_cap_eff ;; 11) fail lan_init_cap_prm ;; 12) fail lan_init_cap_bnd ;; 13) fail lan_init_nnp ;;
+      14) fail lan_init_default_read ;; 15) fail lan_init_default_present ;; 16) fail lan_init_default_add ;;
+      *) fail lan_init_exit ;;
+    esac
+  else
+    [[ $lan_exit == 0 ]] || fail "lan_$role"
+  fi
+  step "remove_$role" docker rm -v "$cid"
+}
+
+lan_filter_marker() {
+  node "$QC_FIXTURE/lan/report-network.mjs" "$1" > "$2" || return 1
+  awk '
+    NR==1 {if ($0!="default_v4=true default_v6=false") bad=1; next}
+    {
+      i=(NR-2)%5+1
+      if ($1!=(NR<7 ? "chromium-390" : "webkit-375") || $2!=phase[i] || $3!=nav[i] || $4!=on[i] || $5!=off[i]) bad=1
+    }
+    BEGIN {
+      split("BASE OFF1 ON1 OFF2 ON2",phase)
+      split("navigator=true navigator=false navigator=true navigator=false navigator=true",nav)
+      split("online=0 online=0 online=1 online=1 online=2",on)
+      split("offline=0 offline=1 offline=1 offline=2 offline=2",off)
+    }
+    END {exit (bad || NR!=11)}
+  ' "$2"
+}
+
+lan_marker() {
+  local key=$1 cid parent attach_rc=0 filter_rc=0 raw="$QC_GENERATED/marker.raw" evidence
+  evidence="$out/$key-network.txt"
+  lan_create_shared browser-marker caddy
+  cid=$lan_container parent=$lan_owner
+  (ulimit -f 8192; timeout 130s docker start -a "$cid") > "$raw" 2>/dev/null || attach_rc=$?
+  if ((attach_rc != 0)); then step "stop_marker_$key" docker stop --time 1 "$cid"; fi
+  lan_filter_marker "$raw" "$evidence" 2>/dev/null || filter_rc=$?
+  rm -f -- "$raw"
+  lan_phase full-after
+  lan_get_exit browser-marker "$cid" "$parent"
+  [[ $attach_rc == 0 && $lan_exit == 0 && $filter_rc == 0 ]] || fail "lan_marker_$key"
+  step "remove_marker_$key" docker rm -v "$cid"
+  note "OK lan_marker_$key"
+}
+
+lan_reset() {
+  rm -f -- "$QC_GENERATED"/lan-state/{postgres,redis,mailpit,minio,peer,gateway,worker,fe-target,fe-rollback,caddy}
+}
+
+lan_check_peer() {
+  local id body
+  id=$(lan_id caddy) || fail lan_id_caddy
+  body=$(docker exec "$id" wget -q -T 3 -O - http://172.29.250.3:8080/marker 2>/dev/null) || fail lan_peer_http
+  [[ $body == QC_LAN_PEER ]] || fail lan_peer_marker
+}

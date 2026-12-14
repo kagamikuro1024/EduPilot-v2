@@ -2,7 +2,7 @@ name: QC fixture R2 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-r2-p345]
+    tags: [qc-fixture-ghep-11.5-r2-lan-r1]
 
 permissions:
   actions: read
@@ -15,7 +15,7 @@ env:
 
 jobs:
   pair-switch:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-r2-p345'
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-r2-lan-r1'
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     steps:
@@ -72,5 +72,6 @@ jobs:
             ${{ runner.temp }}/fixture-ghep-r2-evidence/preflight.txt
             ${{ runner.temp }}/fixture-ghep-r2-evidence/static.json
             ${{ runner.temp }}/fixture-ghep-r2-evidence/browser.txt
+            ${{ runner.temp }}/fixture-ghep-r2-evidence/*-network.txt
           if-no-files-found: ignore
           retention-days: 7

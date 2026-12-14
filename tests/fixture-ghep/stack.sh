@@ -61,7 +61,9 @@ if [[ ${QC_R2:-} == 1 ]]; then
   QC_RUNNER_UID=$(id -u) QC_RUNNER_GID=$(id -g)
   [[ $QC_RUNNER_UID =~ ^[1-9][0-9]*$ && $QC_RUNNER_GID =~ ^[0-9]+$ ]] || fail fe_extractor_user
 fi
+compose_files+=(-f "$QC_FIXTURE/lan/compose.yml")
 compose() { docker compose --env-file "$QC_GENERATED/env" "${compose_files[@]}" "$@"; }
+source "$QC_FIXTURE/lan/run.sh"
 started=false
 vector_file=
 controller_pid=
@@ -124,6 +126,7 @@ for target in "${targets[@]}"; do
   step "build_$target" compose build --pull "$target"
   disk "${target}_after" 4
 done
+lan_prepare
 
 if [[ ${QC_R2:-} == 1 ]]; then
   actual_layers=$(docker image inspect "$QC_R2_BASE_IMAGE" --format '{{json .RootFS.Layers}}' 2>/dev/null) || fail fe_base_inspect
@@ -202,17 +205,14 @@ probe_app() {
 start_cell() {
 local side
 started=true
-step start_store compose up --detach --no-build --pull never --wait --wait-timeout 90 postgres redis mailpit minio
-internal=$(docker network inspect "${COMPOSE_PROJECT_NAME}_default" --format '{{.Internal}}' 2>/dev/null) || fail network_inspect
-[[ $internal == true ]] || fail network_not_internal
-# Chỉ migrate dùng vai chủ. APP_ENV=dev riêng cho lệnh này, tránh bootstrap GRANT CREATE của test.
-pg_password=$(sed -n 's/^QC_DB_PASS=//p' "$QC_GENERATED/env")
-app_password=$(sed -n 's/^QC_APP_PASS=//p' "$QC_GENERATED/env")
-DATABASE_URL="postgres://postgres:${pg_password}@postgres:5432/qc?sslmode=disable" \
-  APP_DB_PASSWORD="$app_password" step migrate compose run --rm --no-deps --pull never \
-    -e APP_ENV=dev -e DATABASE_URL -e APP_DB_PASSWORD gateway migrate up
-unset pg_password app_password
-step app_role compose exec -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -U postgres -d qc <<'SQL'
+store_services=(postgres redis mailpit minio peer)
+lan_create_owners "${store_services[@]}"
+step start_store compose up --detach --no-recreate --no-deps --no-build --pull never --wait --wait-timeout 90 "${store_services[@]}"
+lan_phase stores
+# Chỉ migrate dùng vai chủ; chung netns đã kiểm của PG, không thêm endpoint.
+lan_run_helper gateway-migrate postgres 90s
+lan_phase stores
+step app_role compose exec --user postgres -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -U postgres -d qc <<'SQL'
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname='edupilot_app' AND rolcanlogin
                  AND NOT (rolsuper OR rolbypassrls OR rolcreatedb OR rolcreaterole OR rolreplication)) THEN
@@ -230,15 +230,20 @@ DO $$ BEGIN
 END $$;
 SQL
 if [[ ${QC_R2:-} == 1 ]]; then
-  step seed_r2 compose exec -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -v p="$p" -v n="$n" -U postgres -d qc < "$QC_FIXTURE/r2/seed.sql"
+  step seed_r2 compose exec --user postgres -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -v p="$p" -v n="$n" -U postgres -d qc < "$QC_FIXTURE/r2/seed.sql"
 else
-  step seed_psql compose exec -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -U postgres -d qc < "$QC_GENERATED/seed.sql"
+  step seed_psql compose exec --user postgres -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -U postgres -d qc < "$QC_GENERATED/seed.sql"
 fi
 # Gateway tạo bucket trước; worker cũ cần blob mới gắn consumer ep:ingest.
-web_services=(gateway fe caddy)
-if [[ ${QC_R2:-} == 1 ]]; then web_services=(gateway fe-rollback fe-target caddy); fi
-step start_web compose up --detach --no-build --pull never --wait --wait-timeout 90 "${web_services[@]}"
-step start_worker compose up --detach --no-build --pull never --wait --wait-timeout 90 worker
+web_services=(gateway fe-rollback fe-target caddy)
+lan_create_owners "${web_services[@]}" worker
+step start_web compose up --detach --no-recreate --no-deps --no-build --pull never --wait --wait-timeout 90 "${web_services[@]}"
+step start_worker compose up --detach --no-recreate --no-deps --no-build --pull never --wait --wait-timeout 90 worker
+lan_phase full-before
+lan_check_peer
+lan_run_helper route-init caddy 12s
+lan_phase full-after
+lan_check_peer
 for service in postgres redis minio mailpit worker "${web_services[@]}"; do
   container=$(compose ps -q "$service" 2>/dev/null) || fail "inspect_$service"
   shape=$(docker inspect "$container" --format '{{len .NetworkSettings.Networks}} {{len .HostConfig.PortBindings}}' 2>/dev/null) || fail "inspect_$service"
