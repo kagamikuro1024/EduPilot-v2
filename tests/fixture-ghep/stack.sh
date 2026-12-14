@@ -34,7 +34,7 @@ check_ref fe "$FE_SHA"
 check_ref gateway "$GATEWAY_SHA"
 check_ref worker "$WORKER_SHA"
 if [[ ${QC_R2:-} == 1 ]]; then
-  check_ref fe-producer a635fe56df745d564bb559f4ef2ea7d53d84f9ba
+  check_ref fe-producer ad946c7fd3e44f2b08369b3133e9241bf16df6ee
   step fe_python_version python3 -IB -c 'import sys; raise SystemExit(sys.version_info < (3, 12))'
   fe_pair="$QC_ROOT/fe-artifact"
   [[ -d $fe_pair && ! -L $fe_pair ]] || fail artifact_envelope

@@ -2,7 +2,7 @@ name: QC sáu đường trên mỗi FE RO 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-pair-smoke-lan-r3]
+    tags: [qc-fixture-ghep-11.5-pair-smoke-r3-lan]
 
 permissions:
   actions: read
@@ -15,7 +15,7 @@ env:
 
 jobs:
   pair-smoke:
-    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-lan-r3'
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-pair-smoke-r3-lan'
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     steps:
@@ -27,11 +27,11 @@ jobs:
         shell: bash
         run: |
           test "$(git -C overlay rev-parse HEAD)" = "$GITHUB_SHA"
-          test -f overlay/.github/r2-fe-app-ro-accept-pins.json || { echo 'R2_APP_PAIR_PINS_MISSING'; exit 1; }
+          test -f overlay/.github/r3-fe-app-ro-accept-pins.json || { echo 'R3_APP_PAIR_PINS_MISSING'; exit 1; }
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           path: fe-producer
-          ref: a635fe56df745d564bb559f4ef2ea7d53d84f9ba
+          ref: ad946c7fd3e44f2b08369b3133e9241bf16df6ee
           persist-credentials: false
       - name: Receive the approved artifact in this job
         id: pair
@@ -40,7 +40,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set +x
-          test "$(git -C fe-producer rev-parse HEAD)" = a635fe56df745d564bb559f4ef2ea7d53d84f9ba
+          test "$(git -C fe-producer rev-parse HEAD)" = ad946c7fd3e44f2b08369b3133e9241bf16df6ee
           python3 -IB overlay/tests/fixture-ghep/r2/receive.py "$GITHUB_WORKSPACE"
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
