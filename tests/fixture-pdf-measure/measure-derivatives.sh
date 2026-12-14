@@ -3,7 +3,11 @@
 set +x
 set -Eeuo pipefail
 reject() { printf 'capacity: %s\n' "$1" >&2; exit 64; }
-[[ ${QC_CAPACITY_APPROVAL:-} == pdf-derivatives-approved && ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == push && ${GITHUB_REF:-} == refs/tags/qc-pdf-derivatives-11.5-r1 && ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 ]] || { echo 'capacity: not approved or not the isolated tagged job' >&2; exit 2; }
+[[ ${QC_CAPACITY_APPROVAL:-} == pdf-derivatives-approved && ${GITHUB_ACTIONS:-} == true && ${GITHUB_EVENT_NAME:-} == push && ${RUNNER_OS:-} == Linux && ${RUNNER_ARCH:-} == X64 ]] || exit 2
+case ${GITHUB_REF:-} in
+  refs/tags/qc-pdf-derivatives-11.5-r1|refs/tags/qc-pdf-derivatives-su-11.5-r1) ;;
+  *) exit 2 ;;
+esac
 : "${QC_CAPACITY_LOCK:?}" "${QC_CAPACITY_LOCK_SHA256:?}" "${QC_INPUTS:?}" "${QC_OUT:?}" "${QC_FE_PAIR_DIR:?}"
 : "${QC_SCRATCH:?}" "${QC_CONTAINERD_ROOT:?}" "${QC_DISK_GUARD:?}"
 [[ -z ${GH_TOKEN:-} && -z ${GITHUB_TOKEN:-} ]] || reject buildx_token_present

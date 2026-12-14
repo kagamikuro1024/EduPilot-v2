@@ -1,0 +1,97 @@
+name: PDF derivative capacity (S then U, no bootstrap)
+
+on:
+  push:
+    tags: [qc-pdf-derivatives-su-11.5-r1]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GIT_NO_REPLACE_OBJECTS: "1"
+  QC_PDF_SU_APPROVED_PARENT: ""
+  QC_PDF_SU_PINS_SHA256: ""
+  QC_FE_ACCEPT_PINS_SHA256: 719e72403eb65dd18a5768d12eb43f3fd093be6242ea1dd06ba2ec3d38328147
+  QC_CAPACITY_LOCK_SHA256: 2edad232aca9190c24e81d872098935f4db816825af8c33032785a07eb382bdb
+
+jobs:
+  measure:
+    if: >-
+      github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private &&
+      github.event_name == 'push' && github.ref == 'refs/tags/qc-pdf-derivatives-su-11.5-r1' &&
+      github.sha == github.event.after && github.event.created &&
+      !github.event.deleted && !github.event.forced && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify separate PO approval before the token step
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          reject() { printf 'pilot: %s\n' "$1" >&2; exit 64; }
+          [[ $GITHUB_EVENT_NAME == push && $GITHUB_RUN_ATTEMPT == 1 && $GITHUB_REF == refs/tags/qc-pdf-derivatives-su-11.5-r1 ]] || reject event
+          jq -e --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" '
+            .repository.full_name == "kagamikuro1024/EduPilot-v2" and .repository.private == false
+            and .ref == $ref and .after == $sha and .created == true and .deleted == false and .forced == false
+          ' "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || reject event
+          parent=$QC_PDF_SU_APPROVED_PARENT
+          pins=$QC_PDF_SU_PINS_SHA256
+          [[ $parent =~ ^[0-9a-f]{40}$ && $pins =~ ^[0-9a-f]{64}$ &&
+             $(git rev-list --parents -n1 HEAD) == "$GITHUB_SHA $parent" ]] || reject su_approval
+          workflow=.github/workflows/pdf-derivatives-su-measure.yml
+          [[ $(git diff --no-renames --name-status "$parent" HEAD) == $'M\t'"$workflow" &&
+             -z $(git diff --no-renames --summary "$parent" HEAD) ]] || reject su_delta
+          /usr/bin/python3 -IB - "$parent" "$pins" "$workflow" <<'PY'
+          import pathlib, subprocess, sys
+          parent, pins, path = sys.argv[1:]
+          if sys.version_info < (3, 12):
+              sys.exit('pilot: python_version')
+          expected = subprocess.check_output(['git', 'show', f'{parent}:{path}'])
+          for key, value in [('QC_PDF_SU_APPROVED_PARENT', parent), ('QC_PDF_SU_PINS_SHA256', pins)]:
+              empty = f'  {key}: ""\n'.encode('ascii')
+              if expected.count(empty) != 1:
+                  sys.exit('pilot: su_parent_literals')
+              expected = expected.replace(empty, f'  {key}: "{value}"\n'.encode('ascii'))
+          if pathlib.Path(path).read_bytes() != expected:
+              sys.exit('pilot: su_workflow_delta')
+          PY
+          for entry in "accept-r3.json:$QC_FE_ACCEPT_PINS_SHA256" "capacity-r3.json:$QC_CAPACITY_LOCK_SHA256" "support-su.json:$pins"; do
+            path="qc-pdf-measure-pins/${entry%:*}"
+            [[ -f $path && ! -L $path ]] || reject pin_path
+            digest=$(sha256sum "$path" 2>/dev/null) || reject pin_read
+            [[ ${digest%% *} == "${entry##*:}" ]] || reject pin_digest
+          done
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: kagamikuro1024/EduPilot-v2
+          ref: ad946c7fd3e44f2b08369b3133e9241bf16df6ee
+          path: verifier-r3
+          persist-credentials: false
+      - name: Measure S then U, never bootstrap
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          QC_CAPACITY_APPROVAL: pdf-derivatives-approved
+        run: |
+          set +x
+          set -euo pipefail
+          umask 077
+          export QC_FE_ACCEPT_PINS="$GITHUB_WORKSPACE/qc-pdf-measure-pins/accept-r3.json"
+          export QC_CAPACITY_LOCK="$GITHUB_WORKSPACE/qc-pdf-measure-pins/capacity-r3.json"
+          export QC_LOCKED_BUILD_CONTEXTS="$GITHUB_WORKSPACE/qc-pdf-measure-pins/contexts"
+          export QC_R2_VERIFY_CLI="$GITHUB_WORKSPACE/verifier-r3/.github/scripts/r2_fe_app_ro.py"
+          root="$GITHUB_WORKSPACE/tests/fixture-pdf-measure"
+          /usr/bin/python3 -IB "$root/pilot_disk.py" "$root/accept-and-stage.sh" | tee "$RUNNER_TEMP/pdf-su-measure.txt"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: pdf-su-capacity-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/pdf-su-measure.txt
+          if-no-files-found: error
+          retention-days: 3

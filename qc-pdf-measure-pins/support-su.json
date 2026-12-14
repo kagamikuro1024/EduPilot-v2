@@ -1,0 +1,17 @@
+{
+  "runner_os": "ubuntu24",
+  "platform": "linux/amd64",
+  "engine": "28.0.4",
+  "buildx": "0.39.1",
+  "builder": "docker",
+  "storage": "overlay2",
+  "filesystem": "ext4",
+  "block_bytes": 4096,
+  "support": [
+    ["mailpit", "registry-1.docker.io/axllent/mailpit@sha256:895d2bb4e0ff1df1ed3560a100ed689cbf4efa78773adb5132adaaef7dc9aa52", "sha256:d3238814e371a990ab3d08a8e9b13936953e448590a6648233270a2e3e8fcf75"],
+    ["caddy", "registry-1.docker.io/library/caddy@sha256:fc9cbc100585871d18d4e451cca7021785c90a7006087427ae5ceb3e4efe6424", "sha256:5813f7eb9b94fac4970f9f576695fe1ed1d53d41586fd3eaa350caf7c4627d9c"],
+    ["redis", "registry-1.docker.io/library/redis@sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446", "sha256:bb8953020f6597e47d5d699a9910a25d77a69608dbd58e0f722940598ed85fc0"],
+    ["minio", "registry-1.docker.io/pgsty/minio@sha256:2b36182f3479c58b5cba920f20479738ee85ce218de0596a244f9a1368268db9", "sha256:025934b6646a7b6d87cccc894df7310a7eaa57e69e4804a5248fbe8f1fe3c03a"],
+    ["postgres", "registry-1.docker.io/pgvector/pgvector@sha256:4ca949433a6a599383ad36180a0503062f6fbd3863ab5343e00309870436313f", "sha256:40af0f43561f57e775c1a893bb9d2164d2fafaddfec1e1456c1d9ed4edd4d9cc"]
+  ]
+}

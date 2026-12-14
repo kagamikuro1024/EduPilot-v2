@@ -53,6 +53,8 @@ def handoff(accept, pins, scratch, token, build_id):
         if not re.fullmatch(rb'[A-Za-z0-9_-]{1,128}', captured) or captured.decode('ascii') != build_id:
             raise ValueError('unexpected BUILD_ID after extraction')
         subprocess.run([guard, 'after', 'untar-target', '0'], check=True)
+        if os.environ.get('GITHUB_REF') == 'refs/tags/qc-pdf-derivatives-su-11.5-r1':
+            subprocess.run([sys.executable, '-IB', str(stage.with_name('pilot_disk.py')), 'support'], check=True)
 
 
 def main():
