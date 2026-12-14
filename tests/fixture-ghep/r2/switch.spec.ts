@@ -6,7 +6,7 @@ import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, 
 const rl1 = {
   stage: 'initial_switch', session: 0,
   get: 0, put: 0, requestFailed: 0, put200: 0, put409: 0, httpOther: 0,
-  taPutStatus: 0, heldStatus: 0, loginStatus: 0, windowStatus: 0, pollGet: 0, sameKey: 0, extraPut: 0,
+  taPutStatus: 0, heldStatus: 0, loginStatus: 0, windowStatus: 0, policyGet: 0, windowGet: 0, pollGet: 0, sameKey: 0, extraPut: 0,
   flightBefore: 'unseen', flightOnline: 'unseen', flightEdit: 'unseen', sent: 'unseen',
 };
 
@@ -72,11 +72,12 @@ async function windowAPI(api: APIRequestContext, token: string, method: string, 
   return r;
 }
 
-async function windowOpen(page: Page) {
+async function windowOpen(page: Page, writer = true) {
   const open = page.locator('[data-part=window-line][data-state=open]');
   await expect(open).toBeVisible();
   await expect(open.locator('[data-part=window-count]')).toHaveText(/·\s*0\/2$/);
-  await expect(writeControl(page)).toBeEnabled();
+  if (writer) await expect(writeControl(page)).toBeEnabled();
+  else await expect(writeControl(page)).toBeDisabled();
 }
 const ownerOf = (page: Page, n: number) => page.evaluate(async (key) =>
   (await navigator.locks.query()).held?.find((lock) => lock.name === key)?.clientId, draftKey(n, 1));
@@ -181,6 +182,7 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
   for (const n of [1, 2]) {
     rl1.session = n;
     rl1.heldStatus = rl1.taPutStatus = rl1.windowStatus = rl1.pollGet = rl1.sameKey = rl1.extraPut = 0;
+    rl1.policyGet = rl1.windowGet = 0;
     rl1.flightBefore = rl1.flightOnline = rl1.flightEdit = rl1.sent = 'unseen';
     rl1.stage = 'switch_from';
     await switchFE(cell.from);
@@ -219,15 +221,35 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
     rl1.stage = 'hold_owner_get';
     let reads = 0;
     const acquire = await intercept(page, path, 'GET', async () => ++reads > 1 && !!(await ownerOf(page, n)));
+    // Read both prerequisites from the destination document while it is still online.
+    // Await their real responses before the held owner GET is allowed to render a writer.
+    const prerequisites = Promise.all([
+      page.waitForResponse(r => at(r, course, 'GET')).then(async r => {
+        rl1.policyGet = r.status();
+        expect(r.status()).toBe(200);
+        expect((await r.json()).attendance).toMatchObject({ self_checkin: true, rotate_seconds: rotateSeconds });
+      }),
+      page.waitForResponse(r => at(r, windowBase(n), 'GET')).then(async r => {
+        rl1.windowGet = r.status();
+        expect(r.status()).toBe(200);
+        expect((await r.json()).items).toContainEqual(expect.objectContaining({ id: wid, closed_at: null, checked_in: 0 }));
+      }),
+    ]);
     const opening = openGrid(page, n);
     // Observe rejections even if navigation fails before starting the acquire GET.
-    const ownership = await Promise.race([
-      acquire.pending,
-      opening.then(() => { throw new Error('writer ready without held acquire GET'); }),
+    const [ownership] = await Promise.all([
+      Promise.race([
+        acquire.pending,
+        opening.then(() => { throw new Error('writer ready without held acquire GET'); }),
+      ]),
+      prerequisites,
     ]);
     const ownerResponse = await ownership.fetch({ maxRedirects: 0, maxRetries: 0 });
     rl1.heldStatus = ownerResponse.status();
     expect(ownerResponse.status()).toBe(200);
+    rl1.stage = 'online_read_only';
+    await windowOpen(page, false);
+    expect(await page.evaluate(() => navigator.onLine)).toBe(true);
     rl1.flightOnline = flightLabel(await flight(page, n));
     expect(rl1.flightOnline).toBe('absent');
     await offline(page, true);
@@ -268,7 +290,12 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
     const refresh = async () => {
       const read = page.waitForResponse((r) => at(r, path, 'GET'), { timeout: 8000 });
       const [res] = await Promise.all([read, closeAndPoll(page, request, gv, n, wid)]);
+      rl1.heldStatus = res.status();
       expect(res.status()).toBe(200);
+      expect(await res.finished()).toBeNull();
+      const grid = await res.json();
+      expect(grid.students.find((student: { id: string }) => student.id === userId(3)).record)
+        .toMatchObject({ status: 'LATE', version: 2, marked_by: { full_name: 'Trợ giảng Thử' } });
       await page.clock.runFor(20);
     };
     rl1.stage = 'refresh_before';
@@ -335,6 +362,8 @@ test('RL1 · hai ô còn nháp qua đổi FE, 409 thật, giữ/lấy đúng phi
   const first = page.waitForResponse((r) => r.ok() && at(r, path, 'PUT'));
   await page.clock.fastForward(2100);
   expect((await (await first).json()).records).toContainEqual(expect.objectContaining({ student_id: userId(3), status: 'LATE', version: 2 }));
+  await expect.poll(() => dirty(page, n)).toEqual({});
+  expect(flightLabel(await flight(page, n))).toBe('absent');
   rl1.stage = 'deliver_stale_get';
   await gate.off();
   await obsolete.fulfill({ response: captured });

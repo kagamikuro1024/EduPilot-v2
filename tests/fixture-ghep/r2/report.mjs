@@ -12,7 +12,7 @@ const oneOf = (value, options) => {
 };
 const fields = (obj, keys) => keys.map((key) => `${key}=${count(obj[key])}`).join(' ');
 const stages = ['initial_switch', 'egress', 'login_ta', 'login_gv', 'window_policy', 'clock', 'switch_from', 'ta_initial_put', 'initial_state',
-  'window_open', 'open_from', 'offline', 'edit_from', 'draft_from', 'cut_document', 'switch_to', 'hold_owner_get', 'open_to', 'draft_to', 'edit_to',
+  'window_open', 'open_from', 'offline', 'edit_from', 'draft_from', 'cut_document', 'switch_to', 'hold_owner_get', 'online_read_only', 'open_to', 'draft_to', 'edit_to',
   'await_put', 'put_payload', 'ta_update', 'refresh_before', 'upstream_conflict', 'deliver_conflict', 'conflict_before_refresh', 'refresh_after',
   'conflict_ui', 'conflict_choice', 'final_state', 'draft_cleared', 'await_stale_get', 'stale_get_snapshot', 'fresh_put',
   'deliver_stale_get', 'next_put', 'done'];
@@ -30,6 +30,7 @@ function rl1Line(row) {
   return `${cell} RL1 stage=${stage} session=${session} ` +
     `${fields(row, ['get', 'put', 'requestFailed', 'put200', 'put409', 'httpOther', 'pollGet', 'extraPut'])} ` +
     `ta_status=${httpStatus('taPutStatus')} held_status=${httpStatus('heldStatus')} login_status=${httpStatus('loginStatus')} window_status=${httpStatus('windowStatus')} ` +
+    `policy_get=${httpStatus('policyGet')} window_get=${httpStatus('windowGet')} ` +
     `${flightFields} sameKey=${count(row.sameKey, 2)} mail=${mail} ${fields(row.mailbox, ['request', 'published', 'ack'])}`;
 }
 try {

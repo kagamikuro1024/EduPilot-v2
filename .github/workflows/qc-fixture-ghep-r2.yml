@@ -2,7 +2,7 @@ name: QC fixture R2 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-r3-lan]
+    tags: [qc-fixture-ghep-11.5-r3-lan-window]
 
 permissions:
   actions: read
@@ -17,7 +17,7 @@ jobs:
   pair-switch:
     if: >-
       github.repository == 'kagamikuro1024/EduPilot-v2' && toJSON(github.event.repository.private) == 'false'
-      && github.ref == 'refs/tags/qc-fixture-ghep-11.5-r3-lan' && github.event_name == 'push'
+      && github.ref == 'refs/tags/qc-fixture-ghep-11.5-r3-lan-window' && github.event_name == 'push'
       && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false'
       && toJSON(github.event.forced) == 'false' && github.sha == github.event.after && github.run_attempt == '1'
     runs-on: ubuntu-24.04
