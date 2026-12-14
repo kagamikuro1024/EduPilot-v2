@@ -299,3 +299,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-303 | Ca lưu ngoại tuyến rồi đăng xuất trong `attendance.spec.ts:696` cần mô phỏng hai người và hai phiên. Nếu chỉ đổi vai GV → TA mà dùng chung `sub`/`sid` mặc định, ca không chứng minh được nháp không đi theo tài khoản kế. | Theo `aff70557`, dùng cả `sub` và `sid` khác GV cho TA. `e2e/support/session.ts` chỉ thêm tuỳ chọn `sub`/`sid` cho fixture, giữ nguyên mặc định; `sub` trong JWT phải bằng `user.id` của phản hồi giả. Giữ nguyên các assertion, nhất là nháp cũ đã xoá và chỉ gửi đúng một PUT chứa thay đổi mới của TA. | L52; chỉ duyệt thay đổi fixture E2E ở hai tệp trên. Không duyệt đổi giao thức xác thực hay mã sản phẩm. | **CHẤP NHẬN** 14/12/2026 |
+
+## D2a — Tra quy định hay tính điểm cá nhân
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-304 | Từ giả định, thành phần điểm, «đạt» và số hoặc ngưỡng chữ có thể xuất hiện ở cả hai đích hỏi. Nhắc quy chế cũng không có nghĩa người hỏi chỉ cần tra quy định. | Áp cả khi bật và tắt `CHAT_ROUTING`: tra quy định chung thì tìm nguồn, không đọc sổ điểm; tính tổng hoặc điểm cần đạt cho chính mình thì Go tính, thiếu số hỏi lại. Câu có cả hai: tách vế, chỉ vế quy định đi tìm nguồn và sinh chữ nếu cần; không cache câu trả lời của cả lượt. Hỏi hộ từ chối cả lượt. | SRS Chat riêng §4.5; D2a-01/04/06. Giữ ngưỡng, công tắc và điều kiện bật; kiểm bằng ca tự soạn, không dùng dữ liệu kín. | **CHẤP NHẬN** 14/12/2026 |
