@@ -513,6 +513,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-346 | `attendance-display.spec.ts:39` trượt 6/6 trên `95c11245` trước vá khi H1 đã mount; `toBeHidden()` lại có thể đạt khi H1 chưa xuất hiện. | Kiểm sau khi QR hiện: đúng một H1 tên chính xác «Màn chiếu điểm danh» còn trong cây trợ năng và ẩn thị giác theo phép đo computed ở SRS §7.5. | Chỉ neo test trên cả hai nền P-11-345; giữ kiểm QR, mã đổi, thời gian, số request, «Đóng điểm danh» và số cuối. Không đổi mục tiêu sản phẩm, không gộp ảnh sổ. | **CHẤP NHẬN** (PM) |
 
+## PR-15: rà mã sớm trên Draft
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-347 | Cột «Bắt đầu được khi» ở plan §3 chặn PR-15 theo K7; chờ áp an toàn mới rà mã sẽ phát hiện lỗi tích hợp đăng nhập và trang giới thiệu muộn. | Sau khi PR-04…13 đã merge vào `main`, cho rà phần mã/test độc lập của PR-15 và CI `pull_request` trên nhánh Draft. Giữ Draft: không Ready for review, auto-merge, merge hay áp; không chụp, thay ảnh, cập nhật ảnh mốc hoặc đổi cặp gói đích/lùi. Không tính CI Draft là đạt K7, S15-7, AC13 hay G1–G8 cuối sprint. | Plan §1 K7, §3 cột «Bắt đầu được khi», §5 đợt E; Q-UI-11, SRS §6.13 và U15-01. Giữ điều kiện K7 gốc trước phần ảnh, không đổi nguồn hoặc thời điểm chụp. PM duyệt ảnh trước/sau theo ủy quyền trong `BAN-GIAO-PM.md`, lưu cho chủ dự án xem lại. Kiểm lại trên SHA cuối và giữ mọi cổng merge. | **CHẤP NHẬN** (PM, sau rà với Tech Lead) |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |

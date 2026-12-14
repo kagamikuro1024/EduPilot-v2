@@ -47,6 +47,8 @@ Phát hiện **sai** đáng chú ý: công tắc không hề đỏ; ô điểm d
 
 **PM chốt 14/12: Q-UI-1…11 theo đề xuất.** Ghi thêm của PM: Q-UI-4, người trả lời ghi «Trợ lý AI» ở mọi nơi. Q-UI-5, đặc tả Sprint 12 đã sửa (`a28d1701`). Q-UI-6, danh sách chữ cũ → mới ở SRS 4.3. Q-UI-11, PR-15 chỉ merge khi chủ dự án đã xem ảnh trước / sau. Q-UI-1, Q-UI-2: dev làm ngay, trước sprint: N-1 ở #47, N-2 ở #48 (SRS 2.5).
 
+**Cập nhật người duyệt Q-UI-11 (P-11-347):** PM duyệt ảnh trước/sau theo ủy quyền trước merge PR-15 và lưu để chủ dự án xem lại. Giữ thời điểm và nguồn ảnh theo K7.
+
 **PM chốt tiếp 14/12: Q-UI-12 đồng ý** (Sổ điểm là ngoại lệ duy nhất của D3), **Q-UI-13, Q-UI-14 như cột đề xuất.** Không còn câu nào chờ ở mục này. Bảng tiêu chí cũ phải đổi (SRS 7.1) đã được chấp nhận cả 13 dòng: P-11-167…179.
 
 | Mã | Câu hỏi | Đề xuất của BA |
@@ -61,7 +63,7 @@ Phát hiện **sai** đáng chú ý: công tắc không hề đỏ; ô điểm d
 | Q-UI-8 | Thu nhóm «Hệ thống» của giảng viên vào một mục ở đáy? | **Không.** Thanh bên có 16 mục, vừa một màn 1440 × 900; thu lại thêm một lần bấm |
 | Q-UI-9 | Quan sát AI: «24 giờ qua» đổi thành 4 ô số lớn? DESIGN và INTEGRATION (dòng 10) cấm tường KPI | Đổi chuỗi chữ thành **lưới nhãn / giá trị** (`DefinitionList`), chữ 16, không ô số 28 px. Cần sửa US-UX91-17 AC3 |
 | Q-UI-10 | Nhật ký: «TS. A ghi điểm cộng cho B» và gộp hàng giống nhau | Sprint này **dịch mã sang tiếng Việt ở frontend** («Điểm cộng · Thêm»). Tên người bị tác động không có trong API; gộp khi phân trang dễ sai số đếm. Cả hai bỏ |
-| Q-UI-11 | Trang giới thiệu: chủ dự án đã duyệt bản v2 (P-91). Được bỏ dải đen và viết lại mục kỹ thuật không? | Bỏ dải đen (thành nền xám), giữ 9 mục. Chữ chốt và ba số ở khối thử tải theo P-11-210; video giữ nguyên. **Cần chủ dự án xem ảnh** trước khi merge PR-15. |
+| Q-UI-11 | Trang giới thiệu: chủ dự án đã duyệt bản v2 (P-91). Được bỏ dải đen và viết lại mục kỹ thuật không? | Bỏ dải đen (thành nền xám), giữ 9 mục. Chữ chốt và ba số ở khối thử tải theo P-11-210; video giữ nguyên. **PM duyệt ảnh trước/sau theo ủy quyền trước merge**, lưu cho chủ dự án xem lại (P-11-347). |
 | Q-UI-12 | D3 ghi «bảng không cuộn riêng». Sổ điểm có nhiều cột, sửa trong ô, cần cả đầu bảng lẫn cột tên cùng dính | Cho **một ngoại lệ là Sổ điểm**. Trình duyệt không cho một bảng vừa cuộn ngang trong khung, vừa dính đầu bảng theo trang. Các bảng khác đều cuộn cùng trang |
 | Q-UI-13 | Sprint 12 vẽ vạch đỏ 1 px ở bài mở từ chuông, với nghĩa «đang ở đâu». D1 bỏ nghĩa này | Đổi sang vạch mực. Đặc tả Sprint 12 đã sửa (`071ac199`) |
 | Q-UI-14 | Nút tròn của Muộn, Vắng phép, Vắng ở Điểm danh giữ đỏ? | **Giữ**, theo US-UX91-12 |
@@ -204,7 +206,7 @@ Cỡ M · PR-14 · #43 đã vào `main` (`4ea50e8a`)
 - AC4 (hạn mức). Kiểm tỷ lệ trước và đúng 80%, trước và từ 100% trở lên. Có cả hai hạn mức thì dùng tỷ lệ ngày; chỉ có một thì dùng tỷ lệ đó. Màu dùng tỷ lệ chưa làm tròn, thanh không dài quá 100%; không có hạn mức thì không có thanh (P-11-243, P-11-268).
 
 ### US-UIR-15: Trang đăng nhập và trang giới thiệu cùng diện mạo với ứng dụng
-Cỡ M · PR-15 · sau PR-13 · merge khi chủ dự án đã xem ảnh
+Cỡ M · PR-15 · sau PR-13 · merge khi PM đã duyệt ảnh trước/sau theo ủy quyền và đủ K7 (P-11-347)
 - AC1. S15-1…S15-9 đạt: đúng chữ chốt, khối thử tải có ba số, giữ nguyên video, nút mở và lời thay; thông báo sau yêu cầu gửi thư không phân biệt email có hay không có tài khoản (P-11-210).
 - AC2 (trình duyệt lưu mật khẩu). Given biểu mẫu mới When đăng nhập trên Chrome và Safari Then vẫn hỏi lưu mật khẩu như sau #31.
 - AC3 (tốc độ). LCP, JS, CLS trong hạn mức DESIGN §11.1.

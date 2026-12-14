@@ -963,7 +963,7 @@ Tệp: `settings/llm/ProviderSection.tsx`, `ProviderForm.tsx`, `DecisionSection.
 
 ### 6.13 PR-15: Đăng nhập và trang giới thiệu
 
-**Chỉ merge khi chủ dự án đã xem ảnh trước / sau** (Q-UI-11).
+**Chỉ merge khi PM đã duyệt ảnh trước/sau theo ủy quyền.** PM lưu ảnh và biên bản để chủ dự án xem lại (Q-UI-11, P-11-347). Nguồn và thời điểm chụp ở S15-7 giữ nguyên; Draft chỉ theo ranh [plan §3](../../sprints/11.5/plan.md#3-các-pr).
 
 | # | Màn, tệp | Lỗi | Sửa thành | Ảnh trước |
 | --- | --- | --- | --- | --- |

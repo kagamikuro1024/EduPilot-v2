@@ -18,7 +18,7 @@ Nguồn: `docs/specs/FEAT-ui-refresh/US.md`, `SRS.md` (v1.2), `proposals.md`, b�
 | K4b | #52 có nhánh lỗi L28; [#55](https://github.com/kagamikuro1024/EduPilot-v2/pull/55) làm tiêu đề và khung xương khi chờ danh sách lớp. Sau khi #55 vào `main`, PR-02 chỉ kiểm lại, không làm lại. PR-11 kiểm đủ AC L28 (P-11-211). | PR-02, PR-11 |
 | K5 | **Đã khép về phụ thuộc; PO mở PR-13.** Nền đối chiếu `cd9312e3` đã chứa #47, D2a #70, mã A3 #85, 7b-1 #81, #95, #97 và #101. Canary A3 vẫn dừng; 7b-2 trượt, tách nợ ingest hai tiêu đề. Web thật vẫn tắt `CHAT_ROUTING` theo P-11-246. | – |
 | K6 | #43 đã lên `main`: **xong** (`4ea50e8a`) | – |
-| K7 | PR-04…PR-13 đã lên web trước khi chụp ảnh sản phẩm; chủ dự án xem ảnh trước/sau trước merge. | PR-15 |
+| K7 | PR-04…PR-13 đã lên web trước khi chụp ảnh sản phẩm. PM duyệt ảnh trước/sau trước merge theo ủy quyền, lưu để chủ dự án xem lại. | Phần ảnh và merge PR-15; ngoại lệ chỉ rà Draft ở §3 (P-11-347). |
 
 ## 2. Soát mã trước khi code
 
@@ -75,7 +75,7 @@ So theo các tệp đổi sau `49333eca` và các chỗ SRS chỉ đích danh. �
 | 12 | **Đã có** `pagination` ở Người dùng (`AdminUsers.tsx:209`) và Lớp học (`AdminCourses.tsx:113`); giữ hồi quy #48. Còn cột trạng thái, hàng trên điện thoại, Quan sát AI và Tích hợp. |
 | 13 | #47: vỏ `ChatScreen.tsx` dùng cổng lớp; bản trả lời lại giữ nguồn, độ tin cậy và kiểm tài liệu còn hiện (P-11-164). Giữ hợp đồng SSE, đọc lại tin và bốn sửa của #33; không thêm logic định tuyến ở UI. Dùng [phiếu PR-13](KIEM-PR10C-13-15.md#pr-13--chat-riêng), đối chiếu lại và ghi SHA nền thực khi mở nhánh sau PR-09; `cd9312e3` chỉ là mốc đóng phụ thuộc. |
 | 14 | #43 **đã có**: mô hình quyết định dùng chung `ProviderSection.tsx` và `ProviderForm.tsx`; không sửa mẫu nhập riêng đã bị xoá khỏi `DecisionSection.tsx`. Còn S14-1…8; nhãn «Test kết nối» nằm ở `ProviderSection.tsx:99`, thử cả cấu hình thường lẫn Jev. Giữ các ca đổi địa chỉ cần nhập lại khoá, không hiện lại khoá và giới hạn lượt mỗi ngày. |
-| 15 | `app/login/LoginForm.tsx:87–95` có `method="post"`, `name` và `autocomplete` từ #31; giữ nguyên. Chụp lại mọi nguồn ảnh sản phẩm đang dùng sau PR-04…13, kể cả `-800.webp`; chủ dự án duyệt ảnh trước/sau theo K7. |
+| 15 | `app/login/LoginForm.tsx:87–95` có `method="post"`, `name` và `autocomplete` từ #31; giữ nguyên. Chụp lại mọi nguồn ảnh sản phẩm đang dùng sau khi PR-04…13 lên web, kể cả `-800.webp`; PM duyệt ảnh trước/sau theo K7 và lưu để chủ dự án xem lại. |
 
 **Cổng CI:** workflow chạy `ui-antipatterns.sh` trên mã thật. Bước `lint-selftest.sh` gọi `ui-antipatterns.sh --selftest` và kiểm đủ số phép. Đọc kết quả bước này trên CI Linux; lượt soát chỉ có số đo Mac ở trên.
 
@@ -102,7 +102,9 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối khi tổng quan rỗng. Vai không có quyền thử kết nối: 0 nút theo cả tên cũ và tên mới (§7.5); giữ quyền đồng bộ hiện có. |
 | 13 | US-UIR-13 | M | 03, sau 09; K5 đã khép | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Khi mở nhánh, chốt SHA nền thực; kiểm S13-7 trên SHA ứng viên, không đổi ngưỡng. Chuyển neo đo từ `Panel` sang ngăn hội thoại/thanh dưới (P-11-244/274); ca `panels.spec.ts` chỉ đổi nhánh `/chat` (P-11-331). |
 | 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau thu gọn và bốn tổ hợp nhà cung cấp. Kiểm mức dùng qua ngưỡng; cả hai hạn mức dùng tỷ lệ ngày, không hạn mức không vẽ thanh. |
-| 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7. Kiểm riêng hai khối số và nguồn ảnh; ở màn tài khoản chỉ đổi chữ và thứ tự Tab, giữ luồng xác thực và câu trả về giống hệt cho email có/không có tài khoản (P-11-275/276). QC `t1h` sửa hai ca landing cũ theo S15, giữ AC13 (P-11-332). |
+| 15 | US-UIR-15 | M | 04…13 đã merge vào `main`: chỉ rà Draft theo P-11-347. Phần ảnh vẫn chờ K7; chốt cổng toàn sprint sau 14. | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7. Kiểm riêng hai khối số và nguồn ảnh; ở màn tài khoản chỉ đổi chữ và thứ tự Tab, giữ luồng xác thực và câu trả về giống hệt cho email có/không có tài khoản (P-11-275/276). QC `t1h` sửa hai ca landing cũ theo S15, giữ AC13 (P-11-332). |
+
+**P-11-347 — Draft PR-15:** Chỉ rà diff mã/test độc lập và chạy CI `pull_request` trên nhánh Draft để phát hiện sớm lỗi tích hợp đăng nhập và trang giới thiệu trong lúc chờ áp FE an toàn. Giữ trạng thái Draft: không Ready for review, auto-merge, merge hay áp; không chụp, thay ảnh, cập nhật ảnh mốc hoặc đổi cặp gói đích/lùi. CI Draft không chốt K7, S15-7, AC13 hoặc G1–G8 cuối sprint. Giữ điều kiện K7 gốc trước phần ảnh; giữ nguồn và thời điểm chụp. Trước merge, kiểm lại trên SHA cuối theo §6 và §7; PM duyệt ảnh trước/sau theo §5.
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 
@@ -168,7 +170,7 @@ US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 | B | 02, 03 | khoảng 20 | dev tự lọc → PM xem | Khung, đệm, bảng: 1440 còn một viền; 390 hết khung, chữ cách mép 16. Không thanh cuộn thứ hai |
 | C | 04…12 | 1–4 mỗi PR | dev → PM | Đúng bảng của màn ở SRS 6 |
 | D | 13, 14 | 4 | PM | như trên; chat so thêm với #33 |
-| E | 15 | không có ảnh mốc; chụp trước/sau và làm mới mọi nguồn ảnh S15-7 | PM → **chủ dự án** | Q-UI-11; ảnh chat sau PR-13, `currentSrc` ở các bề rộng và DPR phải là ảnh mới |
+| E | 15 | không có ảnh mốc; chụp trước/sau và làm mới mọi nguồn ảnh S15-7 | **PM duyệt theo ủy quyền** (`BAN-GIAO-PM.md`); lưu ảnh và biên bản để chủ dự án xem lại | Q-UI-11, P-11-347; ảnh chat sau PR-13 lên web, `currentSrc` ở các bề rộng và DPR phải là ảnh mới. Duyệt trên SHA cuối trước merge. |
 
 Luật duyệt:
 
