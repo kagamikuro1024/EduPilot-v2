@@ -36,7 +36,7 @@ Dùng G × PR trong plan. Ghi SHA, vai, bề rộng và kết quả theo từng 
 
 ## PR-07 — Cài đặt lớp
 
-- Tệp §6.5 còn đúng: `members/ClassSettings.tsx` và năm tệp mục cài đặt cùng CSS. `e2e/class-join.spec.ts:750–808`: kiểm tự lưu tại dòng. Khi 422, giá trị `3` vẫn trong ô và GET giữ giá trị đã lưu. Dòng 845/847/854 và 1178/1189 đổi cách hiện tỷ lệ theo S07-10. Giữ ca sao chép/tạo lại mã, trợ giảng chỉ xem, thân PUT và các lối giải quyết 409 (P-11-253).
+- Tệp §6.5 còn đúng: `members/ClassSettings.tsx` và năm tệp mục cài đặt cùng CSS. `e2e/class-join.spec.ts:750–808`: kiểm tự lưu tại dòng. Khi 422, giá trị `3` vẫn trong ô và GET giữ giá trị đã lưu. Dòng 845/847/854 và 1178/1189 đổi cách hiện tỷ lệ theo S07-10 (P-11-253); dòng 861 chỉ đổi «0,60» thành «60 %», giữ TA chỉ xem và 0 PUT (P-11-318). Giữ ca sao chép/tạo lại mã, thân PUT, hoàn nguyên và các lối giải quyết 409.
 - Giữ PUT đầu, đổi ba trường cùng `/settings`: đúng một PUT kế, đủ ba thay đổi, dùng version mới. Nhập sĩ số sai trong lúc tên miền lưu: không gửi sai, không mất nháp/focus sau 200 hoặc 409. Chỉ `VERSION_CONFLICT` là xung đột; 409 nghiệp vụ không tự gửi lại. «Học từ lần sửa» dùng API riêng và giữ «Hoàn tác».
 - Đổi màn/lớp với nháp hợp lệ: ghi lớp cũ rồi mới đi. Lỗi hoặc nháp sai: ở lại. Tải lại khi còn thay đổi: thấy xác nhận; chọn ở lại, chờ lưu rồi đọc lại GET. Trợ giảng không phát sinh PUT.
 
