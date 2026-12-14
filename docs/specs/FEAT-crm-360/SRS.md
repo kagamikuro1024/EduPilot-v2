@@ -492,7 +492,7 @@ Nút chính của vùng: `Tạo lịch buổi học`. `Drawer`: Thứ (chọn nh
 
 ### 7.3 `/students` (thay mock — `DESIGN.md` §14.6)
 
-Ô tìm + chip `Cần chú ý` · `Vắng nhiều` · `Ít hoạt động` + `DataTable` (ảo hoá, con trỏ): Sinh viên · Chuyên cần ("Vắng 2/9") · Phát biểu ("2 · +0,50") · Hoạt động học ("45 phút · 3 câu hỏi") · Rủi ro ("Cần chú ý" đỏ / "Theo dõi" hổ phách / trống). Không nút trên dòng; bấm dòng mở hồ sơ; giữ ô tìm / chip khi quay lại; `?filter=` bật chip. Rỗng "Không có sinh viên nào khớp." + `Bỏ lọc`.
+Ô tìm + chip `Cần chú ý` · `Vắng nhiều` · `Ít hoạt động` + `DataTable` ảo hóa, phân trang con trỏ. Cột: Sinh viên · Chuyên cần («Vắng 2/9») · Phát biểu · Điểm cộng · Phút học · Câu hỏi · Rủi ro («Cần chú ý» đỏ / «Theo dõi» hổ phách / trống). Bốn cột số tách riêng, canh phải; số 0 hiện «0», không đo hiện «—». `title`: Phút học «7 ngày gần nhất», Câu hỏi «Tuần trước». Bài đăng chỉ bỏ ở bảng, giữ trong hồ sơ (S10-1, P-11-324). Không nút riêng trong hàng; liên kết ở ô chính mở hồ sơ. Giữ ô tìm/chip khi quay lại; `?filter=` bật chip. Rỗng «Không có sinh viên nào khớp.» và «Bỏ lọc». Cuộn dọc cùng trang; giữ dạng bảng ở màn hẹp (`mobile="scroll"`), chỉ cuộn ngang trong vùng `data-scroll-x` nếu bảng rộng hơn khung; trang không tràn ngang.
 
 ### 7.4 `/students/[id]` (thay mock — `DESIGN.md` §14.7)
 
