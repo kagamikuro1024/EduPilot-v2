@@ -16,7 +16,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 | K2 | PM duyệt SRS sau thẩm định: **xong** 14/12 | – |
 | K3 | Thẩm định SRS: **xong**, 27 ý đã vào tài liệu (`TL-REVIEW.md`) | đợt 1 |
 | K4 | B-1 và B-2 đã lên `main` qua #35 (`104a1116`): `EditThread` kiểm khoá giờ thi và form sửa gửi cả `tags`, `week_no`. | đợt 1 |
-| K5 | Chốt số migration theo `main` lúc đó, ghi vào `PROGRESS.md` | đợt 1 |
+| K5 | **Xong:** sau bàn giao 0a, xác minh `main` tại #137 (`6e78e40d`) có migration cuối `00032`. Chốt `00033` cho cả Sprint 12 ở đợt 1a; phase PR dùng số chưa dùng trên `main`, không sớm hơn `00034`. Đã ghi vào [PROGRESS](../../PROGRESS.md#cập-nhật-14122026). | – |
 | K6 | **Xong:** PO đã đối chiếu SRS §10.2; #121 (`8ec8c6f8`) và #122 (`bb411fe4`) đã vào `main` ngày 14/12. | – |
 | K7 | Jev chạy trên máy chủ thật có trần riêng (#43, đã vào `main`); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
 | K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
@@ -48,7 +48,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 ```
 
 - **Đợt 0 làm đầu tiên** và không cắt. 0b, 0c không chờ K9. Nếu K9 đã đạt và chỉ có một dev, làm 0a trước vì chung tệp `llm/decide.go`, `thread/decision.go` với 0b. 0b lên với trần bằng 0. Chỉ bật trần lúc 00:00 giờ Việt Nam khi cả gateway và worker có 0c (S05).
-- Một migration duy nhất ở đợt 1, để máy chủ thật chỉ đổi lược đồ một lần. Cột chưa dùng thì để rỗng.
+- Đợt 1a viết **một migration `00033` cho cả Sprint 12**, để máy chủ thật chỉ đổi lược đồ một lần. Cột chưa dùng thì để rỗng. Chốt số không thay điều kiện áp migration.
 - Đọc câu hỏi đổi hợp đồng, nên giao diện và API của đợt 1a phải cùng một lượt lên. Trang đang mở từ bản cũ phải tải lại.
 - Giữ đủ phạm vi Sprint 11.5 và Sprint 12. Chậm thì đổi thứ tự việc không phụ thuộc, không bỏ story hay cổng.
 
