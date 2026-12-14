@@ -2,15 +2,21 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { ApiError, ApiErrorNotice, useCursorList, useIdempotentMutation } from "@/shared/data";
 import { formatFull, formatWhen } from "@/shared/lib/datetime";
-import { ActionList, ActionRow, Button, ButtonLink, EmptyState, Field, Input, Page, PageHeader, PageState, Panel, Section, Skeleton, Tabs } from "@/shared/ui";
+import { ActionList, ActionRow, Button, ButtonLink, DataTable, EmptyState, Field, Input, Page, PageHeader, PageState, Panel, Section, Skeleton, Tabs, type Column } from "@/shared/ui";
 import { getOverview, MIN_COUNT, newTabId, pKey, pPath, startPractice, useStudentCourse, type Mode, type PAttempt, type PHistoryRow, type POverview } from "./practiceApi";
 import { HEAD, HomeShell, IdleTabs } from "./PracticeShell";
 import s from "./Practice.module.css";
 
 const href = (id: string, course: string) => `/practice/${id}?course=${course}`;
+type StartBody = { mode: Mode; topic?: string; count?: number; duration_minutes?: number };
+const historyColumns: Column<PHistoryRow>[] = [
+  { key: "topic", header: "Chủ đề", render: (r) => r.mode === "MOCK" ? "Thi thử" : r.topic },
+  { key: "result", header: "Kết quả", mobileLabel: "", render: (r) => r.status === "IN_PROGRESS" ? "Đang làm" : `Đúng ${r.correct ?? 0}/${r.item_count}` },
+  { key: "started", header: "Ngày", mobileLabel: "", render: (r) => formatWhen(r.started_at) },
+];
 
 /** Luyện đề: chọn cách luyện có ích nhất lúc này (DESIGN §14.18). */
 export function PracticeHome() {
@@ -29,45 +35,66 @@ function Home({ courseId }: { courseId: string }) {
   const [tab] = useState(newTabId);
   const ov = useQuery({ queryKey: pKey(courseId, "overview"), queryFn: ({ signal }) => getOverview(courseId, signal) });
   const recent = useCursorList<PHistoryRow>(pKey(courseId, "history", "recent"), `${pPath(courseId)}/history`, { limit: 3 });
-  const start = useIdempotentMutation<{ mode: Mode; topic?: string; count?: number; duration_minutes?: number }, PAttempt>((body, key) => startPractice(courseId, body, tab, key));
-  const [starting, setStarting] = useState<string | null>(null);
-  const go = (label: string, body: Parameters<typeof start.mutate>[0]) => {
-    setStarting(label);
-    start.mutate(body).then((r) => router.push(href(r.data.id, courseId)), () => setStarting(null));
+  const start = useIdempotentMutation<StartBody, PAttempt>((body, key) => startPractice(courseId, body, tab, key));
+  const [active, setActive] = useState<string | null>(null);
+  const intention = useRef<{ key: string; payload: string } | null>(null);
+  const pending = useRef(false);
+  const busy = start.pending || start.result !== undefined;
+  const go = (key: string, body: StartBody) => {
+    if (pending.current) return;
+    pending.current = true;
+    const payload = JSON.stringify(body);
+    const retry = start.error && intention.current?.key === key && intention.current.payload === payload;
+    intention.current = { key, payload };
+    setActive(key);
+    const run = retry ? start.retry() : start.mutate(body);
+    void run.then((result) => {
+      if (result) router.push(href(result.data.id, courseId));
+    }, () => { pending.current = false; });
   };
-  const total = (ov.data?.topics ?? []).reduce((n, t) => n + t.available, 0);
+  const topics = ov.data?.topics ?? [];
+  const total = topics.reduce((n, t) => n + t.available, 0);
+  const ordered = [...topics].sort((a, b) => Number(b.available >= MIN_COUNT) - Number(a.available >= MIN_COUNT));
   const rec = ov.data && recommendation(ov.data, want);
   const open = ov.data?.in_progress ?? [];
-  const noQuestions = ov.data && ov.data.topics.length === 0;
+  const noQuestions = topics.length === 0;
   const countN = Number(count);
   const minN = Number(minutes);
   const mockBad = !Number.isInteger(countN) || countN < MIN_COUNT || countN > 50 || !Number.isInteger(minN) || minN < 10 || minN > 180;
 
   // Tabs giữ khi tải / lỗi (X3): nhãn như khi có dữ liệu, không số đếm
   const noDataTabs = <IdleTabs mode={mode} onChange={setMode} />;
+  const startMock = () => {
+    if (!mockBad && total >= MIN_COUNT) go("mock", { mode: "MOCK", count: countN, duration_minutes: minN });
+  };
   return (
     <Page kind="read">
       <PageHeader {...HEAD} />
       <PageState
         query={ov}
         header={noDataTabs}
-        isEmpty={() => Boolean(noQuestions)}
         loading={<>{noDataTabs}<Panel><Skeleton lines={6} /></Panel></>}
-        empty={<Panel><EmptyState title="Giảng viên chưa mở câu hỏi" /></Panel>}
       >
         {open.length > 0 && (
           <Section title="Lượt đang dở">
             <ActionList label="Lượt đang dở">
-              {open.map((o) => (
-                <ActionRow
-                  key={o.id}
-                  tone="amber"
-                  title={o.mode === "MOCK" ? "Thi thử" : o.topic}
-                  context={`Dừng ở câu ${Math.min(o.current_index + 1, o.item_count)}/${o.item_count}`}
-                  meta={o.deadline_at ? `Hết giờ lúc ${formatFull(o.deadline_at)}` : undefined}
-                  action={<ButtonLink href={href(o.id, courseId)} variant="primary">Tiếp tục</ButtonLink>}
-                />
-              ))}
+              {open.map((o, i) => {
+                const url = href(o.id, courseId);
+                const main = mode === "topic" && i === 0;
+                return (
+                  <ActionRow
+                    key={o.id}
+                    tone="amber"
+                    title={o.mode === "MOCK" ? "Thi thử" : o.topic}
+                    context={`Dừng ở câu ${Math.min(o.current_index + 1, o.item_count)}/${o.item_count}`}
+                    meta={o.deadline_at ? `Hết giờ lúc ${formatFull(o.deadline_at)}` : undefined}
+                    href={main ? undefined : url}
+                    trailing={main ? undefined : "Tiếp tục"}
+                    inlineAction
+                    action={main ? <ButtonLink href={url} variant="primary">Tiếp tục</ButtonLink> : undefined}
+                  />
+                );
+              })}
             </ActionList>
           </Section>
         )}
@@ -75,13 +102,7 @@ function Home({ courseId }: { courseId: string }) {
         {rec && (
           <Section title="Nên luyện ngay">
             <ActionList label="Khuyến nghị luyện tập">
-              <ActionRow
-                tone="red"
-                redThread
-                title={`Luyện ${rec.topic}`}
-                meta={`${rec.count} câu · phản hồi ngay sau mỗi câu`}
-                action={<Button variant="primary" loading={starting === "rec"} disabled={starting !== null} onClick={() => go("rec", { mode: "TOPIC", topic: rec.topic, count: rec.count })}>Luyện {rec.count} câu</Button>}
-              />
+              <TopicAction {...rec} recommended primary={open.length === 0 && mode === "topic"} busy={busy} active={active === "recommended"} error={start.error} onStart={go} />
             </ActionList>
           </Section>
         )}
@@ -89,43 +110,28 @@ function Home({ courseId }: { courseId: string }) {
         <Section title="Chọn cách luyện">
           <Tabs label="Cách luyện" value={mode} onChange={setMode} options={[{ value: "topic", label: "Theo chủ đề", count: ov.data?.topics.length ?? 0 }, { value: "mock", label: "Thi thử" }]} />
           {mode === "topic" ? (
-            <ActionList label="Chủ đề luyện tập">
-              {(ov.data?.topics ?? []).map((t) => {
-                const enough = t.available >= MIN_COUNT;
-                const n = Math.min(10, t.available);
-                return (
-                  <ActionRow
-                    key={t.topic}
-                    title={t.topic}
-                    context={`${t.available} câu`}
-                    action={<Button disabled={!enough || starting !== null} loading={starting === t.topic} title={enough ? undefined : `Cần ít nhất ${MIN_COUNT} câu`} onClick={() => go(t.topic, { mode: "TOPIC", topic: t.topic, count: n })}>Luyện {n} câu</Button>}
-                  />
-                );
-              })}
-            </ActionList>
+            noQuestions ? <EmptyState title="Giảng viên chưa mở câu hỏi" /> :
+              <ActionList label="Chủ đề luyện tập">
+                {ordered.map((t) => <TopicAction key={t.topic} {...t} busy={busy} active={active === `topic:${t.topic}`} error={start.error} onStart={go} />)}
+              </ActionList>
           ) : (
-            <form className={s.mockForm} onSubmit={(e) => { e.preventDefault(); go("mock", { mode: "MOCK", count: countN, duration_minutes: minN }); }} noValidate aria-label="Thi thử">
-              <Field label="Số câu">{(id, by) => <Input id={id} aria-describedby={by} type="number" inputMode="numeric" min={MIN_COUNT} max={50} value={count} placeholder="20" onChange={(e) => setCount(e.target.value)} />}</Field>
-              <Field label="Số phút">{(id, by) => <Input id={id} aria-describedby={by} type="number" inputMode="numeric" min={10} max={180} value={minutes} placeholder="30" onChange={(e) => setMinutes(e.target.value)} />}</Field>
-              <Button type="submit" variant="primary" loading={starting === "mock"} disabled={mockBad || total < MIN_COUNT || starting !== null} title={total < MIN_COUNT ? `Lớp chưa đủ ${MIN_COUNT} câu` : undefined}>Bắt đầu thi thử</Button>
-            </form>
+            <>
+              <form className={s.mockForm} onSubmit={(e) => {
+                e.preventDefault();
+                startMock();
+              }} noValidate aria-label="Thi thử">
+                <Field label="Số câu">{(id, by) => <Input id={id} aria-describedby={by} type="number" inputMode="numeric" min={MIN_COUNT} max={50} value={count} placeholder="20" onChange={(e) => setCount(e.target.value)} />}</Field>
+                <Field label="Số phút">{(id, by) => <Input id={id} aria-describedby={by} type="number" inputMode="numeric" min={10} max={180} value={minutes} placeholder="30" onChange={(e) => setMinutes(e.target.value)} />}</Field>
+                <Button type="submit" variant="primary" disabled={mockBad || total < MIN_COUNT || busy} aria-busy={busy && active === "mock" || undefined} title={total < MIN_COUNT ? `Lớp chưa đủ ${MIN_COUNT} câu` : undefined}>{busy && active === "mock" ? "Đang mở…" : "Bắt đầu"}</Button>
+              </form>
+              {active === "mock" && start.error && <StartError error={start.error} retry={startMock} />}
+            </>
           )}
-          {start.error && <StartError error={start.error} />}
         </Section>
 
         {(recent.items.length > 0) && (
           <Section title="Lượt gần đây">
-            <ActionList label="Lượt gần đây">
-              {recent.items.map((r) => (
-                <ActionRow
-                  key={r.id}
-                  href={href(r.id, courseId)}
-                  title={r.mode === "MOCK" ? "Thi thử" : r.topic}
-                  context={r.status === "IN_PROGRESS" ? "Đang làm" : `Đúng ${r.correct ?? 0}/${r.item_count}`}
-                  meta={formatWhen(r.started_at)}
-                />
-              ))}
-            </ActionList>
+            <DataTable caption="Lượt gần đây" columns={historyColumns} rows={recent.items} rowKey={(r) => r.id} rowHref={(r) => href(r.id, courseId)} />
           </Section>
         )}
       </PageState>
@@ -133,14 +139,44 @@ function Home({ courseId }: { courseId: string }) {
   );
 }
 
-function StartError({ error }: { error: ApiError }) {
+function TopicAction({ topic, available, recommended, primary, busy, active, error, onStart }: {
+  topic: string;
+  available: number;
+  recommended?: boolean;
+  primary?: boolean;
+  busy: boolean;
+  active: boolean;
+  error?: ApiError;
+  onStart: (key: string, body: StartBody) => void;
+}) {
+  const title = recommended ? `Luyện ${topic}` : topic;
+  if (available < MIN_COUNT) return <ActionRow title={title} meta="Chưa đủ câu" />;
+  const count = Math.min(10, available);
+  const activate = () => onStart(recommended ? "recommended" : `topic:${topic}`, { mode: "TOPIC", topic, count });
+  const opening = busy && active;
+  const label = opening ? "Đang mở…" : `Luyện ${count} câu`;
+  const buttonProps = { disabled: busy, "aria-label": `Luyện ${topic}, ${count} câu`, "aria-busy": opening || undefined };
+  return (
+    <ActionRow
+      title={title}
+      context={`Có ${available} câu`}
+      inlineAction
+      action={primary ? <Button variant="primary" onClick={activate} {...buttonProps}>{label}</Button> : undefined}
+      onSelect={primary ? undefined : activate}
+      buttonProps={primary ? undefined : buttonProps}
+      trailing={primary ? undefined : label}
+      expanded={active && error ? <StartError error={error} retry={activate} /> : undefined}
+    />
+  );
+}
+
+function StartError({ error, retry }: { error: ApiError; retry: () => void }) {
   if (error.code === "NOT_ENOUGH_QUESTIONS") return <p className={s.hint} role="alert">Chủ đề này chưa đủ câu để luyện.</p>;
-  return <ApiErrorNotice error={error} />;
+  return <ApiErrorNotice error={error} onRetry={retry} />;
 }
 
 /** Chủ đề khuyến nghị: `?topic=` (từ Hôm nay) nếu có câu đủ để luyện, nếu không thì khuyến nghị của máy chủ. */
-function recommendation(ov: POverview, want: string | null): { topic: string; count: number } | null {
-  const t = want ? ov.topics.find((x) => x.topic === want && x.available >= MIN_COUNT) : undefined;
-  if (t) return { topic: t.topic, count: Math.min(10, t.available) };
-  return ov.recommended && ov.recommended.count >= MIN_COUNT ? ov.recommended : null;
+function recommendation(ov: POverview, want: string | null) {
+  const enough = (topic: string | null | undefined) => ov.topics.find((t) => t.topic === topic && t.available >= MIN_COUNT);
+  return enough(want) ?? (ov.recommended && ov.recommended.count >= MIN_COUNT ? enough(ov.recommended.topic) : undefined);
 }

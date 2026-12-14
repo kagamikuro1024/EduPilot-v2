@@ -32,7 +32,7 @@ test("đang thi thử: chat riêng không bị khoá", async ({ page, context })
   await context.route("**/api/v1/me/exam-lock", (r) => r.fulfill(json({ locked: false })));
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Thi thử/ }).click();
-  await page.getByRole("button", { name: "Bắt đầu thi thử" }).click();
+  await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
   await expect(page.locator("[data-part=practice-mock]")).toBeVisible();
   await chatApi(page);
   await page.goto("/chat");

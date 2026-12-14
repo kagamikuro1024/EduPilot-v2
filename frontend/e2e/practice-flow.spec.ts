@@ -13,13 +13,13 @@ const CORRECT = 16;
 async function open(page: Page, tab: RegExp, start: string) {
   await page.goto("/practice");
   await page.getByRole("tab", { name: tab }).click();
-  await page.getByRole("button", { name: start }).click();
+  await page.getByRole("button", { name: start, exact: true }).click();
   await page.waitForURL(/\/practice\/att-1/);
 }
 
 test("thi thử 20 câu: tải lại ở câu 8, tắt/bật mạng ở câu 12–14, nộp → 16/20 theo đáp án tính tay", async ({ page, context }) => {
   await practiceApi(page, {}, { mockCount: 20 });
-  await open(page, /Thi thử/, "Bắt đầu thi thử");
+  await open(page, /Thi thử/, "Bắt đầu");
   const pick = (n: number) => page.getByRole("button", { name: new RegExp(`^Phương án ${PICK[n - 1]} của câu ${n}`) }).click();
   const next = () => page.getByRole("button", { name: "Câu sau" }).click();
 
@@ -65,7 +65,7 @@ test("luyện theo chủ đề 10 câu: phản hồi ngay sau mỗi câu, kết 
 test("STUDENT B không mở được lượt của A: 404 → «Không tìm thấy lượt luyện», không lộ câu hỏi", async ({ page, context }) => {
   let asB = false;
   await practiceApi(page, { "GET ": async (route, next) => (asB ? route.fulfill(err(404, "NOT_FOUND")) : next()) }, { mockCount: 5 });
-  await open(page, /Thi thử/, "Bắt đầu thi thử");
+  await open(page, /Thi thử/, "Bắt đầu");
   await expect(page.locator("[data-part=practice-mock]")).toBeVisible();
   asB = true; // người gọi bây giờ là sinh viên B (cùng đường dẫn lượt của A)
   await asDemo(context, "student", { person: "sv-3" });
@@ -75,11 +75,11 @@ test("STUDENT B không mở được lượt của A: 404 → «Không tìm th�
   await expect(page.getByText(/Phương án [ABC] của câu/)).toHaveCount(0);
 });
 
-// Chập chờn (STUDENT B mobile, mock run…): bấm tab «Thi thử» khi lớp còn đang tải rơi vào khung chờ — tab ở đó từng KHÔNG làm gì, nên nút «Bắt đầu thi thử» không bao giờ hiện. Khung chờ phải khoá tab (bấm chờ tới khi dùng được), không nuốt cú bấm.
+// Chập chờn (STUDENT B mobile, mock run…): bấm tab «Thi thử» khi lớp còn đang tải rơi vào khung chờ — tab ở đó từng KHÔNG làm gì, nên nút «Bắt đầu» không bao giờ hiện. Khung chờ phải khoá tab (bấm chờ tới khi dùng được), không nuốt cú bấm.
 test("bấm «Thi thử» lúc lớp còn đang tải: không mất cú bấm", async ({ page }) => {
   await practiceApi(page, {}, { mockCount: 5 });
   await page.route("**/api/v1/me/courses**", async (r) => { await new Promise((res) => setTimeout(res, 1500)); await r.fallback(); });
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Thi thử/ }).click({ timeout: 15_000 });
-  await expect(page.getByRole("button", { name: "Bắt đầu thi thử" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Bắt đầu", exact: true })).toBeVisible();
 });

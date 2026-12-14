@@ -26,6 +26,23 @@ test("matrix: 27 khối, 136 ô, 80 ô N/A có lý do", async ({ page }) => {
   expect(states.every((x) => ["default", "hover", "focus", "selected", "disabled", "loading", "empty", "error"].includes(x ?? ""))).toBe(true);
 });
 
+test("ActionRow toàn hàng: bấm ở nhãn đuôi, aria-busy và khóa Tab khi đang mở", async ({ page }) => {
+  await page.goto("/dev/ui?fixture=action-row");
+  const list = page.getByRole("list", { name: "Luyện tập" });
+  const first = list.getByRole("button", { name: "Luyện Hàm băm, 9 câu", exact: true });
+  const second = list.getByRole("button", { name: "Luyện Mật mã khối, 5 câu", exact: true });
+  await expect(first).toBeEnabled();
+  await list.getByText("Luyện 9 câu", { exact: true }).click({ force: true });
+  await expect(first).toBeDisabled();
+  await expect(first).toHaveAttribute("aria-busy", "true");
+  await expect(second).toBeDisabled();
+  await expect(list.getByText("Đang mở…", { exact: true })).toBeVisible();
+  await expect(list.getByRole("listitem").filter({ hasText: "Chưa đủ câu" }).getByRole("button")).toHaveCount(0);
+  await page.keyboard.press("Tab");
+  await expect(first).not.toBeFocused();
+  await expect(second).not.toBeFocused();
+});
+
 test("SettingRow: lỗi 409 và 500 trả giá trị cũ, thử lại rồi ẩn xác nhận", async ({ page }) => {
   await page.goto("/dev/ui");
   const c = cell(page, "SettingRow", "error");

@@ -26,6 +26,7 @@
 .target::after { content: ""; position: absolute; inset: 0; }
 .row:has(.target:focus-visible) { box-shadow: var(--ep-focus); }
 .chevron { align-self: center; color: var(--ep-ink-3); font-size: var(--ep-text-item); }
+.trailing { align-self: center; flex: none; font-size: var(--ep-text-label); color: var(--ep-ink-2); }
 .expanded, .context :is(a, button, input, label, select, textarea) { position: relative; z-index: 1; }
 
 .dot { flex: 0 0 7px; height: 7px; margin-block-start: calc((1.4em - 7px) / 2); border-radius: var(--ep-radius-pill); }

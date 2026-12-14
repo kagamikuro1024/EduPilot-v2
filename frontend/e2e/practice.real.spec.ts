@@ -89,7 +89,7 @@ test("@real thi thử 20 câu: tải lại ở câu 8, mất mạng ở câu 12�
   await page.getByRole("tab", { name: /Thi thử/ }).click();
   await page.getByLabel("Số câu").fill(String(N));
   await page.getByLabel("Số phút").fill("30");
-  await page.getByRole("button", { name: "Bắt đầu thi thử" }).click();
+  await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
   await page.waitForURL(/\/practice\/[0-9a-f-]{36}/);
   const attemptId = page.url().split("/").pop()!;
   await expect(mock(page)).toBeVisible();

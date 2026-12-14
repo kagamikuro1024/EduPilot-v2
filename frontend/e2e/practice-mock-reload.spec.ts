@@ -12,7 +12,7 @@ for (const gap of [250, 1200]) {
     await practiceApi(page, {}, { mockCount: 20 });
     await page.goto("/practice");
     await page.getByRole("tab", { name: /Thi thử/ }).click();
-    await page.getByRole("button", { name: "Bắt đầu thi thử" }).click();
+    await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
     await page.waitForURL(/\/practice\/att-1/);
     await expect(page.locator("[data-part=practice-mock]")).toBeVisible();
     const pick = async (n: number) => {
@@ -44,7 +44,7 @@ test("mock run: nộp khi mất mạng báo «Chưa nộp được. Đang thử 
   const api = await practiceApi(page, { "POST submit": async (route, next) => (down ? route.abort("internetdisconnected") : next()) }, { mockCount: 5 });
   await page.goto("/practice");
   await page.getByRole("tab", { name: /Thi thử/ }).click();
-  await page.getByRole("button", { name: "Bắt đầu thi thử" }).click();
+  await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
   await page.waitForURL(/\/practice\/att-1/);
   await page.getByRole("button", { name: /^Phương án B của câu 1/ }).click();
   await expect(page.getByRole("status").first()).toContainText("Đã lưu lúc");

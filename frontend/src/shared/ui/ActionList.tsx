@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import type { ReactNode } from "react";
+import type { ComponentPropsWithoutRef, ReactNode } from "react";
 import { markRedThread } from "@/shared/motion/redThread";
 import s from "./ActionList.module.css";
 
@@ -48,6 +48,8 @@ export function ActionRow({
   redThread,
   selected,
   onSelect,
+  buttonProps,
+  trailing,
   lead,
   data,
   inlineAction,
@@ -62,6 +64,9 @@ export function ActionRow({
   redThread?: boolean;
   selected?: boolean;
   onSelect?: () => void;
+  buttonProps?: Pick<ComponentPropsWithoutRef<"button">, "aria-label" | "disabled" | "aria-busy">;
+  /** Nội dung không tương tác, ở bên phải trước dấu ›; toàn hàng vẫn có một đích. */
+  trailing?: ReactNode;
   lead?: ReactNode;
   /** thuộc tính `data-*` cho hàng (móc đo / kiểm), ví dụ `{ "data-part": "thread-row" }` */
   data?: Record<`data-${string}`, string>;
@@ -74,19 +79,20 @@ export function ActionRow({
     <><span className={`${s.dot} ${s[tone]}`} data-ep-action-dot aria-hidden /><span className={s.titleText}>{title}</span></>
   ) : title;
   return (
-    <li className={[s.row, selected ? s.selected : "", inlineAction ? s.inline : ""].join(" ")} {...data}>
+    <li className={[s.row, selected ? s.selected : "", inlineAction ? s.inline : ""].join(" ")} aria-busy={buttonProps?.["aria-busy"]} {...data}>
       <div className={s.main}>
         {lead}
         <div className={s.text}>
           {href ? (
             <Link href={href} prefetch={false} className={s.target} onClick={(e) => redThread && markRedThread(e.currentTarget)} aria-current={selected ? "true" : undefined}><span className={titleClass}>{label}</span></Link>
           ) : onSelect ? (
-            <button type="button" className={s.target} onClick={onSelect} aria-pressed={selected}><span className={titleClass}>{label}</span></button>
+            <button type="button" className={s.target} onClick={onSelect} aria-pressed={selected} {...buttonProps}><span className={titleClass}>{label}</span></button>
           ) : <span className={titleClass}>{label}</span>}
           {context && <div className={s.context}>{context}</div>}
           {meta && <span className={s.meta}>{meta}</span>}
           {expanded && <div className={s.expanded}>{expanded}</div>}
         </div>
+        {trailing && <span className={s.trailing}>{trailing}</span>}
         {!action && (href || onSelect) && <span className={s.chevron} aria-hidden>›</span>}
       </div>
       {action && <span className={s.action}>{action}</span>}
