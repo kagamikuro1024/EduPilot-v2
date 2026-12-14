@@ -1207,7 +1207,7 @@ Luật: chỉ đổi **giá trị, điểm kiểm hoặc cách thao tác** mà b
 | `contrast.spec.ts` | cặp màu cũ | cặp T2 và nền nav `surface-strong` đã có ở #64; giữ phép đo khi kiểm PR-09 | 01 đã làm, 09 kiểm lại |
 | `panels.spec.ts` 33–66 | token (a), bóng, bo 14, đệm 24 | xám mới, `box-shadow: none`, bo 12, đệm 24 | 01, 02 |
 | `panels.spec.ts` 122–158 | nền đầu bảng, ô soạn, ghi đè năm token | bỏ token bóng khỏi ca ghi đè; còn lại giữ | 01 |
-| `panels.spec.ts:322` | K2 dùng chi tiết Threads làm mẫu hai Panel | Chuyển phép đo K2 sang màn còn ít nhất hai Panel liền nhau, như `/exams` của sinh viên có hai nhóm bài thi. Giữ cả ba cặp bề rộng → khoảng cách: 375 → 32 px, 719 → 32 px, 720 → 24 px. Thêm ca chi tiết Threads theo S04-1: đúng một Panel; có đủ bốn `PanelSection` khi có câu hỏi tương tự; giữa các phần liền nhau có đường kẻ 1 px. | 04 (P-11-294) |
+| `panels.spec.ts:322` | K2 dùng chi tiết Threads làm mẫu hai Panel | Chuyển phép đo K2 sang fixture «Hai Panel xếp dọc» ở `/dev/ui#panel`. Giữ cả ba cặp bề rộng → khoảng cách: 375 → 32 px, 719 → 32 px, 720 → 24 px. Thêm ca chi tiết Threads theo S04-1: đúng một Panel; có đủ bốn `PanelSection` khi có câu hỏi tương tự; giữa các phần liền nhau có đường kẻ 1 px. | 04 (P-11-294) |
 | `panels.spec.ts` ~708 | đỏ < 8 % | **giữ** | – |
 | `panels.spec.ts:413`; `today.spec.ts:256,342`; `support/screens.ts:28` | chữ cũ ở dữ liệu giả | chữ ở 4.3. Giữ test `today.spec.ts:70` đọc mã URL và `panels.spec.ts:662` kiểm không lộ mã. | 00 |
 | `assignments-list.spec.ts:16–33` | phải có nút riêng ở từng hàng | Theo P-11-183: chỉ bài chưa nộp gần hạn nhất chưa quá có «Nộp bài»; các hàng khác vẫn mở đúng chi tiết. Thêm ca đồng hồ giả trước, đúng và sau hạn. Không đổi các kiểm L28 về không có lớp, lỗi và thử lại. | 11 (P-11-204) |

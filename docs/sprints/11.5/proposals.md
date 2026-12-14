@@ -249,4 +249,4 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
-| P-11-294 | `panels.spec.ts:322` lấy chi tiết Threads làm mẫu hai Panel cho K2, trái S04-1: một Panel chứa các `PanelSection`. | Chuyển ca K2 sang màn còn ít nhất hai Panel liền nhau. Giữ ba phép đo bề rộng → khoảng cách: 375 → 32 px, 719 → 32 px, 720 → 24 px. Thêm ca chi tiết Threads có đúng một Panel, bốn `PanelSection` khi có câu hỏi tương tự và đường kẻ 1 px giữa các phần. | PR-04, S04-1, SRS §7.5. | **CHẤP NHẬN** 14/12/2026 |
+| P-11-294 | `panels.spec.ts:322` lấy chi tiết Threads làm mẫu hai Panel cho K2, trái S04-1: một Panel chứa các `PanelSection`. Không còn màn thật có hai Panel anh em xếp dọc. | Chuyển ca K2 sang fixture «Hai Panel xếp dọc» ở `/dev/ui#panel`. Giữ ba phép đo bề rộng → khoảng cách: 375 → 32 px, 719 → 32 px, 720 → 24 px. Thêm ca chi tiết Threads có đúng một Panel, bốn `PanelSection` khi có câu hỏi tương tự và đường kẻ 1 px giữa các phần. | PR-04, S04-1, SRS §7.5. | **CHẤP NHẬN** 14/12/2026 |
