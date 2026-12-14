@@ -16,7 +16,7 @@
   align-content: start;
 }
 
-.bare { display: grid; gap: var(--ep-space-4); } /* rỗng: Panel đã có đệm, không thêm đệm danh sách */
+.bare { display: grid; gap: var(--ep-space-4); }
 
 .back {
   display: none;

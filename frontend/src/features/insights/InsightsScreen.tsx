@@ -19,5 +19,5 @@ export function InsightsScreen() {
       </Page>
     );
   }
-  return <KnowledgeGap courseId={courseId} />;
+  return <KnowledgeGap key={courseId} courseId={courseId} />;
 }

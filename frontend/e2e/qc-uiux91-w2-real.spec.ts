@@ -202,23 +202,52 @@ test("TC-UX01-17 375 px: dưới h1 không còn dòng phụ trống, không trà
 });
 
 // ---------- US-UX91-05 ----------
-test("TC-UX05-1/2/3 Hộp thư rỗng: EmptyState đúng mẫu, không «Chọn một câu hỏi», nút ghost căn trái", async ({ page }, info) => {
+const inboxTickets = /\/api\/v1\/(courses\/[^/]+|me)\/tickets(\?|$)/;
+const emptyInboxTitle = "Chưa có câu hỏi cần xử lý";
+
+async function openEmptyInbox(page: Page, course: string) {
+  const empty = { items: [], next_cursor: null };
+  const { promise, resolve } = Promise.withResolvers<void>();
+  const isTicketGet = (r: { url(): string; method(): string }) => r.method() === "GET" && inboxTickets.test(r.url());
+  await page.route(inboxTickets, async (r) => {
+    if (!isTicketGet(r.request())) return r.fallback();
+    await promise;
+    await r.fulfill({ status: 200, json: empty });
+  });
+  const main = page.getByRole("main");
+  const title = main.getByText(emptyInboxTitle, { exact: true });
+  const heading = main.getByRole("heading", { level: 1, name: "Hộp thư hỗ trợ", exact: true });
+  const requested = page.waitForRequest(isTicketGet);
+  const loaded = page.waitForResponse((r) => r.status() === 200 && isTicketGet(r.request()));
+  try {
+    await page.goto(`/inbox?course=${course}`);
+    await requested;
+    await expect(heading).toBeVisible();
+    await expect(title).toHaveCount(0);
+  } finally {
+    resolve();
+  }
+
+  expect(await (await loaded).json()).toEqual(empty);
+  await expect(title).toBeVisible();
+  await expect(main).not.toContainText(/Chọn một câu hỏi để xem|Khi AI không đủ chắc chắn|Chưa có câu hỏi nào cần thầy\/cô xử lý/);
+  await expect(main.locator("[data-ticket-id]")).toHaveCount(0);
+  await expect(main.getByRole("button", { name: "Xem tất cả", exact: true }).or(main.getByRole("link", { name: "Xem tất cả", exact: true }))).toHaveCount(0);
+  const textLeft = (el: Element) => {
+    const range = document.createRange();
+    range.selectNodeContents(el);
+    return range.getBoundingClientRect().left;
+  };
+  expect.soft(Math.abs(await title.evaluate(textLeft) - await heading.evaluate(textLeft)), "mép trái tiêu đề rỗng so với H1").toBeLessThanOrEqual(1);
+  const all = main.getByRole("radiogroup", { name: "Lọc câu hỏi", exact: true }).getByRole("radio", { name: "Tất cả", exact: true });
+  await expect(all).toBeVisible();
+  return all;
+}
+
+test("TC-UX05-1/2/3 Hộp thư rỗng: đúng một câu, giữ bộ lọc, không nút thừa", async ({ page }, info) => {
   desktop(info);
   await login(page, "teacher");
-  const c1 = await courseId(page, "761987");
-  await page.route(/\/api\/v1\/(courses\/[^/]+|me)\/tickets(\?|$)/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [], next_cursor: null }) }));
-  await go(page, "/inbox", c1);
-  const t = await mainText(page);
-  expect(t).toContain("Chưa có câu hỏi nào cần thầy/cô xử lý.");
-  expect(t).toContain("Khi AI không đủ chắc chắn hoặc sinh viên nhờ hỗ trợ, câu sẽ hiện ở đây.");
-  expect(t).not.toContain("Chọn một câu hỏi để xem");
-  const h1 = await page.getByRole("heading", { level: 1 }).boundingBox();
-  const all = page.getByRole("button", { name: "Xem tất cả" }).first();
-  await expect(all).toBeVisible();
-  const bb = await all.boundingBox();
-  const bg = await all.evaluate((e) => getComputedStyle(e).backgroundColor);
-  expect(Math.abs(bb!.x - h1!.x), "mép trái nút so với tiêu đề").toBeLessThanOrEqual(30);
-  expect(bg).not.toMatch(/rgb\(2[0-9]{2}, [0-9]{1,2}, [0-9]{1,2}\)/); // không đỏ
+  await openEmptyInbox(page, await courseId(page, "761987"));
 });
 
 test("TC-UX05-5 Chấm bài chưa có bài nộp: EmptyState + Tải bài lên", async ({ page }, info) => {
@@ -241,6 +270,7 @@ test("TC-UX05-9 lỗi tải: ApiErrorNotice + Thử lại, không EmptyState", a
   await go(page, "/inbox", c1);
   await page.waitForTimeout(2500);
   await expect(page.getByRole("button", { name: "Thử lại" }).first()).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByRole("main").getByText(emptyInboxTitle, { exact: true })).toHaveCount(0);
   expect(await mainText(page)).not.toContain("Chưa có câu hỏi nào cần thầy/cô xử lý.");
   await page.unroute(/\/api\/v1\/courses\/[^/]+\/tickets(\?|$)/);
   await page.getByRole("button", { name: "Thử lại" }).first().click();
@@ -270,17 +300,19 @@ test("TC-UX05-4 chi tiết ticket: không còn «Đã chờ …» / «Trạng th
   expect(t).not.toMatch(/^Trạng thái\s*$/m);
 });
 
-test("TC-UX05-11 375: Hộp thư rỗng không tràn, nút ≥ 44 px", async ({ browser }) => {
+test("TC-UX05-11 375: Hộp thư rỗng không tràn, vùng chạm Tất cả ≥ 44 px", async ({ browser }) => {
   const ctx = await browser.newContext({ viewport: { width: 375, height: 812 }, hasTouch: true, isMobile: true, ignoreHTTPSErrors: true });
-  const page = await ctx.newPage();
-  await login(page, "teacher");
-  const c1 = await courseId(page, "761987");
-  await page.route(/\/api\/v1\/(courses\/[^/]+|me)\/tickets(\?|$)/, (r) => r.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify({ items: [], next_cursor: null }) }));
-  await go(page, "/inbox", c1);
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
-  const bb = await page.getByRole("button", { name: "Xem tất cả" }).first().boundingBox();
-  expect(bb!.height).toBeGreaterThanOrEqual(44);
-  await ctx.close();
+  try {
+    const page = await ctx.newPage();
+    await login(page, "teacher");
+    const all = await openEmptyInbox(page, await courseId(page, "761987"));
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    const box = await all.boundingBox();
+    expect(box!.width).toBeGreaterThanOrEqual(44);
+    expect(box!.height).toBeGreaterThanOrEqual(44);
+  } finally {
+    await ctx.close();
+  }
 });
 
 // ---------- US-UX91-06 ----------

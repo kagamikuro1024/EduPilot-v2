@@ -34,6 +34,8 @@ const DISMISS: Array<{ value: string; label: string }> = [
   { value: "NEED_MORE_INFO", label: "Cần thêm thông tin" },
 ];
 
+type ClaimLoss = { version: number; winner?: string; name: string; at?: string };
+
 /** Hộp thư hỗ trợ thật (SRS FEAT-escalation-notify 7.3): danh sách 380 px | chi tiết; ≤ 1100 px là danh sách → chi tiết qua `?ticket=`. */
 export function RealInbox({ courseId }: { courseId: string }) {
   const { identity } = useSession();
@@ -61,6 +63,25 @@ export function RealInbox({ courseId }: { courseId: string }) {
   if (foundIdx >= 0 && foundIdx !== lastIdx) setLastIdx(foundIdx);
   const selected = found ?? (!picked || lastSel?.id === picked ? (lastSel ?? undefined) : undefined);
   const detail = useTicketDetail(selected?.course.id, selected?.id);
+  // Chi tiết có thể bị gỡ khi GET lỗi. Giữ guard theo phiếu cho tới khi GET xác nhận quyền đã đổi.
+  const [claimLosses, setClaimLosses] = useState<Record<string, ClaimLoss>>({});
+  const fresh = detail.isSuccess ? detail.data.ticket : undefined;
+  const loss = fresh ? claimLosses[fresh.id] : undefined;
+  const sameWinner = fresh?.status === "CLAIMED" && !!loss?.winner && fresh.claimed_by?.id === loss.winner;
+  if (fresh && loss && fresh.version > loss.version && !sameWinner) {
+    const next = { ...claimLosses };
+    delete next[fresh.id];
+    setClaimLosses(next);
+  }
+
+  useEffect(() => {
+    if (!picked || selected || !list.isSuccess || list.isFetching) return;
+    // Phiếu từ lớp trước không có trong danh sách mới: bỏ đúng tham số này, không thêm mục Back.
+    const url = new URL(window.location.href);
+    if (url.pathname !== pathname || url.searchParams.get("ticket") !== picked) return;
+    url.searchParams.delete("ticket");
+    window.history.replaceState(null, "", url);
+  }, [picked, selected, pathname, list.isSuccess, list.isFetching]);
 
   function open(id: string) {
     saved.current = { page: window.scrollY, list: listRef.current?.parentElement?.scrollTop ?? 0 };
@@ -101,20 +122,15 @@ export function RealInbox({ courseId }: { courseId: string }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rows, selected?.id]);
 
-  const filterBar = (
-    <SegmentedControl
-      label="Lọc câu hỏi"
-      value={filter}
-      onChange={(next) => {
-        setLastSel(null); // đổi bộ lọc: không giữ phiếu cũ
-        setFilter(next);
-        if (picked) backToList();
-      }}
-      options={FILTERS}
-    />
-  );
+  const chooseFilter = (next: InboxFilter) => {
+    setLastSel(null); // đổi bộ lọc: không giữ phiếu cũ
+    setFilter(next);
+    if (picked) backToList();
+  };
+  const filterBar = <SegmentedControl label="Lọc câu hỏi" value={filter} onChange={chooseFilter} options={FILTERS} />;
   const hasRows = rows.length > 0 || !!selected;
   const anyTicket = useHasAnyTicket(courseId, !hasRows && list.isSuccess && filter !== "all");
+  const filteredEmpty = <EmptyState title="Không có câu hỏi trong bộ lọc này" action={<Button onClick={() => chooseFilter("all")}>Bỏ lọc</Button>} />;
 
   return (
     <Page kind="work">
@@ -128,12 +144,12 @@ export function RealInbox({ courseId }: { courseId: string }) {
           <Split
             ratio="list-detail"
             fill
-            detailOpen={!!picked}
+            detailOpen={!!picked && !!selected}
             main={
               <section className={s.list} data-part="inbox-list" aria-label="Danh sách câu hỏi" ref={listRef}>
                 {filterBar}
                 {rows.length === 0 ? (
-                  <EmptyState title="Không có câu hỏi trong bộ lọc này" />
+                  filteredEmpty
                 ) : (
                   <ActionList label="Câu hỏi cần xử lý">
                     {rows.map((t) => (
@@ -154,7 +170,7 @@ export function RealInbox({ courseId }: { courseId: string }) {
                     {detail.isPending ? <Skeleton lines={8} /> : detail.isError ? (
                       <ApiErrorNotice error={detail.error} onRetry={() => void detail.refetch()} showTechnical />
                     ) : (
-                      <TicketPanel key={detail.data.ticket.id} d={detail.data} userId={identity?.sub} me={identity?.sub} onNext={() => { const i = rows.findIndex((r) => r.id === selected.id); const next = i >= 0 ? rows[i + 1] : rows[lastIdx]; if (next) open(next.id); }} />
+                      <TicketPanel key={detail.data.ticket.id} d={detail.data} me={identity?.sub} loss={loss} onClaimLost={(id, conflict) => setClaimLosses((prev) => ({ ...prev, [id]: conflict }))} onNext={() => { const i = rows.findIndex((r) => r.id === selected.id); const next = i >= 0 ? rows[i + 1] : rows[lastIdx]; if (next) open(next.id); }} />
                     )}
                   </>
                 ) : (
@@ -164,12 +180,12 @@ export function RealInbox({ courseId }: { courseId: string }) {
             }
           />
         ) : (
-          <Panel>
-            <div className={s.bare}>
-              {filterBar}
-              {(filter === "all" || !anyTicket.isPending) && <EmptyState title={anyTicket.data ? "Không có câu hỏi trong bộ lọc này" : "Chưa có câu hỏi cần xử lý"} />}
-            </div>
-          </Panel>
+          <div className={s.bare}>
+            {filterBar}
+            {filter !== "all" && anyTicket.isPending ? <Skeleton lines={5} />
+              : filter !== "all" && anyTicket.isError ? <ApiErrorNotice error={anyTicket.error} onRetry={() => void anyTicket.refetch()} showTechnical />
+              : anyTicket.data && filter !== "all" ? filteredEmpty : <EmptyState title="Chưa có câu hỏi cần xử lý" />}
+          </div>
         )}
       </PageState>
     </Page>
@@ -201,20 +217,26 @@ function Row({ t, showCourse, selected, onSelect }: { t: TicketRow; showCourse: 
   );
 }
 
-function TicketPanel({ d, userId, me, onNext }: { d: TicketDetail; userId?: string; me?: string; onNext: () => void }) {
+function TicketPanel({ d, me, loss, onClaimLost, onNext }: {
+  d: TicketDetail;
+  me?: string;
+  loss?: ClaimLoss;
+  onClaimLost: (id: string, loss: ClaimLoss) => void;
+  onNext: () => void;
+}) {
   const t = d.ticket;
   const qc = useQueryClient();
   const base = `/courses/${t.course.id}/tickets/${t.id}`;
-  const draft = useAutosaveDraft(`ticket:${t.id}`, { userId });
+  const draft = useAutosaveDraft(`ticket:${t.id}`, { userId: me });
   const [err, setErr] = useState<unknown>(null);
   const [busy, setBusy] = useState(false);
   const [closing, setClosing] = useState(false);
-  const [lost, setLost] = useState<{ name: string; at?: string } | null>(null);
+  const blocked = !!loss && t.version <= loss.version;
   const mine = t.claimed_by?.id === me;
   const refresh = () => qc.invalidateQueries({ queryKey: ticketsKey });
 
   async function act(path: string, body?: object) {
-    if (busy) return;
+    if (busy || blocked) return;
     setBusy(true);
     setErr(null);
     try {
@@ -222,8 +244,9 @@ function TicketPanel({ d, userId, me, onNext }: { d: TicketDetail; userId?: stri
       setClosing(false);
     } catch (e) {
       if (e instanceof ApiError && e.code === "TICKET_ALREADY_CLAIMED") {
-        const d = (e.details ?? {}) as { claimed_by?: { full_name?: string }; claimed_at?: string };
-        setLost({ name: d.claimed_by?.full_name ?? "Người khác", at: d.claimed_at });
+        const d = (e.details ?? {}) as { claimed_by?: { id?: string; full_name?: string }; claimed_at?: string };
+        setClosing(false);
+        onClaimLost(t.id, { version: t.version, winner: d.claimed_by?.id, name: d.claimed_by?.full_name ?? "Người khác", at: d.claimed_at });
       } else setErr(e);
     } finally {
       setBusy(false);
@@ -249,7 +272,9 @@ function TicketPanel({ d, userId, me, onNext }: { d: TicketDetail; userId?: stri
 
   const finished = t.status === "ANSWERED" || t.status === "CLOSED";
   const claimedByOther = t.status === "CLAIMED" && !mine;
-  const canReply = (t.status === "CLAIMED" && mine) || t.status === "ANSWERED";
+  const canClaim = !blocked && t.status === "OPEN";
+  const canRelease = !blocked && t.status === "CLAIMED" && mine;
+  const canReply = canRelease || (!blocked && t.status === "ANSWERED");
 
   return (
     <>
@@ -293,15 +318,15 @@ function TicketPanel({ d, userId, me, onNext }: { d: TicketDetail; userId?: stri
             }
           }}
         >
-          {(lost || claimedByOther) && (
+          {(loss || claimedByOther) && (
             <InlineNotice tone="warning" compact>
-              {lost ? `${lost.name} đã nhận${lost.at ? ` lúc ${formatTime(lost.at)}` : ""}.` : `${t.claimed_by?.full_name} đã nhận.`}
+              {loss ? `${loss.name} đã nhận${loss.at ? ` lúc ${formatTime(loss.at)}` : ""}.` : `${t.claimed_by?.full_name} đã nhận.`}
             </InlineNotice>
           )}
-          {t.status === "OPEN" && (
+          {canClaim && (
             <div className={s.claimRow}>
               <Button onClick={() => void act("claim")} disabled={busy}>Nhận</Button>
-              <Button variant="text" onClick={() => setClosing(!closing)}>Đóng không trả lời</Button>
+              <Button variant="text" onClick={() => setClosing(!closing)} disabled={busy}>Đóng không trả lời</Button>
             </div>
           )}
           {canReply && (
@@ -318,13 +343,13 @@ function TicketPanel({ d, userId, me, onNext }: { d: TicketDetail; userId?: stri
               onRetry={sendErr && sendErr.code !== "PII_IN_ANSWER" ? () => void send(true) : undefined}
             />
           )}
-          {t.status === "CLAIMED" && mine && (
+          {canRelease && (
             <div className={s.claimRow}>
               <Button variant="text" onClick={() => void act("release")} disabled={busy}>Bỏ nhận</Button>
-              <Button variant="text" onClick={() => setClosing(!closing)}>Đóng không trả lời</Button>
+              <Button variant="text" onClick={() => setClosing(!closing)} disabled={busy}>Đóng không trả lời</Button>
             </div>
           )}
-          {closing && (
+          {closing && (canClaim || canRelease) && (
             <div className={s.claimRow} role="group" aria-label="Lý do đóng">
               {DISMISS.map((x) => (
                 <Button key={x.value} variant="secondary" size="sm" onClick={() => void act("dismiss", { reason: x.value })} disabled={busy}>{x.label}</Button>

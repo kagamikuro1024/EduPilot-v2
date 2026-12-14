@@ -46,8 +46,8 @@ export function PinThreadForm({ courseId, topic, onClose }: { courseId: string; 
 
   if (done) {
     return (
-      <div className={s.inline} role="group" aria-label="Tạo thread ghim">
-        <p>Đã đăng và ghim thread.</p>
+      <div className={s.inline} role="group" aria-label="Ghim câu hỏi cho lớp">
+        <p>Đã đăng và ghim câu hỏi.</p>
         <div className={s.inlineActions}>
           <Link href="/threads" className="ep-link">Xem ở Hỏi đáp công khai</Link>
           <Button size="sm" onClick={onClose}>Xong</Button>
@@ -56,7 +56,7 @@ export function PinThreadForm({ courseId, topic, onClose }: { courseId: string; 
     );
   }
   return (
-    <div className={s.inline} role="group" aria-label="Tạo thread ghim">
+    <div className={s.inline} role="group" aria-label="Ghim câu hỏi cho lớp">
       <Field label="Tiêu đề">{(id) => <Input id={id} value={title} maxLength={200} onChange={(e) => titleDraft.setValue(e.target.value)} />}</Field>
       <Field label="Nội dung">{(id) => <Textarea id={id} rows={6} value={body} onChange={(e) => draft.setValue(e.target.value)} />}</Field>
       {error != null && <ApiErrorNotice error={error} />}
