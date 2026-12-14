@@ -478,6 +478,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-342 | #171 chỉ hiện 50 bài đầu, không dùng cursor kế; API sắp theo ngày tạo, không thể suy hạn gần nhất của cả lớp. Lớp lưu trữ vẫn có thể hiện CTA. | S11-1 xét toàn tập hàng đã tải đúng lớp, không chỉ vùng nhìn hay cả lớp chưa tải. Giữ `limit=50`, «Tải thêm» đúng cursor; lỗi trang kế giữ hàng/CTA đã có, «Thử lại» đúng cursor lỗi. `ARCHIVED` không CTA, giữ liên kết và quyền đọc. QC2 chỉ sửa ASG-1: SV ghi danh `ACTIVE` ở lớp `ACTIVE` mở hết trang rồi so số hàng với số bài đã công bố đúng lớp trong DB. | PR-11, S11-1, §7.5, FEAT-assignments AC11 và phiếu. Không đổi API, quyền hay lối nộp muộn. | **CHẤP NHẬN** |
 
+## P-11-343 — Vá nền: «Thử lại» khi mở lượt thi trắc nghiệm
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-343 | Dòng 1 F-17/F-104: QC2 trên `ce30cf35` ở 390/1440 trượt sau GET `attempts/mine` trả `503`. «Thử lại» chuyển về khung xương nhưng không đọc lại lượt. | Mỗi lần bấm «Thử lại» khi không có yêu cầu đang chạy gửi đúng một GET mới cho cặp lớp và bài vừa lỗi. Không tự tạo hoặc nộp lượt. GET còn lỗi thì hiện lại lỗi; GET thành công dựng đúng trạng thái: đã nộp vào `Done`, `TIMEOUT` hiện «Hết giờ…», đang làm giữ ID, hạn và người ghi ở tab khác. Không đổi luật `useWriter`: khi tải lại, chỉ tự `takeover` nếu người ghi cũ là chính tab đó và không có tab sống trả lời. Giữ quy tắc dò lớp `403/404`, quyền, cache, lượt và phiên. | PR vá FE riêng, **chặn áp FE**, không gộp #171. Dòng 1 §6.14 và FEAT-weekly-exam §4.3.5/§7.1. Ca riêng ở 390/1440: `503` → `503` → `200`, bấm mỗi lần đúng một GET đúng lớp/bài, đang chờ bấm thêm không gửi đúp; kiểm cả đã nộp và đang làm có tab khác giữ quyền ghi. Không sửa test cũ hoặc API. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
