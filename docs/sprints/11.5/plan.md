@@ -100,9 +100,9 @@ Cỡ: S dưới nửa ngày, M khoảng một ngày, L hai ngày trở lên. M�
 | 10c | US-UIR-10 | S | 03, K4 | `members/MembersView.tsx`, `insights`, `analytics`, `inbox`. Kiểm cột «Vào lớp» khi tải thêm/đổi lọc, một dòng tiến độ, biểu đồ và «Gỡ» theo §7.5 (P-11-271…273). |
 | 11 | US-UIR-11 | M | 03, **sau 10a**, K4b | `assignments/Student*`, `exam` (phần SV), `checkin`, `library`, `me`, `settings/security`. Kiểm gộp lớp, trùng hạn chọn hàng đứng trước, và phiên thiết bị đang ẩn; giữ ngoại lệ thi code ở 375. |
 | 12 | US-UIR-12 | M | 03 | `observability`, `admin/Admin{Users,Courses}.tsx`, `settings/IntegrationsSettings.tsx`. Kiểm từng khối khi tổng quan rỗng. Vai không có quyền thử kết nối: 0 nút theo cả tên cũ và tên mới (§7.5); giữ quyền đồng bộ hiện có. |
-| 13 | US-UIR-13 | M | 03, sau 09; K5 đã khép | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Khi mở nhánh, chốt SHA nền thực; kiểm S13-7 trên SHA ứng viên, không đổi ngưỡng. Chuyển neo đo từ `Panel` sang ngăn hội thoại/thanh dưới (P-11-244, P-11-274). |
+| 13 | US-UIR-13 | M | 03, sau 09; K5 đã khép | `features/chat/*`, `shared/ui/Composer.*`, `Layout.tsx` (`Split`). Khi mở nhánh, chốt SHA nền thực; kiểm S13-7 trên SHA ứng viên, không đổi ngưỡng. Chuyển neo đo từ `Panel` sang ngăn hội thoại/thanh dưới (P-11-244/274); ca `panels.spec.ts` chỉ đổi nhánh `/chat` (P-11-331). |
 | 14 | US-UIR-14 | M | 03 | `features/settings/llm/*`. Kiểm chỉnh dự phòng sau thu gọn và bốn tổ hợp nhà cung cấp. Kiểm mức dùng qua ngưỡng; cả hai hạn mức dùng tỷ lệ ngày, không hạn mức không vẽ thanh. |
-| 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7. Kiểm riêng hai khối số và nguồn ảnh; ở màn tài khoản chỉ đổi chữ và thứ tự Tab, giữ luồng xác thực và câu trả về giống hệt cho email có/không có tài khoản (P-11-275/276). |
+| 15 | US-UIR-15 | M | 04…13, K7; chốt cổng toàn sprint sau 14 | `features/landing/*`, `app/login/*`, `AuthShell.*`, mọi nguồn ảnh S15-7. Kiểm riêng hai khối số và nguồn ảnh; ở màn tài khoản chỉ đổi chữ và thứ tự Tab, giữ luồng xác thực và câu trả về giống hệt cho email có/không có tài khoản (P-11-275/276). QC `t1h` sửa hai ca landing cũ theo S15, giữ AC13 (P-11-332). |
 
 US-UIR-16 (chụp và rà màn chưa xem) đi theo PR của màn đó.
 
