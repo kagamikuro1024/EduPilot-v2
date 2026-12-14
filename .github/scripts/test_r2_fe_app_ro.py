@@ -4,6 +4,7 @@ import gzip
 import io
 import json
 from pathlib import Path
+import subprocess
 import tarfile
 import tempfile
 import unittest
@@ -124,7 +125,34 @@ class AppRO(unittest.TestCase):
             app.pinned_dockerfile(original + b"FROM other\n")
         with self.assertRaises(SystemExit):
             observed_base_digests(f"#1 0.1 [build] FROM docker.io/library/node@{app.BASE}\n", r"node(?::latest)?")
-        self.assertEqual(observed_base_digests(f"#1 [build] FROM docker.io/library/node@{app.BASE}\n", r"node(?::latest)?"), [app.BASE])
+        for ref in ("node", "node:latest"):
+            log = (f"#1 [build 1/8] FROM docker.io/library/{ref}@{app.BASE}\n"
+                   f"#8 [stage-1 1/5] FROM docker.io/library/{ref}@{app.BASE}\n")
+            self.assertEqual(observed_base_digests(log, r"node(?::latest)?"), [app.BASE])
+
+    def test_accepts_both_exact_actions_origin_forms_but_no_other_url(self):
+        def git(*args):
+            subprocess.run(["git", "-C", str(self.root), *args], check=True, capture_output=True)
+
+        git("init", "-q")
+        git("remote", "add", "origin", "https://github.com/kagamikuro1024/EduPilot-v2")
+        app.require_public_origin(self.root)
+        git("remote", "set-url", "origin", "https://github.com/kagamikuro1024/EduPilot-v2.git")
+        app.require_public_origin(self.root)
+        for url in (
+            "http://github.com/kagamikuro1024/EduPilot-v2",
+            "https://mirror.example/kagamikuro1024/EduPilot-v2",
+            "https://github.com@mirror.example/kagamikuro1024/EduPilot-v2",
+            "https://github.com/fork-owner/EduPilot-v2.git",
+            "git@github.com:kagamikuro1024/EduPilot-v2.git",
+            "https://user@github.com/kagamikuro1024/EduPilot-v2.git",
+            "https://github.com/kagamikuro1024/EduPilot-v2?x=1",
+            "https://github.com/kagamikuro1024/another-repo.git",
+            "https://github.com/kagamikuro1024/EduPilot-v2/",
+        ):
+            with self.subTest(url=url), self.assertRaisesRegex(ValueError, "Not a public EduPilot"):
+                git("remote", "set-url", "origin", url)
+                app.require_public_origin(self.root)
 
     def test_altered_tree_hash_is_not_a_valid_manifest(self):
         self.bundle("target", "1" * 40)

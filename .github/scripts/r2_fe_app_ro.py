@@ -23,7 +23,7 @@ from uuid import uuid4
 
 from r2_fe_manifest import build, sha
 
-PUBLIC = "https://github.com/kagamikuro1024/EduPilot-v2.git"
+PUBLIC = "https://github.com/kagamikuro1024/EduPilot-v2"
 BASE = "sha256:f20c179292581ef2924be1cd1ccbde34a37d485fe5fa4abeca0cb703c3b20b53"
 # CI 49349847530, r2-fe-manifest-d60e1f72; report hash binds the ordered reference.
 SAMPLE_SHA = "sha256:c617b6c02cc69467d0a03d24c450e869015084ac2e8fc5255af6c30eca45deea"
@@ -291,6 +291,11 @@ def git(repo, *args):
     return subprocess.check_output(["git", "-C", str(repo), *args])
 
 
+def require_public_origin(repo):
+    origin = git(repo, "remote", "get-url", "origin").decode().removesuffix("\n")
+    require(origin in (PUBLIC, PUBLIC + ".git"), "Not a public EduPilot source checkout")
+
+
 def collect_revision(repo, revision, out, scratch):
     out.mkdir()
     context = scratch / "context"
@@ -335,7 +340,7 @@ def build_pair(args):
         os.environ.clear()  # No host/user Git/Docker config, secrets, proxies or NEXT_PUBLIC_*.
         os.environ.update(PATH="/usr/local/bin:/usr/bin:/bin", HOME=str(home), DOCKER_CONFIG=str(config), TMPDIR=str(tmp),
                           GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL="/dev/null", GIT_NO_REPLACE_OBJECTS="1")
-        require(git(args.repo, "remote", "get-url", "origin").decode().strip() == PUBLIC, "Not a public EduPilot source checkout")
+        require_public_origin(args.repo)
         publish = tmp / "pair"
         publish.mkdir()
         pair = {"format": "edupilot-r2-fe-app-ro-v1"}
