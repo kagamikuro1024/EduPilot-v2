@@ -22,13 +22,15 @@ test("landing anonymous: tiêu đề, nút Đăng nhập / Tạo tài khoản, c
   await expect(page).toHaveURL(`${BASE_URL}/`);
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Vận hành lớp học có trợ lý AI");
   await expect(page.locator("[data-part=landing]").getByRole("link", { name: "Đăng nhập" }).first()).toBeVisible();
+  await expect(page.locator("[data-part=landing]").getByRole("link", { name: "Đăng nhập" }).first()).toHaveAttribute("href", "/login");
   await expect(page.getByRole("link", { name: "Tạo tài khoản" }).first()).toHaveAttribute("href", "/register");
   await expect(page.getByText("Đồ án tốt nghiệp · Lê Văn Quang Trung")).toBeVisible();
   await expect(page.getByRole("link", { name: "Mã nguồn trên GitHub" })).toHaveAttribute("href", /github\.com\/kagamikuro1024\/EduPilot-v2$/);
-  await expect(page.getByText("Dữ liệu trên bản demo là dữ liệu mô phỏng.")).toBeVisible();
+  await expect(page.getByText("Ảnh và ví dụ dùng dữ liệu mô phỏng.")).toBeVisible();
   const text = await page.locator("body").innerText();
   expect(text).not.toMatch(/@edupilot\.local|Edupilot#|mật khẩu mặc định/i);
-  await expect(page.locator("[data-part=landing] h2")).toHaveText(["Cả học phần trong một nơi", "Bài nộp đi qua ba bước", "EduPilot trong ba màn", "AI không thấy họ tên và MSSV", "Ba số đo trên dữ liệu mô phỏng", "Việc của giảng viên và sinh viên", "Dựng để chạy cho cả học phần", "Lớp của bạn trên EduPilot"]);
+  await expect(page.locator("[data-part=landing] main > section, [data-part=landing] > footer")).toHaveCount(9);
+  await expect(page.locator("[data-part=landing] h2")).toHaveText(["Cả học phần trong một nơi", "Từ bài tự luận đến sổ điểm", "EduPilot trong ba màn", "Che thông tin nhận diện", "Kết quả trên dữ liệu mô phỏng", "Việc của giảng viên và sinh viên", "Thiết kế cho cả học phần", "Lớp của bạn trên EduPilot"]);
   await expect(page.locator("[data-part=sidebar]:visible, [data-part=topbar]:visible")).toHaveCount(0); // không khung ứng dụng
   expect(api).toEqual([]); // US-21: máy chưa từng đăng nhập thì `/` không gọi làm mới phiên
   await page.getByRole("link", { name: "Đăng nhập" }).first().click();
@@ -180,11 +182,11 @@ test("landing đoạn sản phẩm: chạy khi có chuyển động, Tạm dừn
   await reduced.close();
 });
 
-test("landing hiện theo cuộn: ba số đo chỉ dịch tới khi cuộn tới (opacity luôn 1); 146 đếm lên rồi đứng; reduce hiện đủ ngay (AC9, AC14, AC15, P-11-40)", async ({ page }) => {
+test("landing hiện theo cuộn: khối số đo chỉ dịch tới khi cuộn tới (opacity luôn 1); 146 đếm lên rồi đứng; reduce hiện đủ ngay (AC9, AC14, AC15, P-11-40)", async ({ page }) => {
   await anonymous(page);
   await page.goto("/");
-  const stat = page.locator("[data-part=landing] li").filter({ hasText: "yêu cầu gửi AI" }).first();
-  const num = stat.locator("p").first();
+  const stat = page.locator("#so-do li").filter({ hasText: "yêu cầu thử:" }).first();
+  const num = stat.locator("[data-count]");
   const block = stat.locator(":scope > div"); // khối chữ của số đo
   const opacity = () => block.evaluate((e) => Number(getComputedStyle(e).opacity));
   const shifted = () => block.evaluate((e) => getComputedStyle(e).transform !== "none");
@@ -204,21 +206,32 @@ test("landing hiện theo cuộn: ba số đo chỉ dịch tới khi cuộn tớ
   await expect(num).toHaveText("146");
 });
 
-test("landing số liệu: ba số đo nguyên văn nguồn, mỗi số có hình (AC9, AC24)", async ({ page }) => {
+test("landing số liệu: bốn dòng mô phỏng, một ảnh Sổ điểm, ba số thử tải (AC9, AC24, P-11-275/341)", async ({ page }) => {
   await anonymous(page);
+  await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/");
   const sec = page.locator("[data-part=landing] section[aria-labelledby=proof-title]");
-  await expect(sec.getByRole("heading", { level: 3 })).toHaveText([
-    "yêu cầu gửi AI: 0 lần lộ họ tên hoặc MSSV trong danh sách lớp",
-    "sinh viên mẫu có điểm học phần khớp tính tay",
-    "Chấm hàng loạt, thời gian đến chữ đầu tiên của chat chỉ tăng 0,05 %",
+  await expect(sec.locator("li")).toHaveText([
+    "146 yêu cầu thử: 0 lần lọt họ tên hoặc mã số trong danh sách lớp.",
+    "Phát hiện 96/100 mẫu có thông tin cần che, trong bộ 200 mẫu mô phỏng.",
+    "30/30 điểm học phần trong bộ kiểm thử khớp bảng tính tay.",
+    "Trong bài thử với AI mô phỏng, chấm theo lô làm thời gian tới chữ đầu tiên tăng 0,05%.",
   ]);
-  await expect(sec.getByText("Bộ phát hiện đạt recall 0,960 trên 200 mẫu tự soạn.")).toBeVisible();
-  await expect(sec.locator("li [data-ui]")).toHaveCount(0); // hình của mục là ảnh Sổ điểm, không vẽ thanh / chấm
-  await expect(sec.locator("img")).toHaveCount(1); // ảnh Sổ điểm: hình của mục (AC24 mục 1) // hình cho hai số có hai giá trị tuyệt đối trong nguồn (recall 0,960; 30/30); +0,05 % chỉ là số tương đối, không vẽ
+  await expect(sec.locator("li [data-ui]")).toHaveCount(0);
+  await expect(sec.locator("img")).toHaveCount(1);
+  await expect(sec.locator("img")).toHaveAttribute("src", "/landing/story-gradebook-v1-1280.webp");
+  const tech = page.locator("#ky-thuat");
+  await expect(tech.getByRole("heading", { name: "Kết quả thử tải" })).toBeVisible();
+  await expect(tech.getByText("Đo trên máy thử với sinh viên mô phỏng.", { exact: true })).toBeVisible();
+  await expect(tech.locator("li")).toHaveText([
+    /85 ms\s*chat bắt đầu phản hồi \(95% lượt\)/,
+    /9,6 ms\s*xử lý một lượt điểm danh \(95% lượt\)/,
+    /1,68 giờ\s*chấm 1.000 bài tự luận bằng AI/,
+  ]);
+  await expect(tech).not.toContainText(/550\+|p95/i);
 });
 
-test("landing vai: hai tab Giảng viên / Sinh viên (bấm, mũi tên, ảnh đổi); không script → hai danh sách xếp dọc", async ({ page, browser }) => {
+test("landing vai: hai tab Giảng viên / Sinh viên (bấm, mũi tên, ảnh đổi); không script → hai danh sách xếp dọc", async ({ page, browser, browserName }) => {
   await anonymous(page);
   await page.goto("/");
   const sec = page.locator("[data-part=landing] section[aria-labelledby=roles-title]");
@@ -236,6 +249,12 @@ test("landing vai: hai tab Giảng viên / Sinh viên (bấm, mũi tên, ảnh �
   await tabs.nth(1).press("ArrowLeft");
   await expect(tabs.first()).toHaveAttribute("aria-selected", "true");
   await expect(sec.getByText("Chấm bài", { exact: true })).toBeVisible();
+  await expect(tabs.first()).toBeFocused();
+  const tab = browserName === "webkit" ? "Alt+Tab" : "Tab";
+  await page.keyboard.press(tab);
+  await expect(sec.getByRole("link", { name: "Tạo tài khoản" })).toBeFocused();
+  await page.keyboard.press(`Shift+${tab}`);
+  await expect(tabs.first()).toBeFocused();
 
   const noJs = await browser.newContext({ javaScriptEnabled: false });
   const p2 = await noJs.newPage();
@@ -294,9 +313,42 @@ test("landing ảnh không bao giờ trống: giảm chuyển động, không sc
   await noJs.close();
 });
 
+for (const [width, dpr, story, other] of [[1440, 1, 1280, 1280], [390, 1, 640, 640], [390, 2, 800, 1280]]) {
+  test(`landing S15-7: nguồn ảnh được chọn ở ${width}px × ${dpr}`, async ({ browser }) => {
+    const context = await browser.newContext({ viewport: { width, height: 900 }, deviceScaleFactor: dpr, reducedMotion: "reduce" });
+    try {
+      const page = await context.newPage();
+      await anonymous(page);
+      await page.goto(`${BASE_URL}/`);
+      for (const [area, name, size] of [
+        ["#ba-man", "story-chat-v1", story],
+        ["#ba-man", "story-review-v1", story],
+        ["#ba-man", "story-gradebook-v1", story],
+        ["#so-do", "story-gradebook-v1", 1280],
+        ["#vai", "giang-vien-hom-nay", other],
+        ["#vai", "sinh-vien-375-hom-nay", 360],
+        ["footer", "giang-vien-so-diem", other],
+      ] as const) {
+        const shot = page.locator(`${area} img[src^="/landing/${name}-"]`);
+        await shot.scrollIntoViewIfNeeded();
+        await expect.poll(() => shot.evaluate((img: HTMLImageElement) => img.naturalWidth ? new URL(img.currentSrc).pathname : "")).toBe(`/landing/${name}-${size}.webp`);
+        const frame = shot.locator("..");
+        await expect(frame).toHaveCSS("border-top-width", "1px");
+        await expect(frame).toHaveCSS("border-top-left-radius", "12px");
+        await expect(frame).toHaveCSS("box-shadow", "none");
+      }
+    } finally {
+      await context.close();
+    }
+  });
+}
+
 test("landing AC16: có thẻ og:* để chia sẻ liên kết", async ({ page }) => {
   await anonymous(page);
   await page.goto("/");
   for (const p of ["og:title", "og:description", "og:image", "og:type"]) await expect(page.locator(`meta[property="${p}"]`)).toHaveAttribute("content", /.+/);
   await expect(page.locator('meta[property="og:title"]')).toHaveAttribute("content", /EduPilot/);
+  const desc = "EduPilot hỗ trợ hỏi đáp, chấm bài và tính điểm theo quy chế học phần.";
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute("content", desc);
+  await expect(page.locator('meta[property="og:description"]')).toHaveAttribute("content", desc);
 });

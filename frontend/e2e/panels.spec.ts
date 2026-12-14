@@ -171,7 +171,7 @@ test.describe("auth shell", () => {
     test(`${route}: một Panel, h1 ngoài panel, NEST = 0, TITLE = 0`, async ({ page }, info) => {
       test.skip(info.project.name !== "desktop", "tự đặt bề rộng");
       const { AUDIT_SRC } = await loadAudit();
-      for (const w of [1440, 1024, 375]) {
+      for (const w of [1440, 1024, 375, 719, 720]) {
         await page.setViewportSize({ width: w, height: 900 });
         await page.goto(route);
         await page.locator("[data-ep-panel]").first().waitFor();
@@ -189,9 +189,13 @@ test.describe("auth shell", () => {
             right: window.innerWidth - r.right,
             primary: document.querySelectorAll("[data-variant=primary]").length,
             bg: getComputedStyle(document.querySelector("main")!).backgroundColor,
+            border: getComputedStyle(panels[0]).borderTopWidth,
+            shadow: getComputedStyle(panels[0]).boxShadow,
           };
         });
         expect(m, `${route}@${w}`).toMatchObject({ panels: 1, nested: 0, inside: 0, h1Before: true });
+        expect(m.border).toBe(w < 720 ? "0px" : "1px");
+        expect(m.shadow).toBe("none");
         expect(m.width).toBeLessThanOrEqual(440);
         expect(m.primary).toBeLessThanOrEqual(1);
         expect(await rgbOf(page, m.bg)).toBe(await rgbOf(page, "var(--ep-canvas)"));

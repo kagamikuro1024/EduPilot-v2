@@ -1,5 +1,4 @@
-import { ArrowRight, BookOpenCheck, CalendarDays, CodeXml, FileCheck2, Lightbulb, MessagesSquare, Pause, Play, QrCode, Sheet, ShieldCheck } from "lucide-react";
-import type { LucideIcon } from "lucide-react";
+import { ArrowRight, Pause, Play, ShieldCheck } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import s from "./Landing.module.css";
@@ -22,17 +21,16 @@ const VIDEO_CAPTIONS = [
   "Lớp học vận hành bằng AI, giảng viên luôn là người quyết định.",
 ] as const;
 
-// Cả học phần trong một nơi: tám nhóm việc, mỗi dòng khớp README (mục đầu + trạng thái sprint 6–10.8) và docs/PROGRESS.md; không thêm số liệu mới.
-const FEATURES: ReadonlyArray<{ icon: LucideIcon; name: string; text: string }> = [
-  { icon: MessagesSquare, name: "Hỏi đáp hai kênh", text: "Chat riêng và hỏi đáp công khai cho cả lớp. AI trả lời trước; câu cần người được chuyển cho giảng viên, có hạn xử lý." },
-  { icon: FileCheck2, name: "Chấm tự luận", text: "AI chấm nháp hai lượt kèm bằng chứng trích từ bài. Giảng viên duyệt, công bố và xử lý phúc khảo." },
-  { icon: CodeXml, name: "Bài thi hằng tuần", text: "Trắc nghiệm và lập trình C/C++ chấm tự động trong môi trường cách ly." },
-  { icon: Sheet, name: "Sổ điểm theo quy chế", text: "Bảng điểm kiểu bảng tính, chốt và mở khoá có lý do, nhập và xuất XLSX." },
-  { icon: QrCode, name: "Điểm danh bằng mã QR", text: "Điểm danh chống gian lận, có app Android; hồ sơ sinh viên và cảnh báo nguy cơ theo tuần." },
-  { icon: BookOpenCheck, name: "Luyện đề", text: "Ngân hàng câu hỏi có trích dẫn, luyện theo chủ đề, thi thử có giờ và tự lưu." },
-  { icon: Lightbulb, name: "Hiểu lớp học", text: "Lỗ hổng kiến thức của lớp và thống kê điểm thi, để biết lớp đang yếu ở đâu." },
-  { icon: CalendarDays, name: "Tài liệu và lịch", text: "Thư viện tài liệu của lớp, lịch học và hạn nộp, đồng bộ sang ứng dụng lịch qua ICS." },
-];
+const FEATURES = [
+  { name: "Hỏi đáp hai kênh", text: "Hỏi bài trong chat riêng hoặc cùng cả lớp." },
+  { name: "Chấm tự luận", text: "AI chấm nháp theo tiêu chí để giảng viên duyệt." },
+  { name: "Bài thi", text: "Chấm tự động bài trắc nghiệm và bài lập trình C/C++." },
+  { name: "Sổ điểm theo quy chế", text: "Nhập điểm theo cột, xem cách tính và xuất sổ điểm Excel." },
+  { name: "Điểm danh bằng mã QR", text: "Sinh viên quét mã; giảng viên xem lượt bất thường." },
+  { name: "Luyện đề", text: "Luyện theo chủ đề hoặc thi thử có giờ và tự lưu." },
+  { name: "Báo cáo lớp học", text: "Xem thống kê bài thi và báo cáo chủ đề cần ôn." },
+  { name: "Tài liệu và lịch", text: "Xem tài liệu, lịch học, hạn nộp và thêm lịch qua ICS." },
+] as const;
 
 // tên lớp theo mô-đun; `is-*` là lớp trạng thái toàn cục (CSS viết bằng :global, script bật / tắt) — giữ nguyên để hình mặc định HIỆN (mẫu gắn sẵn `is-on`)
 const cx = (v: string) => v.split(" ").map((n) => s[n] ?? (n.startsWith("is-") ? n : "")).filter(Boolean).join(" ");
@@ -73,27 +71,25 @@ export function Landing() {
     <div className={`${cx("wrap")} wrap`}><div className={`${cx("hero-text")} hero-text`}>
       <div className={cx("hero__text")}>
         <h1 className={cx("h1")} id="hero-title"><span className={cx("ln")}>Vận hành lớp học</span> <span className={cx("ln")}>có trợ lý AI</span></h1>
-        <span className={cx("stripe")} aria-hidden="true"><i></i><b></b></span>
-        <p className={cx("lead")} data-up style={{ "--i": 0 } as CSSProperties}>AI soạn nháp câu trả lời và điểm, giảng viên duyệt rồi mới công bố. Họ tên và MSSV được che trước khi gửi cho AI; điểm học phần do mã tính từ quy chế.</p>
+        <p className={cx("lead")} data-up style={{ "--i": 0 } as CSSProperties}>Trợ lý AI trả lời câu hỏi và chấm nháp bài tự luận. Giảng viên duyệt điểm bài tập trước khi công bố.</p>
         <div className={cx("actions")} data-up style={{ "--i": 1 } as CSSProperties}><Link className={cx("btn btn--primary")} href="/login">Đăng nhập<ArrowRight className={cx("ic arr")} aria-hidden /></Link><button className={cx("btn btn--secondary")} type="button" data-open-video><Play className={cx("ic")} aria-hidden />Xem video</button></div>
-        <p className={cx("proof")} data-up style={{ "--i": 2 } as CSSProperties}><ShieldCheck className={cx("ic")} aria-hidden /><span><b>146</b> yêu cầu gửi AI: 0 lần lộ họ tên hoặc MSSV trong danh sách lớp</span></p>
       </div>
       <div className={cx("hero__shot")}><div className={cx("frame demo")} data-demo data-ui>
-        <div role="img" aria-label="Màn duyệt bài: AI chấm nháp tiêu chí «Giải thích cách khai thác» 7,5 điểm, giảng viên sửa thành 8,5 rồi bấm Duyệt">
+        <div role="img" aria-label="Ví dụ duyệt bài: giảng viên sửa điểm tiêu chí thứ hai từ 2,00 lên 2,50 rồi duyệt">
           <div aria-hidden="true">
-            <p className={cx("demo__bar")}><b>Bài tập 03</b><span>Bài làm 12 / 18 · 761987 An ninh mạng</span></p>
+            <p className={cx("demo__bar")}><b>Ví dụ duyệt bài</b></p>
             <div className={cx("demo__body")}>
               <p className={cx("quote")}>«…kẻ tấn công chèn chuỗi vào ô đăng nhập để câu truy vấn luôn đúng, từ đó bỏ qua bước kiểm tra mật khẩu…»</p>
               <div className={cx("rubric")}>
                 <p className={cx("rubric__row rubric__row--head")}><span>Tiêu chí</span><span>AI nháp</span><span>Điểm</span></p>
-                <p className={cx("rubric__row")}><span>Xác định đúng lỗ hổng</span><span className={cx("rubric__ai")}>8,0</span><b>8,0</b></p>
-                <p className={cx("rubric__row rubric__row--edit")}><span>Giải thích cách khai thác</span><span className={cx("rubric__ai")}>7,5</span><span className={cx("stack stack--end")} data-t1><b className={cx("a-out23")}>7,5</b><span className={cx("a-in23 fix")}><s>7,5</s><b>8,5</b></span></span></p>
-                <p className={cx("rubric__row")}><span>Đề xuất cách vá</span><span className={cx("rubric__ai")}>9,0</span><b>9,0</b></p>
+                <p className={cx("rubric__row")}><span>Xác định đúng lỗ hổng</span><span className={cx("rubric__ai")}>3,00/4</span><b>3,00/4</b></p>
+                <p className={cx("rubric__row rubric__row--edit")}><span>Giải thích cách khai thác</span><span className={cx("rubric__ai")}>2,00/3</span><span className={cx("stack stack--end")} data-t1><b className={cx("a-out23")}>2,00/3</b><span className={cx("a-in23 fix")}><s>2,00</s><b>2,50/3</b></span></span></p>
+                <p className={cx("rubric__row")}><span>Đề xuất cách vá</span><span className={cx("rubric__ai")}>2,50/3</span><b>2,50/3</b></p>
               </div>
               <div className={cx("demo__foot")}>
                 <span className={cx("stack")}><i className={cx("tag tag--draft a-out53")}>Nháp</i><i className={cx("tag tag--done a-in53")}>Đã duyệt</i></span>
-                <span className={cx("total")}>Điểm bài<span className={cx("stack")}><b className={cx("a-out23")}>8,2</b><b className={cx("a-in23")}>8,5</b></span></span>
-                <span className={cx("stack stack--end")}><span className={cx("chip a-out53")} data-t2>Duyệt</span><span className={cx("done a-in53")}>Duyệt lúc 10:42</span></span>
+                <span className={cx("total")}>Điểm bài<span className={cx("stack")}><b className={cx("a-out23")}>7,50</b><b className={cx("a-in23")}>8,00</b></span></span>
+                <span className={cx("stack stack--end")}><span className={cx("chip a-out53")} data-t2>Duyệt</span><span className={cx("done a-in53")}>Đã duyệt</span></span>
               </div>
             </div>
             <span className={cx("ptr")}><i className={cx("ptr__ring")}></i><svg className={cx("ptr__i")} viewBox="0 0 24 24" width="24" height="24"><path d="M5 3l14.5 7.6-6.4 1.8-2.6 6.4z" /></svg></span>
@@ -101,16 +97,21 @@ export function Landing() {
         </div>
         <button className={cx("pause")} data-pause type="button" aria-pressed="false" aria-label="Tạm dừng"><Pause className={cx("ic pause__p")} aria-hidden /><Play className={cx("ic pause__pl")} aria-hidden /></button>
       </div>
-        <div className={cx("frame chatcard")} data-up style={{ "--i": 5 } as CSSProperties} role="img" aria-label="Chat riêng: sinh viên hỏi cách tính điểm học phần, câu trả lời kèm nguồn trong quy chế"><p className={cx("chatcard__q")} aria-hidden="true">Điểm học phần tính thế nào ạ?</p><p aria-hidden="true">Chuyên cần 10 %, giữa kỳ 30 %, cuối kỳ 60 %.</p><p className={cx("chatcard__src")} aria-hidden="true"><ShieldCheck className={cx("ic")} aria-hidden />Nguồn: Quy chế học phần, mục 4</p></div>
+        <div className={cx("frame chatcard")} data-up style={{ "--i": 5 } as CSSProperties} role="img" aria-label="Ví dụ quy chế lớp mẫu: chuyên cần 9,0 × 10%, giữa kỳ 8,0 × 30%, cuối kỳ 8,3 × 60%; điểm 8,3 sau khi làm tròn một chữ số thập phân.">
+          <p aria-hidden="true"><b>Ví dụ quy chế lớp mẫu</b></p>
+          <p className={cx("chatcard__q")} aria-hidden="true">Điểm học phần tính thế nào ạ?</p>
+          <p aria-hidden="true">Chuyên cần 9,0 × 10% · Giữa kỳ 8,0 × 30% · Cuối kỳ 8,3 × 60%. Điểm 8,3 sau khi làm tròn một chữ số thập phân.</p>
+          <p className={cx("chatcard__src")} aria-hidden="true"><ShieldCheck className={cx("ic")} aria-hidden />Nguồn: Quy chế lớp mẫu</p>
+        </div>
       </div>
     </div>
     <div className={cx("facts")}>
-      <p className={cx("facts__title")} data-up style={{ "--i": 3 } as CSSProperties}>Thiết kế cho một học phần</p>
+      <p className={cx("facts__title")} data-up style={{ "--i": 3 } as CSSProperties}>Quy mô thiết kế cho một học phần</p>
       <dl className={cx("facts__list")}>
         <div data-up style={{ "--i": 4 } as CSSProperties}><dt>sinh viên</dt><dd data-count="1000">1.000</dd></div>
         <div data-up style={{ "--i": 5 } as CSSProperties}><dt>lớp</dt><dd data-count="20">20</dd></div>
         <div data-up style={{ "--i": 6 } as CSSProperties}><dt>trợ giảng</dt><dd data-count="5">5</dd></div>
-        <div data-up style={{ "--i": 7 } as CSSProperties}><dt>câu hỏi mỗi tuần</dt><dd>≈ <span data-count="3000">3.000</span></dd></div>
+        <div data-up style={{ "--i": 7 } as CSSProperties}><dt>câu hỏi mỗi tuần</dt><dd><small>khoảng</small> <span data-count="3000">3.000</span></dd></div>
       </dl>
     </div></div>
   </section>
@@ -119,12 +120,12 @@ export function Landing() {
     <div className={`${cx("wrap")} wrap`}>
       <div className={cx("head head--split")}>
         <h2 className={cx("h2")} id="feat-title" data-rv>Cả học phần trong một nơi</h2>
-        <p className={cx("lead")} data-rv style={{ "--i": 1 } as CSSProperties}>Từ câu hỏi đầu tuần đến điểm cuối kỳ: hỏi đáp, chấm bài, thi, điểm danh và sổ điểm dùng chung một danh sách lớp.</p>
+        <p className={cx("lead")} data-rv style={{ "--i": 1 } as CSSProperties}>Hỏi đáp, chấm bài, thi, điểm danh và sổ điểm dùng chung danh sách lớp.</p>
       </div>
       <ul className={cx("feats")}>
-        {FEATURES.map(({ icon: Icon, name, text }, i) => (
+        {FEATURES.map(({ name, text }, i) => (
           <li key={name} className={cx("feat")} data-rv style={{ "--i": i + 2 } as CSSProperties}>
-            <div className={cx("feat__in")}><span className={cx("feat__ic")} aria-hidden="true"><Icon className={cx("ic")} aria-hidden /></span><h3 className={cx("h3")}>{name}</h3><p>{text}</p></div>
+            <h3 className={cx("h3")}>{name}</h3><p>{text}</p>
           </li>
         ))}
       </ul>
@@ -133,20 +134,22 @@ export function Landing() {
 
   <section className={cx("sec flowsec")} id="bai-nop" aria-labelledby="flow-title" data-reveal>
     <div className={`${cx("wrap")} wrap`}>
-      <div className={cx("head")}><h2 className={cx("h2")} id="flow-title" data-rv>Bài nộp đi qua ba bước</h2></div>
+      <div className={cx("head")}><h2 className={cx("h2")} id="flow-title" data-rv>Từ bài tự luận đến sổ điểm</h2></div>
       <ol className={cx("steps3")}>
         <li className={cx("step")} style={{ "--i": 0 } as CSSProperties}><span className={cx("mark")} aria-hidden="true">1</span>
-          <div className={cx("card")}><h3 className={cx("h3")}>AI chấm nháp theo rubric</h3>
-            <div className={cx("spec")} data-ui aria-hidden="true"><p className={cx("k")} style={{ "--k": 0 } as CSSProperties}><span>Xác định đúng lỗ hổng</span><b>8,0</b></p><p className={cx("k")} style={{ "--k": 1 } as CSSProperties}><span>Giải thích cách khai thác</span><b>7,5</b></p><p className={cx("k")} style={{ "--k": 2 } as CSSProperties}><span>Đề xuất cách vá</span><b>9,0</b></p><i className={cx("tag tag--draft k")} style={{ "--k": 3 } as CSSProperties}>Nháp</i></div>
-            <p>Mỗi tiêu chí có điểm nháp và đoạn trích từ chính bài làm.</p></div></li>
+          <div className={cx("card")}><h3 className={cx("h3")}>AI chấm nháp theo tiêu chí</h3>
+            <div className={cx("spec")} data-ui aria-hidden="true"><b>Ví dụ duyệt bài</b><p className={cx("k")} style={{ "--k": 0 } as CSSProperties}><span>Xác định đúng lỗ hổng</span><b>3,00/4</b></p><p className={cx("k")} style={{ "--k": 1 } as CSSProperties}><span>Giải thích cách khai thác</span><b>2,00/3</b></p><p className={cx("k")} style={{ "--k": 2 } as CSSProperties}><span>Đề xuất cách vá</span><b>2,50/3</b></p><p className={cx("spec__sum")}><span>Điểm bài</span><b>7,50</b></p><i className={cx("tag tag--draft k")} style={{ "--k": 3 } as CSSProperties}>Nháp</i></div>
+            <p>Bản nháp có thể kèm đoạn trích từ bài làm.</p></div></li>
         <li className={cx("step")} style={{ "--i": 1 } as CSSProperties}><span className={cx("mark")} aria-hidden="true">2</span>
           <div className={cx("card")}><h3 className={cx("h3")}>Giảng viên sửa và duyệt</h3>
-            <div className={cx("spec")} data-ui aria-hidden="true"><p><span>Xác định đúng lỗ hổng</span><b>8,0</b></p><p><span>Giải thích cách khai thác</span><b><s>7,5</s><span className={cx("k")} style={{ "--k": 1, display: "inline-block" } as CSSProperties}>8,5</span></b></p><p><span>Đề xuất cách vá</span><b>9,0</b></p><i className={cx("tag tag--done k")} style={{ "--k": 2 } as CSSProperties}>Đã duyệt</i></div>
-            <p>Giảng viên sửa từng tiêu chí, duyệt, rồi mới công bố cho lớp.</p></div></li>
+            <div className={cx("spec")} data-ui role="img" aria-label="Ví dụ duyệt bài: giảng viên sửa điểm tiêu chí thứ hai từ 2,00 lên 2,50 rồi duyệt">
+              <div className={cx("spec__content")} aria-hidden="true"><b>Ví dụ duyệt bài</b><p><span>Xác định đúng lỗ hổng</span><b>3,00/4</b></p><p><span>Giải thích cách khai thác</span><b><s>2,00</s><span className={cx("k")} style={{ "--k": 1, display: "inline-block" } as CSSProperties}>2,50/3</span></b></p><p><span>Đề xuất cách vá</span><b>2,50/3</b></p><p className={cx("spec__sum")}><span>Điểm bài</span><b>8,00</b></p><i className={cx("tag tag--done k")} style={{ "--k": 2 } as CSSProperties}>Đã duyệt</i></div>
+            </div>
+            <p>Sinh viên xem điểm và nhận xét sau khi giảng viên công bố.</p></div></li>
         <li className={cx("step")} style={{ "--i": 2 } as CSSProperties}><span className={cx("mark")} aria-hidden="true">3</span>
-          <div className={cx("card")}><h3 className={cx("h3")}>Mã tính điểm học phần</h3>
-            <div className={cx("spec")} data-ui aria-hidden="true"><p className={cx("k")} style={{ "--k": 0 } as CSSProperties}><span>Chuyên cần · 10 %</span><b>9,0</b></p><p className={cx("k")} style={{ "--k": 1 } as CSSProperties}><span>Giữa kỳ · 30 %</span><b>8,0</b></p><p className={cx("k")} style={{ "--k": 2 } as CSSProperties}><span>Cuối kỳ · 60 %</span><b>8,3</b></p><p className={cx("spec__sum k")} style={{ "--k": 3 } as CSSProperties}><span>Điểm học phần</span><b>8,3</b></p><i className={cx("tag tag--done k")} style={{ "--k": 4 } as CSSProperties}>Mã tính</i></div>
-            <p>Công thức trích từ quy chế, giảng viên xác nhận; mỗi điểm mở ra giải trình từng dòng.</p></div></li>
+          <div className={cx("card")}><h3 className={cx("h3")}>Tính điểm học phần</h3>
+            <div className={cx("spec")} data-ui aria-hidden="true"><b>Ví dụ quy chế lớp mẫu</b><p className={cx("k")} style={{ "--k": 0 } as CSSProperties}><span>Chuyên cần</span><b>9,0 × 10%</b></p><p className={cx("k")} style={{ "--k": 1 } as CSSProperties}><span>Giữa kỳ</span><b>8,0 × 30%</b></p><p className={cx("k")} style={{ "--k": 2 } as CSSProperties}><span>Cuối kỳ</span><b>8,3 × 60%</b></p><p className={cx("spec__sum k")} style={{ "--k": 3 } as CSSProperties}><span>Điểm học phần</span><b>8,3</b></p><small>Nguồn: Quy chế lớp mẫu · Làm tròn một chữ số thập phân</small></div>
+            <p>Mở điểm học phần để xem cách tính theo quy chế lớp.</p></div></li>
       </ol>
     </div>
   </section>
@@ -155,9 +158,9 @@ export function Landing() {
     <div className={`${cx("wrap story")} wrap story`}>
       <div className={cx("head")}><h2 className={cx("h2")} id="story-title">EduPilot trong ba màn</h2></div>
         <ol className={cx("story__list")}>
-          <li data-story-item className={cx("story__item")}><h3 className={cx("h3")}>Chat riêng có nguồn</h3><p>Câu trả lời kèm nguồn trong tài liệu của lớp.</p></li>
-          <li data-story-item className={cx("story__item")} aria-current="true"><h3 className={cx("h3")}>Duyệt bài AI chấm nháp</h3><p>Bài làm bên trái, điểm từng tiêu chí và đoạn trích bên phải.</p></li>
-          <li data-story-item className={cx("story__item")}><h3 className={cx("h3")}>Sổ điểm có giải trình</h3><p>Mỗi điểm học phần mở ra cách tính từng dòng.</p></li>
+          <li data-story-item className={cx("story__item")}><h3 className={cx("h3")}>Chat riêng</h3><p>Có liên kết nguồn khi câu trả lời dùng tài liệu của lớp.</p></li>
+          <li data-story-item className={cx("story__item")} aria-current="true"><h3 className={cx("h3")}>Duyệt bài AI chấm nháp</h3><p>Xem bài làm và điểm theo từng tiêu chí.</p></li>
+          <li data-story-item className={cx("story__item")}><h3 className={cx("h3")}>Sổ điểm có giải trình</h3><p>Mở điểm học phần để xem cách tính.</p></li>
         </ol>
         <div className={cx("story__shot frame")} data-story-shots>
           <Shot name="story-chat-v1" alt="Chat riêng của sinh viên: câu trả lời kèm nguồn trong tài liệu của lớp" />
@@ -171,22 +174,21 @@ export function Landing() {
     <div className={`${cx("wrap")} wrap`}>
       <div className={cx("priv")}>
         <div className={cx("priv__text")}>
-          <h2 className={cx("h2")} id="priv-title" data-rv>AI không thấy họ tên và MSSV</h2>
-          <p className={cx("lead")} data-rv style={{ "--i": 1 } as CSSProperties}>Trước mọi lời gọi tới AI, họ tên và MSSV được thay bằng mã giữ chỗ. Câu trả lời được điền lại tên thật trước khi tới sinh viên.</p>
+          <h2 className={cx("h2")} id="priv-title" data-rv>Che thông tin nhận diện</h2>
+          <p className={cx("lead")} data-rv style={{ "--i": 1 } as CSSProperties}>Trước khi gửi cho AI, EduPilot che họ tên và mã số sinh viên mà hệ thống nhận ra.</p>
           <ul className={cx("checks")}>
-            <li data-rv style={{ "--i": 2 } as CSSProperties}><ShieldCheck className={cx("ic")} aria-hidden /><span>Che ở một chỗ duy nhất: mọi lời gọi AI đều đi qua đó.</span></li>
-            <li data-rv style={{ "--i": 3 } as CSSProperties}><ShieldCheck className={cx("ic")} aria-hidden /><span>Bài đăng hỏi đáp công khai được kiểm tra thông tin cá nhân trước khi lưu.</span></li>
-            <li data-rv style={{ "--i": 4 } as CSSProperties}><ShieldCheck className={cx("ic")} aria-hidden /><span>Giảng viên và trợ giảng không đọc chat riêng của sinh viên, trừ câu đã được chuyển cho họ.</span></li>
+            <li data-rv style={{ "--i": 2 } as CSSProperties}><ShieldCheck className={cx("ic")} aria-hidden /><span>Bài đăng công khai được kiểm tra thông tin cá nhân trước khi lưu.</span></li>
+            <li data-rv style={{ "--i": 3 } as CSSProperties}><ShieldCheck className={cx("ic")} aria-hidden /><span>Giảng viên và trợ giảng chỉ xem phần chat riêng được chuyển cho họ.</span></li>
           </ul>
         </div>
-        <div className={cx("priv__shot frame mask")} data-drift role="img" aria-label="Ví dụ: câu hỏi «Em là Nguyễn Văn An, MSSV 20220001» được gửi cho AI dưới dạng «Em là [SV_1], MSSV [MSSV_1]»">
+        <div className={cx("priv__shot frame mask")} data-drift role="img" aria-label="Ví dụ mô phỏng: đã che họ tên và mã số trong câu hỏi của Sinh Viên Mẫu.">
           <div aria-hidden="true">
             <p className={cx("mask__label")}>Sinh viên gửi</p>
-            <p className={cx("mask__msg")}>Em là <mark className={cx("pii")} style={{ "--k": 0 } as CSSProperties}>Nguyễn Văn An</mark>, MSSV <mark className={cx("pii")} style={{ "--k": 1 } as CSSProperties}>20220001</mark>. Điểm giữa kỳ của em đã có chưa ạ?</p>
+            <p className={cx("mask__msg")}>Em là <mark className={cx("pii")} style={{ "--k": 0 } as CSSProperties}>Sinh Viên Mẫu</mark>, MSSV <mark className={cx("pii")} style={{ "--k": 1 } as CSSProperties}>00000001</mark>. Điểm giữa kỳ của em đã có chưa ạ?</p>
             <p className={cx("mask__arrow")}><span></span></p>
             <p className={cx("mask__label")}>Bản gửi cho AI</p>
             <p className={cx("mask__msg mask__msg--out")}>Em là <b className={cx("tok")} style={{ "--k": 0 } as CSSProperties}>[SV_1]</b>, MSSV <b className={cx("tok")} style={{ "--k": 1 } as CSSProperties}>[MSSV_1]</b>. Điểm giữa kỳ của em đã có chưa ạ?</p>
-            <p className={cx("mask__foot")}><ShieldCheck className={cx("ic")} aria-hidden />Đã bảo vệ thông tin cá nhân</p>
+            <p className={cx("mask__foot")}><ShieldCheck className={cx("ic")} aria-hidden />Đã che họ tên và mã số trong ví dụ.</p>
           </div>
         </div>
       </div>
@@ -195,12 +197,13 @@ export function Landing() {
 
   <section className={cx("sec sodosec")} id="so-do" aria-labelledby="proof-title" data-reveal>
     <div className={`${cx("wrap")} wrap`}>
-      <div className={cx("head")}><h2 className={cx("h2")} id="proof-title" data-rv>Ba số đo trên dữ liệu mô phỏng</h2></div>
+      <div className={cx("head")}><h2 className={cx("h2")} id="proof-title" data-rv>Kết quả trên dữ liệu mô phỏng</h2></div>
       <div className={cx("stats")}>
       <ol className={cx("stats__list")}>
-        <li className={cx("stat")} style={{ "--i": 0 } as CSSProperties}><div className={cx("stat__body")}><p className={cx("stat__num")} data-count="146">146</p><h3 className={cx("h3 stat__what")}>yêu cầu gửi AI: 0 lần lộ họ tên hoặc MSSV trong danh sách lớp</h3><p className={cx("stat__how")}>Bộ phát hiện đạt recall 0,960 trên 200 mẫu tự soạn.</p></div></li>
-        <li className={cx("stat")} style={{ "--i": 1 } as CSSProperties}><div className={cx("stat__body")}><p className={cx("stat__num")}>30/30</p><h3 className={cx("h3 stat__what")}>sinh viên mẫu có điểm học phần khớp tính tay</h3><p className={cx("stat__how")}>Điểm do mã tính từ quy chế; AI chỉ trích công thức, giảng viên xác nhận.</p></div></li>
-        <li className={cx("stat")} style={{ "--i": 2 } as CSSProperties}><div className={cx("stat__body")}><p className={cx("stat__num")}>+0,05 %</p><h3 className={cx("h3 stat__what")}>Chấm hàng loạt, thời gian đến chữ đầu tiên của chat chỉ tăng 0,05 %</h3><p className={cx("stat__how")}>Đo bằng k6 với nhà cung cấp AI mô phỏng.</p></div></li>
+        <li className={cx("stat")} style={{ "--i": 0 } as CSSProperties}><div><strong data-count="146">146</strong> yêu cầu thử: 0 lần lọt họ tên hoặc mã số trong danh sách lớp.</div></li>
+        <li className={cx("stat")} style={{ "--i": 1 } as CSSProperties}><div>Phát hiện <strong>96/100</strong> mẫu có thông tin cần che, trong bộ 200 mẫu mô phỏng.</div></li>
+        <li className={cx("stat")} style={{ "--i": 2 } as CSSProperties}><div><strong>30/30</strong> điểm học phần trong bộ kiểm thử khớp bảng tính tay.</div></li>
+        <li className={cx("stat")} style={{ "--i": 3 } as CSSProperties}><div>Trong bài thử với AI mô phỏng, chấm theo lô làm thời gian tới chữ đầu tiên tăng <strong>0,05%.</strong></div></li>
       </ol>
       <div className={cx("stats__shot frame")} data-drift><Shot single name="story-gradebook-v1" alt="Sổ điểm của lớp mẫu: điểm thành phần và điểm học phần của từng sinh viên, mỗi điểm có giải trình" /></div>
       </div>
@@ -215,17 +218,17 @@ export function Landing() {
         <div className={cx("vai__text")}>
           <div role="tabpanel" id="p-gv" aria-labelledby="t-gv"><h3 className={cx("h3 role__name")}>Giảng viên</h3>
             <dl className={cx("items")}>
-              <div><dt>Hôm nay</dt><dd>Việc cần xử lý xếp theo mức khẩn: yêu cầu vào lớp, câu hỏi AI chưa chắc, bài chờ duyệt.</dd></div>
-              <div><dt>Chấm bài</dt><dd>AI chấm nháp theo rubric kèm đoạn trích từ bài. Bạn sửa, duyệt, rồi mới công bố.</dd></div>
-              <div><dt>Sổ điểm</dt><dd>Công thức trích từ quy chế và do bạn xác nhận. Mỗi điểm có giải trình từng dòng.</dd></div>
-              <div><dt>Theo dõi lớp</dt><dd>Điểm danh, phát biểu, thời gian học và cảnh báo sinh viên có nguy cơ.</dd></div>
+              <div><dt>Hôm nay</dt><dd>Yêu cầu vào lớp, câu hỏi cần trả lời và bài chờ duyệt.</dd></div>
+              <div><dt>Chấm bài</dt><dd>Sửa điểm theo tiêu chí, duyệt rồi công bố.</dd></div>
+              <div><dt>Sổ điểm</dt><dd>Xác nhận quy chế và xem cách tính điểm học phần.</dd></div>
+              <div><dt>Theo dõi lớp</dt><dd>Xem điểm danh, phát biểu và thời gian học ước tính khi bật đo.</dd></div>
             </dl></div>
           <div role="tabpanel" id="p-sv" aria-labelledby="t-sv"><h3 className={cx("h3 role__name")}>Sinh viên</h3>
             <dl className={cx("items")}>
-              <div><dt>Chat riêng</dt><dd>Hỏi về điểm, chuyên cần, lịch hoặc nội dung bài học. Câu trả lời kèm nguồn trong tài liệu của lớp.</dd></div>
+              <div><dt>Chat riêng</dt><dd>Hỏi về điểm, chuyên cần, lịch hoặc nội dung bài học.</dd></div>
               <div><dt>Nộp bài tập</dt><dd>Nộp tệp ngay trên trang. Điểm và nhận xét chỉ hiện sau khi giảng viên công bố.</dd></div>
-              <div><dt>Kết quả của tôi</dt><dd>Điểm học phần có giải trình từng dòng; yêu cầu xem lại điểm khi cần.</dd></div>
-              <div><dt>Hỏi đáp công khai</dt><dd>Hỏi cả lớp và đọc câu trả lời đã được giảng viên xác nhận.</dd></div>
+              <div><dt>Kết quả của tôi</dt><dd>Xem cách tính điểm học phần hoặc yêu cầu xem lại điểm bài khi còn hạn.</dd></div>
+              <div><dt>Hỏi đáp công khai</dt><dd>Hỏi cả lớp và xem câu nào đã được giảng viên xác nhận.</dd></div>
             </dl></div>
         </div>
         <div className={cx("vai__shot frame")} data-role-shots data-drift>
@@ -242,20 +245,23 @@ export function Landing() {
     <div className={`${cx("wrap")} wrap`}>
       <div className={cx("tech")}>
         <div className={cx("tech__text")}>
-          <h2 className={cx("h2")} id="tech-title" data-rv>Dựng để chạy cho cả học phần</h2>
+          <h2 className={cx("h2")} id="tech-title" data-rv>Thiết kế cho cả học phần</h2>
           <dl className={cx("items tech__stack")}>
-            <div data-rv style={{ "--i": 1 } as CSSProperties}><dt>Máy chủ</dt><dd>Go, không giữ trạng thái, chạy được nhiều bản cùng lúc; AI chạy trong cùng tiến trình.</dd></div>
-            <div data-rv style={{ "--i": 2 } as CSSProperties}><dt>Dữ liệu</dt><dd>PostgreSQL có pgvector để tìm trong tài liệu, Redis cho bộ nhớ đệm và hàng đợi.</dd></div>
-            <div data-rv style={{ "--i": 3 } as CSSProperties}><dt>Giao diện</dt><dd>Next.js 16; màn của sinh viên dùng tốt trên điện thoại.</dd></div>
-            <div data-rv style={{ "--i": 4 } as CSSProperties}><dt>Chấm code</dt><dd>Sandbox go-judge riêng, mã của sinh viên không chạy ở nơi nào khác.</dd></div>
+            <div data-rv style={{ "--i": 1 } as CSSProperties}><dt>Chấm bài theo lô</dt><dd>Bài chấm chạy nền; yêu cầu chat được ưu tiên.</dd></div>
+            <div data-rv style={{ "--i": 2 } as CSSProperties}><dt>Tìm trong tài liệu</dt><dd>Có liên kết nguồn khi câu trả lời dùng tài liệu của lớp.</dd></div>
+            <div data-rv style={{ "--i": 3 } as CSSProperties}><dt>Điện thoại</dt><dd>Hỏi bài, nộp tệp và điểm danh trên web.</dd></div>
+            <div data-rv style={{ "--i": 4 } as CSSProperties}><dt>Bài lập trình</dt><dd>Hệ thống chấm C/C++ trong môi trường riêng.</dd></div>
           </dl>
         </div>
-        <ol className={cx("metrics")}>
-          <li data-rv style={{ "--i": 2 } as CSSProperties}><p className={cx("metric__num")}><span data-count="85">85</span> ms</p><p>sự kiện đầu tiên của chat (p95)</p></li>
-          <li data-rv style={{ "--i": 3 } as CSSProperties}><p className={cx("metric__num")}>1,68 giờ</p><p>chấm 1.000 bài tự luận qua AI thật</p></li>
-          <li data-rv style={{ "--i": 4 } as CSSProperties}><p className={cx("metric__num")}>9,6 ms</p><p>mỗi lượt điểm danh khi 200 sinh viên quét trong 30 giây (p95)</p></li>
-          <li data-rv style={{ "--i": 5 } as CSSProperties}><p className={cx("metric__num")}><span data-count="550">550</span>+</p><p>ca kiểm thử tự động</p></li>
-        </ol>
+        <div className={cx("metrics")} data-rv>
+          <h3 className={cx("h3")}>Kết quả thử tải</h3>
+          <p>Đo trên máy thử với sinh viên mô phỏng.</p>
+          <ol className={cx("metrics__list")}>
+            <li><p className={cx("metric__num")}><span data-count="85">85</span> ms</p><p>chat bắt đầu phản hồi (95% lượt)</p></li>
+            <li><p className={cx("metric__num")}>9,6 ms</p><p>xử lý một lượt điểm danh (95% lượt)</p></li>
+            <li><p className={cx("metric__num")}>1,68 giờ</p><p>chấm 1.000 bài tự luận bằng AI</p></li>
+          </ol>
+        </div>
       </div>
     </div>
   </section>
@@ -265,13 +271,12 @@ export function Landing() {
   <div className={`${cx("wrap")} wrap`}>
     <div className={cx("close")}>
       <div className={cx("close__text")} data-rv>
-        <span className={cx("stripe")} aria-hidden="true"><i></i><b></b></span>
         <h2 className={cx("h2")} id="cta-title">Lớp của bạn trên EduPilot</h2>
         <div className={cx("actions")}><Link className={cx("btn btn--primary")} href="/login">Đăng nhập<ArrowRight className={cx("ic arr")} aria-hidden /></Link><Link className={cx("btn btn--secondary")} href="/register">Tạo tài khoản</Link></div>
       </div>
       <div className={cx("close__shot frame")} data-drift><Shot name="giang-vien-so-diem" alt="Sổ điểm của lớp: điểm thành phần và điểm học phần của từng sinh viên" /></div>
     </div>
-    <div className={cx("legal")}><p>Đồ án tốt nghiệp · Lê Văn Quang Trung · Dữ liệu trên bản demo là dữ liệu mô phỏng.</p><a href="https://github.com/kagamikuro1024/EduPilot-v2" rel="noopener noreferrer">Mã nguồn trên GitHub</a></div>
+    <div className={cx("legal")}><p>Đồ án tốt nghiệp · Lê Văn Quang Trung · Ảnh và ví dụ dùng dữ liệu mô phỏng.</p><a href="https://github.com/kagamikuro1024/EduPilot-v2" rel="noopener noreferrer">Mã nguồn trên GitHub</a></div>
   </div>
 </footer>
 

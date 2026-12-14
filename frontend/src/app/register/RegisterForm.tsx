@@ -8,7 +8,7 @@ import { Button, Field, Input, InlineNotice, PasswordInput } from "@/shared/ui";
 import s from "@/app/login/login.module.css";
 
 const RESEND_SECONDS = 60;
-const SENT = "Nếu email này dùng được, chúng tôi đã gửi thư xác nhận.";
+const SENT = "Đã nhận yêu cầu gửi thư xác minh.";
 
 export function RegisterForm() {
   const [fullName, setFullName] = useState("");
@@ -53,7 +53,7 @@ export function RegisterForm() {
     setResendNote(null);
     try {
       await apiClient.post("/auth/resend-verification", { email: email.trim() });
-      setResendNote("Đã gửi lại thư.");
+      setResendNote(SENT);
       setWait(RESEND_SECONDS);
     } catch (err) {
       if (err instanceof ApiError && err.code === "RATE_LIMITED" && err.retryAfter) setWait(err.retryAfter);
@@ -64,8 +64,8 @@ export function RegisterForm() {
   if (sent) {
     return (
       <AuthPanel title="Kiểm tra email của bạn">
-        <p>{SENT}</p>
-        <p className={s.hint}>Thư có thể nằm trong mục thư rác. Liên kết dùng một lần và có hiệu lực 24 giờ.</p>
+        {resendNote !== SENT && <p>{SENT}</p>}
+        <p className={s.hint}>Liên kết xác minh chỉ dùng một lần.</p>
         <Button variant="secondary" onClick={resend} disabled={wait > 0}>
           {wait > 0 ? `Gửi lại thư (${wait} giây)` : "Gửi lại thư"}
         </Button>
