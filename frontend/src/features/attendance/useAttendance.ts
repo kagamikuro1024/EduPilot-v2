@@ -45,10 +45,9 @@ function baseFrom(grid: Grid, fallback: Status | null): Base {
 function restoredConflicts(grid: Grid, pending: Dirty<Item>): Conflict[] {
   return grid.students.flatMap(({ id, record }) => {
     const mark = pending[id];
-    if (!record || mark?.kind !== "mark") return [];
-    // Kho trước đây không có version: hỏi khi trạng thái trên máy chủ khác ô đang chờ.
-    const changed = mark.version === undefined ? mark.status !== record.status : mark.version !== record.version;
-    return changed ? [{ student_id: id, mine: { status: mark.status }, current: record }] : [];
+    if (!record || mark?.kind !== "mark" || mark.status === record.status || mark.version === record.version) return [];
+    // Kho trước đây không có version vẫn hỏi nếu trạng thái khác. Trùng trạng thái: máy chủ bỏ qua ghi lại.
+    return [{ student_id: id, mine: { status: mark.status }, current: record }];
   });
 }
 
@@ -262,6 +261,11 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
       window.addEventListener("offline", off);
       document.addEventListener("visibilitychange", vis);
     }
+    const { fatal, conflicts } = draft.read();
+    if (fatal && conflicts.length === 0) {
+      draft.write((state) => { state.fatal = null; });
+      queue.restart(); // Lỗi 4xx khác đã bỏ mục chốt; chỉ thử lại những ô còn dở khi quay lại.
+    }
     queue.setOnline(navigator.onLine);
     return () => {
       unsubscribeView();
@@ -370,7 +374,10 @@ export function useAttendance({ course, userId, grid, blank = false }: { course:
         state.conflicts = left;
       });
       if (choice === "theirs") queue.discard(studentId);
-      else queue.replacePending(studentId, { kind: "mark", status: c.mine.status, version: c.current.version });
+      else {
+        const mark = queue.pending()[studentId];
+        if (mark?.kind === "mark") queue.replacePending(studentId, { ...mark, version: c.current.version });
+      }
       if (left.length === 0 && !rejectedCompletion) queue.restart();
     },
     [conflicts, queue, draft, rejectedCompletion],

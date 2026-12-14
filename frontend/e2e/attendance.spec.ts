@@ -600,6 +600,83 @@ test("S05 review 3: tự lưu v1 lên v2 khi sửa tiếp cùng ô, phiên bản
   await expect(page.getByText(/vừa đổi 1 dòng/)).toHaveCount(0);
 });
 
+test("S05 review: máy chủ đã ghi nhưng mất phản hồi → reload không hỏi xung đột với mình", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const recorded = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const initial = { ...conflict(3, "ABSENT", "PRESENT").current, version: 1 };
+  let current = initial;
+  let done: string | null = null;
+  let posted = 0;
+  const api = await open(page, context, { h: {
+    "GET attendance": (r) => r.fulfill(json(gridBody(2, students().map((s, i) => i === 2 ? { ...s, record: current } : s), done))),
+    "PUT attendance": async (r) => {
+      const { records, complete } = r.request().postDataJSON();
+      if (++posted === 1) {
+        current = { ...initial, status: "ABSENT", version: 2 };
+        if (complete) done = new Date(NOW).toISOString();
+        recorded.resolve();
+        await release.promise;
+      }
+      return r.fulfill(json({ records: records.map((r: { student_id: string }) => ({ ...r, version: r.student_id === sid(3) ? 2 : 1 })), done_at: done }));
+    },
+  } });
+  try {
+    await radio(page, 3, "Vắng").check();
+    await dock(page).getByRole("button", { name: "Lưu điểm danh" }).click();
+    await recorded.promise;
+    await page.reload();
+    await expectSaved(page);
+    await expect(radio(page, 3, "Vắng")).toBeChecked();
+    await expect(page.getByRole("button", { name: "Giữ của tôi", exact: true })).toHaveCount(0);
+    expect(api.puts()).toHaveLength(2);
+    expect(bodyOf(api.puts()[1])).toMatchObject({ complete: true, records: expect.arrayContaining([{ student_id: sid(3), status: "ABSENT", version: 1 }]) });
+  } finally {
+    release.resolve();
+  }
+});
+
+test("S05 review: lỗi 4xx khác 409/422 rời sang Hôm nay rồi Back thì được lưu lại", async ({ page, context }, info) => {
+  desktopOnly(info);
+  let refused = true;
+  const api = await open(page, context, { h: { "PUT attendance": (r, send) => refused ? r.fulfill(err(400, "BAD_REQUEST")) : send(r) } });
+  await radio(page, 3, "Vắng").check();
+  await expect(dock(page).getByRole("status")).toHaveText("Chưa lưu");
+  expect(api.puts()).toHaveLength(1);
+  refused = false;
+  await page.getByRole("link", { name: "Hôm nay", exact: true }).click();
+  await expect(page).toHaveURL(/\/$/);
+  await page.goBack();
+  await expect(dock(page).getByRole("status")).toHaveText(/^Đã lưu \d{2}:\d{2}$/);
+  await expect(radio(page, 3, "Vắng")).toBeChecked();
+  expect(api.puts().map(bodyOf)).toEqual(Array.from({ length: 2 }, () => ({ complete: false, records: [{ student_id: sid(3), status: "ABSENT" }] })));
+});
+
+test("S05 review: 409 đến sau khi sửa tiếp ô thì Giữ của tôi gửi Vắng phép mới nhất", async ({ page, context }, info) => {
+  desktopOnly(info);
+  const release = Promise.withResolvers<void>();
+  let submitted = 0;
+  const api = await open(page, context, { h: { "PUT attendance": async (r, send) => {
+    if (++submitted > 1) return send(r);
+    await release.promise;
+    return r.fulfill(json({ code: "VERSION_CONFLICT", message: "m", details: { conflicts: [conflict(3, "ABSENT", "LATE")] } }, 409));
+  } } });
+  try {
+    await radio(page, 3, "Vắng").check();
+    await expect.poll(() => api.puts().length).toBe(1);
+    await radio(page, 3, "Vắng phép").check();
+  } finally {
+    release.resolve();
+  }
+  const affected = row(page, 3);
+  await expect(affected.getByText("· Vắng phép", { exact: true })).toBeVisible();
+  await expect(radio(page, 3, "Vắng phép")).toBeChecked();
+  await affected.getByRole("button", { name: "Giữ của tôi", exact: true }).click();
+  await expect.poll(() => api.puts().length).toBe(2);
+  expect(bodyOf(api.puts()[1])).toEqual({ complete: false, records: [{ student_id: sid(3), status: "EXCUSED", version: 2 }] });
+  await expect(radio(page, 3, "Vắng phép")).toBeChecked();
+});
+
 test("S05: chốt offline đếm trong banner và hỏi khi đăng xuất, không gửi dưới tài khoản kế", async ({ page, context }, info) => {
   desktopOnly(info);
   const api = await open(page, context);
