@@ -238,3 +238,15 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-292 | Ở danh sách < 720 px, vùng bấm của liên kết phủ cả hàng theo SRS §5.3 nên không bôi đen được chữ trong hàng. | Chỉ kiểm bôi đen được chữ mà không mở hàng ở ≥ 720 px. Ở danh sách < 720 px, chạm giữ hoặc kéo không được mở nhầm hàng; chép chữ ở trang chi tiết. Bấm nút riêng không mở hàng ở mọi bề rộng. | PR-03, SRS K5, phần chọn chữ của U03-01. Các kiểm khác giữ nguyên. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-05 — Số đếm trong nút lưu điểm danh
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-293 | Sinh viên chưa điểm danh chỉ thành Vắng sau khi giảng viên xác nhận «Đánh vắng N sinh viên?». Tính họ vào «vắng» trước đó làm sai số trên nút lưu. | Trong nút «Lưu điểm danh» ở < 720 px, «vắng» chỉ gồm Vắng và Vắng phép. Nếu còn N sinh viên chưa điểm danh, hiện thêm «· N chưa» và không tính họ là vắng. Không đổi luồng xác nhận. | PR-05, SRS S05-4. | **CHẤP NHẬN** 14/12/2026 |
+
+## PR-04 — Mẫu kiểm khoảng cách Panel
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-294 | `panels.spec.ts:322` lấy chi tiết Threads làm mẫu hai Panel cho K2, trái S04-1: một Panel chứa các `PanelSection`. | Chuyển ca K2 sang màn còn ít nhất hai Panel liền nhau. Giữ ba phép đo bề rộng → khoảng cách: 375 → 32 px, 719 → 32 px, 720 → 24 px. Thêm ca chi tiết Threads có đúng một Panel, bốn `PanelSection` khi có câu hỏi tương tự và đường kẻ 1 px giữa các phần. | PR-04, S04-1, SRS §7.5. | **CHẤP NHẬN** 14/12/2026 |
