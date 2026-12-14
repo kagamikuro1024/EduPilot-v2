@@ -53,9 +53,16 @@ QC_GENERATED=$(mktemp -d "$RUNNER_TEMP/fixture-ghep.XXXXXX")
 unset COMPOSE_FILE COMPOSE_PROFILES DOCKER_HOST DOCKER_CONTEXT
 export DOCKER_DEFAULT_PLATFORM=linux/amd64
 compose_files=(-f "$QC_FIXTURE/compose.yml")
+standard_fixture=$QC_FIXTURE
 if [[ ${QC_R2:-} == 1 ]]; then
   compose_files+=(-f "$QC_FIXTURE/r2/compose.yml")
   mkdir -m 755 "$QC_GENERATED/control" "$QC_GENERATED/signals"
+fi
+if [[ ${QC_PAIR_SMOKE:-} == 1 ]]; then
+  check_ref smoke-source 594ff1ce367395f71de5aa581ae714d59641eabf
+  export QC_SMOKE_SOURCE="$QC_ROOT/smoke-source/tests/fixture-ghep"
+  standard_fixture=$QC_SMOKE_SOURCE
+  compose_files+=(-f "$QC_FIXTURE/r2/smoke.compose.yml")
 fi
 compose() { docker compose --env-file "$QC_GENERATED/env" "${compose_files[@]}" "$@"; }
 started=false
@@ -153,14 +160,14 @@ fi
 
 q1='Cây nhị phân tìm kiếm hoạt động như thế nào?'
 q2='Cho ví dụ đi?'
-if [[ ${QC_R2:-} != 1 ]]; then
+if [[ ${QC_R2:-} != 1 || ${QC_PAIR_SMOKE:-} == 1 ]]; then
 check_ref gateway "$GATEWAY_SHA"
 gateway_dir="$QC_ROOT/gateway/backend-go"
 [[ -f $gateway_dir/go.mod && ! -L $gateway_dir && ! -L $gateway_dir/go.mod ]] || fail seed_module
 [[ ! -e $gateway_dir/qcfixture_vector.go && ! -L $gateway_dir/qcfixture_vector.go ]] || fail seed_vector_path
 vector_file="$gateway_dir/qcfixture_vector.go"
-step seed_copy install -m 600 "$QC_FIXTURE/seed.sql" "$QC_GENERATED/seed.sql"
-step vector_copy cp -- "$QC_FIXTURE/vector.go" "$vector_file"
+step seed_copy install -m 600 "$standard_fixture/seed.sql" "$QC_GENERATED/seed.sql"
+step vector_copy cp -- "$standard_fixture/vector.go" "$vector_file"
 if ! (cd -- "$gateway_dir" && GOWORK=off go run ./qcfixture_vector.go "$q1" "$q2") >> "$QC_GENERATED/seed.sql" 2>/dev/null; then
   fail seed_vector
 fi
@@ -208,7 +215,7 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-if [[ ${QC_R2:-} == 1 ]]; then
+if [[ ${QC_R2:-} == 1 && ${QC_PAIR_SMOKE:-} != 1 ]]; then
   step seed_r2 compose exec -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -v p="$p" -v n="$n" -U postgres -d qc < "$QC_FIXTURE/r2/seed.sql"
 else
   step seed_psql compose exec -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -U postgres -d qc < "$QC_GENERATED/seed.sql"

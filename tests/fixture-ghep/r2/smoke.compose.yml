@@ -1,0 +1,5 @@
+services:
+  browser:
+    volumes:
+      - ${QC_SMOKE_SOURCE:?}:/app/frontend/smoke-source:ro
+    command: ["./node_modules/.bin/playwright", test, -c, smoke-source/playwright.config.ts]
