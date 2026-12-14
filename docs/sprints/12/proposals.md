@@ -28,3 +28,9 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 | S11 | A đã hết hạn rồi bị xoá có thể bị đếm lại qua dấu đã sinh. | Hết hạn trước khi xoá thì chốt hết hạn, hoàn lượt cũ, không đếm lại. Xoá lúc còn hiệu lực và đã sinh thì giữ T-7, không hoàn sau 10 phút. Worker tự chốt lượt thất lạc theo mã. | SRS §3.3, §5.11, §5.15; US-TH-05 AC17, AC19, AC25 |
 | S14 | Bỏ thoát `body` trước khi trả JSON làm tag thật trùng với chữ. | `\` là ký tự thoát; giữ dạng đã thoát qua POST → GET → PUT, chỉ bỏ khi dựng chữ. Đếm 8.000 ký tự trước thoát; bài cũ không tag vẫn hiện chữ gốc. | SRS §5.7, §6.2, §6.4, §7.3; US-TH-04 AC7 |
 | S16 | AC25 vẫn hứa nút khi tắt; câu hỏi mới vẫn có thể đưa việc vào hàng đang vét. | Chỉ hiện `Thử lại` khi bật và còn đủ điều kiện. Chuyển nguồn `thread.answer` mới về `ep:ingest` trước; vét outbox/hàng/việc đang chạy rồi mới hạ worker. | US-TH-05 AC25; SRS §5.14; plan §4–5 |
+
+## S17 — Điểm gọi cổng phạm vi cho câu AI đầu
+
+| # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
+| --- | --- | --- | --- |
+| S17 | Giữ đúng ba cổng D60. Chỉ thêm một lời gọi `Cascade` ở `backend-go/internal/thread/scope.go`, trong `(*Service).decideScope` (`thread.decideScope`), cho worker trả lời câu AI đầu. Không thêm lời gọi trực tiếp `Decide`. Không bật cổng. | `TestDecideCallersAllowlist` ghim đúng tệp, hàm, một lời gọi và tên `Cascade`. Spy kiểm đúng một câu `pham_vi` qua `CHAT_ROUTING`, làn `NEAR_REALTIME`; chỉ gửi tiêu đề và thân đã che, không tác giả, ID, lịch sử hay log thô. Khủng hoảng và sáng tác dừng trước mọi lời gọi. `search_library` chạy với quyền `STUDENT`, kể cả người hỏi là giảng viên. Tắt ở hệ thống hoặc lớp: 0 lời gọi decision. Giữ ngưỡng và fallback của [S06](../../specs/FEAT-thread-discussion/SRS-DOT-0.md#25-câu-ai-đầu-đi-qua-cổng-phạm-vi). | **CHẤP NHẬN** — PO và Tech Lead, 14/12/2026. Dev triển khai sau khi xử lý sự cố D60. D60 chỉ cập nhật cùng K6. |
