@@ -1,9 +1,10 @@
 "use client";
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
-import { ApiError, apiClient, fieldErrors } from "@/shared/data";
-import { Button, ConfirmIrreversible, EmptyState, Field, InlineNotice, Input, Page, PageHeader, PageState, Panel, Section, Skeleton, Switch } from "@/shared/ui";
+import { useEffect, useState } from "react";
+import { ApiError, apiClient } from "@/shared/data";
+import { guardAppNavigation } from "@/shared/lib/appNavigation";
+import { Button, ConfirmIrreversible, EmptyState, Page, PageHeader, PageState, Panel, Section, Skeleton } from "@/shared/ui";
 import s from "./ClassSettings.module.css";
 import { classKey, useClassCourse, type JoinInfo } from "./classApi";
 import { AttendanceSection } from "./AttendanceSection";
@@ -11,7 +12,9 @@ import { GuidanceFlagsSection } from "./GuidanceFlagsSection";
 import { RiskSection } from "./RiskSection";
 import { StudyTimeSetting } from "./StudyTimeSetting";
 import { ThresholdSection } from "./ThresholdSection";
-import { dateInputValue } from "@/shared/lib/datetime";
+import { JoinSettingsRows } from "./JoinSettingsRows";
+import type { CourseDetail, CoursePatch, JoinPatch } from "./courseSettings";
+import { createSettingsWrites, useSettingsQueue } from "./settingsQueue";
 
 
 /** Mã tham gia và cài đặt tham gia của lớp. Giảng viên sửa; TA chỉ xem (không thấy nút tạo lại mã). */
@@ -26,16 +29,55 @@ export function ClassSettings() {
       </Page>
     );
   }
-  return <Settings courseId={cc.course.id} code={cc.course.class_code} canManage={cc.canManage} />;
+  return <Settings key={cc.course.id} courseId={cc.course.id} code={cc.course.class_code} canManage={cc.canManage} />;
 }
 
 function Settings({ courseId, code, canManage }: { courseId: string; code: string; canManage: boolean }) {
   const qc = useQueryClient();
+  const base = `/courses/${courseId}`;
   const key = classKey(courseId, "join-code");
-  const q = useQuery({ queryKey: key, staleTime: 0, queryFn: async ({ signal }) => (await apiClient.get<JoinInfo>(`/courses/${courseId}/join-code`, { signal })).data });
-  const info = q.data;
+  const courseKey = classKey(courseId, "settings");
+  const q = useQuery({ queryKey: key, staleTime: 0, queryFn: async ({ signal }) => (await apiClient.get<JoinInfo>(`${base}/join-code`, { signal })).data });
+  const course = useQuery({ queryKey: courseKey, staleTime: 0, queryFn: async ({ signal }) => (await apiClient.get<CourseDetail>(base, { signal })).data });
+  const [writes] = useState(createSettingsWrites);
+  const [join, joinWrites] = useSettingsQueue<JoinInfo, JoinPatch>({
+    initial: q.data,
+    version: (d) => d.version,
+    withVersion: (d, version) => ({ ...d, version }),
+    writes,
+    body: ({ enabled, require_approval, expires_at, capacity, allowed_email_domain }) => ({ enabled, require_approval, expires_at, capacity, allowed_email_domain }),
+    save: async (patch, old) => (await apiClient.put<JoinInfo>(`${base}/join-settings`, { ...patch, version: old.version })).data,
+    reload: async () => (await q.refetch()).data,
+    onSaved: (data) => qc.setQueryData(key, data),
+    conflict: (error) => error.conflict?.current as JoinInfo | undefined,
+  });
+  const [settings, settingWrites] = useSettingsQueue<CourseDetail, CoursePatch>({
+    initial: course.data,
+    version: (d) => d.settings?.version ?? 0,
+    withVersion: (d, version) => ({ ...d, settings: { ...d.settings, version } }),
+    writes,
+    body: () => ({}),
+    save: async (patch, old) => {
+      const { data } = await apiClient.put<CourseDetail>(`${base}/settings`, { ...patch, version: old.settings?.version });
+      return { ...old, ...data };
+    },
+    reload: async () => (await course.refetch()).data,
+    onSaved: (data) => qc.setQueryData(courseKey, data),
+  });
+  const info = join.server ?? q.data;
+  useEffect(() => {
+    const dirty = () => joinWrites.dirty() || settingWrites.dirty();
+    const unguard = guardAppNavigation(() => !dirty() || Promise.all([joinWrites.flush(), settingWrites.flush()]).then((results) => results.every(Boolean)));
+    const unload = (e: BeforeUnloadEvent) => {
+      if (dirty()) { e.preventDefault(); e.returnValue = ""; }
+    };
+    window.addEventListener("beforeunload", unload);
+    return () => {
+      unguard();
+      window.removeEventListener("beforeunload", unload);
+    };
+  }, [joinWrites, settingWrites]);
 
-  const [saved, setSaved] = useState(false);
   const [copied, setCopied] = useState<string | null>(null);
   const [confirm, setConfirm] = useState(false);
   const [regen, setRegen] = useState<{ loading: boolean; error?: string }>({ loading: false });
@@ -52,7 +94,21 @@ function Settings({ courseId, code, canManage }: { courseId: string; code: strin
   async function regenerate() {
     setRegen({ loading: true });
     try {
-      await apiClient.post(`/courses/${courseId}/join-code/regenerate`);
+      if (!await joinWrites.flush()) {
+        setRegen({ loading: false });
+        setConfirm(false);
+        return;
+      }
+      await writes.run(async () => {
+        const before = joinWrites.get().server;
+        const { data } = await apiClient.post<Pick<JoinInfo, "join_code" | "join_url" | "version">>(`${base}/join-code/regenerate`);
+        if (before && data.version === before.version + 1) {
+          const saved = { ...before, ...data };
+          joinWrites.sync(saved);
+          qc.setQueryData(key, saved);
+          writes.advance(before.version, data.version);
+        }
+      });
       setRegen({ loading: false });
       setConfirm(false);
       await qc.invalidateQueries({ queryKey: key });
@@ -73,34 +129,19 @@ function Settings({ courseId, code, canManage }: { courseId: string; code: strin
                 <div className={s.actions}>
                   <Button onClick={() => void copy(info.join_code, "code")}>Sao chép mã</Button>
                   <Button onClick={() => void copy(info.join_url, "url")}>Sao chép liên kết</Button>
-                  {canManage && <Button variant="ghost" onClick={() => { setRegen({ loading: false }); setConfirm(true); }}>Tạo lại mã</Button>}
+                  {canManage && <Button variant="text" onClick={() => { setRegen({ loading: false }); setConfirm(true); }}>Tạo lại mã</Button>}
                 </div>
                 {copied && <p className={s.readonly} role="status">Đã sao chép</p>}
                 <p className={s.readonly}>{info.active_students} sinh viên đang học{info.pending > 0 ? ` · ${info.pending} chờ duyệt` : ""}.</p>
               </div>
             </Section>
             <Section title="Cài đặt tham gia">
-              {/* key theo version: bản mới từ máy chủ (lưu xong, “Dùng bản mới”, tạo lại mã) nạp lại form từ đầu */}
-              <SettingsForm
-                key={info.version}
-                courseId={courseId}
-                info={info}
-                canManage={canManage}
-                saved={saved}
-                onSaved={(data) => {
-                  setSaved(true);
-                  qc.setQueryData(key, data);
-                }}
-                onReload={() => {
-                  setSaved(false);
-                  void qc.invalidateQueries({ queryKey: key });
-                }}
-              />
+              <JoinSettingsRows editor={join} canManage={canManage} />
             </Section>
-            <ThresholdSection courseId={courseId} canManage={canManage} />
-            <RiskSection courseId={courseId} canManage={canManage} />
-            <AttendanceSection courseId={courseId} canManage={canManage} />
-            <StudyTimeSetting courseId={courseId} canManage={canManage} />
+            <ThresholdSection editor={settings} canManage={canManage} />
+            <RiskSection editor={settings} canManage={canManage} />
+            <AttendanceSection editor={settings} canManage={canManage} />
+            <StudyTimeSetting editor={settings} canManage={canManage} />
             <GuidanceFlagsSection courseId={courseId} canManage={canManage} />
             {canManage && <ShareSection courseId={courseId} />}
           </>
@@ -118,90 +159,6 @@ function Settings({ courseId, code, canManage }: { courseId: string; code: strin
         error={regen.error}
       />
     </Page>
-  );
-}
-
-function SettingsForm({ courseId, info, canManage, saved, onSaved, onReload }: { courseId: string; info: JoinInfo; canManage: boolean; saved: boolean; onSaved: (i: JoinInfo) => void; onReload: () => void }) {
-  const [enabled, setEnabled] = useState(info.enabled);
-  const [approval, setApproval] = useState(info.require_approval);
-  const [expires, setExpires] = useState(info.expires_at ? dateInputValue(info.expires_at) : "");
-  const [capacity, setCapacity] = useState(info.capacity === null ? "" : String(info.capacity));
-  const [domain, setDomain] = useState(info.allowed_email_domain ?? "");
-  const [pending, setPending] = useState(false);
-  const [error, setError] = useState<unknown>(null);
-  const [conflict, setConflict] = useState<JoinInfo | null>(null);
-
-  const fe = error ? fieldErrors(error) : {};
-  const general = error && Object.keys(fe).length === 0 ? (error instanceof ApiError ? error.userMessage : "Chưa lưu được. Hãy thử lại.") : null;
-
-  async function save(version: number) {
-    if (pending || !canManage) return;
-    setPending(true);
-    setError(null);
-    setConflict(null);
-    try {
-      const { data } = await apiClient.put<JoinInfo>(`/courses/${courseId}/join-settings`, {
-        enabled,
-        require_approval: approval,
-        expires_at: expires ? `${expires}T23:59:59+07:00` : null,
-        capacity: capacity.trim() === "" ? null : Number(capacity),
-        allowed_email_domain: domain.trim() === "" ? null : domain.trim(),
-        version });
-      onSaved(data);
-    } catch (err) {
-      if (err instanceof ApiError && err.code === "VERSION_CONFLICT" && err.conflict) setConflict(err.conflict.current as JoinInfo);
-      else setError(err);
-    } finally {
-      setPending(false);
-    }
-  }
-
-  return (
-    <form
-      className={s.form}
-      noValidate
-      onSubmit={(e) => {
-        e.preventDefault();
-        void save(info.version);
-      }}
-    >
-      <Switch label="Cho phép tham gia bằng mã" checked={enabled} onChange={setEnabled} disabled={!canManage} />
-      <Switch label="Cần giảng viên duyệt" title="Sinh viên vào bằng mã sẽ chờ bạn duyệt." checked={approval} onChange={setApproval} disabled={!canManage} />
-      <div className={s.fields}>
-        <Field label="Hết hạn" helper="Để trống nếu không giới hạn." error={fe.expires_at}>
-          {(id, d) => <Input id={id} aria-describedby={d} invalid={!!fe.expires_at} type="date" value={expires} disabled={!canManage} onChange={(e) => setExpires(e.target.value)} />}
-        </Field>
-        <Field label="Giới hạn sĩ số" helper="Để trống nếu không giới hạn." error={fe.capacity}>
-          {(id, d) => <Input id={id} aria-describedby={d} invalid={!!fe.capacity} inputMode="numeric" value={capacity} disabled={!canManage} onChange={(e) => setCapacity(e.target.value)} />}
-        </Field>
-        <Field label="Giới hạn tên miền email" helper="Ví dụ ptit.edu.vn. Để trống nếu không giới hạn." error={fe.allowed_email_domain}>
-          {(id, d) => <Input id={id} aria-describedby={d} invalid={!!fe.allowed_email_domain} autoCapitalize="none" spellCheck={false} value={domain} disabled={!canManage} onChange={(e) => setDomain(e.target.value)} />}
-        </Field>
-      </div>
-      {general && <InlineNotice tone="danger" compact>{general}</InlineNotice>}
-      {conflict && (
-        <InlineNotice
-          tone="warning"
-          compact
-          action={
-            <>
-              <Button size="sm" onClick={() => void save(conflict.version)}>Giữ thay đổi của tôi</Button>
-              <Button size="sm" variant="ghost" onClick={onReload}>Dùng bản mới</Button>
-            </>
-          }
-        >
-          Cài đặt này vừa được người khác đổi. Giữ thay đổi của bạn hay dùng bản mới?
-        </InlineNotice>
-      )}
-      {canManage ? (
-        <div className={s.actions}>
-          <Button type="submit" variant="primary" loading={pending}>Lưu cài đặt</Button>
-          {saved && <span className={s.readonly} role="status">Đã lưu cài đặt.</span>}
-        </div>
-      ) : (
-        <p className={s.readonly}>Chỉ giảng viên được thay đổi.</p>
-      )}
-    </form>
   );
 }
 

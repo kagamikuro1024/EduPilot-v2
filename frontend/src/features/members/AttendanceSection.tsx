@@ -1,155 +1,128 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
-import { ApiError, apiClient, fieldErrors } from "@/shared/data";
-import { Button, Field, InlineNotice, Input, Section, SegmentedControl, StatusText, Switch, Textarea } from "@/shared/ui";
-import s from "./ClassSettings.module.css";
-import { classKey } from "./classApi";
+import type { ReactNode } from "react";
+import { Button, Input, Section, SegmentedControl, StatusText, Switch, Textarea } from "@/shared/ui";
+import { ClassSettingRow } from "./ClassSettingRow";
+import type { CourseDetail, CoursePatch, Geofence, Policy } from "./courseSettings";
+import type { SettingsEditor } from "./settingsQueue";
 
-// Hợp đồng thật: backend-go/api/openapi.yaml (`GET /courses/{id}` → `attendance`, `PUT /courses/{id}/settings {attendance}` — thay TOÀN BỘ chính sách).
-type Geofence = { lat: number; lng: number; radius_m: number };
-type Policy = { self_checkin: boolean; rotate_seconds: number; late_after_min: number; require: "WEB" | "APP"; geofence?: Geofence | null; campus_cidrs?: string[] };
-type Detail = { attendance?: Policy; settings?: { version: number } };
+type Editor = SettingsEditor<CourseDetail, CoursePatch>;
 
-const SAVE_DELAY_MS = 600;
 const vi4 = (n: number) => n.toFixed(4).replace(".", ",");
+const GEO_DENIED = "Chưa lấy được vị trí. Hãy cho phép trình duyệt dùng vị trí.";
+
+// Hợp đồng thật: backend-go/api/openapi.yaml (`PUT /courses/{id}/settings {attendance}` thay TOÀN BỘ chính sách), nên mỗi dòng ghép trường của mình vào chính sách trong thân PUT.
+function put(p: CoursePatch, base: CourseDetail, change: Partial<Policy>) {
+  const m = { ...(p.attendance ?? base.attendance!), ...change };
+  p.attendance = { self_checkin: m.self_checkin, rotate_seconds: m.rotate_seconds, late_after_min: m.late_after_min, require: m.require, ...(m.geofence ? { geofence: m.geofence } : {}), campus_cidrs: m.campus_cidrs ?? [] };
+}
+
+/** Cấp module để kiểu phần tử không đổi giữa các lần vẽ: nếu không, ô đang gõ bị dựng lại và mất focus. */
+function Row({ editor, name, label, locked, details, children }: { editor: Editor; name: string; label: string; locked?: string; details?: ReactNode; children: (id: string, describedBy?: string) => ReactNode }) {
+  return <ClassSettingRow label={label} meta={editor.state(name)} retry={() => editor.retry(name)} locked={locked} details={details}>{children}</ClassSettingRow>;
+}
 
 /**
  * `Điểm danh bằng mã` (DESIGN §14.8): công tắc; bật thì thêm Chu kỳ mã, Tính muộn sau, Yêu cầu; «Vị trí» và «Mạng trường» mở dần.
- * Lưu tự động sau khi dừng gõ, gửi cả chính sách; lỗi 422 hiện tại ô. TA chỉ xem.
+ * Ô số, ô chữ lưu 800 ms sau phím cuối hoặc khi rời ô, giá trị sai không gửi; lỗi 422 hiện tại dòng. TA chỉ xem.
  */
-export function AttendanceSection({ courseId, canManage }: { courseId: string; canManage: boolean }) {
-  const q = useQuery({ queryKey: classKey(courseId, "attendance"), staleTime: 0, queryFn: async ({ signal }) => (await apiClient.get<Detail>(`/courses/${courseId}`, { signal })).data });
-  const server = q.data?.attendance;
-  const [p, setP] = useState<Policy | null>(null);
-  const [cidrs, setCidrs] = useState("");
-  const [errors, setErrors] = useState<Record<string, string>>({});
-  const [notice, setNotice] = useState<string | null>(null);
+export function AttendanceSection({ editor, canManage }: { editor: Editor; canManage: boolean }) {
   const [locating, setLocating] = useState(false);
-  const version = useRef(0);
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const dirty = useRef(false);
+  const locateRequest = useRef(0);
+  useEffect(() => () => { locateRequest.current++; }, []);
+  const server = editor.server?.attendance;
+  if (!server || typeof server.self_checkin !== "boolean") return null; // máy chủ chưa trả chính sách: không dựng công tắc không có trạng thái
 
-  useEffect(() => {
-    if (server && !dirty.current) {
-      setP(server);
-      setCidrs((server.campus_cidrs ?? []).join("\n"));
-    }
-    if (q.data?.settings) version.current = q.data.settings.version;
-  }, [q.data, server]);
-  useEffect(() => () => { if (timer.current) clearTimeout(timer.current); }, []);
+  const on = editor.value("attendance.self_checkin", server.self_checkin);
+  const geo = editor.value<Geofence | null>("attendance.geofence", server.geofence ?? null);
+  const rotate = editor.value("attendance.rotate_seconds", String(server.rotate_seconds));
+  const late = editor.value("attendance.late_after_min", String(server.late_after_min));
+  const radius = editor.value("attendance.geofence.radius_m", String(geo?.radius_m ?? ""));
+  const cidrs = editor.value("attendance.campus_cidrs", (server.campus_cidrs ?? []).join("\n"));
+  const bad = (name: string) => { const phase = editor.state(name)?.phase; return phase === "invalid" || phase === "reject"; };
 
-  async function save(next: Policy, cidrText: string) {
-    const body: Policy = {
-      self_checkin: next.self_checkin,
-      rotate_seconds: next.rotate_seconds,
-      late_after_min: next.late_after_min,
-      require: next.require,
-      ...(next.geofence ? { geofence: next.geofence } : {}),
-      campus_cidrs: cidrText.split("\n").map((x) => x.trim()).filter(Boolean),
-    };
-    try {
-      await apiClient.put(`/courses/${courseId}/settings`, { attendance: body, version: version.current });
-      setErrors({});
-      setNotice(null);
-    } catch (e) {
-      const fe = fieldErrors(e);
-      setErrors(fe);
-      if (Object.keys(fe).length === 0) setNotice(e instanceof ApiError && e.code === "VERSION_CONFLICT" ? "Vừa có người đổi. Đã nạp lại giá trị mới." : e instanceof ApiError ? e.userMessage : "Chưa lưu được.");
-      if (!(e instanceof ApiError) || e.status !== 422) dirty.current = false;
-    }
-    const fresh = await q.refetch(); // phiên bản mới (và giá trị thật của máy chủ nếu lưu lỗi)
-    if (fresh.data?.settings) version.current = fresh.data.settings.version;
-    if (!dirty.current && fresh.data?.attendance) {
-      setP(fresh.data.attendance);
-      setCidrs((fresh.data.attendance.campus_cidrs ?? []).join("\n"));
-    }
+  function setNum(name: string, key: "rotate_seconds" | "late_after_min" | "radius_m", v: string, lo: number, hi: number, msg: string) {
+    const t = v.trim();
+    const n = /^\d+$/.test(t) ? Number(t) : NaN;
+    if (!(n >= lo && n <= hi)) return editor.invalid(name, v, msg);
+    if (key === "radius_m") editor.edit(name, v, (p, b) => { const g = (p.attendance ?? b.attendance!).geofence; if (g) put(p, b, { geofence: { ...g, radius_m: n } }); }, 800);
+    else editor.edit(name, v, (p, b) => put(p, b, { [key]: n }), 800);
   }
 
-  function change(next: Policy, cidrText = cidrs) {
-    dirty.current = true;
-    setP(next);
-    setCidrs(cidrText);
-    setNotice(null);
-    if (timer.current) clearTimeout(timer.current);
-    timer.current = setTimeout(() => void save(next, cidrText).then(() => { dirty.current = false; }), SAVE_DELAY_MS);
-  }
-
-  function locateHere() {
-    if (!p || !navigator.geolocation) return;
+  function locate() {
+    if (!navigator.geolocation) return;
+    const request = ++locateRequest.current;
     setLocating(true);
     navigator.geolocation.getCurrentPosition(
-      (pos) => {
+      ({ coords }) => {
+        if (request !== locateRequest.current) return;
         setLocating(false);
-        change({ ...p, geofence: { lat: pos.coords.latitude, lng: pos.coords.longitude, radius_m: p.geofence?.radius_m ?? 150 } });
+        const g = { lat: coords.latitude, lng: coords.longitude, radius_m: geo?.radius_m ?? 150 };
+        editor.edit("attendance.geofence", g, (p, b) => {
+          const radius = (p.attendance ?? b.attendance)?.geofence?.radius_m;
+          put(p, b, { geofence: radius == null ? g : { ...g, radius_m: radius } });
+        });
       },
       () => {
+        if (request !== locateRequest.current) return;
         setLocating(false);
-        setErrors({ "attendance.geofence": "Chưa lấy được vị trí. Hãy cho phép trình duyệt dùng vị trí." });
+        editor.notice("attendance.geofence", GEO_DENIED);
       },
       { enableHighAccuracy: true, timeout: 15000 },
     );
   }
 
-  if (!q.data || !p || typeof p.self_checkin !== "boolean") return null; // máy chủ chưa trả chính sách: không dựng công tắc không có trạng thái
-  const geoOn = Boolean(p.geofence);
-  const num = (v: string, lo: number, hi: number) => Math.min(hi, Math.max(lo, Math.round(Number(v) || 0)));
-
   return (
     <Section title="Điểm danh bằng mã">
-      <div className={s.form} data-part="attendance-settings">
-        <Switch label="Điểm danh bằng mã" checked={p.self_checkin} disabled={!canManage} onChange={(v) => change({ ...p, self_checkin: v })} />
-        {p.self_checkin && (
+      <div data-part="attendance-settings">
+        <Row editor={editor} name="attendance.self_checkin" label="Điểm danh bằng mã">
+          {(id, d) => <Switch id={id} aria-describedby={d} checked={on} disabled={!canManage} onChange={(v) => editor.edit("attendance.self_checkin", v, (p, b) => put(p, b, { self_checkin: v }))} />}
+        </Row>
+        {on && (
           <>
-            <div className={s.fields}>
-              <Field label="Chu kỳ mã (giây)" error={errors["attendance.rotate_seconds"]}>
-                {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="numeric" min={5} max={60} value={p.rotate_seconds} disabled={!canManage} onChange={(e) => change({ ...p, rotate_seconds: num(e.target.value, 5, 60) })} />}
-              </Field>
-              <Field label="Tính muộn sau (phút)" error={errors["attendance.late_after_min"]}>
-                {(id, d) => <Input id={id} aria-describedby={d} type="number" inputMode="numeric" min={0} max={120} value={p.late_after_min} disabled={!canManage} onChange={(e) => change({ ...p, late_after_min: num(e.target.value, 0, 120) })} />}
-              </Field>
-            </div>
-            <Field label="Yêu cầu" error={errors["attendance.require"]}>
-              {() => (
+            <Row editor={editor} name="attendance.rotate_seconds" label="Chu kỳ mã (giây)">
+              {(id, d) => <Input id={id} aria-describedby={d} invalid={bad("attendance.rotate_seconds")} inputMode="numeric" value={rotate} disabled={!canManage} onChange={(e) => setNum("attendance.rotate_seconds", "rotate_seconds", e.target.value, 5, 60, "Chu kỳ mã là số nguyên từ 5 đến 60 giây.")} onBlur={() => editor.flushField("attendance.rotate_seconds")} />}
+            </Row>
+            <Row editor={editor} name="attendance.late_after_min" label="Tính muộn sau (phút)">
+              {(id, d) => <Input id={id} aria-describedby={d} invalid={bad("attendance.late_after_min")} inputMode="numeric" value={late} disabled={!canManage} onChange={(e) => setNum("attendance.late_after_min", "late_after_min", e.target.value, 0, 120, "Thời gian tính muộn là số nguyên từ 0 đến 120 phút.")} onBlur={() => editor.flushField("attendance.late_after_min")} />}
+            </Row>
+            <Row editor={editor} name="attendance.require" label="Yêu cầu">
+              {(id, d) => (
                 <SegmentedControl
+                  id={id}
+                  aria-describedby={d}
                   label="Yêu cầu"
-                  value={p.require}
-                  onChange={(v) => canManage && change({ ...p, require: v })}
-                  options={[{ value: "WEB", label: "Web hoặc app" }, { value: "APP", label: "Chỉ app" }]}
+                  value={editor.value("attendance.require", server.require)}
+                  onChange={(v) => editor.edit("attendance.require", v, (p, b) => put(p, b, { require: v }))}
+                  options={[{ value: "WEB", label: "Web hoặc app", disabled: !canManage }, { value: "APP", label: "Chỉ app", disabled: !canManage }]}
                 />
               )}
-            </Field>
-            <Switch
+            </Row>
+            <Row
+              editor={editor}
+              name="attendance.geofence"
               label="Vị trí"
-              checked={geoOn}
-              disabled={!canManage}
-              onChange={(v) => {
-                if (!v) change({ ...p, geofence: null });
-                else locateHere();
-              }}
-            />
-            {geoOn && p.geofence && (
-              <div className={s.fields}>
-                <Field label="Bán kính (m)" error={errors["attendance.geofence.radius_m"] ?? errors["attendance.geofence"]}>
-                  {(id, d) => (
-                    <Input id={id} aria-describedby={d} type="number" inputMode="numeric" min={20} max={5000} value={p.geofence!.radius_m} disabled={!canManage} onChange={(e) => change({ ...p, geofence: { ...p.geofence!, radius_m: num(e.target.value, 20, 5000) } })} />
-                  )}
-                </Field>
-                <div className={s.actions}>
-                  <Button disabled={!canManage || locating} onClick={locateHere}>Dùng vị trí hiện tại</Button>
-                  <StatusText tone="neutral">{vi4(p.geofence.lat)} · {vi4(p.geofence.lng)}</StatusText>
-                </div>
-                <p className={s.readonly} data-part="geo-notice">Lớp này kiểm tra vị trí khi điểm danh.</p>
-              </div>
+              details={geo && (
+                <>
+                  <span data-part="geo-notice">Lớp này kiểm tra vị trí khi điểm danh.</span>
+                  <StatusText tone="neutral">{vi4(geo.lat)} · {vi4(geo.lng)}</StatusText>
+                  <Button size="sm" disabled={!canManage || locating} onClick={locate}>Dùng vị trí hiện tại</Button>
+                </>
+              )}
+            >
+              {(id, d) => <Switch id={id} aria-describedby={d} checked={Boolean(geo)} disabled={!canManage || locating} onChange={(v) => (v ? locate() : editor.edit("attendance.geofence", null, (p, b) => put(p, b, { geofence: null })))} />}
+            </Row>
+            {geo && (
+              <Row editor={editor} name="attendance.geofence.radius_m" label="Bán kính (m)">
+                {(id, d) => <Input id={id} aria-describedby={d} invalid={bad("attendance.geofence.radius_m")} inputMode="numeric" value={radius} disabled={!canManage} onChange={(e) => setNum("attendance.geofence.radius_m", "radius_m", e.target.value, 20, 5000, "Bán kính là số nguyên từ 20 đến 5.000 mét.")} onBlur={() => editor.flushField("attendance.geofence.radius_m")} />}
+              </Row>
             )}
-            {!geoOn && errors["attendance.geofence"] && <InlineNotice tone="warning" compact>{errors["attendance.geofence"]}</InlineNotice>}
-            <Field label="Mạng trường" error={errors["attendance.campus_cidrs"]}>
-              {(id, d) => <Textarea id={id} aria-describedby={d} rows={2} placeholder="10.0.0.0/8" value={cidrs} disabled={!canManage} onChange={(e) => change(p, e.target.value)} />}
-            </Field>
+            <Row editor={editor} name="attendance.campus_cidrs" label="Mạng trường">
+              {(id, d) => <Textarea id={id} aria-describedby={d} invalid={bad("attendance.campus_cidrs")} rows={2} placeholder="10.0.0.0/8" value={cidrs} disabled={!canManage} onChange={(e) => { const v = e.target.value; editor.edit("attendance.campus_cidrs", v, (p, b) => put(p, b, { campus_cidrs: v.split("\n").map((x) => x.trim()).filter(Boolean) }), 800); }} onBlur={() => editor.flushField("attendance.campus_cidrs")} />}
+            </Row>
           </>
         )}
-        {notice && <InlineNotice tone="warning" compact>{notice}</InlineNotice>}
       </div>
     </Section>
   );

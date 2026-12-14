@@ -4,6 +4,7 @@ import { CornerDownLeft, Search } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { NavItem } from "@/shared/shell/nav";
+import { navigateAfterSave } from "@/shared/lib/appNavigation";
 import dlg from "./Dialog.module.css";
 import { useScrollLock } from "./useScrollLock";
 import s from "./CommandPalette.module.css";
@@ -43,7 +44,7 @@ export function CommandPalette({ open, tick = 0, onClose, items, initialQuery = 
   function go(item: NavItem | undefined) {
     if (!item) return;
     onClose();
-    router.push(item.href);
+    navigateAfterSave(() => router.push(item.href));
   }
 
   return (

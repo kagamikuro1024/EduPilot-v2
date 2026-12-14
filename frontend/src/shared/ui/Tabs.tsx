@@ -48,12 +48,12 @@ export function Tabs<V extends string>({ value, onChange, options, label }: { va
 }
 
 /** 2–4 chế độ loại trừ nhau đổi khung nhìn cục bộ (DESIGN.md §10.7). */
-export function SegmentedControl<V extends string>({ value, onChange, options, label }: { value: V; onChange: (v: V) => void; options: Option<V>[]; label: string }) {
+export function SegmentedControl<V extends string>({ value, onChange, options, label, id, "aria-describedby": describedBy }: { value: V; onChange: (v: V) => void; options: Option<V>[]; label: string; id?: string; "aria-describedby"?: string }) {
   const ref = useRef<HTMLDivElement>(null);
   useScrollRow(ref, options.length);
   const current = options.some((o) => o.value === value && !o.disabled) ? value : options.find((o) => !o.disabled)?.value;
   return (
-    <div role="radiogroup" aria-label={label} className={s.segmented} ref={ref}
+    <div role="radiogroup" aria-label={label} aria-describedby={describedBy} className={s.segmented} ref={ref}
       onKeyDown={(e) => {
         const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
         if (!delta) return;
@@ -67,7 +67,7 @@ export function SegmentedControl<V extends string>({ value, onChange, options, l
       }}
     >
       {options.map((o) => (
-        <button key={o.value} type="button" role="radio" tabIndex={o.value === current ? 0 : -1} aria-checked={o.value === value} className={s.segment} disabled={o.disabled} title={o.title} onClick={() => onChange(o.value)}>
+        <button key={o.value} id={o.value === value ? id : undefined} type="button" role="radio" tabIndex={o.value === current ? 0 : -1} aria-checked={o.value === value} className={s.segment} disabled={o.disabled} title={o.title} onClick={() => onChange(o.value)}>
           {o.label}
           {o.count !== undefined && <span className={s.count}>{o.count}</span>}
         </button>
