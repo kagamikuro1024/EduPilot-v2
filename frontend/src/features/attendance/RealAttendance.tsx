@@ -128,8 +128,9 @@ export function RealAttendance({ courseId, userId, classCode }: { courseId: stri
 type SheetProps = { courseId: string; userId: string; classCode: string; grid: GridSnapshot; picker: React.ReactNode; selfCheckin: boolean; rotate: number; windows: CheckinWindow[] };
 
 function Sheet(props: SheetProps) {
-  const ready = useAttendanceWriter(props.userId, props.courseId, props.grid.session.id);
-  if (!ready) return <AttendanceSheet {...props} />;
+  const grant = useAttendanceWriter(props.userId, props.courseId, props.grid.session.id);
+  const ready = grant?.ready;
+  if (!ready) return <AttendanceSheet {...props} retryWriter={grant?.retry} />;
   const grid = props.grid.requestedAt >= ready.grid.requestedAt ? props.grid : ready.grid;
   return <WriterSheet key={ready.writer.id} {...props} grid={grid} writer={ready.writer} />;
 }
@@ -140,7 +141,7 @@ function WriterSheet(props: SheetProps & { writer: AttendanceWriter }) {
   return <AttendanceSheet {...props} data={data} />;
 }
 
-function AttendanceSheet({ courseId, classCode, grid, picker, selfCheckin, rotate, windows, writer, data: a }: SheetProps & { writer?: AttendanceWriter; data?: ReturnType<typeof useAttendance> }) {
+function AttendanceSheet({ courseId, classCode, grid, picker, selfCheckin, rotate, windows, writer, retryWriter, data: a }: SheetProps & { writer?: AttendanceWriter; retryWriter?: () => void; data?: ReturnType<typeof useAttendance> }) {
   const qc = useQueryClient();
   const router = useRouter();
   const hasWindow = selfCheckin && windows.length > 0;
@@ -344,6 +345,7 @@ function AttendanceSheet({ courseId, classCode, grid, picker, selfCheckin, rotat
         more={moreActions}
       />
       <Panel>
+        {retryWriter && <InlineNotice tone="danger" compact action={<Button size="sm" onClick={retryWriter}>Thử lại</Button>}>Chưa mở được quyền ghi</InlineNotice>}
         {a && a.unresolved !== null && (
           <InlineNotice tone="warning" compact action={<Button size="sm" onClick={() => setAbsentOpen(true)}>Đánh vắng {a.unresolved} SV chưa điểm danh</Button>}>
             Còn {a.unresolved} sinh viên chưa điểm danh

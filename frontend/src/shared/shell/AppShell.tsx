@@ -9,7 +9,7 @@ import { ALL_COURSES } from "@/shared/session/cookies";
 import { useDemoMode } from "@/shared/session/CourseGate";
 import { useSession } from "@/shared/session/session";
 import { useEnsureClock, useSimNow } from "@/shared/state/clock";
-import { unsavedCount } from "@/shared/lib/unsavedWork";
+import { attendanceLogoutCount } from "@/shared/lib/unsavedWork";
 import { holdAppNavigation, navigateAfterSave } from "@/shared/lib/appNavigation";
 import { ConfirmIrreversible, Drawer, Kbd, MenuDivider, MenuList, Page, PageHeader, Popover } from "@/shared/ui";
 import { useRealNotifications } from "@/shared/session/notifications";
@@ -352,7 +352,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
                       label: "Đăng xuất",
                       icon: <LogOut aria-hidden />,
                       onSelect: () => {
-                        const n = unsavedCount();
+                        const n = identity ? attendanceLogoutCount(identity.sub) : 0;
                         if (n > 0) setAskLogout(n);
                         else logout(); // thu hồi phiên ở máy chủ, xoá bộ nhớ, về /login
                       } },
