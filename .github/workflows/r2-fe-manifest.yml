@@ -1,0 +1,43 @@
+name: R2 production FE manifest
+
+on:
+  push:
+    tags: [qc-fe-manifest-11.5-r1]
+
+permissions:
+  contents: read
+
+jobs:
+  manifest:
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fe-manifest-11.5-r1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      SOURCE: d60e1f72a9df401f12bcb05c1cdc21bf641336e0
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Build production FE from the public source, not the overlay
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/tags/qc-fe-manifest-11.5-r1
+          test "$(uname -m)" = x86_64
+          test "$(git rev-parse HEAD^)" = "$SOURCE"
+          python3 -c 'import sys; sys.exit(0 if sys.version_info >= (3, 11) else "Python >= 3.11 required")'
+          mkdir "$RUNNER_TEMP/r2-source" "$RUNNER_TEMP/r2-docker-config"
+          git archive "$SOURCE" | tar -xf - -C "$RUNNER_TEMP/r2-source"
+          env -i PATH="$PATH" HOME="$HOME" \
+            DOCKER_CONFIG="$RUNNER_TEMP/r2-docker-config" \
+            python3 .github/scripts/r2_fe_manifest.py \
+            "$RUNNER_TEMP/r2-source" "$SOURCE" \
+            "ep-r2-fe:d60e1f72-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT" \
+            "$RUNNER_TEMP/r2-fe-manifest.json"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: r2-fe-manifest-d60e1f72
+          path: ${{ runner.temp }}/r2-fe-manifest.json
+          if-no-files-found: error
+          retention-days: 5
