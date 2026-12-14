@@ -293,3 +293,9 @@ Bằng chứng và ca phải giữ: [KIEM-PR10C-13-15](KIEM-PR10C-13-15.md), m�
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
 | --- | --- | --- | --- | --- |
 | P-11-302 | `escalation.spec.ts:465–486` và AC9 cũ yêu cầu chữ «Không có thư lỗi» khi GET rỗng, trái S12-3 (F-87). | Theo S12-3: chỉ ẩn cả khối sau khi GET thành công và danh sách rỗng. GET lỗi phải hiện thông báo lỗi và «Thử lại». Giữ bảng khi ADMIN có dữ liệu, che người nhận, không lộ thân thư hay payload; giảng viên không thấy khối. | PR-12 (#117), SRS giao diện S12-3 và §7.5, SRS Thông báo §7.6 và US-P4-04 AC9. | **CHẤP NHẬN** 14/12/2026 |
+
+## L52 — Fixture đổi tài khoản sau đăng xuất
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-303 | Ca lưu ngoại tuyến rồi đăng xuất trong `attendance.spec.ts:696` cần mô phỏng hai người và hai phiên. Nếu chỉ đổi vai GV → TA mà dùng chung `sub`/`sid` mặc định, ca không chứng minh được nháp không đi theo tài khoản kế. | Theo `aff70557`, dùng cả `sub` và `sid` khác GV cho TA. `e2e/support/session.ts` chỉ thêm tuỳ chọn `sub`/`sid` cho fixture, giữ nguyên mặc định; `sub` trong JWT phải bằng `user.id` của phản hồi giả. Giữ nguyên các assertion, nhất là nháp cũ đã xoá và chỉ gửi đúng một PUT chứa thay đổi mới của TA. | L52; chỉ duyệt thay đổi fixture E2E ở hai tệp trên. Không duyệt đổi giao thức xác thực hay mã sản phẩm. | **CHẤP NHẬN** 14/12/2026 |
