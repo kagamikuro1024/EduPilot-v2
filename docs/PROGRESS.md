@@ -39,14 +39,15 @@ F1 ☑ (25/11; `account.spec.ts` + `qc-real-f1-account` trên stack, mạo danh 
 ## Cập nhật 14/12/2026
 - Bản đang chạy: `433b6bfb`, migration 00032. #38 dựng câu trả lời điểm bằng Go; #41 tách nguồn mật khẩu quản trị; #43 dùng Jev và cho đổi khoá trên web; #47 bỏ dữ liệu mô phỏng khỏi phiên thật; #48 mở «Tải thêm» ở sáu bảng. Chưa tính các lỗi AI đã đóng trước khi QC đo lại.
 - Jev đã bật cho kiểm bài đăng công khai và gắn cờ chèn lệnh khi chấm, trần 3.000 lượt/ngày. `CHAT_ROUTING` chưa bật. Bàn giao ghi 27 lượt đo từ máy chủ: trung vị 123 ms, lâu nhất 177 ms; chưa đo đủ 50 lượt và tải đồng thời.
-- Sprint 11.5: đặc tả đã vào `main` (#49), chủ dự án cho code 14/12. BA soát PR-00–15 tại `7973e9a8` ([plan mục 2](sprints/11.5/plan.md#2-soát-mã-trước-khi-code)); chưa nghiệm thu giao diện. Sprint 12: tài liệu đã vào `main` (#50), chưa được code.
+- Sprint 11.5: đặc tả đã vào `main` (#49), chủ dự án cho code 14/12. BA soát PR-00–15 tại `7973e9a8` ([plan mục 2](sprints/11.5/plan.md#2-soát-mã-trước-khi-code)); chưa nghiệm thu giao diện.
+- Sprint 12: dev đã bàn giao 0a để review/CI. **K5 đã chốt:** `main` tại #137 (`6e78e40d`) có migration cuối `00032_llm_provider_daily_call_limit.sql`. Dành `00033` cho **một migration duy nhất của cả Sprint 12**, viết ở đợt 1a. Phase PR lấy số chưa dùng trên `main` khi bắt đầu, không sớm hơn `00034`. Mốc này chỉ chốt số, không tạo hay áp migration.
 - Nợ còn mở: kiểm lại 66 câu dữ liệu cá nhân, D2a → 7b → L19 → A3 → L8, kèm L28. Có [AC L28](specs/FEAT-assignments/AC-L28.md) và [AC D2a/A3](specs/FEAT-private-chat-pii/AC-D2a-A3.md). QC giữ bộ kín 60 và 80 câu; lượt lõi 1 đạt 116/153 do agent chấm, chưa có người soát (#51). Chưa có sao lưu ngoài máy; máy chủ dự kiến hết hạn khoảng 12/01/2027.
 
 ## Phiên 25/11/2026
 - Đã làm: Gate P10 xong — sprint 11 merge `main` (PR #3–#6), `DEMO_SCRIPT` hai lượt trên demo, smoke hồi quy toàn bộ ca cũ sprint 1 → 11 (`docs/regression/`, nhánh `qc2/regression`). Chủ dự án lệnh 25/11 «xanh hết hôm nay»: trả nợ vai DB không superuser (00030), exam.tick (00031), LCP `/assignments/[id]` + `/practice/[id]`; compose chuyển đủ biến + tên image theo project; sửa lỗi mất lượt thử lại của máy chấm code; tách gói `grade` khỏi CI rest-2; 3 ca 10.6 G10-10/12/13 P bằng nhãn tạm QC; F1, F2, F14, F15 tick (nguồn Hôm nay mới P-11-122). Proposals sprint 11 tới P-11-124.
 - Nhãn người E1/E2/E3/E5 xong (giaovien, người gán nhãn do chủ dự án chỉ định; báo cáo trên nhánh sprint @52f4c617): E1 đồng ý 53/57 (κ 0,860), 4 bất đồng S6 → BA phán CHẶN, nhãn cuối 57/57; E2 soát 24/24 Đúng; E3 người–AI QWK / MAE / Pearson P1r1 0,529 / 1,196 / 0,825 (n 60), P2r1 0,656 / 0,688 / 0,852 (n 24); E5 duyệt 100 câu trên stack `ep-eval` (VPS): duyệt nguyên 30, sửa nhẹ 15, loại 55 → dùng được 45 %.
 - Đang dở: persona-eval hoãn (P-11-24); F18 thuộc phase PR. Stack `ep-eval` trên VPS giữ tới khi chốt đồ án (PM báo dừng).
-- Bước kế tiếp cụ thể: dựng lại demo từ `main` (seed trong ngày trình bày — `docs/DEVELOPMENT.md` §5.2), quyển đồ án đợt 2; rồi phase PR (migration từ `00033`; nợ ở mục Nợ).
+- Bước kế tiếp cụ thể: dựng lại demo từ `main` (seed trong ngày trình bày — `docs/DEVELOPMENT.md` §5.2), quyển đồ án đợt 2; rồi phase PR (số migration theo mốc K5 ngày 14/12 ở trên; nợ ở mục Nợ).
 
 ## Nợ (việc thấy cần nhưng ngoài phạm vi phase)
 - **Trước khi nối SMTP thật phải giới hạn miền email hoặc duyệt đăng ký** (13/12/2026): hiện người lạ không xác minh được email nên không gọi được AI; có thư thật là mở đường tạo nhiều tài khoản để vượt hạn mức theo người.
