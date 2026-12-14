@@ -1,5 +1,6 @@
 .form { display: grid; gap: var(--ep-space-4); max-width: 420px; justify-items: start; }
-.codeInput { width: 220px; letter-spacing: .12em; text-transform: uppercase; font-weight: 600; }
+.codeInput { width: 220px; letter-spacing: .12em; font-weight: 600; }
+.codeInput::placeholder { letter-spacing: normal; }
 .preview { display: grid; gap: var(--ep-space-3); justify-items: start; margin-top: var(--ep-space-6); max-width: 60ch; }
 .previewLine { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
 .note { margin: 0; font-size: var(--ep-text-meta); color: var(--ep-ink-3); max-width: 60ch; }

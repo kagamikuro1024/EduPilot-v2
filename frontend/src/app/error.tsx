@@ -1,42 +1,66 @@
 "use client";
 
-import { useEffect } from "react";
-import { resetDemo } from "@/shared/state/demo";
-import { Page, PageHeader } from "@/shared/ui";
+import { usePathname } from "next/navigation";
+import { startTransition, useEffect } from "react";
+import { Button, ButtonLink, Page, PageHeader, Toolbar } from "@/shared/ui";
 
-const HEAL_KEY = "ep_auto_heal";
+// React có thể gắn lại boundary khi reset thất bại; BFCache cũng giữ cùng lượt.
+let attempted: { pathname: string; key: string; owner: symbol } | undefined;
 
-// FR-X16 (00-AC13): route ném lỗi thì dừng ở màn tiếng Việt này; `Thử lại` dựng lại đúng route vừa lỗi.
-// Lỗi thường do dữ liệu giả lập trong localStorage hỏng: tự xoá khoá hỏng và chạy tiếp một lần (không lặp vô hạn);
-// nếu vẫn lỗi, màn này có `Đặt lại dữ liệu demo` để thoát mà không cần DevTools (00-1).
 export default function AppError({ reset }: { error: Error & { digest?: string }; reset: () => void }) {
+  const pathname = usePathname();
   useEffect(() => {
-    try {
-      const last = Number(sessionStorage.getItem(HEAL_KEY) ?? 0);
-      if (Date.now() - last < 10_000) return;
-      sessionStorage.setItem(HEAL_KEY, String(Date.now()));
-      resetDemo();
-      reset();
-    } catch {
-      /* không có sessionStorage: chỉ hiện màn lỗi */
-    }
-  }, [reset]);
+    let generation = 0;
+    const owner = Symbol();
+    let visit = attempted?.pathname === pathname ? attempted : undefined;
+    if (visit) visit.owner = owner;
+    const clear = () => {
+      if (visit?.owner !== owner) return;
+      try { sessionStorage.removeItem(visit.key); } catch { /* sessionStorage có thể bị chặn */ }
+    };
+    const heal = async () => {
+      if (visit) return;
+      const attempt = ++generation;
+      try {
+        const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(pathname));
+        if (attempt !== generation || location.pathname !== pathname) return;
+        const key = `ep:auto-heal:${Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("")}`;
+        const spent = sessionStorage.getItem(key) === "1";
+        if (!spent) sessionStorage.setItem(key, "1");
+        attempted = visit = { pathname, key, owner };
+        if (!spent) startTransition(reset);
+      } catch {
+        // Không ghi được dấu thì không tự thử, tránh lặp.
+      }
+    };
+    const onLeave = () => { generation++; clear(); };
+    const onReturn = (event: PageTransitionEvent) => { if (event.persisted) void heal(); };
+    window.addEventListener("pagehide", onLeave);
+    window.addEventListener("pageshow", onReturn);
+    void heal();
+    return () => {
+      generation++;
+      window.removeEventListener("pagehide", onLeave);
+      window.removeEventListener("pageshow", onReturn);
+      // React có thể gắn lại màn lỗi ngay khi thử lại thất bại.
+      queueMicrotask(() => {
+        if (visit?.owner !== owner ||
+          (location.pathname === pathname && document.querySelector("[data-ep-route-error]"))) return;
+        if (attempted === visit) attempted = undefined;
+        clear();
+      });
+    };
+  }, [pathname, reset]);
 
   return (
     <Page kind="read">
-      <PageHeader
-        title="Trang này gặp sự cố"
-        primary={{ label: "Thử lại", onClick: reset }}
-        secondary={[
-          {
-            label: "Đặt lại dữ liệu demo",
-            onClick: () => {
-              resetDemo();
-              reset();
-            } },
-          { label: "Về Hôm nay", href: "/" },
-        ]}
-      />
+      <PageHeader title="Trang này gặp sự cố" />
+      <div data-ep-route-error="">
+        <Toolbar>
+          <Button variant="primary" onClick={() => startTransition(reset)}>Thử lại</Button>
+          <ButtonLink href="/">Về Hôm nay</ButtonLink>
+        </Toolbar>
+      </div>
     </Page>
   );
 }

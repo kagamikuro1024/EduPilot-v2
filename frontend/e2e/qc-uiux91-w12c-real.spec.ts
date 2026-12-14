@@ -56,7 +56,7 @@ test("TC-UX01-4/11 tooltip thay câu mô tả: có chữ, ≤ 12 từ, aria-desc
   const s = await ctxS.newPage();
   await login(s, "sv.moi");
   await settle(s, "/join");
-  const ph = await s.locator("input").first().getAttribute("placeholder");
+  const ph = await s.locator("main input").first().getAttribute("placeholder");
   out.push(`#29 placeholder: ${ph}`);
   await ctxS.close();
   console.log("INFO " + out.join("\nINFO "));
@@ -65,7 +65,7 @@ test("TC-UX01-4/11 tooltip thay câu mô tả: có chữ, ≤ 12 từ, aria-desc
   expect.soft(words(txt(t3)), "#3 ≤ 12 từ").toBeLessThanOrEqual(12);
   expect.soft(txt(t4), "#4 tooltip gửi lời mời").toMatch(/72 giờ/);
   expect.soft(t34?.desc ?? "", "#34 aria-describedby trỏ tới chữ").toMatch(/chờ bạn duyệt/);
-  expect(ph, "#29 placeholder").toBe("AN7K2MQ");
+  expect(ph, "#29 placeholder C-1 (P-11-314)").toBe("Ví dụ: ABC2345");
 });
 
 test("TC-UX01-5 dòng «Giữ»: chữ dữ liệu vẫn hiện, bỏ mã lớp ở dòng phụ (#11, #47, #48)", async ({ browser }, info) => {

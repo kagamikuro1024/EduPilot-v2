@@ -103,7 +103,7 @@ const ADMIN: NavGroup[] = [
     label: "Vận hành",
     items: [
       { href: "/", label: "Hôm nay", icon: House },
-      { href: "/observability", label: "Quan sát AI", icon: Activity },
+      { href: "/observability", label: "Quan sát AI", short: "Quan sát", icon: Activity },
     ],
   },
   {
@@ -117,7 +117,7 @@ const ADMIN: NavGroup[] = [
   {
     label: "Cấu hình",
     items: [
-      { href: "/settings/llm", label: "Cấu hình LLM", icon: SlidersHorizontal },
+      { href: "/settings/llm", label: "Cấu hình LLM", short: "Cấu hình", icon: SlidersHorizontal },
       { href: "/settings/integrations", label: "Tích hợp", icon: Plug },
     ],
   },

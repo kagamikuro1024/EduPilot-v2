@@ -1,8 +1,8 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { cleanCode } from "@/features/join/JoinScreen";
+import { useId, useState } from "react";
+import { cleanCode, JOIN_CODE_EXAMPLE, JOIN_CODE_HINT } from "@/features/join/JoinScreen";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { useSession } from "@/shared/session/session";
 import { withCourse } from "@/shared/lib/courseHref";
@@ -12,7 +12,7 @@ import { formatTime, formatWhen } from "@/shared/lib/datetime";
 import { longDate } from "./format";
 import { useToday, type StudentToday as Data, type TodayItem, type TodaySession } from "./todayApi";
 
-const CTA: Record<string, string> = { VERIFY_EMAIL: "Xác minh email", ASSIGNMENT_GRADED: "Xem điểm", ASSIGNMENT_DUE: "Mở bài tập", ASSIGNMENT_APPEAL_REPLY: "Xem phản hồi", NEW_DOCUMENT: "Mở thư viện", EXAM_RESULT: "Xem kết quả", EXAM_APPEAL_REPLY: "Xem phản hồi", EXAM_IN_PROGRESS: "Làm tiếp", EXAM_OPEN: "Vào làm bài", EXAM_UPCOMING: "Xem bài thi", PRACTICE_WEAK_TOPIC: "Luyện tập" };
+const CTA: Record<string, string> = { VERIFY_EMAIL: "Xác minh email", ASSIGNMENT_GRADED: "Xem điểm", ASSIGNMENT_DUE: "Mở bài tập", ASSIGNMENT_APPEAL_REPLY: "Xem phản hồi", NEW_DOCUMENT: "Mở thư viện", EXAM_RESULT: "Xem kết quả", EXAM_APPEAL_REPLY: "Xem phản hồi", EXAM_IN_PROGRESS: "Làm tiếp", EXAM_OPEN: "Vào làm bài", EXAM_UPCOMING: "Xem bài thi", PRACTICE_WEAK_TOPIC: "Luyện tập", STAFF_ANSWER_UNREAD: "Xem trả lời" };
 const STATE: Record<TodaySession["state"], { label: string; tone: "green" | "amber" | "neutral" }> = {
   NOW: { label: "Đang diễn ra", tone: "green" },
   NEXT: { label: "Sắp tới", tone: "amber" },
@@ -111,7 +111,7 @@ function Recommended({ item, courseId }: { item: TodayItem; courseId: string | n
   const href = item.href ? withCourse(item.href, courseId) : undefined;
   return (
     <ActionRow
-      tone="red"
+      tone={item.urgency === "overdue" ? "red" : item.urgency === "high" ? "amber" : "neutral"}
       href={href}
       redThread={Boolean(href)}
       title={item.title}
@@ -131,8 +131,8 @@ function Recommended({ item, courseId }: { item: TodayItem; courseId: string | n
 /** Ô nhập mã ngay trên trang: 7 ký tự, nhập xong chuyển `/join/<mã>` (xem trước rồi vào lớp). */
 function JoinCodeBox({ primary }: { primary: boolean }) {
   const router = useRouter();
-  const [raw, setRaw] = useState("");
-  const code = cleanCode(raw);
+  const [code, setCode] = useState("");
+  const hint = useId();
   return (
     <form
       className={s.codeBox}
@@ -143,11 +143,11 @@ function JoinCodeBox({ primary }: { primary: boolean }) {
     >
       <div className={s.codeRow}>
         <Field label="Mã tham gia lớp">
-          {(id) => <Input id={id} className={s.codeInput} value={raw} onChange={(e) => setRaw(e.target.value)} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder="AN7K2MQ" />}
+          {(id) => <Input id={id} aria-describedby={hint} className={s.codeInput} value={code} onChange={(e) => setCode(cleanCode(e.target.value))} autoComplete="off" autoCapitalize="characters" spellCheck={false} placeholder={JOIN_CODE_EXAMPLE} />}
         </Field>
         <Button type="submit" variant={primary ? "primary" : "secondary"} data-part={primary ? "primary-action" : undefined} disabled={code.length !== 7}>Tiếp tục</Button>
       </div>
-      <p className={s.hint}>Mã gồm 7 chữ và số.</p>
+      <p id={hint} className={s.note}>{JOIN_CODE_HINT}</p>
     </form>
   );
 }

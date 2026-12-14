@@ -464,7 +464,8 @@ async function staffToday(page: Page) {
       { id: "a1", kind: "COURSE_SETUP", title: "Thiết lập lớp mới · 761987", reason: "Xong 1/4 bước.", urgency: "high", href: "/class/settings", course, steps: [] },
       { id: "a2", kind: "JOIN_REQUESTS", title: "3 yêu cầu vào lớp", reason: "Sinh viên chờ duyệt.", urgency: "normal", href: "/class/members", course },
     ],
-    attention: [],
+    attention: [{ student: { id: "00000000-0000-7000-8000-00000000b001", full_name: "Sinh viên cần chú ý" }, course, reason: "Vắng 3 buổi" }],
+    attention_total: 1,
     upcoming: [{ at: "2026-10-15T02:00:00Z", title: "Buổi 10 · An ninh mạng", place: "P.302", course }],
   };
   for (const url of ["**/api/v1/me/today**", "**/api/v1/courses/*/today**"]) await page.route(url, (r) => r.fulfill({ status: 200, contentType: "application/json", headers: okCors, body: JSON.stringify(body) }));
@@ -473,7 +474,7 @@ async function staffToday(page: Page) {
 test.describe("staff home", () => {
   for (const role of STAFF_ROLES) {
     for (const w of [1440, 1024]) {
-      test(`/ ${role} @${w}: nhóm việc (h3) | panel phụ «Sắp tới», NEST/TITLE/WALL = 0, STRONG ≤ 1, không ô số liệu`, async ({ page, context }, info) => {
+      test(`/ ${role} @${w}: nhóm việc (h3) | hai phần ở cột phụ, NEST/TITLE/WALL = 0, STRONG ≤ 1, không ô số liệu`, async ({ page, context }, info) => {
         test.skip(info.project.name !== "desktop", "đo cả hai bề rộng trong một ca");
         await asDemo(context, role);
         await staffToday(page);
@@ -481,7 +482,18 @@ test.describe("staff home", () => {
         await page.goto("/");
         await page.getByRole("heading", { name: "Sắp tới", level: 3 }).waitFor();
         const v = await violations(page);
-        expect(v).toMatchObject({ nest: 0, title: 0, wall: 0, strongNested: 0, panels: 2 }); // P-107-6 (a): danh sách việc | một panel phụ gộp «Lớp cần chú ý» + «Sắp tới»
+        expect(v).toMatchObject({ nest: 0, title: 0, wall: 0, strongNested: 0, panels: 1 }); // S09-10, P-11-314
+        const side = page.locator("main [data-part=today-aside]");
+        await expect(side.getByRole("heading", { level: 3 })).toHaveText(["Lớp cần chú ý", "Sắp tới"]);
+        const aside = (await side.boundingBox())!;
+        const panel = (await page.locator("main [data-ep-panel]").boundingBox())!;
+        if (w >= 1100) {
+          expect(aside.x).toBeGreaterThanOrEqual(panel.x + panel.width);
+          expect(Math.abs(aside.y - panel.y)).toBeLessThanOrEqual(1);
+        } else {
+          expect(aside.y).toBeGreaterThanOrEqual(panel.y + panel.height);
+          expect(Math.abs(aside.x - panel.x)).toBeLessThanOrEqual(1);
+        }
         expect(v.strongMax).toBeLessThanOrEqual(1);
         expect(v.h2).toEqual([]); // US-UX91-10 AC3: khối "Việc cần xử lý" trùng tiêu đề trang đã bỏ; mục phụ là PanelSection (h3)
         expect(await page.locator("main [data-part=kpi]").count()).toBe(0);
@@ -749,19 +761,59 @@ test.describe("settings llm", () => {
 });
 
 test.describe("admin routes", () => {
-  test("bảng 7.2 × vai admin: main ≥ 1 Panel, TITLE / NEST / WALL = 0, STRONG ≤ 3, không tràn ngang ở 1440 và 1024", async ({ page, context }, info) => {
+  test("bảng 7.2 × vai admin: Panel trừ Hôm nay rỗng, TITLE / NEST / WALL = 0, STRONG ≤ 3, không tràn ngang ở 1440 và 1024", async ({ page, context }, info) => {
     test.skip(info.project.name !== "desktop", "đo một lần");
     test.setTimeout(180_000);
     await adminSetup(page, context);
+    // P-11-335: không dùng trạng thái lỗi/loading làm dữ liệu của trang Quan sát AI.
+    for (const [endpoint, body] of Object.entries({
+      summary: {
+        window: "24h",
+        totals: { requests: 481, p50_ms: 200, p95_ms: 800, errors: 0, error_rate: 0, fallbacks: 0, fallback_rate: 0, cost: "200", pii_masked: 0, window_seconds: 86400 },
+        grading: { jobs_total: { QUEUED: 0, RUNNING: 0, DONE: 0, FAILED: 0 }, queue_depth: 0, dead_total: 0, duration_p50_s: 0, duration_p95_s: 0 },
+        days: [], tasks: [],
+      },
+      decision: { gates: [{
+        gate: "CHAT_ROUTING", state: "on", courses_enabled: 1, courses_total: 2,
+        calls: 17, fast_pct: 100, fallback_pct: 0, fail_closed_pct: 0, p50_ms: 150, p95_ms: 240, error_pct: 0, cost_vnd: "200",
+      }] },
+      requests: { items: [{
+        id: "00000000-0000-7000-8000-0000000b0001", at: "2026-10-29T02:10:00Z", task: "CHAT", lane: "INTERACTIVE",
+        provider: "fixture-provider", model: "fixture-model", latency_ms: 200, status: "ok", error_kind: null,
+        degraded: false, fallback_index: 0, pii_masked_count: 0, course_id: null, course_code: null,
+      }], next_cursor: null },
+    })) {
+      await page.route(`**/api/v1/admin/observability/${endpoint}**`, (r) => r.fulfill(json(body)));
+    }
     const bad: string[] = [];
     for (const w of [1440, 1024]) {
       await page.setViewportSize({ width: w, height: 900 });
       for (const route of routesFor("admin")) {
+        const today = route === "/" ? page.waitForResponse((r) => new URL(r.url()).pathname === "/api/v1/me/today" && r.request().method() === "GET") : null;
         await page.goto(route);
         await page.locator("main").first().waitFor();
+        if (route === "/observability") {
+          const main = page.getByRole("main");
+          await expect(main.locator("[data-part=obs-today]").getByText("481", { exact: true })).toBeVisible();
+          await expect(main.getByRole("table", { name: "Quyết định nhanh theo cổng" }).getByRole("row").filter({ hasText: "Bật ở 1/2 lớp" })).toContainText("17");
+          await expect(main.getByRole("table", { name: "Yêu cầu gửi tới model, mới nhất trước" })).toContainText("fixture-model");
+        }
+        let emptyToday = false;
+        if (today) {
+          const response = await today;
+          if (response.status() === 200) {
+            const body = await response.json();
+            if (body.count === 0 && Array.isArray(body.actions) && body.actions.length === 0) {
+              const heading = page.getByRole("main").getByRole("heading", { level: 1 });
+              await expect(heading).toHaveText("Không có việc cần xử lý hôm nay");
+              emptyToday = true;
+            }
+          }
+        }
         await page.waitForTimeout(250);
         const v = await violations(page);
-        if ((v.panels < 1 && !(await regionFault(page))) || v.nest || v.title || v.wall || v.strongOver || v.sw > v.vw) bad.push(`admin ${route}@${w}: ${JSON.stringify({ ...v, left: undefined, right: undefined })}`);
+        const wrongPanels = emptyToday ? v.panels !== 0 : v.panels < 1 && !(await regionFault(page));
+        if (wrongPanels || v.nest || v.title || v.wall || v.strongOver || v.sw > v.vw) bad.push(`admin ${route}@${w}: ${JSON.stringify({ ...v, left: undefined, right: undefined })}`);
       }
     }
     expect(bad).toEqual([]);

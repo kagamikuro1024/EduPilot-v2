@@ -180,6 +180,48 @@ test("nav per role: nhãn + href + thứ tự khớp SRS 7.5", async ({ page, co
   expect(navFor("teacher").flatMap((g) => g.items)).toHaveLength(16);
 });
 
+test("S09-2: sidebar GV hiện đủ 16 mục ở 1440 × 900 không cuộn", async ({ page, context }) => {
+  mockOnly();
+  await asDemo(context, "teacher");
+  await size(page, 1440);
+  await page.goto("/");
+  const nav = page.locator("#sidebar-nav");
+  await expect(nav.getByRole("link")).toHaveCount(16);
+  await expect(nav.getByRole("link", { name: "Hôm nay" })).toHaveAttribute("aria-current", "page");
+  expect(await nav.evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0);
+  await expect(nav.getByText("Hệ thống")).toHaveCSS("font-size", "13px");
+  await expect(nav.getByText("Hệ thống")).toHaveCSS("font-weight", "500");
+});
+
+test("S09-3/4: ADMIN 360/390 một dòng, cỡ chữ 200% không cắt nhãn", async ({ page, context }) => {
+  mockOnly();
+  await asDemo(context, "admin");
+  for (const width of [360, 390]) {
+    await size(page, width, 844);
+    await page.goto("/");
+    const top = page.locator("[data-part=topbar]");
+    const bottom = page.locator("[data-part=bottom-nav]");
+    const navLabels = bottom.locator("a > span:last-child, button > span:last-child");
+    await expect(top.getByText("Toàn hệ thống", { exact: true })).toBeVisible();
+    const settings = bottom.getByRole("link", { name: "Cấu hình LLM", exact: true });
+    await expect(settings).toHaveAttribute("href", "/settings/llm");
+    await expect(settings).toHaveText("Cấu hình");
+    const observe = bottom.getByRole("link", { name: "Quan sát AI", exact: true });
+    await expect(observe).toHaveAttribute("href", "/observability");
+    await expect(observe).toHaveText("Quan sát");
+    await expect(bottom.getByRole("link", { name: "Hôm nay" })).toHaveAttribute("aria-current", "page");
+    expect((await top.boundingBox())!.height).toBe(56);
+    expect(await navLabels.evaluateAll((labels) => labels.map((el) => {
+      const r = document.createRange();
+      r.selectNodeContents(el);
+      return r.getClientRects().length;
+    }))).toEqual([1, 1, 1, 1, 1]);
+    await page.evaluate(() => { document.documentElement.style.fontSize = "200%"; });
+    expect(await bottom.evaluate((nav) => [...nav.children].every((item) => item.scrollWidth <= item.clientWidth && item.scrollHeight <= item.clientHeight))).toBe(true);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(width);
+  }
+});
+
 // M21 (US-PU-04 AC1, techlead-ui f6a5b0c6): 720–1099 px thanh bên thu gọn — rê chuột / Tab vào mục thì nhãn HIỆN thành chip bên phải thanh.
 test("1024: thanh bên thu gọn — hover và Tab hiện nhãn mục (chip), không tràn ngang", async ({ page, context }, info) => {
   test.skip(info.project.name !== "desktop", "1024 là ca desktop");

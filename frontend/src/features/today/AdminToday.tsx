@@ -2,7 +2,7 @@
 
 import { longDate } from "./format";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
-import { ActionList, Button, EmptyState, InlineNotice, Page, PageHeader, Panel } from "@/shared/ui";
+import { ActionList, Button, InlineNotice, Page, PageHeader, Panel } from "@/shared/ui";
 import { TodayActions } from "./TodayActions";
 import { useToday, type AdminToday as Data } from "./todayApi";
 
@@ -12,7 +12,10 @@ export function AdminToday() {
   const d = q.data;
   return (
     <Page kind="read">
-      <PageHeader title={d ? (d.count > 0 ? `${d.count} việc cần xử lý hôm nay` : "Không có việc cần xử lý hôm nay.") : "Hôm nay"} meta={[longDate(new Date()), "việc của hệ thống"]} />
+      <PageHeader
+        title={d ? (d.count > 0 ? `${d.count} việc cần xử lý hôm nay` : "Không có việc cần xử lý hôm nay") : "Hôm nay"}
+        meta={d?.count === 0 ? undefined : [longDate(new Date())]}
+      />
       {!d ? (
         q.isError ? (
           <ApiErrorNotice error={q.error} showTechnical onRetry={() => void q.refetch()} title="Chưa tải được việc hôm nay. Dữ liệu của bạn không bị ảnh hưởng." />
@@ -26,11 +29,7 @@ export function AdminToday() {
               Chưa làm mới được. Đang hiện dữ liệu lần trước.
             </InlineNotice>
           )}
-          {d.actions.length > 0 ? (
-            <TodayActions actions={d.actions} showClass={false} canDismiss={false} />
-          ) : (
-            <Panel><EmptyState title="Hệ thống đang vận hành bình thường" /></Panel>
-          )}
+          {d.actions.length > 0 && <Panel><TodayActions actions={d.actions} showClass={false} canDismiss={false} /></Panel>}
         </>
       )}
     </Page>
