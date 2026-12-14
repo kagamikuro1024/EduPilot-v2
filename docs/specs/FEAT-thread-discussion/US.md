@@ -54,7 +54,7 @@ Bảng này do **US-TH-08** (đợt 0) làm; bản đủ bảy tình huống ở
 
 US-TH-01 chia hai phần, 02 nâng lên M (TLR-27). Cỡ là ước lượng, dev chưa xác nhận.
 
-Thiếu thời gian thì cắt từ dưới lên: 05 cùng 06, rồi 04. Hết đợt 2 mà 05, 06 chưa đủ điều kiện thì chuyển sang sprint sau. US-TH-07 luôn làm, theo phần còn lại. US-TH-08, 09 làm đầu tiên và không cắt.
+Giữ đủ các story trong Sprint 12. Làm US-TH-08 và US-TH-09 trước; US-TH-07 theo từng đợt. US-TH-05 và US-TH-06 giữ chung trong đợt 3. Hoàn tất K8 theo [kế hoạch sprint](../../sprints/12/plan.md#1-điều-kiện-bắt-đầu) trước khi bắt đầu đợt 3.
 
 ---
 

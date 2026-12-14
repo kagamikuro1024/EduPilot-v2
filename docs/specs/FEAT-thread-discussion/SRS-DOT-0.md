@@ -18,7 +18,7 @@ Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2
 | Hạn mức người | 30 câu chat, 5 lượt AI Threads mỗi ngày (PR #34) | – |
 | Trần hệ thống | chưa có. Nhánh `feat/llm-guardrail` (`8d0d36e5`) có bản dở **chưa biên dịch**, dùng tham khảo được | toàn bộ |
 
-**K9 đã đạt:** D2a vào `main` ở `378ea6df`. #47 đã có từ `ffd2b16b`; #43 và migration 00032 đã có. K1 vẫn chờ chủ dự án. Không bật trần trước khi cả gateway và worker có 0c.
+**K9 đã đạt:** D2a (#70, `378ea6df`), #47 (`ffd2b16b`) và Jev (#43, `4ea50e8a`, migration `00032`) đã vào `main`. **K1 đã xong** lúc 20:14 ngày 14/12/2026 (UTC+7). Không bật trần trước khi cả gateway và worker có 0c.
 **Không migration, không thư viện mới** ở cả đợt 0.
 
 ## 2. D2b
