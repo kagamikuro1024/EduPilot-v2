@@ -1,5 +1,5 @@
 # SRS đợt 0: cổng phạm vi cho Threads, luật hết lượt, trần toàn hệ thống
-Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Chưa code, chờ chủ dự án.** Bản 1.2 bổ sung S06 theo D2a đã merge; xem [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
+Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Được bắt đầu code từ 20:14 ngày 14/12/2026 (UTC+7).** Bản 1.2 bổ sung S06 theo D2a đã merge; xem [sổ quyết định Sprint 12](../../sprints/12/proposals.md).
 
 Chủ dự án dời hai việc vào Sprint 12 ngày 14/12: **D2b** và **C**. Làm trước mọi đợt khác vì `@AI` phụ thuộc.
 Yêu cầu: US-TH-08 (D2b), US-TH-09 (C) trong `US.md`. Nguồn: thiết kế D2 của dev (PM duyệt 14/12), kế hoạch hạn mức (b), SRS 3.2.
