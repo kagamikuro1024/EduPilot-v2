@@ -2,7 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useRef, useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
 import { ApiError, ApiErrorNotice, useCursorList, useIdempotentMutation } from "@/shared/data";
 import { formatFull, formatWhen } from "@/shared/lib/datetime";
 import { ActionList, ActionRow, Button, ButtonLink, DataTable, EmptyState, Field, Input, Page, PageHeader, PageState, Panel, Section, Skeleton, Tabs, type Column } from "@/shared/ui";
@@ -23,7 +23,7 @@ export function PracticeHome() {
   const c = useStudentCourse();
   if (c.state === "loading") return <HomeShell />;
   if (c.state === "none") return <Page kind="read"><PageHeader title="Luyện đề" /><Panel><EmptyState title="Chưa có lớp" /></Panel></Page>;
-  return <Home courseId={c.id} />;
+  return <Home key={c.id} courseId={c.id} />;
 }
 
 function Home({ courseId }: { courseId: string }) {
@@ -37,19 +37,25 @@ function Home({ courseId }: { courseId: string }) {
   const recent = useCursorList<PHistoryRow>(pKey(courseId, "history", "recent"), `${pPath(courseId)}/history`, { limit: 3 });
   const start = useIdempotentMutation<StartBody, PAttempt>((body, key) => startPractice(courseId, body, tab, key));
   const [active, setActive] = useState<string | null>(null);
-  const intention = useRef<{ key: string; payload: string } | null>(null);
+  const lastPayload = useRef<string | null>(null);
   const pending = useRef(false);
+  const mounted = useRef(false);
+  useLayoutEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const busy = start.pending || start.result !== undefined;
-  const go = (key: string, body: StartBody) => {
+  const go = (row: string, body: StartBody) => {
     if (pending.current) return;
     pending.current = true;
     const payload = JSON.stringify(body);
-    const retry = start.error && intention.current?.key === key && intention.current.payload === payload;
-    intention.current = { key, payload };
-    setActive(key);
+    // Home đã tách theo lớp. Hai nút gửi cùng payload là cùng ý định.
+    const retry = start.error && lastPayload.current === payload;
+    lastPayload.current = payload;
+    setActive(row);
     const run = retry ? start.retry() : start.mutate(body);
     void run.then((result) => {
-      if (result) router.push(href(result.data.id, courseId));
+      if (result && mounted.current) router.push(href(result.data.id, courseId));
     }, () => { pending.current = false; });
   };
   const topics = ov.data?.topics ?? [];
@@ -102,7 +108,7 @@ function Home({ courseId }: { courseId: string }) {
         {rec && (
           <Section title="Nên luyện ngay">
             <ActionList label="Khuyến nghị luyện tập">
-              <TopicAction {...rec} recommended primary={open.length === 0 && mode === "topic"} busy={busy} active={active === "recommended"} error={start.error} onStart={go} />
+              <TopicAction {...rec} recommended primary={open.length === 0 && mode === "topic"} busy={busy} active={active === `recommended:${rec.topic}`} error={start.error} onStart={go} />
             </ActionList>
           </Section>
         )}
@@ -152,7 +158,7 @@ function TopicAction({ topic, available, recommended, primary, busy, active, err
   const title = recommended ? `Luyện ${topic}` : topic;
   if (available < MIN_COUNT) return <ActionRow title={title} meta="Chưa đủ câu" />;
   const count = Math.min(10, available);
-  const activate = () => onStart(recommended ? "recommended" : `topic:${topic}`, { mode: "TOPIC", topic, count });
+  const activate = () => onStart(`${recommended ? "recommended" : "topic"}:${topic}`, { mode: "TOPIC", topic, count });
   const opening = busy && active;
   const label = opening ? "Đang mở…" : `Luyện ${count} câu`;
   const buttonProps = { disabled: busy, "aria-label": `Luyện ${topic}, ${count} câu`, "aria-busy": opening || undefined };

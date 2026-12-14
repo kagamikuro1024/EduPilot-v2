@@ -119,6 +119,111 @@ test("S06-5: giữ POST, khóa cả chuột lẫn phím kể cả Thi thử, th�
   expect(posts[1].body).toBe(posts[0].body);
 });
 
+test("S06-5: cùng chủ đề và số câu từ khuyến nghị hoặc danh sách dùng lại khóa; chủ đề khác dùng khóa mới", async ({ page }) => {
+  let fail = true;
+  const api = await practiceApi(page, { "POST start": (r, next) => fail ? r.abort("failed") : next() });
+  const posts = () => api.calls.filter((call) => call.path === "/start");
+  await page.goto("/practice?topic=Hàm+băm");
+  const rec = page.getByRole("list", { name: "Khuyến nghị luyện tập" });
+  const same = "Luyện Hàm băm, 6 câu";
+  await rec.getByRole("button", { name: same, exact: true }).click();
+  await expect(rec.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
+  const firstRun = posts().length;
+  await page.evaluate(() => window.history.replaceState(null, "", "/practice?topic=Mật+mã+khối"));
+  await expect(rec.getByRole("button", { name: "Luyện Mật mã khối, 8 câu", exact: true })).toBeVisible();
+  await expect(rec.getByRole("button", { name: "Thử lại", exact: true })).toHaveCount(0);
+  await topics(page).getByRole("button", { name: same, exact: true }).click();
+  await expect(topics(page).getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
+  await expect(rec.getByRole("button", { name: "Thử lại", exact: true })).toHaveCount(0);
+  const sameTopic = posts();
+  expect(sameTopic.length).toBeGreaterThan(firstRun);
+  const firstKey = sameTopic[0].headers["idempotency-key"];
+  expect(firstKey).toBeTruthy();
+  for (const post of sameTopic) {
+    expect(JSON.parse(post.body)).toEqual({ mode: "TOPIC", topic: "Hàm băm", count: 6 });
+    expect(post.headers["idempotency-key"]).toBe(firstKey);
+  }
+  fail = false;
+  await topics(page).getByRole("button", { name: "Luyện Mật mã khối, 8 câu", exact: true }).click();
+  await expect(page).toHaveURL(/\/practice\/att-1\?course=/);
+  const other = posts().slice(sameTopic.length);
+  expect(other).toHaveLength(1);
+  expect(JSON.parse(other[0].body)).toEqual({ mode: "TOPIC", topic: "Mật mã khối", count: 8 });
+  expect(other[0].headers["idempotency-key"]).toBeTruthy();
+  expect(other[0].headers["idempotency-key"]).not.toBe(firstKey);
+});
+
+const COURSE_A = "00000000-0000-7000-8000-00000000c001";
+const COURSE_B = "00000000-0000-7000-8000-00000000c002";
+const startURL = (course: string) => `/courses/${course}/practice/start`;
+async function switchToB(page: Page) {
+  await page.getByRole("button", { name: /^Chọn lớp, đang xem 761987/ }).click();
+  await page.getByRole("dialog", { name: "Chọn lớp" }).getByRole("menuitem", { name: /^761988/ }).click();
+  await expect(page.getByRole("button", { name: /^Chọn lớp, đang xem 761988/ })).toBeVisible();
+}
+async function startMock(page: Page) {
+  const tab = page.getByRole("tab", { name: "Thi thử", exact: true });
+  await tab.click();
+  await expect(page.getByLabel("Số câu")).toHaveValue("20");
+  await expect(page.getByLabel("Số phút")).toHaveValue("30");
+  await page.getByRole("button", { name: "Bắt đầu", exact: true }).click();
+}
+
+test("S06-5: mất phản hồi ở lớp A, lớp B không mang lỗi hay khóa của A dù cùng cấu hình thi thử", async ({ page, context }) => {
+  await asDemo(context, "student", { person: "sv-1" });
+  const paths: string[] = [];
+  const api = await practiceApi(page, { "POST start": (r, next) => {
+    const path = new URL(r.request().url()).pathname;
+    paths.push(path);
+    return path.endsWith(startURL(COURSE_A)) ? r.abort("failed") : next();
+  } });
+  await page.goto("/practice");
+  await startMock(page);
+  await expect(page.getByRole("button", { name: "Thử lại", exact: true })).toBeVisible();
+  const aTries = paths.length;
+  await switchToB(page);
+  await page.getByRole("tab", { name: "Thi thử", exact: true }).click();
+  const carriedError = await page.getByRole("button", { name: "Thử lại", exact: true }).count();
+  await startMock(page);
+  await expect(page).toHaveURL(new RegExp(`/practice/att-1\\?course=${COURSE_B}$`));
+  const posts = api.calls.filter((call) => call.path === "/start");
+  expect(aTries).toBeGreaterThan(0);
+  expect(paths.slice(0, aTries)).toEqual(Array(aTries).fill(`/api/v1${startURL(COURSE_A)}`));
+  expect(paths.slice(aTries)).toEqual([`/api/v1${startURL(COURSE_B)}`]);
+  expect(posts.map((p) => JSON.parse(p.body))).toEqual(Array(paths.length).fill({ mode: "MOCK", count: 20, duration_minutes: 30 }));
+  expect(posts[0].headers["idempotency-key"]).toBeTruthy();
+  expect(posts[aTries].headers["idempotency-key"]).toBeTruthy();
+  expect(posts[aTries].headers["idempotency-key"]).not.toBe(posts[0].headers["idempotency-key"]);
+  expect(carriedError).toBe(0);
+});
+
+test("S06-5: POST của lớp A thành công muộn không mở lượt A sau khi đã chuyển sang B", async ({ page, context }) => {
+  await asDemo(context, "student", { person: "sv-1" });
+  const release = Promise.withResolvers<void>();
+  await practiceApi(page, { "POST start": async (r, next) => {
+    if (new URL(r.request().url()).pathname.endsWith(startURL(COURSE_A))) await release.promise;
+    return next();
+  } });
+  try {
+    await page.goto("/practice");
+    const sent = page.waitForRequest((r) => r.method() === "POST" && r.url().endsWith(startURL(COURSE_A)));
+    await startMock(page);
+    await sent;
+    await switchToB(page);
+    const arrived = page.waitForResponse((r) => r.request().method() === "POST" && r.url().endsWith(startURL(COURSE_A)));
+    release.resolve();
+    const response = await arrived;
+    expect(response.status()).toBe(201);
+    await response.finished();
+    await expect(page.waitForURL(/\/practice\/att-1\?course=/, { timeout: 1_000 })).rejects.toThrow(/Timeout/);
+    await expect(page).toHaveURL(/\/practice$/);
+    await startMock(page);
+    await expect(page).toHaveURL(new RegExp(`/practice/att-2\\?course=${COURSE_B}$`));
+  } finally {
+    release.resolve();
+  }
+});
+
 test("S06-6: lượt gần đây hiển thị kết quả theo ba cột và cả hàng mở lượt", async ({ page }, info) => {
   const entry = { mode: "TOPIC", started_at: "2026-10-07T02:30:00Z", submitted_at: null, item_count: 10 };
   await practiceApi(page, { "GET history": (r) => r.fulfill(json({ next_cursor: null, items: [
