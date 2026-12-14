@@ -202,6 +202,53 @@ test("P-11-345: đăng xuất ở tab chỉ xem hỏi một lần cho nháp cùn
   expect(api.puts().every((p) => p.path.includes(sessionRow(2).id))).toBe(true);
 });
 
+for (const readerPath of ["/attendance", "/"] as const) {
+  test(`P-11-345: đăng xuất từ ${readerPath} giữ ứng viên legacy dù kho nguồn đã mất`, async ({ page, context }, info) => {
+    test.skip(info.project.name !== "desktop", "chạy một lần theo engine");
+    await asDemo(context, "teacher");
+    const reader = await context.newPage();
+    await Promise.all([page.clock.setFixedTime(NOW), reader.clock.setFixedTime(NOW)]);
+    const api = await attApi(page);
+    const readApi = await attApi(reader);
+    const original = legacyKey(2);
+    const expired = `ep:draft:${uid}:attendance:v2:${COURSE}:${sessionRow(3).id}`;
+    await reader.goto(readerPath);
+    await reader.evaluate(({ original, expired, id }) => {
+      const savedAt = Date.now();
+      const item = { kind: "mark", status: "LATE" };
+      localStorage.setItem(original, JSON.stringify({ savedAt, dirty: { [id]: item } }));
+      localStorage.setItem(expired, JSON.stringify({
+        savedAt, dirty: {}, legacy: [{ id, item, savedAt: savedAt - 31 * 86400_000 }],
+      }));
+    }, { original, expired, id: sid(1) });
+    await page.goto("/attendance");
+    const legacy = page.getByText("Nháp cũ cần đối soát", { exact: true });
+    await expect(legacy).toBeVisible();
+    const dirty = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "{}").dirty, v2);
+    expect(dirty).toEqual({});
+    await reader.evaluate((key) => localStorage.removeItem(key), original);
+    const signOut = async () => {
+      await reader.getByRole("button", { name: /Tài khoản|teacher|Người Thử/i }).first().click();
+      await reader.getByRole("menuitem", { name: "Đăng xuất" }).click();
+    };
+    await signOut();
+    const warning = reader.getByRole("dialog");
+    await expect(warning.getByText(/^1 thay đổi chưa lên máy chủ/)).toBeVisible();
+    await warning.getByRole("button", { name: "Ở lại" }).click();
+    await legacy.click();
+    await expect(page.getByText("Sinh Viên 01 · Muộn", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Đã đối soát", exact: true }).click();
+    await expect(legacy).toHaveCount(0);
+
+    await signOut();
+    await expect(reader).toHaveURL(/\/login/);
+    await expect(warning).toHaveCount(0);
+    expect(await reader.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), [v2, original, expired])).toEqual([null, null, null]);
+    expect(api.puts()).toHaveLength(0);
+    expect(readApi.puts()).toHaveLength(0);
+  });
+}
+
 test("P-11-345: 409 đã nhận giữ chặn sau reload dù GET v3 trùng lựa chọn", async ({ page, context }, info) => {
   test.skip(info.project.name !== "desktop", "chạy một lần theo engine");
   await asDemo(context, "teacher");
