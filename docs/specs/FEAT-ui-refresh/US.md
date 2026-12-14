@@ -210,7 +210,7 @@ Cỡ M · PR-15 · sau PR-13 · merge khi PM đã duyệt ảnh trước/sau the
 - AC1. S15-1…S15-9 đạt: đúng chữ chốt, khối thử tải có ba số, giữ nguyên video, nút mở và lời thay; thông báo sau yêu cầu gửi thư không phân biệt email có hay không có tài khoản (P-11-210).
 - AC2 (trình duyệt lưu mật khẩu). Given biểu mẫu mới When đăng nhập trên Chrome và Safari Then vẫn hỏi lưu mật khẩu như sau #31.
 - AC3 (tốc độ). LCP, JS, CLS trong hạn mức DESIGN §11.1.
-- AC4 (ảnh đúng bản). Ảnh chat chụp sau PR-13 lên web. Mọi cỡ có trong `src`/`srcset`, gồm 800 px và ảnh điện thoại 360 px, dùng ảnh mới; kiểm `currentSrc` ở các bề rộng và DPR.
+- AC4 (ảnh đúng bản). Ảnh Chat chụp sau PR-13 lên web. Nếu sau áp và hậu kiểm còn cảnh thiếu dữ liệu mô phỏng, chỉ dùng nguồn riêng cho cảnh đó khi PO cấp lượt theo S15-7/P-11-350. Mọi cỡ có trong `src`/`srcset`, gồm 800 px và ảnh điện thoại 360 px, dùng ảnh mới; kiểm `currentSrc` ở các bề rộng và DPR.
 
 ### US-UIR-16: Không còn màn nào chưa ai nhìn
 Cỡ M, rải trong các PR
