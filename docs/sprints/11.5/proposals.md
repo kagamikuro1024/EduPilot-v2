@@ -466,6 +466,12 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 | --- | --- | --- | --- | --- |
 | P-11-340 | `assignment-lifecycle.spec.ts:276–277` bắt `dt`/`dd` đầu toàn `main`; S11-3 đặt danh sách thông tin trước Tiêu chí chấm. | Chỉ khoanh `dt`/`dd` đầu trong «Tiêu chí chấm»; giữ nguyên «Phát hiện dấu hiệu» / «6 điểm» và mọi kiểm khác. Ca riêng xác nhận danh sách ngay sau H1, đúng thứ tự Hạn → Điểm tối đa → Số lần nộp và đúng giá trị theo fixture. | PR-11 do dev triển khai; S11-3, §7.5, phiếu PR-11. Không sửa hợp đồng. | **CHẤP NHẬN** |
 
+## P-11-341 — PR-15: neo landing, đăng nhập và đo riêng AC13
+
+| # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
+| --- | --- | --- | --- | --- |
+| P-11-341 | Ngoài P-11-332 còn neo chân trang/H2, ảnh QC theo chữ cũ, nút Hiện/Ẩn chưa có trong thứ tự Tab, chưa đo viền ở điểm gãy, ca quên mật khẩu dùng lại chữ từ fixture và LHCI chung không đủ AC13. | (1) Đổi chữ theo §6.13, giữ thứ tự chín mục và một ảnh cả khối `#so-do`. (2) QC chụp theo ID mục thật, bổ sung neo chân trang. (3) Giữ Hiện/Ẩn trong thứ tự Tab thật khi nút «Đăng nhập» khả dụng; không sửa thành phần dùng chung. (4) Giữ một Panel DOM; đo không viền/không bóng tại 719 px và viền 1 px/không bóng tại 720 px. (5) Kiểm lời báo UI quên mật khẩu độc lập body giả `202`, giữ `429`/đếm lùi. (6) Đo AC13 riêng cho landing ẩn danh trên đúng bản PR. | S15-1/2/9, §7.5 và phiếu PR-15. Không đổi luồng/API, #31, video hay ngưỡng đo. Chỉ QC `t1h` sửa `qc-*`. Chưa mở K7. | **CHẤP NHẬN** |
+
 ## Neo kiểm đã chốt trước PR-07, PR-09 và PR-10b
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
