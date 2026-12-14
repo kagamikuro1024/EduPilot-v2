@@ -439,7 +439,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <>
           <nav ref={navRef} className={s.bottomNav} data-part="bottom-nav" aria-label="Điều hướng chính">
             {mobilePrimary.map((item) => (
-              <BottomLink key={item.href} item={item} active={isActive(item.href)} badge={item.badgeKey ? badges[item.badgeKey] : 0} />
+              <BottomLink key={item.href} item={item} active={isActive(item.href)} badge={item.badgeKey ? badges[item.badgeKey] : 0} ariaLabel={role === "admin" && item.short ? item.label : undefined} />
             ))}
             {mobileMore.length > 0 && (
               <button type="button" className={[s.bottomItem, mobileMore.some((i) => isActive(i.href)) ? s.bottomActive : ""].join(" ")} onClick={() => setMore(true)}>
@@ -513,11 +513,11 @@ function NavLink({ item, active, collapsed, badge }: { item: NavItem; active: bo
   );
 }
 
-function BottomLink({ item, active, badge }: { item: NavItem; active: boolean; badge: number }) {
+function BottomLink({ item, active, badge, ariaLabel }: { item: NavItem; active: boolean; badge: number; ariaLabel?: string }) {
   const Icon = item.icon;
   const router = useRouter();
   return (
-    <Link href={item.href} prefetch={false} onPointerEnter={() => router.prefetch(item.href)} onFocus={() => router.prefetch(item.href)} className={[s.bottomItem, active ? s.bottomActive : ""].join(" ")} aria-current={active ? "page" : undefined}>
+    <Link href={item.href} prefetch={false} onPointerEnter={() => router.prefetch(item.href)} onFocus={() => router.prefetch(item.href)} className={[s.bottomItem, active ? s.bottomActive : ""].join(" ")} aria-current={active ? "page" : undefined} aria-label={ariaLabel}>
       <span className={s.bottomIcon}>
         <Icon aria-hidden />
         {item.badgeKey && badge > 0 ? (

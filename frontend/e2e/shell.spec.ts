@@ -203,7 +203,12 @@ test("S09-3/4: ADMIN 360/390 một dòng, cỡ chữ 200% không cắt nhãn", a
     const bottom = page.locator("[data-part=bottom-nav]");
     const navLabels = bottom.locator("a > span:last-child, button > span:last-child");
     await expect(top.getByText("Toàn hệ thống", { exact: true })).toBeVisible();
-    await expect(bottom.getByRole("link", { name: "Cấu hình", exact: true })).toHaveAttribute("href", "/settings/llm");
+    const settings = bottom.getByRole("link", { name: "Cấu hình LLM", exact: true });
+    await expect(settings).toHaveAttribute("href", "/settings/llm");
+    await expect(settings).toHaveText("Cấu hình");
+    const observe = bottom.getByRole("link", { name: "Quan sát AI", exact: true });
+    await expect(observe).toHaveAttribute("href", "/observability");
+    await expect(observe).toHaveText("Quan sát");
     await expect(bottom.getByRole("link", { name: "Hôm nay" })).toHaveAttribute("aria-current", "page");
     expect((await top.boundingBox())!.height).toBe(56);
     expect(await navLabels.evaluateAll((labels) => labels.map((el) => {
