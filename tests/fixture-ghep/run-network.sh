@@ -92,7 +92,7 @@ gate_codes=(
   member_v6_absent member_v6_set network_id host_ip_exec host_has_v4 host_has_v6_other
   host_addr_schema host_bridge_shape host_bridge_members host_bridge_multi_addr host_member_address host_sandbox_iflink
   host_v4_overlap host_proxy_arp host_proxy_arp_read
-  netns capabilities dns_config published extra_hosts proxy binds sysctls_config shell_start runtime_caps forwarding proxy_arp
+  netns capabilities dns_config published extra_hosts proxy binds sysctls_config endpoint_sysctls shell_start runtime_caps forwarding proxy_arp
   ipv6_sysctls ipv6_if_inet6 ipv6_address ipv6_route interfaces ipv4_address ipv4_loopback dns_runtime dns_listener
   raw_packet_socket ipv6_socket caddy_tcp443 caddy_udp443
   rules_v4 rules_v6 routes_v4 peer_unreachable
@@ -154,7 +154,7 @@ check_container() {
   info=$(docker inspect "$id" 2>/dev/null) || { echo inspect; return 1; }
   result=$(jq -er --arg mode "$mode" --arg cap "$cap" --arg dns "$dns" --arg src "$source" --arg dst "$dest" '
     if type != "array" or length != 1 or (.[0] | type) != "object" then "inspect_schema" else
-    .[0] | .HostConfig as $h | .Config as $c
+    .[0] | .HostConfig as $h | .Config as $c | .NetworkSettings as $n
     | if $h.NetworkMode != $mode then "netns"
       elif $h.Privileged or $h.CapDrop != ["ALL"]
         or ($h.CapAdd // []) != (if $cap == "" then [] else [$cap] end)
@@ -163,8 +163,11 @@ check_container() {
       elif ($h.Sysctls // {}) != (if $dns == "" then {} else {
           "net.ipv4.ip_forward":"0", "net.ipv4.conf.all.proxy_arp":"0", "net.ipv4.conf.default.proxy_arp":"0",
           "net.ipv6.conf.all.disable_ipv6":"1", "net.ipv6.conf.default.disable_ipv6":"1",
-          "net.ipv6.conf.lo.disable_ipv6":"1", "net.ipv6.conf.eth0.disable_ipv6":"1"
+          "net.ipv6.conf.lo.disable_ipv6":"1"
         } end) then "sysctls_config"
+      elif $dns != "" and $n.Networks[$mode].DriverOpts != {
+          "com.docker.network.endpoint.sysctls":"net.ipv6.conf.IFNAME.disable_ipv6=1"
+        } then "endpoint_sysctls"
       elif $h.PublishAllPorts or ($h.PortBindings // {} | length) != 0 then "published"
       elif ($h.ExtraHosts // [] | length) != 0 then "extra_hosts"
       elif ([$c.Env[]? | select(test("^(http_proxy|https_proxy|all_proxy|ftp_proxy)=.+$";"i"))] | length) != 0 then "proxy"

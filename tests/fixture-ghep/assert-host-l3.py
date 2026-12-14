@@ -19,12 +19,17 @@ def check(bridge, sandbox_peers, links, addresses, proxy_arp_is_off):
     if (len(members) != 2 or sorted(link['ifindex'] for link in members) != sorted(sandbox_peers)
             or any(link.get('linkinfo', {}).get('info_kind') != 'veth' for link in members)):
         return 'host_bridge_members'
-    on_bridge = [row for row in addresses if row['ifname'] == bridge]
-    member_names = {link['ifname'] for link in members}
-    if any(row['ifname'] in member_names and row['addr_info'] for row in addresses):
-        return 'host_member_address'
-    if len(on_bridge) != 1:
+    names = {link['ifindex']: link['ifname'] for link in links}
+    by_index = {}
+    for row in addresses:
+        idx = row['ifindex']
+        if idx in by_index or names.get(idx) != row['ifname'] or not isinstance(row['addr_info'], list):
+            return 'host_addr_schema'
+        by_index[idx] = row['addr_info']
+    if by_index.keys() != names.keys():
         return 'host_addr_schema'
+    if any(by_index[link['ifindex']] for link in members):
+        return 'host_member_address'
     for iface in addresses:
         for addr in iface['addr_info']:
             if addr['family'] == 'inet':
@@ -35,7 +40,7 @@ def check(bridge, sandbox_peers, links, addresses, proxy_arp_is_off):
                     return 'host_v4_overlap'
             elif addr['family'] != 'inet6':
                 return 'host_addr_schema'
-    bridge_addrs = on_bridge[0]['addr_info']
+    bridge_addrs = by_index[found[0]['ifindex']]
     if len(bridge_addrs) > 1:
         return 'host_bridge_multi_addr'
     for addr in bridge_addrs:
