@@ -1,33 +1,60 @@
-import assert from 'node:assert/strict';
-import { readFileSync, statfsSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, readFileSync, statfsSync, writeFileSync } from 'node:fs';
 import { request } from 'node:https';
 
-const cap = readFileSync('/proc/self/status', 'utf8');
-for (const key of ['Inh', 'Prm', 'Eff', 'Bnd', 'Amb']) assert.match(cap, new RegExp(`^Cap${key}:\\s+0+$`, 'm'));
-assert.match(cap, /^NoNewPrivs:\s+1$/m);
-assert.equal(process.getuid(), Number(process.env.QC_RUNNER_UID));
-assert.equal(process.getgid(), Number(process.env.QC_RUNNER_GID));
-assert(process.getuid() > 0);
-const scratch = statfsSync('/tmp');
-assert(scratch.blocks > 0 && scratch.blocks * scratch.bsize <= 256 * 1024 * 1024);
-assert(scratch.files > 0 && scratch.files <= 32768);
-writeFileSync('/tmp/qc-permission', 'tmp', { flag: 'wx' });
-assert.deepEqual(readFileSync('/etc/resolv.conf', 'utf8').split('\n')
-  .map(line => line.split('#')[0].trim().split(/\s+/)).filter(([key]) => key === 'nameserver'), [['nameserver', '127.0.0.11']]);
-if (process.env.QC_SIGNALS_PROBE === '1') {
-  const mailbox = '/fixture/signals/probe';
-  assert.equal(readFileSync(mailbox, 'utf8'), 'host-to-browser');
-  writeFileSync(mailbox, 'browser-to-host');
+let failed = false;
+function reject(code) {
+  console.error(`marker_runtime=${code}`);
+  failed = true;
 }
+function read(code, get) {
+  try { return get(); }
+  catch { reject(code); }
+}
+const cap = read('proc', () => readFileSync('/proc/self/status', 'utf8'));
+if (cap !== undefined) {
+  if (!['Inh', 'Prm', 'Eff', 'Bnd', 'Amb'].every(key => new RegExp(`^Cap${key}:\\s+0+$`, 'm').test(cap))) reject('caps');
+  if (!/^NoNewPrivs:\s+1$/m.test(cap)) reject('nnp');
+}
+if (!(process.getuid() > 0 && process.getuid() === Number(process.env.QC_RUNNER_UID))) reject('uid');
+if (process.getgid() !== Number(process.env.QC_RUNNER_GID)) reject('gid');
+if (process.cwd() !== '/app/frontend') reject('cwd');
+read('fixture_read', () => accessSync(new URL('./network-preflight.mjs', import.meta.url), constants.R_OK));
+const scratch = read('tmp_stat', () => statfsSync('/tmp'));
+if (scratch !== undefined) {
+  if (!(scratch.blocks > 0 && scratch.blocks * scratch.bsize <= 256 * 1024 * 1024)) reject('tmp_bytes');
+  if (!(scratch.files > 0 && scratch.files <= 32768)) reject('tmp_inodes');
+}
+const resolvers = read('resolver_read', () => readFileSync('/etc/resolv.conf', 'utf8').split('\n')
+  .map(line => line.split('#')[0].trim().split(/\s+/)).filter(([key]) => key === 'nameserver'));
+if (resolvers !== undefined && (resolvers.length !== 1 || resolvers[0].join(' ') !== 'nameserver 127.0.0.11')) reject('resolver');
 const expected = process.env.QC_EXPECTED_FE_SHA;
-assert.match(expected, /^[a-f0-9]{40}$/);
-await new Promise((resolve, reject) => {
-  const req = request('https://localhost/login', { rejectUnauthorized: false, timeout: 5000 }, (res) => {
-    res.resume();
-    if (res.statusCode !== 200 || res.headers['x-qc-fe-sha'] !== expected) reject(new Error('fixture upstream'));
-    else res.once('end', resolve);
+if (!/^[a-f0-9]{40}$/.test(expected)) reject('expected_sha');
+
+if (!failed) read('tmp_write', () => writeFileSync('/tmp/qc-permission', 'tmp', { flag: 'wx' }));
+if (!failed && process.env.QC_SIGNALS_PROBE === '1') {
+  const mailbox = '/fixture/signals/probe';
+  const value = read('signals_read', () => readFileSync(mailbox, 'utf8'));
+  if (value !== undefined && value !== 'host-to-browser') reject('signals_value');
+  if (!failed) read('signals_write', () => writeFileSync(mailbox, 'browser-to-host'));
+}
+if (!failed) {
+  const result = await new Promise(resolve => {
+    const req = request('https://localhost/login', { rejectUnauthorized: false, timeout: 5000 }, (res) => {
+      res.resume();
+      const klass = Math.floor(res.statusCode / 100);
+      if (res.statusCode !== 200) return resolve(klass >= 2 && klass <= 5 ? `http_${klass}xx` : 'http_status');
+      console.error('marker_http=200');
+      const actual = res.headers['x-qc-fe-sha'];
+      if (actual !== expected) return resolve(actual === undefined ? 'http_sha_missing' : 'http_sha_wrong');
+      res.once('end', () => resolve('OK'));
+      res.once('error', () => resolve('http_body'));
+      res.once('aborted', () => resolve('http_body'));
+    });
+    req.on('timeout', () => { resolve('http_timeout'); req.destroy(); });
+    req.on('error', error => resolve(/^(ERR_SSL_|ERR_TLS_|CERT_|DEPTH_ZERO_)/.test(error.code ?? '') ? 'http_tls' : 'http_connect'));
+    req.end();
   });
-  req.on('timeout', () => req.destroy(new Error('fixture timeout')));
-  req.on('error', reject);
-  req.end();
-});
+  if (result !== 'OK') reject(result);
+}
+if (failed) process.exitCode = 1;
+else console.error('marker_runtime=OK');

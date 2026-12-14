@@ -1,5 +1,4 @@
 import { readFileSync } from 'node:fs';
-import { chromium, webkit } from '@playwright/test';
 
 const url = 'https://localhost/__qc/preflight';
 const route = (path, predicate) => {
@@ -19,7 +18,14 @@ async function sample(page, stage) {
 }
 
 async function probe(engine, width, height) {
-  const browser = await engine.launch();
+  const name = engine.name();
+  let browser;
+  try { browser = await engine.launch(); }
+  catch {
+    console.error(`marker_launch=${name}_failed`);
+    throw new Error('marker launch');
+  }
+  console.error(`marker_launch=${name}_ok`);
   try {
     const context = await browser.newContext({
       viewport: { width, height }, hasTouch: true, ignoreHTTPSErrors: true,
@@ -57,6 +63,11 @@ async function probe(engine, width, height) {
 
 try {
   if (process.platform !== 'linux') throw new Error();
+  const { chromium, webkit } = await import('@playwright/test').catch(error => {
+    console.error(error.code === 'ERR_MODULE_NOT_FOUND' ? 'marker_import=missing' : 'marker_import=failed');
+    throw error;
+  });
+  console.error('marker_import=ok');
   const v4 = route('/proc/net/route', ([dev, dst, , flags, , , , mask]) =>
     dev !== 'lo' && dst === '00000000' && mask === '00000000' && (parseInt(flags, 16) & 1) === 1);
   const v6 = route('/proc/net/ipv6_route', ([dst, prefix, , , , , , , flags, dev]) =>
