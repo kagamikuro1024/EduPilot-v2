@@ -1,46 +1,33 @@
-name: QC WebKit network preflight 11.5
+name: QC WebKit marker-only 11.5
 
 on:
   push:
-    tags: [qc-fixture-ghep-11.5-r1e]
+    tags: [qc-fixture-ghep-11.5-marker-r1]
 
 permissions:
   contents: read
 
 jobs:
   fixture:
+    if: github.repository == 'kagamikuro1024/EduPilot-v2' && !github.event.repository.private && github.ref == 'refs/tags/qc-fixture-ghep-11.5-marker-r1'
     runs-on: ubuntu-24.04
-    timeout-minutes: 25
-    env:
-      FE_SHA: d60e1f72a9df401f12bcb05c1cdc21bf641336e0
-      GATEWAY_SHA: 28d8b5d5aec708668002d114253e6cb75a09eb4a
-      WORKER_SHA: 5da4f50ac997a00e9b71bfd609305b38ec200186
+    timeout-minutes: 19
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
           path: overlay
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
-          ref: ${{ env.FE_SHA }}
+          ref: d60e1f72a9df401f12bcb05c1cdc21bf641336e0
           persist-credentials: false
           path: fe
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.GATEWAY_SHA }}
-          persist-credentials: false
-          path: gateway
-      - uses: actions/checkout@v7
-        with:
-          ref: ${{ env.WORKER_SHA }}
-          persist-credentials: false
-          path: worker
-      - name: Đối chứng offline trực tiếp trên mạng cô lập
-        run: bash overlay/tests/fixture-ghep/run.sh
+      - name: Đo offline trên marker, không dựng EduPilot
+        run: bash overlay/tests/fixture-ghep/run-network.sh
       - uses: actions/upload-artifact@v5
         if: ${{ always() }}
         with:
-          name: fixture-ghep-network
+          name: fixture-ghep-network-marker-only
           path: |
             ${{ runner.temp }}/fixture-ghep-evidence/preflight.txt
             ${{ runner.temp }}/fixture-ghep-evidence/network.txt

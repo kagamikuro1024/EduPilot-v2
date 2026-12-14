@@ -1,0 +1,16 @@
+{
+  admin off
+  auto_https disable_redirects
+}
+
+https://localhost {
+  tls internal
+  handle /__qc/preflight {
+    header Cache-Control "no-store"
+    header X-QC-Network-Probe "v1"
+    respond "<!doctype html><title>Network probe</title>" 200
+  }
+  handle {
+    respond 404
+  }
+}

@@ -1,0 +1,26 @@
+networks:
+  default:
+    internal: true
+
+services:
+  caddy:
+    image: caddy:2.11-alpine
+    volumes:
+      - ${QC_FIXTURE:?}/Caddyfile.network:/etc/caddy/Caddyfile:ro
+    healthcheck:
+      test: [CMD, wget, -q, --no-check-certificate, -O, /dev/null, "https://localhost/__qc/preflight"]
+      interval: 2s
+      timeout: 4s
+      retries: 20
+  browser:
+    build:
+      context: ${QC_FE:?}
+      dockerfile: ${QC_FIXTURE:?}/Browser.Dockerfile
+    network_mode: service:caddy
+    environment:
+      CI: 'true'
+    ipc: private
+    shm_size: 1gb
+    volumes:
+      - ${QC_FIXTURE:?}:/app/frontend/fixture:ro
+    command: [node, fixture/network-preflight.mjs]
