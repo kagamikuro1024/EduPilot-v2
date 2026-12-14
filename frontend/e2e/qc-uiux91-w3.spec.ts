@@ -109,29 +109,32 @@ test("TC-UX10-5 không API mới: chỉ /me/courses, /me/today (hoặc courses/*
   expect(odd).toEqual([]);
 });
 
-test("TC-UX10-6/7/8 một nút đỏ ở việc đầu của nhóm đầu; các hàng còn lại ghost + mũi tên; bỏ nhóm Gấp → nút đỏ sang A4", async ({ page }) => {
+test("TC-UX10-6/7/8 một nút đỏ, hàng phụ là liên kết có dấu ›; bỏ Gấp → nút đỏ sang A4 (P-11-314)", async ({ page }) => {
   await open(page, "TEACHER", T1, () => staff(FGV));
-  await page.locator("main h3").first().waitFor();
-  const red = await redCount(page);
-  console.log("INFO nút đỏ:", JSON.stringify(red));
-  expect(red.length, "đúng 1 nút đỏ trong khung 1440×900").toBe(1);
-  const info = await page.evaluate(() => [...document.querySelectorAll("main li[data-kind]")].map((li) => {
-    const b = [...li.querySelectorAll("a, button")].filter((e) => !/^(Bỏ qua|Xem \d+ bước)/.test((e as HTMLElement).innerText.trim())).pop() as HTMLElement | undefined;
-    const cs = b ? getComputedStyle(b) : null;
-    return { k: (li as HTMLElement).dataset.kind, t: b?.innerText.trim() ?? "", svg: !!b?.querySelector("svg"), bg: cs?.backgroundColor ?? "", color: cs?.color ?? "", dec: cs?.textDecorationLine ?? "" };
-  }));
-  console.log("INFO hàng:", JSON.stringify(info));
-  expect(info[0].k).toBe("AI_PENDING");
-  expect(info[0].bg).not.toMatch(/rgba\(0, 0, 0, 0\)/);
-  for (const r of info.slice(1)) { expect(r.bg, r.k + " ghost").toMatch(/rgba\(0, 0, 0, 0\)|transparent/); expect(r.svg, r.k + " mũi tên").toBe(true); expect(r.dec, r.k + " không gạch chân (link)").not.toBe("underline"); }
+  const first = main(page).locator("li[data-kind]").first();
+  await expect(first).toHaveAttribute("data-kind", "AI_PENDING");
+  await expect(first.getByRole("link")).toHaveAttribute("href", String(A1.href));
+  await expect(first.getByRole("link")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect(await redCount(page), "đúng 1 nút đỏ trong khung 1440×900").toHaveLength(1);
+
+  for (const a of FGV.slice(1)) {
+    const row = main(page).locator(`li[data-kind="${a.kind}"]`);
+    const link = row.getByRole("link");
+    await expect(link).toHaveCount(1);
+    await expect(link).toHaveAttribute("href", String(a.href));
+    await expect(link).toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+    await expect(link).not.toHaveCSS("text-decoration-line", "underline");
+    await expect(row.getByText("›", { exact: true })).toBeVisible();
+    await expect(row.getByRole("button")).toHaveCount(0);
+  }
+
   const p2 = await page.context().newPage();
   await open(p2, "TEACHER", T1, () => staff([A4, A5, A6, A7]));
-  await p2.locator("main h3").first().waitFor();
-  const red2 = await redCount(p2);
-  const first = await p2.evaluate(() => (document.querySelector("main li[data-kind]") as HTMLElement).dataset.kind);
-  console.log("INFO nút đỏ khi không còn Gấp:", JSON.stringify(red2), "hàng đầu:", first);
-  expect(red2.length).toBe(1);
-  expect(first).toBe("REPORTED_POSTS");
+  const fallback = main(p2).locator("li[data-kind]").first();
+  await expect(fallback).toHaveAttribute("data-kind", "REPORTED_POSTS");
+  await expect(fallback.getByRole("link")).toHaveAttribute("href", String(A4.href));
+  await expect(fallback.getByRole("link")).not.toHaveCSS("background-color", "rgba(0, 0, 0, 0)");
+  expect(await redCount(p2)).toHaveLength(1);
 });
 
 test("TC-UX10-10/11 một lớp: không mã lớp ở hàng; Tất cả lớp: có mã lớp", async ({ page }) => {
@@ -200,34 +203,42 @@ test("TC-UX10-14/15/16/27 «Lớp cần chú ý» + «Sắp tới»: cột phả
   expect(text1099, "cùng dữ liệu").toBe(text1440);
 });
 
-test("TC-UX10-18/19/20/21 lỗi tải, làm mới lỗi, rỗng, 15 trên 40", async ({ page }) => {
+test("TC-UX10-18 tải lần đầu lỗi → Thử lại khôi phục đủ nhóm", async ({ page }) => {
+  const st = await open(page, "TEACHER", T1, () => staff(FGV), "/", undefined, true);
+  const retry = main(page).getByRole("button", { name: "Thử lại" });
+  await expect(retry).toBeVisible();
+  await expect(main(page).getByText(/Chưa tải được việc hôm nay/)).toBeVisible();
+  st.fail = false;
+  await retry.click();
+  await expect.poll(() => h3s(page)).toEqual(["Gấp · 3", "Hôm nay · 2", "Khi rảnh · 2"]);
+});
+
+test("TC-UX10-19 làm mới lỗi giữ nhóm và báo đang hiện dữ liệu cũ", async ({ page }) => {
   const st = await open(page, "TEACHER", T1, () => staff(FGV));
   await page.locator("main h3").first().waitFor();
   st.fail = true;
   await page.getByRole("link", { name: "Hộp thư hỗ trợ" }).first().click();
-  await page.waitForTimeout(600);
+  await expect(page).toHaveURL(/\/inbox/);
   await page.getByRole("link", { name: "Hôm nay" }).first().click();
-  await page.waitForTimeout(2500);
-  console.log("INFO sau refetch lỗi:", (await main(page).innerText()).replace(/\s+/g, " ").slice(0, 160));
+  await expect(main(page).getByText(/Chưa làm mới được/)).toBeVisible();
   expect(await h3s(page), "giữ nhóm đã hiện").toEqual(["Gấp · 3", "Hôm nay · 2", "Khi rảnh · 2"]);
-  expect((await main(page).innerText()).replace(/\s+/g, " "), "dải làm mới lỗi").toMatch(/Chưa làm mới được/);
-  const p3 = await page.context().newPage();
-  await open(p3, "TEACHER", T1, () => staff([]));
-  await expect(p3.getByText("Bạn đã xử lý hết việc")).toBeVisible();
-  expect(await p3.locator("main h3").count(), "không nhóm trống").toBe(0);
-  const p4 = await page.context().newPage();
+});
+
+test("TC-UX10-20 sau GET 200 rỗng có tiêu đề, không khung việc (P-11-314)", async ({ page }) => {
+  const loaded = page.waitForResponse((r) => r.request().method() === "GET" && /\/api\/v1\/(?:me|courses\/[^/]+)\/today$/.test(new URL(r.url()).pathname) && r.status() === 200);
+  await open(page, "TEACHER", T1, () => staff([]));
+  expect(await (await loaded).json()).toMatchObject({ count: 0, actions: [] });
+  await expect(main(page).getByRole("heading", { name: "Không có việc cần xử lý hôm nay", level: 1, exact: true })).toBeVisible();
+  await expect(main(page).locator("h3")).toHaveCount(0);
+  await expect(main(page).locator("[data-ep-panel]")).toHaveCount(0);
+});
+
+test("TC-UX10-21 15 trên 40 chỉ dựng 15 việc", async ({ page }) => {
   const many = Array.from({ length: 15 }, (_, i) => act(`m${i}`, "QUESTION_REVIEW", `Việc ${i}`, "normal"));
-  await open(p4, "TEACHER", T1, () => staff(many, { count: 40 }));
-  await expect(p4.getByText("Đang hiện 15 việc đầu tiên.")).toBeVisible();
-  expect(await h3s(p4)).toEqual(["Hôm nay · 15"]);
-  const p5 = await page.context().newPage();
-  const st5 = await open(p5, "TEACHER", T1, () => staff(FGV), "/", undefined, true);
-  await expect(p5.getByRole("button", { name: "Thử lại" })).toBeVisible({ timeout: 20_000 });
-  console.log("INFO lỗi lần đầu:", (await main(p5).innerText()).replace(/\s+/g, " ").slice(0, 160));
-  st5.fail = false;
-  await p5.getByRole("button", { name: "Thử lại" }).click();
-  await p5.locator("main h3").first().waitFor();
-  expect(await h3s(p5)).toEqual(["Gấp · 3", "Hôm nay · 2", "Khi rảnh · 2"]);
+  await open(page, "TEACHER", T1, () => staff(many, { count: 40 }));
+  await expect(page.getByText("Đang hiện 15 việc đầu tiên.")).toBeVisible();
+  expect(await h3s(page)).toEqual(["Hôm nay · 15"]);
+  await expect(main(page).locator("li[data-kind]")).toHaveCount(15);
 });
 
 test("TC-UX10-22/23/24 sinh viên không có nhóm; admin; TA không có «Bỏ qua» ở COURSE_SETUP", async ({ page }) => {
@@ -344,29 +355,50 @@ test("TC-UX11-PQ phiên chat chỉ của chính SV: không gọi API phiên củ
 });
 
 for (const reduce of [false, true]) {
-  test(`TC-UX10-17 Red Thread khi bấm việc (reduce=${reduce}): < 300 ms; reduce → không chạy`, async ({ browser }) => {
+  test(`TC-UX10-17 Red Thread khi bấm việc (reduce=${reduce}): < 300 ms; reduce → không chạy (P-11-333)`, async ({ browser }) => {
     const ctx = await browser.newContext({ baseURL: BASE_URL, reducedMotion: reduce ? "reduce" : "no-preference", viewport: { width: 1440, height: 900 } });
     const page = await ctx.newPage();
     settleGoto(page);
     await open(page, "TEACHER", T1, () => staff(FGV));
     await page.locator("main h3").first().waitFor();
     await page.evaluate(() => {
-      const w = window as unknown as { __a: Array<{ n: string; d: number }> };
+      const w = window as unknown as { __a: Array<{ n: string; d: number; thread: boolean }> };
       w.__a = [];
       const seen = new Set<Animation>();
-      const tick = () => { for (const a of document.getAnimations()) if (!seen.has(a)) { seen.add(a); w.__a.push({ n: (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "?", d: Number(a.effect?.getTiming().duration ?? 0) }); } requestAnimationFrame(tick); };
+      const tick = () => {
+        for (const a of document.getAnimations()) {
+          if (seen.has(a)) continue;
+          seen.add(a);
+          const target = a.effect instanceof KeyframeEffect ? a.effect.target : null;
+          const thread = target instanceof HTMLElement && target.style.background === "var(--ep-red)" && target.style.pointerEvents === "none";
+          w.__a.push({ n: (a as CSSAnimation).animationName ?? (a as CSSTransition).transitionProperty ?? "?", d: Number(a.effect?.getTiming().duration ?? 0), thread });
+        }
+        requestAnimationFrame(tick);
+      };
       tick();
     });
     const t0 = Date.now();
-    await page.locator('li[data-kind="AI_PENDING"]').getByRole("link", { name: "Mở" }).or(page.locator('li[data-kind="AI_PENDING"]').getByRole("button", { name: "Mở" })).first().click();
+    const row = main(page).locator('li[data-kind="AI_PENDING"]');
+    await expect(row.getByRole("link")).toHaveCount(1);
+    const link = row.getByRole("link", { name: "Xem", exact: true });
+    await expect(link).toHaveAttribute("href", "/inbox?x=a1");
+    await link.click();
+    await expect(page).toHaveURL(/\/inbox\?x=a1$/);
     await page.waitForTimeout(1200);
-    const a = await page.evaluate(() => (window as unknown as { __a: Array<{ n: string; d: number }> }).__a);
+    const a = await page.evaluate(() => (window as unknown as { __a: Array<{ n: string; d: number; thread: boolean }> }).__a);
     console.log(`INFO reduce=${reduce} hoạt cảnh sau khi bấm (${Date.now() - t0} ms):`, JSON.stringify(a.slice(0, 12)));
     const real = a.filter((x) => !/shimmer|spin|dot/.test(x.n));
     console.log(`INFO reduce=${reduce} không tính chỉ báo tải:`, JSON.stringify([...new Set(real.map((x) => `${x.n}:${x.d}`))]));
     const longest = Math.max(0, ...real.map((x) => x.d));
-    if (reduce) expect(longest, "reduce: không có hoạt cảnh > 1 ms").toBeLessThanOrEqual(1);
-    else expect(longest, "mọi hoạt cảnh < 300 ms").toBeLessThan(300);
+    const thread = a.filter((x) => x.thread);
+    if (reduce) {
+      expect(thread, "reduce: Red Thread không chạy").toHaveLength(0);
+      expect(longest, "reduce: không có hoạt cảnh > 1 ms").toBeLessThanOrEqual(1);
+    } else {
+      expect(thread, "Red Thread thật phải xuất hiện").toHaveLength(1);
+      expect(thread[0].d).toBeGreaterThan(0);
+      expect(longest, "mọi hoạt cảnh < 300 ms").toBeLessThan(300);
+    }
     await ctx.close();
   });
 }
