@@ -352,6 +352,8 @@ Mốc đối chiếu `main` `9680a91d`. Điều kiện trong [plan §3](plan.md#
 
 **P-11-323, hiển thị theo pha:** PO duyệt sau đối chiếu ảnh `03-coordinate-acked-keep-or-discard`. «Chọn vị trí trước khi lưu bán kính.» chỉ hiện khi cần chọn. Khi đang lấy/đổi vị trí, chỉ dùng lý do khóa đã chốt; sau ACK đúng, chỉ còn «Giữ bán kính» và «Bỏ thay đổi», không lỗi vị trí, chưa báo «Đã lưu» cho bán kính. Hai nút cạnh nhau nếu đủ chỗ ở 390 px. Không thêm chữ.
 
+**P-11-323, sau khi bỏ nháp:** `class-join.spec.ts` ở `ccec2b03` còn đòi ô khóa sau khi người dùng đã bỏ nháp và ACK `200` muộn đã về. Chỉ đổi kỳ vọng trạng thái sạch: cặp hiện hành hợp lệ, không nháp, không chờ hay lỗi cần xử lý thì nhập mới theo cặp đó. GET không mở «Giữ bán kính»; không hồi hay gửi nháp cũ. Kiểm cả nhánh không có nháp từ đầu, ACK vị trí đã về rồi GET đổi cặp. Giữ chữ, các nhánh đang chờ/lỗi, API và quyền.
+
 ## P-11-322 — ACK của giao dịch lưu cài đặt lớp
 
 | # | Vấn đề | Đề xuất | Ảnh hưởng | Quyết định PM |
