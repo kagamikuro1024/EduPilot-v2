@@ -150,7 +150,7 @@ esac
     [ "$(stat -Lc '%d:%i' -- "/proc/$$/fd/9")" = "$inode" ] ||
     die "release đổi sau khi kiểm pin"
 [ ! -e /nonexistent ] && [ ! -L /nonexistent ] || die "không thể cô lập cấu hình Docker CLI"
-exec env -i PATH=/usr/bin:/bin HOME=/nonexistent LC_ALL=C COMPOSE_PROFILES=ingest COMPOSE_REMOVE_ORPHANS=false \
+exec 9<&- env -i PATH=/usr/bin:/bin HOME=/nonexistent LC_ALL=C COMPOSE_PROFILES=ingest COMPOSE_REMOVE_ORPHANS=false \
     /usr/bin/docker --config /nonexistent --host unix:///var/run/docker.sock \
     compose --env-file .env.local -f docker-compose.local.yml -f deploy/vps.compose.yml \
     -f "$release/$side.compose.yml" -p edupilot --profile ingest "$verb" "$@"
