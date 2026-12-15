@@ -538,7 +538,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const from = calendarAsset(cell.from), to = calendarAsset(cell.to);
   const lazyPath = '/_next/static/' + to.key;
   const trace = { stage: 'setup', mode: 'unseen', capture: 'unseen', id: 'unseen', back: 'unseen', doc: 0, nav: 0, assets: 0,
-    hashes: 0, asset_errors: 0, cached_from: 0, back_get: 0, back_read: 0, back_put: 0, blocked: 0, ack: 0, lazy: false };
+    hashes: 0, asset_errors: 0, cached_from: 0, back_get: 0, back_read: 0, back_put: 0, blocked: 0, ack: 0,
+    put_attempts: 0, put_failed: 0, put_pending: 0, lazy: false };
   const issues = { overflow: 0, late: 0, pending: 0, wire: 0, failed: 0, unfinished: 0, evicted: 0, resource: 0, read: 0, limit: 0,
     redirect: 0, origin: 0, status: 0, sha: 0, mime: 0, cache: 0, member: 0, size: 0, hash: 0 };
   const cancelled = { total: 0, before_document: 0, same_url: 0 };
@@ -602,8 +603,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const documents: Request[] = [];
   const documentResponses: Response[] = [];
   const failures: Request[] = [];
-  const puts: Request[] = [];
-  const blocked: Response[] = [];
+  const puts = new Map<Request, { beforeRelease: boolean; response?: Response; terminal?: 'finished' | 'failed' }>();
+  let releaseMarks = false;
   const backRequests = new Map<Request, { correctFrame: boolean; failed: boolean; response?: Response }>();
   let backUrl = '';
   let listen = false, swapping = false, backing = false, paused = false, runtimeErrors = 0, popups = 0;
@@ -621,13 +622,19 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   page.on('request', r => {
     if (swapping && mainDocument(r)) documents.push(r);
     if (listen && r.method() === 'GET' && isCalendar(r) && !isPrefetch(r)) navigation.set(r, null);
-    if (paused && isGridPut(r)) puts.push(r);
+    if (isGridPut(r)) puts.set(r, { beforeRelease: !releaseMarks });
     if (backing && pathOf(r) === grid) backRequests.set(r, {
       correctFrame: !r.serviceWorker() && r.frame() === page.mainFrame() && r.frame().url() === backUrl,
       failed: false,
     });
   });
+  page.on('requestfinished', r => {
+    const put = puts.get(r);
+    if (put) put.terminal = 'finished';
+  });
   page.on('requestfailed', r => {
+    const put = puts.get(r);
+    if (put) put.terminal = 'failed';
     const back = backRequests.get(r);
     if (back) back.failed = true;
     if (listen && (mainDocument(r) || (isCalendar(r) && !isPrefetch(r)) ||
@@ -635,7 +642,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   });
   page.on('response', r => {
     const q = r.request();
-    if (paused && isGridPut(q)) blocked.push(r);
+    const put = puts.get(q);
+    if (put) put.response = r;
     const back = backRequests.get(q);
     if (back) back.response = r;
     if (swapping && mainDocument(q)) documentResponses.push(r);
@@ -839,7 +847,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
         expect((await response!.json()).session.id).toBe(sessionIdFor(1));
       } else {
         expect(method).toBe('PUT');
-        expect(paused && puts.includes(req) && blocked.includes(response!)).toBe(true);
+        expect(paused && puts.get(req)?.beforeRelease && puts.get(req)?.response === response).toBe(true);
         expect(response!.status()).toBe(503);
         const key = req.headers()['idempotency-key'];
         const body = req.postDataJSON();
@@ -893,10 +901,16 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     // Check all attempts, including in-flight requests at the pause boundary, separately from durable writes.
     const stored = await raw1();
     if (recovered.flight) expect(stored.flight).toEqual(recovered.flight);
+    // Drain existing 503s before suspending; a raced failure must still fail reconciliation.
+    await expect.poll(() => [...puts.values()].every(put => put.terminal !== undefined)).toBe(true);
+    for (const put of puts.values()) {
+      expect(put.terminal).toBe('finished');
+      expect(put.response?.status()).toBe(503);
+    }
     const ack1 = page.waitForResponse(r => at(r, grid, 'PUT') && r.status() === 200);
-    // Suspend before changing Caddy so going offline cannot cut the ACK after the gate opens.
     await offline(page, true);
     await pauseMarks(false);
+    releaseMarks = true;
     await offline(page, false);
     const acknowledged = await ack1;
     expect(await acknowledged.finished()).toBeNull();
@@ -907,14 +921,28 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(payload).toEqual({ complete: false, records: [{ student_id: userId(3), status: 'ABSENT' }] });
     expect(requestKey).toMatch(/^[0-9a-f-]{36}$/);
     if (stored.flight) expect({ key: requestKey, body: payload }).toEqual(stored.flight);
-    for (const attempt of puts) {
-      expect(attempt.postDataJSON()).toEqual(payload);
-      expect(attempt.headers()['idempotency-key']).toBe(requestKey);
-    }
-    trace.blocked = blocked.filter(r => r.status() === 503).length;
-    trace.ack = blocked.filter(r => r.status() === 200).length;
-    expect(blocked.every(r => r.status() === 503 || r.status() === 200)).toBe(true);
-    expect(trace.ack).toBe(1);
+    const reconcilePuts = () => {
+      let rejected = 0, accepted = 0;
+      for (const [attempt, put] of puts) {
+        expect(put.terminal).toBe('finished');
+        expect(attempt.url()).toBe(origin + grid);
+        expect(attempt.redirectedFrom()).toBeNull();
+        expect(attempt.redirectedTo()).toBeNull();
+        expect(attempt.postDataJSON()).toEqual(payload);
+        expect(attempt.headers()['idempotency-key']).toBe(requestKey);
+        expect(put.response?.status()).toBe(put.beforeRelease ? 503 : 200);
+        if (put.beforeRelease) rejected++;
+        else {
+          expect(put.response).toBe(acknowledged);
+          accepted++;
+        }
+      }
+      trace.blocked = rejected;
+      trace.ack = accepted;
+      expect(trace.ack).toBe(1);
+    };
+    await expect.poll(() => [...puts.values()].every(put => put.terminal !== undefined)).toBe(true);
+    reconcilePuts();
     await expect.poll(async () => (await readState()).marks).toEqual([{ studentId: userId(3), status: 'ABSENT', markedBy: userId(1), version: 1 }]);
     expect(await readState()).toMatchObject({ speaks: [], completeCount: 0, doneAt: null, doneBy: null });
     trace.stage = 'handoff';
@@ -950,6 +978,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     });
     releaseStarted = true;
     await page.close();
+    reconcilePuts(); // Closing the owner settles even requests that started after the ACK.
     const newRead = await readGate.pending;
     await expect(writeControl(successor)).toBeDisabled();
     expect(writes).toHaveLength(0);
@@ -975,6 +1004,11 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     trace.stage = 'done';
   } finally {
     issues.late = scriptEvidence.stop();
+    trace.put_attempts = puts.size;
+    for (const put of puts.values()) {
+      if (put.terminal === 'failed') trace.put_failed++;
+      if (!put.terminal) trace.put_pending++;
+    }
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
     await info.attach('r2-calendar', { body: JSON.stringify({ ...trace, issues, kinds, cancelled, lazy_path: trace.lazy ? lazyPath : null,
       rsc: calendar.length, failed_requests: failures.length, runtime_errors: runtimeErrors }), contentType: 'application/json' });

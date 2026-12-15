@@ -156,10 +156,12 @@ try {
         `cancelled=${cancelled} cancel_before_document=${cancelBeforeDocument} cancel_same_url=${cancelSameUrl}`);
       if (ok && (stage !== 'done' || !lazy || r.ack !== 1 || r.back_get !== 1 || r.rsc < 1 ||
           r.assets < 1 || r.assets !== r.hashes || r.asset_errors !== 0 || r.failed_requests !== 0 || r.runtime_errors !== 0 ||
+          r.put_failed !== 0 || r.put_pending !== 0 || r.put_attempts !== r.blocked + r.ack ||
           !(mode === 'spa' && back === 'spa' && r.doc === 0 ||
             mode === 'mpa' && capture === 'ok' && id === 'different' && back !== 'unseen' && back !== 'spa' && r.doc === 1 && r.nav > 0))) throw new Error();
       lines.push(`${cell} RL5 stage=${stage} mode=${mode} id=${id} capture=${capture} back=${back} ${fields(r, ['doc', 'nav', 'rsc',
-        'assets', 'hashes', 'asset_errors', 'cached_from', 'failed_requests', 'runtime_errors', 'back_read', 'back_get', 'back_put', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
+        'assets', 'hashes', 'asset_errors', 'cached_from', 'failed_requests', 'runtime_errors', 'back_read', 'back_get', 'back_put',
+        'put_attempts', 'put_failed', 'put_pending', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
     }
   }
   console.log(lines.join('\n'));
