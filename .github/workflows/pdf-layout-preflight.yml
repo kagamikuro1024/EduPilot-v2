@@ -1,0 +1,56 @@
+name: PDF layout preflight (diagnostics only)
+
+on:
+  push:
+    tags: [qc-pdf-layout-preflight-11.5-r1]
+
+permissions:
+  contents: read
+
+env:
+  GIT_NO_REPLACE_OBJECTS: "1"
+  GIT_NO_LAZY_FETCH: "1"
+
+jobs:
+  preflight:
+    if: >-
+      github.repository == 'kagamikuro1024/EduPilot-v2' && github.event.repository.private == false &&
+      github.event_name == 'push' && github.ref == 'refs/tags/qc-pdf-layout-preflight-11.5-r1' &&
+      github.sha == github.event.after && github.event.created == true &&
+      github.event.deleted == false && github.event.forced == false && github.run_attempt == 1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+          fetch-depth: 2
+      - name: Verify local scope and diagnose layout only
+        shell: bash
+        run: |
+          set +x
+          set -euo pipefail
+          unset GH_TOKEN GITHUB_TOKEN
+          reject() {
+            printf 'stage=preflight gate=%s result=fail\n' "$1"
+            printf 'preflight: INCOMPLETE backing=unproven bootstrap_bound=false\n'
+            exit 1
+          }
+          [[ $GITHUB_ACTIONS == true && $RUNNER_ENVIRONMENT == github-hosted &&
+             $GITHUB_EVENT_NAME == push && $GITHUB_RUN_ATTEMPT == 1 &&
+             $GITHUB_REF == refs/tags/qc-pdf-layout-preflight-11.5-r1 ]] || reject event
+          jq -e --arg ref "$GITHUB_REF" --arg sha "$GITHUB_SHA" '
+            .repository.full_name == "kagamikuro1024/EduPilot-v2" and .repository.private == false
+            and .ref == $ref and .after == $sha and .created == true and .deleted == false and .forced == false
+          ' "$GITHUB_EVENT_PATH" >/dev/null 2>&1 || reject event
+          parent=863f7825b9484ee0ca81de3d4d79aff8ac243408
+          probe=tests/fixture-pdf-measure/layout_preflight.py
+          workflow=.github/workflows/pdf-layout-preflight.yml
+          lineage=$(git rev-list --parents -n1 HEAD 2>/dev/null) || reject parent
+          [[ $lineage == "$GITHUB_SHA $parent" ]] || reject parent
+          delta=$(git diff --no-ext-diff --no-renames --name-status "$parent" HEAD 2>/dev/null) || reject delta
+          [[ $delta == $'A\t'"$workflow"$'\nA\t'"$probe" ]] || reject delta
+          [[ -f $probe && ! -L $probe ]] || reject probe
+          digest=$(sha256sum "$probe" 2>/dev/null) || reject probe
+          [[ ${digest%% *} == 4b2cc45569cbfeec28815dcbe31e5af23926de996e2d3c489300aa65a8a4426a ]] || reject probe
+          exec /usr/bin/python3 -ISB "$probe" "$GITHUB_WORKSPACE" "$GITHUB_WORKSPACE" "$RUNNER_TEMP"
