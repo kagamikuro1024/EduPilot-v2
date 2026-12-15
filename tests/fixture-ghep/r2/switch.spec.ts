@@ -2,7 +2,8 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from '@playwright/test';
 import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
-import { attendanceRouter, flightBuild, initialBuild } from './calendar-flight';
+import { attendanceRouter, initialBuild } from './calendar-flight';
+import { observeCalendarFlight } from './calendar-capture';
 import { backGridTiming, classifyBackReads, observeBackGrid } from './calendar-back';
 
 const rl1 = {
@@ -535,7 +536,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   };
   const from = calendarAsset(cell.from), to = calendarAsset(cell.to);
   const lazyPath = '/_next/static/' + to.key;
-  const trace = { stage: 'setup', mode: 'unseen', id: 'unseen', back: 'unseen', doc: 0, nav: 0, assets: 0,
+  const trace = { stage: 'setup', mode: 'unseen', capture: 'unseen', id: 'unseen', back: 'unseen', doc: 0, nav: 0, assets: 0,
     hashes: 0, asset_errors: 0, back_get: 0, back_read: 0, blocked: 0, ack: 0, lazy: false };
   const key1 = draftKey(1, 1);
   await page.addInitScript(observeBackGrid, { key: key1, path: grid });
@@ -556,16 +557,18 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
       if (current && !ready) state.readyAt.push(performance.timeOrigin + performance.now());
       ready = current;
     }).observe(document, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-att-writer'] });
+    let calendarClicks = 0;
     document.addEventListener('click', (e) => {
       if (!e.isTrusted || !(e.target instanceof Element) || !e.target.closest('a[href="/calendar"]')) return;
       const click = { token: state.token, origin: state.origin, at: performance.timeOrigin + performance.now(),
-        href: location.href, ready: writerReady(), draft: localStorage.getItem(key) };
+        count: ++calendarClicks, href: location.href, ready: writerReady(), draft: localStorage.getItem(key) };
       sessionStorage.setItem('qc-rl5-click', JSON.stringify(click));
       void navigator.locks.query().then(locks => sessionStorage.setItem('qc-rl5-lock', JSON.stringify({
         at: click.at, ids: locks.held?.flatMap(l => l.name === key && l.mode === 'exclusive' && l.clientId ? [l.clientId] : []) ?? [],
       })));
     }, { capture: true, passive: true });
   }, key1);
+  const captureFlight = await observeCalendarFlight(page);
   const assets = (['rollback', 'target'] as const).map((side) => {
     const candidate = Object.keys(manifest).find((key) => /^chunks\/[A-Za-z0-9_.~/-]+\.js$/.test(key) && manifest[key].fe.length === 1 && manifest[key].fe[0] === shaFor(side));
     if (!candidate) throw new Error('missing per-build JS chunk');
@@ -589,7 +592,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const loaded = new Set<string>();
   const lazy: Array<{ response: Response; body: Promise<Buffer | null> }> = [];
   const calendar: Response[] = [];
-  const navigation: Array<{ response: Response; fromAttendance: boolean; id: Promise<string | undefined> }> = [];
+  const navigation = new Map<Request, Response | null>();
   const documents: Request[] = [];
   const documentResponses: Response[] = [];
   const failures: Request[] = [];
@@ -610,6 +613,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   });
   page.on('request', r => {
     if (swapping && mainDocument(r)) documents.push(r);
+    if (listen && r.method() === 'GET' && isCalendar(r) && !isPrefetch(r)) navigation.set(r, null);
     if (paused && isGridPut(r)) puts.push(r);
     if (backing && pathOf(r) === grid && r.method() === 'GET') backGets.set(r, null);
   });
@@ -622,17 +626,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     if (paused && isGridPut(q)) blocked.push(r);
     if (backGets.has(q)) backGets.set(q, r);
     if (swapping && mainDocument(q)) documentResponses.push(r);
-    if (listen && isCalendar(q)) {
-      calendar.push(r);
-      if (!isPrefetch(q) && q.method() === 'GET') {
-        const fromAttendance = attendanceRouter(q.headers()['next-router-state-tree']);
-        // Start on response, never after H1: a document navigation can evict the old Flight body.
-        const id = fromAttendance
-          ? r.body().then(body => flightBuild(body, r.headers()['x-nextjs-deployment-id'])).catch(() => undefined)
-          : Promise.resolve(undefined);
-        navigation.push({ response: r, fromAttendance, id });
-      }
-    }
+    if (listen && isCalendar(q)) calendar.push(r);
+    if (navigation.has(q)) navigation.set(q, r);
     const path = pathOf(r);
     if (!/^\/_next\/static\/chunks\/.*\.js$/.test(path)) return;
     if (listen && !loaded.has(path)) lazy.push({ response: r, body: r.body().catch(() => null) });
@@ -682,7 +677,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
       meta: !!document.querySelector('meta[http-equiv="refresh" i]'),
     }));
     expect(afterNav.click).toMatchObject({ token: oldDocument.token, origin: oldDocument.origin, href: oldUrl, ready: true,
-      at: expect.any(Number), draft: expect.any(String) });
+      count: 1, at: expect.any(Number), draft: expect.any(String) });
     const clickedDraft = JSON.parse(afterNav.click.draft);
     expect(clickedDraft.dirty).toEqual(before);
     expect(afterNav.lock).toEqual({ at: afterNav.click.at, ids: oldLease });
@@ -690,7 +685,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     const mpa = afterNav.doc.token !== oldDocument.token;
     trace.mode = mpa ? 'mpa' : 'spa';
     trace.doc = documents.length;
-    trace.nav = navigation.length;
+    trace.nav = navigation.size;
     expect(documents).toHaveLength(mpa ? 1 : 0);
     expect(popups).toBe(0);
     expect(afterNav.meta).toBe(false);
@@ -703,15 +698,20 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
       expect(rsc.request().redirectedFrom()).toBeNull();
     }
     if (mpa) {
-      const matched = navigation.filter(({ response }) => response.request().timing().startTime >= clickAt);
-      expect(matched).toHaveLength(1);
-      const { response, fromAttendance, id } = matched[0];
-      expect(fromAttendance).toBe(true);
-      const actual = await id;
-      trace.id = actual === undefined ? 'missing' : actual === from.build ? 'same' : actual === to.build ? 'different' : 'other';
-      expect(actual).toBe(to.build);
-      expect(actual).not.toBe(from.build);
+      const matched = [...navigation].filter(([req]) => req.timing().startTime >= clickAt);
+      trace.capture = 'request_count';
+      expect(matched.length).toBe(1);
+      const [navRequest, response] = matched[0];
+      trace.capture = 'request_tree';
+      expect(attendanceRouter(navRequest.headers()['next-router-state-tree'])).toBe(true);
+      trace.capture = 'wire_missing';
+      if (!response) throw new Error('missing navigation response');
+      trace.capture = 'wire_unmatched';
       expect(response.headers().location).toBeUndefined();
+      const { code, id } = await captureFlight(response, afterNav.click);
+      trace.id = id === undefined ? 'missing' : id === from.build ? 'same' : id === to.build ? 'different' : 'other';
+      trace.capture = code === 'ok' && trace.id !== 'different' ? 'id_wrong' : code;
+      expect(trace.capture).toBe('ok');
       expect(documentResponses).toHaveLength(1);
       const [html] = documentResponses;
       expect(new URL(html.url()).origin).toBe(origin);

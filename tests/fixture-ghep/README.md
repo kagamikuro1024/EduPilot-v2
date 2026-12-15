@@ -23,7 +23,7 @@ Kiểm trên Mac: cú pháp Bash và YAML, điều kiện gate/tag, typecheck st
 
 ## R2 — Đổi/lùi FE ở Điểm danh
 
-Entry là `bash overlay/tests/fixture-ghep/run-r2.sh`, guard chỉ nhận `refs/tags/qc-fixture-ghep-11.5-r3-lan-calendar`. Dùng tuple R3 do PO khóa và `accept(pins,scratch,token)` của verifier `ad946c7fd3e44f2b08369b3133e9241bf16df6ee` (Python ≥3.12); đổi tên bundle đã xác minh sang `fe-artifact/` trước khi xóa scratch. `FE_SHA`, `FE_TARGET_SHA`, `QC_FE_PAIR_SHA256` lấy từ phiếu, không đọc từ ZIP. Không đưa FE web vào Actions. Giữ `fe/` đúng SHA lùi chỉ để build runner Playwright từ lockfile. Checkout không giữ credentials; workflow chỉ có `actions: read` và `contents: read`, token chỉ ở bước nhận. Chỉ PO cấp lượt và mở tag.
+Entry là `bash overlay/tests/fixture-ghep/run-r2.sh`; guard và workflow phải nhận cùng một tag. Dùng tuple R3 do PO khóa và `accept(pins,scratch,token)` của verifier `ad946c7fd3e44f2b08369b3133e9241bf16df6ee` (Python ≥3.12); đổi tên bundle đã xác minh sang `fe-artifact/` trước khi xóa scratch. `FE_SHA`, `FE_TARGET_SHA`, `QC_FE_PAIR_SHA256` lấy từ phiếu, không đọc từ ZIP. Không đưa FE web vào Actions. Giữ `fe/` đúng SHA lùi chỉ để build runner Playwright từ lockfile. Checkout không giữ credentials; workflow chỉ có `actions: read` và `contents: read`, token chỉ ở bước nhận. Chỉ PO cấp lượt và mở tag.
 
 Một mạng nội bộ, no publish, cùng TLS/origin và fake provider. Chạy 30 ô (`RL1–RL5` × hai chiều × Chromium 1440/390 và WebKit 375) từng ô, một worker, không retry, dừng ở ô đỏ. Postgres/Redis/profile được hủy và seed lại giữa các ô; trong một ô giữ cùng lớp, người, cookie và DB khi đổi FE. Lượt ba FE `web → đích → lùi` là phiếu riêng trên máy do dev giữ; không chạy trong workflow này.
 

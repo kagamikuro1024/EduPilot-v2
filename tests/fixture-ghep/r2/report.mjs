@@ -133,6 +133,10 @@ try {
       const stage = oneOf(r.stage, ['setup', 'navigate', 'asset', 'back', 'ack', 'handoff', 'done']);
       const mode = oneOf(r.mode, ['unseen', 'spa', 'mpa']);
       const id = oneOf(r.id, ['unseen', 'missing', 'same', 'different', 'other']);
+      const capture = oneOf(r.capture, ['unseen', 'ok', 'request_count', 'request_tree', 'wire_missing', 'wire_unmatched',
+        'wire_unfinished', 'duplicate', 'capture_lost', 'capture_unmatched', 'body_read', 'body_failed', 'body_limit',
+        'parse_size', 'parse_hint', 'parse_row', 'parse_length', 'parse_frame', 'parse_incomplete', 'parse_root', 'parse_tree',
+        'parse_json', 'id_conflict', 'id_absent', 'id_wrong']);
       const back = oneOf(r.back, ['unseen', 'spa', 'bfcache', 'history']);
       const lazy = oneOf(r.lazy, [true, false]);
       if (lazy ? !chunk(r.lazy_path) : r.lazy_path !== null) throw new Error();
@@ -140,8 +144,8 @@ try {
       if (ok && (stage !== 'done' || !lazy || r.ack !== 1 || r.back_get !== 1 || r.rsc < 1 ||
           r.assets < 1 || r.assets !== r.hashes || r.asset_errors !== 0 || r.failed_requests !== 0 || r.runtime_errors !== 0 ||
           !(mode === 'spa' && back === 'spa' && r.doc === 0 ||
-            mode === 'mpa' && id === 'different' && back !== 'unseen' && back !== 'spa' && r.doc === 1 && r.nav > 0))) throw new Error();
-      lines.push(`${cell} RL5 stage=${stage} mode=${mode} id=${id} back=${back} ${fields(r, ['doc', 'nav', 'rsc',
+            mode === 'mpa' && capture === 'ok' && id === 'different' && back !== 'unseen' && back !== 'spa' && r.doc === 1 && r.nav > 0))) throw new Error();
+      lines.push(`${cell} RL5 stage=${stage} mode=${mode} id=${id} capture=${capture} back=${back} ${fields(r, ['doc', 'nav', 'rsc',
         'assets', 'hashes', 'asset_errors', 'failed_requests', 'runtime_errors', 'back_read', 'back_get', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
     }
   }
