@@ -3,7 +3,7 @@ export QC_ROOT
 QC_ROOT=$(cd -P -- "${GITHUB_WORKSPACE:?}" && pwd)
 export QC_FIXTURE="$QC_ROOT/overlay/tests/fixture-ghep"
 export COMPOSE_PROJECT_NAME="qc-ghep${QC_R2:+-r2}-${GITHUB_RUN_ID:?}-${GITHUB_RUN_ATTEMPT:?}"
-out="${RUNNER_TEMP:?}/fixture-ghep${QC_R2:+-r2}-evidence"
+out="${RUNNER_TEMP:?}/fixture-ghep${QC_R2:+-r2}-evidence${QC_DOT2:+-dot2}"
 umask 077
 mkdir -p "$out"
 : > "$out/preflight.txt"
@@ -69,6 +69,10 @@ if [[ ${QC_PAIR_SMOKE:-} == 1 ]]; then
   compose_files+=(-f "$QC_FIXTURE/r2/smoke.compose.yml")
 fi
 compose_files+=(-f "$QC_FIXTURE/lan/compose.yml")
+if [[ ${QC_DOT2:-} == 1 ]]; then
+  compose_files+=(-f "$QC_FIXTURE/dot2/compose.dot2.yml")
+  source "$QC_FIXTURE/dot2/seed.sh"
+fi
 compose() { docker compose --env-file "$QC_GENERATED/env" "${compose_files[@]}" "$@"; }
 source "$QC_FIXTURE/lan/run.sh"
 started=false
@@ -214,6 +218,16 @@ local side
 started=true
 store_services=(postgres redis mailpit minio peer)
 lan_create_owners "${store_services[@]}"
+if [[ ${QC_DOT2:-} == 1 ]]; then
+  dot2_fresh_pg=$(lan_id postgres) || fail dot2_pg_created
+  dot2_fresh_redis=$(lan_id redis) || fail dot2_redis_created
+  for fresh in "$dot2_fresh_pg" "$dot2_fresh_redis"; do
+    [[ $(docker inspect --format '{{.State.Status}} {{.RestartCount}}' "$fresh" 2>/dev/null) == 'created 0' ]] || fail dot2_new_store
+  done
+  dot2_pg_volume=$(dot2_mount_name "$dot2_fresh_pg" /var/lib/postgresql) || fail dot2_pg_volume_new
+  dot2_redis_volume=$(dot2_mount_name "$dot2_fresh_redis" /data) || fail dot2_redis_volume_new
+  [[ $dot2_pg_volume != "$dot2_redis_volume" ]] || fail dot2_same_store_volume
+fi
 lan_start_stores "${store_services[@]}"
 lan_phase stores
 # Chỉ migrate dùng vai chủ; chung netns đã kiểm của PG, không thêm endpoint.
@@ -236,7 +250,9 @@ DO $$ BEGIN
   END IF;
 END $$;
 SQL
-if [[ ${QC_R2:-} == 1 && ${QC_PAIR_SMOKE:-} != 1 ]]; then
+if [[ ${QC_DOT2:-} == 1 ]]; then
+  dot2_seed
+elif [[ ${QC_R2:-} == 1 && ${QC_PAIR_SMOKE:-} != 1 ]]; then
   step seed_r2 compose exec --user postgres -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -v p="$p" -v n="$n" -U postgres -d qc < "$QC_FIXTURE/r2/seed.sql"
 else
   step seed_psql compose exec --user postgres -T postgres psql -Xq -w -v ON_ERROR_STOP=1 -U postgres -d qc < "$QC_GENERATED/seed.sql"

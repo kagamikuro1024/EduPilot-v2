@@ -1,0 +1,20 @@
+services:
+  gateway:
+    environment:
+      ATTENDANCE_SELF_CHECKIN_ENABLED: ${QC_DOT2_GATEWAY_ATT:?}
+  browser:
+    environment:
+      QC_EXPECTED_FE_SHA: ${QC_EXPECTED_FE_SHA:?}
+      QC_RUN_ID: ${QC_RUN_ID:?}
+      QC_NO_PDF_WIDTH: ${QC_NO_PDF_WIDTH:?}
+      QC_DOT2_CELL: ${QC_DOT2_CELL:?}
+      QC_DOT2_CASE: ${QC_DOT2_CASE:?}
+      QC_DOT2_APPROVED: isolated-dot2-gateway
+      QC_DOT2_ATT_EFFECTIVE: ${QC_DOT2_ATT_EFFECTIVE:-false}
+      QC_BASE: https://localhost
+      QC_MAILPIT: http://mailpit:8025
+      QC_OUT: /out
+      QC_PW: ${QC_LOGIN_PW:?}
+    volumes: !override
+      - ${QC_FIXTURE:?}/dot2/browser:/app/frontend/fixture:ro
+    command: ["./node_modules/.bin/playwright", test, -c, fixture/dot2.config.ts, "--workers=1", "--retries=0"]

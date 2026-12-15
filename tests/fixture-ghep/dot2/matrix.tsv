@@ -1,0 +1,8 @@
+ATT	ATT-60	gateway	D2-ATT-60 GV: 30 ID, hai Vắng, không dialog, đọc lại bản commit
+ATT	ATT-window	gateway-ack-hold	D2-ATT vòng: lối mở giữ khi chờ và sau ACK; mở–đóng–mở kế
+ATT	ATT-offline	gateway-network-offline	D2-ATT offline: giữ hai Vắng và ghi sau khi trở lại mạng
+ATT	ATT-409	gateway-held-request	D2-ATT 409: phiên TA ghi xen, bản GV cũ không đè
+SET	SET-version	gateway-ack-hold	D2-SET version: gộp ba trường, hai chiều cùng lớp, TA không PUT
+SET	SET-edge	gateway-transport-fault	D2-SET biên: writer xen, ACK rớt, Retry chỉ GET, ở lại/rời
+DUE	DUE-VN	gateway	D2-DUE UTC→VN: GV đổi hạn, cùng aid trên chi tiết/Hôm nay/Lịch
+DUE	DUE-clock	browser-clock-real-GET	D2-DUE đồng hồ trình duyệt: tải thêm, trước/đúng/sau, trở lại tab và ARCHIVED
