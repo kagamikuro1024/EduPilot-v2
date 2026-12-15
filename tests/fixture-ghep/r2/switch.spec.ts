@@ -5,7 +5,7 @@ import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, 
 import { attendanceRouter, initialBuild } from './calendar-flight';
 import { observeCalendarFlight } from './calendar-capture';
 import { observeScripts } from './calendar-scripts';
-import { backGridTiming, classifyBackReads, observeBackGrid } from './calendar-back';
+import { backGridTiming, classifyBackReads, matchBackGrid, observeBackGrid } from './calendar-back';
 
 const rl1 = {
   stage: 'initial_switch', session: 0,
@@ -538,8 +538,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const from = calendarAsset(cell.from), to = calendarAsset(cell.to);
   const lazyPath = '/_next/static/' + to.key;
   const trace = { stage: 'setup', mode: 'unseen', capture: 'unseen', id: 'unseen', back: 'unseen', doc: 0, nav: 0, assets: 0,
-    hashes: 0, asset_errors: 0, back_get: 0, back_read: 0, blocked: 0, ack: 0, lazy: false };
-  const issues = { overflow: 0, pending: 0, wire: 0, failed: 0, unfinished: 0, evicted: 0, resource: 0, read: 0, limit: 0,
+    hashes: 0, asset_errors: 0, cached_from: 0, back_get: 0, back_read: 0, back_put: 0, blocked: 0, ack: 0, lazy: false };
+  const issues = { overflow: 0, late: 0, pending: 0, wire: 0, failed: 0, unfinished: 0, evicted: 0, resource: 0, read: 0, limit: 0,
     redirect: 0, origin: 0, status: 0, sha: 0, mime: 0, cache: 0, member: 0, size: 0, hash: 0 };
   const cancelled = { total: 0, before_document: 0, same_url: 0 };
   const kinds = { before: 0, spa: 0, document: 0, http: 0, network: 0, prefetch: 0, worker: 0, unknown: 0, script: 0, other: 0 };
@@ -604,7 +604,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const failures: Request[] = [];
   const puts: Request[] = [];
   const blocked: Response[] = [];
-  const backGets = new Map<Request, Response | null>();
+  const backRequests = new Map<Request, { correctFrame: boolean; failed: boolean; response?: Response }>();
+  let backUrl = '';
   let listen = false, swapping = false, backing = false, paused = false, runtimeErrors = 0, popups = 0;
   const pathOf = (r: Request | Response) => new URL(r.url()).pathname;
   const mainDocument = (r: Request) => r.isNavigationRequest() && r.frame() === page.mainFrame();
@@ -621,16 +622,22 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     if (swapping && mainDocument(r)) documents.push(r);
     if (listen && r.method() === 'GET' && isCalendar(r) && !isPrefetch(r)) navigation.set(r, null);
     if (paused && isGridPut(r)) puts.push(r);
-    if (backing && pathOf(r) === grid && r.method() === 'GET') backGets.set(r, null);
+    if (backing && pathOf(r) === grid) backRequests.set(r, {
+      correctFrame: !r.serviceWorker() && r.frame() === page.mainFrame() && r.frame().url() === backUrl,
+      failed: false,
+    });
   });
   page.on('requestfailed', r => {
+    const back = backRequests.get(r);
+    if (back) back.failed = true;
     if (listen && (mainDocument(r) || (isCalendar(r) && !isPrefetch(r)) ||
         (r.resourceType() === 'script' && pathOf(r).startsWith('/_next/static/')))) failures.push(r);
   });
   page.on('response', r => {
     const q = r.request();
     if (paused && isGridPut(q)) blocked.push(r);
-    if (backGets.has(q)) backGets.set(q, r);
+    const back = backRequests.get(q);
+    if (back) back.response = r;
     if (swapping && mainDocument(q)) documentResponses.push(r);
     if (listen && isCalendar(q)) calendar.push(r);
     if (navigation.has(q)) navigation.set(q, r);
@@ -739,8 +746,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     const isLazy = (r: Response) => pathOf(r) === lazyPath && r.request().resourceType() === 'script' &&
       r.request().timing().startTime >= clickAt;
     if (mpa) await page.waitForLoadState('load');
+    await expect.poll(() => lazy.some(isLazy) || failures.length > 0).toBe(true);
     const measured = await scriptEvidence.collect(lazy, clickAt, initial, documentResponses[0]);
-    scriptEvidence.stop();
     issues.overflow = Number(measured.overflow);
     issues.pending = measured.pending;
     issues.failed = measured.failed;
@@ -748,8 +755,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     cancelled.before_document = measured.cancel_before_document;
     cancelled.same_url = measured.cancel_with_same_url;
     trace.assets = measured.rows.length;
-    let lazyCount = 0;
-    for (const { response: r, body, lane, cache, ordinal, redirect } of measured.rows) {
+    let lazyCount = 0, cachedFrom = 0;
+    for (const { response: r, body, lane, cache, ordinal, redirect, selected, prior } of measured.rows) {
       const key = pathOf(r).slice('/_next/static/'.length);
       const asset = manifest[key];
       kinds[lane]++;
@@ -763,7 +770,10 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
       check(new URL(r.url()).origin === origin, 'origin');
       check(!redirect, 'redirect');
       check(r.status() === 200, 'status');
-      check(r.headers()['x-qc-fe-sha'] === shaFor(cell.to), 'sha');
+      const servedBy = r.headers()['x-qc-fe-sha'];
+      const reusedFrom = !selected && lane === 'document' && pathOf(r) !== lazyPath && servedBy === shaFor(cell.from) &&
+        prior !== undefined && asset?.fe.includes(shaFor(cell.from)) && prior.length === asset.size && prior.sha === asset.sha256;
+      check(servedBy === shaFor(cell.to) || reusedFrom === true, 'sha');
       check(/javascript/.test(r.headers()['content-type'] ?? ''), 'mime');
       check(/immutable/.test(r.headers()['cache-control'] ?? '') && cache !== 'worker', 'cache');
       check(!!asset?.fe.includes(shaFor(cell.to)), 'member');
@@ -774,44 +784,80 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
       if (valid) {
         trace.hashes++;
         if (isLazy(r) && lane === (mpa ? 'document' : 'spa')) lazyCount++;
+        if (reusedFrom) cachedFrom++;
       } else trace.asset_errors++;
     }
-    trace.lazy = lazyCount === 1;
+    trace.cached_from = cachedFrom;
+    trace.lazy = lazyCount === 1 && measured.rows.filter(({ response }) => pathOf(response) === lazyPath).length === 1;
     expect(issues.pending + issues.overflow + measured.failed).toBe(0);
     expect(trace.hashes).toBe(trace.assets);
     expect(trace.lazy).toBe(true);
-    expect(failures).toHaveLength(0);
-    expect(runtimeErrors).toBe(0);
-    listen = swapping = false;
     await expect.poll(() => lease1(page)).toEqual([]);
     const savedDraft = await raw1();
     expect(savedDraft.dirty).toEqual(before);
     if (clickedDraft.flight) expect(savedDraft.flight).toEqual({ key: clickedDraft.flight.key, body: clickedDraft.flight.body });
+    const backAt = await page.evaluate(() => performance.timeOrigin + performance.now());
+    issues.late = scriptEvidence.stop();
+    expect(issues.late).toBe(0);
+    expect(failures).toHaveLength(0);
+    expect(runtimeErrors).toBe(0);
+    listen = swapping = false;
 
     trace.stage = 'back';
-    const backAt = await page.evaluate(() => performance.timeOrigin + performance.now());
+    backUrl = oldUrl;
     backing = true;
     const backDocument = await page.goBack();
     await expect(page).toHaveURL(oldUrl);
     await expect(page.locator('[data-att-writer]')).toHaveAttribute('data-att-writer', 'ready');
     await expect(writeControl(page)).toBeEnabled();
-    backing = false;
-    const samplesSinceBack = () => page.evaluate((at) => window.qcRl5GridFetches.filter(read => read.at >= at), backAt);
-    await expect.poll(async () => (await samplesSinceBack()).every(read => read.owners !== undefined)).toBe(true);
-    const reads = await samplesSinceBack();
-    const back = await page.evaluate(() => ({ doc: window.qcRl5,
+    const back = await page.evaluate(() => ({ doc: window.qcRl5, gridDocument: window.qcRl5GridDocument,
+      cut: performance.timeOrigin + performance.now(),
       kind: (performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming).type }));
-    expect(backGets.size).toBe(reads.length);
-    for (const [req, response] of backGets) {
+    backing = false;
+    const snapshot = () => page.evaluate(({ since, until }) => ({
+      doc: window.qcRl5GridDocument,
+      reads: window.qcRl5GridFetches.filter(r => since <= r.at && r.at <= until),
+    }), { since: backAt, until: back.cut });
+    await expect.poll(async () => {
+      const s = await snapshot();
+      return s.doc === back.gridDocument && s.reads.length > 0 &&
+        s.reads.every(r => r.owners !== undefined && (r.headersAt !== undefined || r.failed));
+    }).toBe(true);
+    const { reads } = await snapshot();
+    const rows = await Promise.all([...backRequests].map(async ([req, seen]) => {
+      expect(seen.correctFrame).toBe(true);
+      expect(seen.failed).toBe(false);
       expect(req.url()).toBe(origin + grid);
       expect(req.redirectedFrom()).toBeNull();
-      expect(response?.status()).toBe(200);
-      expect((await response!.json()).session.id).toBe(sessionIdFor(1));
-    }
-    const timings = await page.evaluate(backGridTiming, { url: origin + grid, since: backAt });
-    const grant = classifyBackReads(reads, timings, back.doc.readyAt.find(t => t >= backAt));
+      expect(req.redirectedTo()).toBeNull();
+      const response = seen.response ?? await req.response();
+      expect(response?.url()).toBe(req.url());
+      expect(await response!.finished()).toBeNull();
+      const method = req.method();
+      if (method === 'GET') {
+        expect(response!.status()).toBe(200);
+        expect((await response!.json()).session.id).toBe(sessionIdFor(1));
+      } else {
+        expect(method).toBe('PUT');
+        expect(paused && puts.includes(req) && blocked.includes(response!)).toBe(true);
+        expect(response!.status()).toBe(503);
+        const key = req.headers()['idempotency-key'];
+        const body = req.postDataJSON();
+        expect(key).toMatch(/^[0-9a-f-]{36}$/);
+        expect(body).toEqual({ complete: false, records: [{ student_id: userId(3), status: 'ABSENT' }] });
+        if (savedDraft.flight) expect({ key, body }).toEqual(savedDraft.flight);
+      }
+      return { url: req.url(), method, status: response!.status() };
+    }));
+    const timings = await page.evaluate(backGridTiming, { urls: [origin + grid], since: backAt, until: back.cut });
+    expect((await snapshot()).doc).toBe(back.gridDocument);
+    const matched = matchBackGrid(reads, timings, rows);
+    const get = reads.flatMap((r, i) => r.method === 'GET' ? [{ read: r, timing: matched[i] }] : []);
+    const grant = classifyBackReads(get.map(g => g.read), get.map(g => g.timing), back.doc.readyAt.find(t => t >= backAt));
+    for (const r of reads.filter(r => r.method === 'PUT')) expect(r.owners).toEqual([grant.owner]);
     trace.back_read = grant.cold;
-    trace.back_get = reads.length - grant.cold;
+    trace.back_get = get.length - grant.cold;
+    trace.back_put = rows.length - get.length;
     expect(await lease1(page)).toEqual([grant.owner]);
     if (!mpa) {
       trace.back = 'spa';
@@ -928,6 +974,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await expect.poll(() => dirty(successor, 2)).toEqual({});
     trace.stage = 'done';
   } finally {
+    issues.late = scriptEvidence.stop();
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
     await info.attach('r2-calendar', { body: JSON.stringify({ ...trace, issues, kinds, cancelled, lazy_path: trace.lazy ? lazyPath : null,
       rsc: calendar.length, failed_requests: failures.length, runtime_errors: runtimeErrors }), contentType: 'application/json' });

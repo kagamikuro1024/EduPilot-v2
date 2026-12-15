@@ -17,6 +17,7 @@ type Body = ReturnType<typeof digest> | ReturnType<typeof readFailure> | { code:
 type Cache = 'http' | 'network' | 'prefetch' | 'worker' | 'unknown';
 type Wire = { url: string; method: string; loader: string; type: string | undefined; start: number;
   redirect: boolean; status?: number; headers?: Record<string, unknown>; cache: Cache;
+  extraExpected?: boolean; extra: number[];
   body: Promise<Body>; finish: (body: Body | Promise<Body>) => void };
 
 export async function observeScripts(page: Page, chromium: boolean, origin: string) {
@@ -24,24 +25,27 @@ export async function observeScripts(page: Page, chromium: boolean, origin: stri
     response?: Response; body?: Promise<Body> }>();
   const wire = new Map<string, Wire>();
   const documents = new Map<string, { url: string; loader: string; start: number; status?: number; sha?: unknown; redirect: boolean }>();
-  let active = false, overflow = false, documentOrdinal = 0;
+  let phase: 'prior' | 'active' | 'frozen' | 'off' = 'prior';
+  let overflow = false, documentOrdinal = 0, late = 0;
   if (chromium) {
     const cdp = await page.context().newCDPSession(page);
     const frame = (await cdp.send('Page.getFrameTree')).frameTree.frame.id;
     cdp.on('Network.requestWillBeSent', e => {
-      if (e.frameId !== frame) return;
+      if (phase === 'off' || e.frameId !== frame) return;
       if (e.type === 'Document') documents.set(e.requestId, { url: e.request.url, loader: e.loaderId,
         start: e.wallTime * 1000, redirect: !!e.redirectResponse || documents.has(e.requestId) });
       const previous = wire.get(e.requestId);
       if (previous) { previous.redirect = true; return; }
       if (!scriptPath(e.request.url)) return;
+      if (phase === 'frozen') late++;
       if (wire.size >= maxRequests) { overflow = true; return; }
       let finish!: Wire['finish'];
       const body = new Promise<Body>(resolve => { finish = resolve; });
       wire.set(e.requestId, { url: e.request.url, method: e.request.method, loader: e.loaderId, type: e.type,
-        start: e.wallTime * 1000, redirect: !!e.redirectResponse, cache: 'unknown', body, finish });
+        start: e.wallTime * 1000, redirect: !!e.redirectResponse, cache: 'unknown', extra: [], body, finish });
     });
     cdp.on('Network.requestServedFromCache', e => { const row = wire.get(e.requestId); if (row) row.cache = 'http'; });
+    cdp.on('Network.responseReceivedExtraInfo', e => { wire.get(e.requestId)?.extra.push(e.statusCode); });
     cdp.on('Network.responseReceived', e => {
       const document = documents.get(e.requestId);
       if (document) {
@@ -53,6 +57,7 @@ export async function observeScripts(page: Page, chromium: boolean, origin: stri
       if (!row) return;
       if (e.loaderId !== row.loader || e.response.url !== row.url || (e.frameId !== undefined && e.frameId !== frame)) row.redirect = true;
       row.status = e.response.status;
+      row.extraExpected = e.hasExtraInfo;
       row.headers = e.response.headers;
       row.cache = e.response.fromServiceWorker ? 'worker' : e.response.fromPrefetchCache ? 'prefetch' :
         e.response.fromDiskCache || row.cache === 'http' ? 'http' : 'network';
@@ -61,17 +66,19 @@ export async function observeScripts(page: Page, chromium: boolean, origin: stri
     cdp.on('Network.loadingFinished', e => {
       const row = wire.get(e.requestId);
       if (!row) return;
-      if (!active || row.redirect || row.status === undefined) return row.finish({ code: 'unfinished' });
+      if (phase === 'off' || row.redirect || row.status === undefined) return row.finish({ code: 'unfinished' });
       row.finish(cdp.send('Network.getResponseBody', { requestId: e.requestId }).then(
         ({ body, base64Encoded }) => digest(Buffer.from(body, base64Encoded ? 'base64' : 'utf8')), readFailure));
     });
     await cdp.send('Network.enable', { enableDurableMessages: true, maxTotalBufferSize: 64 * 2 ** 20, maxResourceBufferSize: limit });
   }
   page.on('request', q => {
+    if (phase === 'off') return;
     if (q.isNavigationRequest() && q.resourceType() === 'document' && q.frame() === page.mainFrame()) documentOrdinal++;
     if (!scriptPath(q.url())) return;
+    if (phase === 'frozen') late++;
     if (requests.size >= maxRequests) { overflow = true; return; }
-    requests.set(q, { ordinal: requests.size + 1, during: active, document: documentOrdinal,
+    requests.set(q, { ordinal: requests.size + 1, during: phase !== 'prior', document: documentOrdinal,
       main: !q.serviceWorker() && q.frame() === page.mainFrame() });
   });
   page.on('requestfailed', q => {
@@ -82,18 +89,22 @@ export async function observeScripts(page: Page, chromium: boolean, origin: stri
     const row = requests.get(r.request());
     if (!row) return;
     row.response = r;
-    if (active && !chromium) row.body = r.body().then(digest, readFailure);
+    if (phase !== 'off' && !chromium) row.body = r.body().then(digest, readFailure);
   });
   return {
-    start() { active = true; },
-    stop() { active = false; },
+    start() { phase = 'active'; },
+    stop() { phase = 'off'; return late; },
     async collect(selected: Response[], clickAt: number, from: Response, to: Response | undefined) {
       let timer: ReturnType<typeof setTimeout> | undefined;
       const deadline = new Promise<Body>(resolve => { timer = setTimeout(() => resolve({ code: 'unfinished' }), 3000); });
-      // A browser can announce a preload before it produces a response. Wait for the same object, never replay.
-      await Promise.race([Promise.all([...requests].filter(([, row]) => row.during && !row.response && !row.failure)
-        .map(([q]) => q.response().catch(() => null))), deadline]);
+      // Freeze both observers in one turn. Wait only for already dispatched objects;
+      // anything arriving while the sample is checked is a late request, not an omission.
+      phase = 'frozen';
+      const entries = [...requests];
       const network = [...wire.values()];
+      const doc = documentOrdinal;
+      await Promise.race([Promise.all(entries.filter(([, row]) => row.during && !row.response && !row.failure)
+        .map(([q]) => q.response().catch(() => null))), deadline]);
       const documentAt = to?.request().timing().startTime;
       const loader = (r: Response, before: boolean) => {
         const found = [...documents.values()].filter(d => !d.redirect && d.url === r.url() &&
@@ -102,21 +113,21 @@ export async function observeScripts(page: Page, chromium: boolean, origin: stri
       };
       const old = chromium ? loader(from, true) : undefined;
       const next = chromium && to ? loader(to, false) : undefined;
-      const main = [...requests].filter(([, row]) => row.main);
+      const main = entries.filter(([, row]) => row.main);
       // Compare complete sequences, not just the same-path matches after a navigation. CDP ids never cross sessions.
       const paired = !chromium || network.length === main.length && main.every(([q], i) =>
         q.url() === network[i].url && q.method() === network[i].method);
       const picked = new Set(selected);
-      const candidates = [...requests].filter(([, row]) => row.during || (row.response && picked.has(row.response)));
+      const candidates = entries.filter(([, row]) => row.during || (row.response && picked.has(row.response)));
       const pending = candidates.filter(([, row]) => !row.response && !row.failure).length;
       const failures = candidates.filter(([, row]) => !row.response && row.failure);
       // Preserve the old response-window samples, including requests started before the boundary;
       // also check each separately requested copy rather than deduplicating by path across documents.
       const responses = [...new Set([...candidates.flatMap(([, row]) => row.response ? [row.response] : []), ...selected])];
       const timing = chromium ? [] : await page.evaluate(() => performance.getEntriesByType('resource').map(e => {
-        const r = e as PerformanceResourceTiming;
-        return { url: r.name, at: (performance.timeOrigin + r.startTime), bytes: r.transferSize,
-          decoded: r.decodedBodySize, script: r.initiatorType === 'script' || r.initiatorType === 'link' };
+        const r = e as PerformanceResourceTiming & { deliveryType?: string };
+        return { url: r.name, at: performance.timeOrigin + r.startTime, bytes: r.transferSize, status: r.responseStatus,
+          decoded: r.decodedBodySize, delivery: r.deliveryType, script: r.initiatorType === 'script' || r.initiatorType === 'link' };
       }));
       const rows = await Promise.all(responses.map(async r => {
         const q = r.request();
@@ -124,9 +135,12 @@ export async function observeScripts(page: Page, chromium: boolean, origin: stri
         const match = paired && chromium ? network[main.findIndex(([p]) => p === q)] : undefined;
         const start = q.timing().startTime;
         const sameResource = timing.filter(t => t.url === q.url() && t.script && (t.at >= clickAt) === (start >= clickAt));
-        const webkitResource = sameResource.length === 1 ? sameResource[0] : undefined;
+        const inDocument = row?.document === doc;
+        const webkitResource = inDocument && sameResource.length === 1 && candidates.filter(([p, row]) =>
+          row.document === doc && p.url() === q.url() && (p.timing().startTime >= clickAt) === (start >= clickAt)).length === 1 ?
+          sameResource[0] : undefined;
         const newDocument = to && (chromium ? !!next && match?.loader === next :
-          documentAt !== undefined && start >= documentAt && !!webkitResource);
+          documentAt !== undefined && start >= documentAt && inDocument && !!webkitResource);
         const lane = (start < clickAt ? 'before' : newDocument ? 'document' : 'spa') as 'before' | 'document' | 'spa';
         const unavailable = !row?.main || !paired || new URL(r.url()).origin !== origin || q.method() !== 'GET';
         const redirect = !!q.redirectedFrom() || !!q.redirectedTo() || !!match?.redirect;
@@ -140,11 +154,28 @@ export async function observeScripts(page: Page, chromium: boolean, origin: stri
           await Promise.race<Body>([(chromium ? match?.body : row?.body) ?? { code: 'unfinished' }, deadline]);
         const cache: Cache = match?.cache ?? (r.fromServiceWorker() ? 'worker' :
           webkitResource?.bytes ? 'network' : webkitResource?.decoded ? 'http' : 'unknown');
-        return { response: r, body, ordinal: row?.ordinal ?? 0, lane, redirect, cache };
+        const noRevalidation = cache === 'http' && (chromium ? match?.extraExpected === false && match.extra.length === 0 :
+          webkitResource?.delivery === 'cache' && webkitResource.status === 200 && webkitResource.bytes === 0);
+        const priors = main.filter(([p, e]) => !e.during && e.response && e.document === (to ? doc - 1 : doc) &&
+          !e.failure && p.url() === q.url() && p.method() === 'GET' && p.timing().responseEnd > 0 &&
+          p.timing().startTime + p.timing().responseEnd < clickAt &&
+          !p.redirectedFrom() && !p.redirectedTo() && !e.response.fromServiceWorker());
+        const prior = noRevalidation && priors.length === 1 ? priors[0][1].response : undefined;
+        const oldWire = prior && chromium ? network[main.findIndex(([p]) => p === prior.request())] : undefined;
+        const priorBody = prior && (chromium ? oldWire?.loader === old && oldWire?.status === 200 ? oldWire.body : undefined :
+          priors[0][1].body);
+        const proof = prior && priorBody && await Promise.race([priorBody, deadline]);
+        const priorHeaders = prior && prior.status() === 200 && prior.headers()[fields[0]] === from.headers()[fields[0]] &&
+          /javascript/i.test(prior.headers()['content-type'] ?? '') &&
+          /(?:^|,\s*)immutable(?:,|$)/i.test(prior.headers()['cache-control'] ?? '');
+        const provenance = !noRevalidation ? 'validation_unknown' : priors.length !== 1 ? 'prior_count' :
+          !priorHeaders ? 'prior_headers' : proof?.code !== 'ok' ? 'prior_body' : 'ok';
+        return { response: r, body, ordinal: row?.ordinal ?? 0, lane, redirect, cache, selected: picked.has(r), provenance,
+          prior: provenance === 'ok' && proof && proof.code === 'ok' ? proof : undefined };
       })).finally(() => clearTimeout(timer));
       const cancel = failures.filter(([, row]) => row.failure === 'cancel');
       return { rows, overflow, paired, pending, failed: failures.length, cancelled: cancel.length,
-        cancel_before_document: to ? cancel.filter(([, row]) => row.document < documentOrdinal).length : 0,
+        cancel_before_document: to ? cancel.filter(([, row]) => row.document < doc).length : 0,
         cancel_with_same_url: cancel.filter(([q]) => rows.some(r => r.response.url() === q.url() && r.body.code === 'ok')).length };
     },
   };

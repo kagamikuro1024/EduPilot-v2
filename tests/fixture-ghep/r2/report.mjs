@@ -141,7 +141,9 @@ try {
       const lazy = oneOf(r.lazy, [true, false]);
       if (lazy ? !chunk(r.lazy_path) : r.lazy_path !== null) throw new Error();
       count(r.back_read, 1);
-      const issueKeys = ['overflow', 'pending', 'wire', 'failed', 'unfinished', 'evicted', 'resource', 'read', 'limit',
+      count(r.back_put, 7);
+      count(r.cached_from, r.hashes);
+      const issueKeys = ['overflow', 'late', 'pending', 'wire', 'failed', 'unfinished', 'evicted', 'resource', 'read', 'limit',
         'redirect', 'origin', 'status', 'sha', 'mime', 'cache', 'member', 'size', 'hash'];
       const kindKeys = ['before', 'spa', 'document', 'http', 'network', 'prefetch', 'worker', 'unknown', 'script', 'other'];
       const sum = (o, keys) => keys.reduce((n, k) => n + count(o[k], 256), 0);
@@ -157,7 +159,7 @@ try {
           !(mode === 'spa' && back === 'spa' && r.doc === 0 ||
             mode === 'mpa' && capture === 'ok' && id === 'different' && back !== 'unseen' && back !== 'spa' && r.doc === 1 && r.nav > 0))) throw new Error();
       lines.push(`${cell} RL5 stage=${stage} mode=${mode} id=${id} capture=${capture} back=${back} ${fields(r, ['doc', 'nav', 'rsc',
-        'assets', 'hashes', 'asset_errors', 'failed_requests', 'runtime_errors', 'back_read', 'back_get', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
+        'assets', 'hashes', 'asset_errors', 'cached_from', 'failed_requests', 'runtime_errors', 'back_read', 'back_get', 'back_put', 'blocked', 'ack'])} lazy=${lazy ? r.lazy_path : 'none'}`);
     }
   }
   console.log(lines.join('\n'));
