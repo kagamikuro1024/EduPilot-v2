@@ -141,6 +141,17 @@ try {
       const lazy = oneOf(r.lazy, [true, false]);
       if (lazy ? !chunk(r.lazy_path) : r.lazy_path !== null) throw new Error();
       count(r.back_read, 1);
+      const issueKeys = ['overflow', 'pending', 'wire', 'failed', 'unfinished', 'evicted', 'resource', 'read', 'limit',
+        'redirect', 'origin', 'status', 'sha', 'mime', 'cache', 'member', 'size', 'hash'];
+      const kindKeys = ['before', 'spa', 'document', 'http', 'network', 'prefetch', 'worker', 'unknown', 'script', 'other'];
+      const sum = (o, keys) => keys.reduce((n, k) => n + count(o[k], 256), 0);
+      if (sum(r.kinds, kindKeys.slice(0, 3)) !== r.assets || sum(r.kinds, kindKeys.slice(3, 8)) !== r.assets ||
+          sum(r.kinds, kindKeys.slice(8)) !== r.assets || (ok && sum(r.issues, issueKeys) !== 0)) throw new Error();
+      const cancelled = count(r.cancelled.total, r.issues.failed);
+      const cancelBeforeDocument = count(r.cancelled.before_document, cancelled);
+      const cancelSameUrl = count(r.cancelled.same_url, cancelled);
+      lines.push(`${cell} RL5 scripts ${fields(r.kinds, kindKeys)} ${fields(r.issues, issueKeys)} ` +
+        `cancelled=${cancelled} cancel_before_document=${cancelBeforeDocument} cancel_same_url=${cancelSameUrl}`);
       if (ok && (stage !== 'done' || !lazy || r.ack !== 1 || r.back_get !== 1 || r.rsc < 1 ||
           r.assets < 1 || r.assets !== r.hashes || r.asset_errors !== 0 || r.failed_requests !== 0 || r.runtime_errors !== 0 ||
           !(mode === 'spa' && back === 'spa' && r.doc === 0 ||

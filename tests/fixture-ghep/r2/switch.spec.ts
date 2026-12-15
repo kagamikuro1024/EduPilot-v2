@@ -4,6 +4,7 @@ import { expect, test, type APIRequestContext, type BrowserContext, type Page, t
 import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
 import { attendanceRouter, initialBuild } from './calendar-flight';
 import { observeCalendarFlight } from './calendar-capture';
+import { observeScripts } from './calendar-scripts';
 import { backGridTiming, classifyBackReads, observeBackGrid } from './calendar-back';
 
 const rl1 = {
@@ -523,7 +524,7 @@ declare global {
     qcRl5: { token: string; origin: number; shown: boolean; readyAt: number[] };
   }
 }
-test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới mở document khác', async ({ page, context, request }, info) => {
+test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới mở document khác', async ({ page, context, request, browserName }, info) => {
   const manifest: Record<string, { sha256: string; size: number; fe: string[]; calendar?: Record<string, string> }> =
     JSON.parse(await readFile('/fixture/static.json', 'utf8'));
   const calendarAsset = (side: typeof cell.from) => {
@@ -538,6 +539,11 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const lazyPath = '/_next/static/' + to.key;
   const trace = { stage: 'setup', mode: 'unseen', capture: 'unseen', id: 'unseen', back: 'unseen', doc: 0, nav: 0, assets: 0,
     hashes: 0, asset_errors: 0, back_get: 0, back_read: 0, blocked: 0, ack: 0, lazy: false };
+  const issues = { overflow: 0, pending: 0, wire: 0, failed: 0, unfinished: 0, evicted: 0, resource: 0, read: 0, limit: 0,
+    redirect: 0, origin: 0, status: 0, sha: 0, mime: 0, cache: 0, member: 0, size: 0, hash: 0 };
+  const cancelled = { total: 0, before_document: 0, same_url: 0 };
+  const kinds = { before: 0, spa: 0, document: 0, http: 0, network: 0, prefetch: 0, worker: 0, unknown: 0, script: 0, other: 0 };
+  const scriptEvidence = await observeScripts(page, browserName === 'chromium', origin);
   const key1 = draftKey(1, 1);
   await page.addInitScript(observeBackGrid, { key: key1, path: grid });
   const lease1 = (p: Page) => p.evaluate(async (key) =>
@@ -590,7 +596,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(createHash('sha256').update(data).digest('hex')).toBe(manifest[key].sha256);
   };
   const loaded = new Set<string>();
-  const lazy: Array<{ response: Response; body: Promise<Buffer | null> }> = [];
+  const lazy: Response[] = [];
   const calendar: Response[] = [];
   const navigation = new Map<Request, Response | null>();
   const documents: Request[] = [];
@@ -630,7 +636,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     if (navigation.has(q)) navigation.set(q, r);
     const path = pathOf(r);
     if (!/^\/_next\/static\/chunks\/.*\.js$/.test(path)) return;
-    if (listen && !loaded.has(path)) lazy.push({ response: r, body: r.body().catch(() => null) });
+    if (listen && !loaded.has(path)) lazy.push(r);
     loaded.add(path);
   });
   await login(page.request, 'gv');
@@ -666,6 +672,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(documents).toHaveLength(0);
     expect(loaded.has(lazyPath)).toBe(false);
     listen = true;
+    scriptEvidence.start();
     await nav(page, 'Lịch');
     await expect(page).toHaveURL(origin + '/calendar');
     await expect(page.getByRole('heading', { name: 'Lịch', level: 1 })).toBeVisible();
@@ -731,32 +738,48 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     trace.stage = 'asset';
     const isLazy = (r: Response) => pathOf(r) === lazyPath && r.request().resourceType() === 'script' &&
       r.request().timing().startTime >= clickAt;
-    await expect.poll(() => lazy.filter(({ response }) => isLazy(response)).length).toBe(1);
-    // Verify every newly requested chunk, not just the bounded subset we report.
-    for (const { response: r, body } of lazy) {
-      trace.assets++;
+    if (mpa) await page.waitForLoadState('load');
+    const measured = await scriptEvidence.collect(lazy, clickAt, initial, documentResponses[0]);
+    scriptEvidence.stop();
+    issues.overflow = Number(measured.overflow);
+    issues.pending = measured.pending;
+    issues.failed = measured.failed;
+    cancelled.total = measured.cancelled;
+    cancelled.before_document = measured.cancel_before_document;
+    cancelled.same_url = measured.cancel_with_same_url;
+    trace.assets = measured.rows.length;
+    let lazyCount = 0;
+    for (const { response: r, body, lane, cache, ordinal, redirect } of measured.rows) {
       const key = pathOf(r).slice('/_next/static/'.length);
-      try {
-        const saved = await body;
-        expect(saved).not.toBeNull();
-        expect(new URL(r.url()).origin).toBe(origin);
-        expect(r.request().redirectedFrom()).toBeNull();
-        expect(r.status()).toBe(200);
-        expect(r.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
-        expect(r.headers()['content-type']).toMatch(/javascript/);
-        expect(r.headers()['cache-control']).toMatch(/immutable/);
-        expect(manifest[key].fe).toContain(shaFor(cell.to));
-        expect(saved!.length).toBe(manifest[key].size);
-        expect(createHash('sha256').update(saved!).digest('hex')).toBe(manifest[key].sha256);
+      const asset = manifest[key];
+      kinds[lane]++;
+      kinds[cache]++;
+      kinds[r.request().resourceType() === 'script' ? 'script' : 'other']++;
+      let valid = true;
+      const check = (ok: boolean, code: keyof typeof issues) => {
+        if (!ok) { issues[code]++; valid = false; }
+      };
+      check(ordinal > 0 && measured.paired, 'wire');
+      check(new URL(r.url()).origin === origin, 'origin');
+      check(!redirect, 'redirect');
+      check(r.status() === 200, 'status');
+      check(r.headers()['x-qc-fe-sha'] === shaFor(cell.to), 'sha');
+      check(/javascript/.test(r.headers()['content-type'] ?? ''), 'mime');
+      check(/immutable/.test(r.headers()['cache-control'] ?? '') && cache !== 'worker', 'cache');
+      check(!!asset?.fe.includes(shaFor(cell.to)), 'member');
+      if (body.code === 'ok') {
+        check(body.length === asset?.size, 'size');
+        check(body.sha === asset?.sha256, 'hash');
+      } else check(false, body.code);
+      if (valid) {
         trace.hashes++;
-        if (isLazy(r)) trace.lazy = true;
-      } catch (e) {
-        trace.asset_errors++;
-        throw e;
-      }
+        if (isLazy(r) && lane === (mpa ? 'document' : 'spa')) lazyCount++;
+      } else trace.asset_errors++;
     }
+    trace.lazy = lazyCount === 1;
+    expect(issues.pending + issues.overflow + measured.failed).toBe(0);
+    expect(trace.hashes).toBe(trace.assets);
     expect(trace.lazy).toBe(true);
-    expect(trace.hashes).toBe(lazy.length);
     expect(failures).toHaveLength(0);
     expect(runtimeErrors).toBe(0);
     listen = swapping = false;
@@ -906,7 +929,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     trace.stage = 'done';
   } finally {
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
-    await info.attach('r2-calendar', { body: JSON.stringify({ ...trace, assets: lazy.length, lazy_path: trace.lazy ? lazyPath : null,
+    await info.attach('r2-calendar', { body: JSON.stringify({ ...trace, issues, kinds, cancelled, lazy_path: trace.lazy ? lazyPath : null,
       rsc: calendar.length, failed_requests: failures.length, runtime_errors: runtimeErrors }), contentType: 'application/json' });
   }
 });
