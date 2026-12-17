@@ -953,7 +953,7 @@ const uuidOf = (s) => {
   return `${h.slice(0, 8)}-${h.slice(8, 12)}-5${h.slice(13, 16)}-a${h.slice(17, 20)}-${h.slice(20, 32)}`;
 };
 
-const CHAT_ANSWER = "Mình tìm thấy phần liên quan trong tài liệu của lớp. Bạn xem lại bài giảng tương ứng để nắm đầy đủ.";
+// Đáp án trống chọn nội dung và nguồn theo câu hỏi trong seedtool.
 const CHAT_ANSWER_OUTSIDE = "Mình chưa tìm thấy nội dung này trong tài liệu của lớp.";
 
 async function step12Chat() {
@@ -974,7 +974,7 @@ async function step12Chat() {
       for (let m = 0; m < quota; m++) {
         const text = mine.length > 0 ? mine.shift() : dAsk.has(k) ? dOnly[d++] : rest[q++];
         const outside = OUTSIDE.some((o) => text.endsWith(o));
-        turns.push({ key: `seed-chat-${k}-${si}-${m}`, q: text, a: outside ? CHAT_ANSWER_OUTSIDE : CHAT_ANSWER, outside });
+        turns.push({ key: `seed-chat-${k}-${si}-${m}`, q: text, a: outside ? CHAT_ANSWER_OUTSIDE : "", outside });
       }
       sessions.push({ email: accounts.get(k).email, key: `seed-chat-session-${k}-${si}`, turns });
     });
@@ -990,7 +990,7 @@ async function step12Chat() {
   const sessions2 = only2.slice(0, 20).map((k, i) => ({
     email: accounts.get(k).email,
     key: `seed-chat2-session-${k}`,
-    turns: [0, 1].map((m) => ({ key: `seed-chat2-${k}-${m}`, q: q2[i * 2 + m], a: CHAT_ANSWER, outside: false })),
+    turns: [0, 1].map((m) => ({ key: `seed-chat2-${k}-${m}`, q: q2[i * 2 + m], a: "", outside: false })),
   }));
   const out2 = gatewayAdmin("seed-chat", ["--course", "761988", "--weeks", "3", "--plan", "-"], JSON.stringify({ sessions: sessions2 }));
   if (!/seed-chat: 0 tin/.test(out2)) ctx.changed = true;
