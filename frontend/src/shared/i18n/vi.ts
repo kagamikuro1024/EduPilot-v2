@@ -66,6 +66,7 @@ export const ERROR_MESSAGES: Record<string, string> = {
   CHAT_BUSY: "AI đang trả lời câu trước.",
   MESSAGE_TOO_LONG: "Tin nhắn dài quá {limit} ký tự.",
   DAILY_LIMIT_REACHED: "Bạn đã dùng hết {limit} câu hỏi hôm nay.",
+  AI_DAILY_LIMIT: "Trợ lý AI đã dừng trả lời hôm nay. Thử lại vào ngày mai.",
   CHAT_UNAVAILABLE: "Chat chưa dùng được lúc này. Thử lại sau ít phút.",
   ANSWER_KEY_NOT_VISIBLE: "Đáp án không hiện cho sinh viên.",
   FILE_GONE: "Tệp này không còn nữa.",

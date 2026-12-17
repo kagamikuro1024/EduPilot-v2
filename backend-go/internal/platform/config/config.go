@@ -184,6 +184,11 @@ type Config struct {
 	ChatDailyPerUser, ThreadAIDailyPerUser int
 	ThreadPostPerMin, ThreadCommentPerMin  int
 	ChatStreamMax                          time.Duration
+	// `@AI` trong nhánh Threads (SRS FEAT-thread-discussion 6.8): THREAD_ASK_AI_ENABLED (mặc định tắt), THREAD_ASK_AI_PER_THREAD_DAILY (trần câu `@AI` / câu hỏi / ngày, 0 = không trần).
+	// THREAD_ANSWER_QUEUE: hàng nhận việc `thread.answer` mới (`thread_ai` mặc định; `ingest` khi lùi, SRS 5.14 bước 2), chỉ worker đọc.
+	ThreadAskAIEnabled        bool
+	ThreadAskAIPerThreadDaily int
+	ThreadAnswerQueue         string
 	// Điểm danh / tham gia (SRS FEAT-crm-360 4.1): ATTENDANCE_MAX_ROWS (số dòng tối đa mỗi lần lưu lưới), PARTICIPATION_DEFAULT_POINTS (điểm một lần phát biểu, decimal).
 	AttendanceMaxRows int
 	// Kiểm duyệt Threads (SRS FEAT-escalation-notify 4.10): REPORT_RATE_PER_HOUR (báo cáo / giờ / người), REPORT_AUTOHIDE_THRESHOLD (số người khác nhau để tự ẩn), THREAD_PIN_MAX (ghim / lớp).
@@ -236,14 +241,18 @@ type Config struct {
 	LLMDecisionTimeout       time.Duration // thời hạn mặc định của Decide khi cổng chưa có timeout riêng
 	LLMDecisionAllowReal     bool          // cho gọi gemini-decision-1 THẬT; mặc định tắt (chỉ khi PM cho phép)
 	LLMDecisionRealCap       int           // trần lời gọi thật / ngày UTC+7
-	LLMDecisionRPM           int           // bucket RPM riêng của provider decision
-	LLMDecisionBaseURL       string        // rỗng = Google; trỏ máy chủ giả khi dựng test (P-105-1 Q1)
-	FakeDecisionP50          time.Duration
-	FakeDecisionP95          time.Duration
-	FakeDecisionErrorRate    float64
-	FakeDecisionMode         string
-	FakeDecisionProb         *float64 // FAKE_DECISION_PROB: ghi đè xác suất của bản giả (P-105-1 Q2)
-	FakeValidKey             string
+	// Trần lời gọi sinh chữ/nhúng toàn hệ thống mỗi ngày VN (SRS đợt 0 §3.3). LLMDailyCallsMax = 0 tắt cả ba, kể cả khi hai biến phụ còn dương.
+	LLMDailyCallsMax          int    // LLM_DAILY_CALLS_MAX: trần chung; chỉ giảng viên/quản trị dùng tới đây
+	LLMDailyCallsStudentMax   int    // LLM_DAILY_CALLS_STUDENT_MAX: phần của sinh viên; 0 = không trần riêng
+	LLMDailyCallsStaffReserve int    // LLM_DAILY_CALLS_STAFF_RESERVE: phần cuối giữ cho giảng viên (sinh viên và việc nền dừng ở Max - phần này)
+	LLMDecisionRPM            int    // bucket RPM riêng của provider decision
+	LLMDecisionBaseURL        string // rỗng = Google; trỏ máy chủ giả khi dựng test (P-105-1 Q1)
+	FakeDecisionP50           time.Duration
+	FakeDecisionP95           time.Duration
+	FakeDecisionErrorRate     float64
+	FakeDecisionMode          string
+	FakeDecisionProb          *float64 // FAKE_DECISION_PROB: ghi đè xác suất của bản giả (P-105-1 Q2)
+	FakeValidKey              string
 	// Harness học từ lần giảng viên sửa (SRS FEAT-grading-guidance 4.1; D61 / D62). Điểm là decimal (luật 5).
 	GuidanceEnabled         bool            // GUIDANCE_ENABLED: công tắc cứng toàn hệ thống (cờ lớp vẫn mặc định tắt)
 	GuidanceMinResults      int             // GUIDANCE_MIN_RESULTS
@@ -441,6 +450,9 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 	c.ChatRatePerMin = l.num("CHAT_RATE_PER_MIN", 20, 1, 600)
 	c.ChatDailyPerUser = l.num("CHAT_DAILY_PER_USER", 0, 0, 100_000)
 	c.ThreadAIDailyPerUser = l.num("THREAD_AI_DAILY_PER_USER", 0, 0, 100_000)
+	c.ThreadAskAIEnabled = l.boolean("THREAD_ASK_AI_ENABLED", false)
+	c.ThreadAskAIPerThreadDaily = l.num("THREAD_ASK_AI_PER_THREAD_DAILY", 10, 0, 100_000)
+	c.ThreadAnswerQueue = l.enum("THREAD_ANSWER_QUEUE", "thread_ai", "thread_ai", "ingest")
 	c.ThreadPostPerMin = l.num("THREAD_POST_PER_MIN", 0, 0, 600)
 	c.ThreadCommentPerMin = l.num("THREAD_COMMENT_PER_MIN", 0, 0, 600)
 	c.ChatStreamMax = time.Duration(l.num("CHAT_STREAM_MAX_SECONDS", 120, 5, 600)) * time.Second
@@ -504,6 +516,17 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 	c.LLMDecisionTimeout = l.durRange("LLM_DECISION_TIMEOUT", 800*time.Millisecond, 200*time.Millisecond, 5*time.Second)
 	c.LLMDecisionAllowReal = l.boolean("LLM_DECISION_ALLOW_REAL", false)
 	c.LLMDecisionRealCap = l.num("LLM_DECISION_REAL_DAILY_CAP", 300, 1, 1_000_000)
+	c.LLMDailyCallsMax = l.num("LLM_DAILY_CALLS_MAX", 0, 0, 100_000_000)
+	c.LLMDailyCallsStudentMax = l.num("LLM_DAILY_CALLS_STUDENT_MAX", 0, 0, 100_000_000)
+	c.LLMDailyCallsStaffReserve = l.num("LLM_DAILY_CALLS_STAFF_RESERVE", 0, 0, 100_000_000)
+	if c.LLMDailyCallsMax > 0 { // MAX = 0 tắt hết: không so biến phụ (S18)
+		if c.LLMDailyCallsStudentMax > c.LLMDailyCallsMax {
+			l.bad("LLM_DAILY_CALLS_STUDENT_MAX", "không được lớn hơn LLM_DAILY_CALLS_MAX")
+		}
+		if c.LLMDailyCallsStaffReserve > c.LLMDailyCallsMax {
+			l.bad("LLM_DAILY_CALLS_STAFF_RESERVE", "không được lớn hơn LLM_DAILY_CALLS_MAX")
+		}
+	}
 	c.LLMDecisionRPM = l.num("LLM_DECISION_RPM", 150, 1, 10_000_000)
 	c.LLMDecisionBaseURL = l.raw("LLM_DECISION_BASE_URL")
 	c.FakeDecisionP50 = time.Duration(l.num("LLM_DECISION_FAKE_P50_MS", 426, 0, 60000)) * time.Millisecond

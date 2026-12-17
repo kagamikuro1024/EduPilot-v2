@@ -3,6 +3,7 @@ package testutil
 import (
 	"context"
 	"io"
+	"sync"
 	"testing"
 	"time"
 
@@ -29,6 +30,34 @@ func MigratedPostgresURL(t testing.TB) string {
 func RuntimePool(t testing.TB) *pgxpool.Pool {
 	t.Helper()
 	return RuntimePoolAt(t, MigratedPostgresURL(t))
+}
+
+var (
+	templateMu sync.Mutex
+	templateDB string
+)
+
+// ClonedRuntimePool tạo DB riêng từ bản đã migrate, chỉ dùng trong gói có TestMain gọi Main.
+func ClonedRuntimePool(t testing.TB) *pgxpool.Pool {
+	t.Helper()
+	name := newDatabaseFrom(t, migratedTemplate(t))
+	t.Cleanup(func() { dropDatabase(name) })
+	return RuntimePoolAt(t, pgDSN(pgHost, name))
+}
+
+func migratedTemplate(t testing.TB) string {
+	t.Helper()
+	templateMu.Lock()
+	defer templateMu.Unlock()
+	if templateDB == "" {
+		// Migrate đóng kết nối trước khi trả về. Không mở pool trên DB mẫu.
+		cfg, err := pgx.ParseConfig(SharedMigratedPostgresURL(t))
+		if err != nil {
+			t.Fatalf("parse template url: %v", err)
+		}
+		templateDB = cfg.Database
+	}
+	return templateDB
 }
 
 // RuntimePoolAt như RuntimePool nhưng cho URL đã có (test cần dùng chung một CSDL với router).

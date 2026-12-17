@@ -173,6 +173,7 @@ func (r *runner) chatScenarios(x examRig) {
 
 	// 9: thử lại.
 	F := "/api/v1/chat/messages/" + failed.String()
+	r.atDailyCap(call{method: "POST", path: F + "/retry", token: sa})
 	r.must(call{method: "POST", path: F + "/retry", token: sa}, 200)
 	r.must(call{method: "POST", path: F + "/retry"}, 401)
 	r.must(call{method: "POST", path: F + "/retry", token: x.ta}, 403)

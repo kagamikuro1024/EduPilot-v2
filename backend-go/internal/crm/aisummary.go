@@ -15,6 +15,7 @@ import (
 	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
+	"github.com/edupilot/backend-go/internal/httpapi/llmhttp"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/privacy"
 	"github.com/edupilot/backend-go/internal/store"
@@ -131,6 +132,9 @@ func (s *Service) AISummary(ctx context.Context, actor, courseID, studentID uuid
 	if !has {
 		return AISummaryDraft{}, apierr.New(http.StatusConflict, apierr.NotEnoughData)
 	}
+	if err := llmhttp.GuardCap(ctx, s.LLM, llm.GroupStaff); err != nil { // trần hệ thống hết: báo tại chỗ, chưa tính suất theo giờ của giảng viên
+		return AISummaryDraft{}, err
+	}
 	if s.Redis != nil {
 		k := aiRateKey(actor, s.now())
 		n, rerr := s.Redis.Incr(ctx, k).Result()
@@ -149,7 +153,7 @@ func (s *Service) AISummary(ctx context.Context, actor, courseID, studentID uuid
 		return AISummaryDraft{}, fmt.Errorf("crm: mã hoá số liệu: %w", err)
 	}
 	temp := 0.3
-	cctx, cancel := context.WithTimeout(llm.WithIdentity(ctx, llm.Identity{UserID: &actor, CourseID: &courseID}), s.aiTimeout())
+	cctx, cancel := context.WithTimeout(llm.WithCallGroup(llm.WithIdentity(ctx, llm.Identity{UserID: &actor, CourseID: &courseID}), llm.GroupStaff), s.aiTimeout())
 	defer cancel()
 	// UTILITY: làn mặc định NEAR_REALTIME ("tóm tắt, việc nhỏ", SRS llm-gateway 4.3). INSIGHT mặc định BATCH và ResolveLane chỉ cho HẠ làn, nên INSIGHT + NEAR_REALTIME luôn `BAD_LANE` (QC BUG-A).
 	raw, err := s.LLM.Structured(cctx, llm.Request{Task: llm.TaskUtility, Params: llm.Params{Temperature: &temp},
@@ -159,6 +163,9 @@ func (s *Service) AISummary(ctx context.Context, actor, courseID, studentID uuid
 		switch {
 		case errors.Is(err, context.DeadlineExceeded) || errors.Is(cctx.Err(), context.DeadlineExceeded):
 			return AISummaryDraft{}, apierr.New(http.StatusGatewayTimeout, apierr.DeadlineExceeded)
+		case errors.Is(err, llm.ErrDailyCap):
+			e, _ := llmhttp.FromLLM(err)
+			return AISummaryDraft{}, e
 		case errors.As(err, &over):
 			return AISummaryDraft{}, apierr.New(http.StatusServiceUnavailable, apierr.Overloaded).WithRetryAfter(max(1, int(over.RetryAfter.Seconds())))
 		default:

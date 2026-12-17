@@ -527,7 +527,7 @@ type returnAfterRouteDeadline struct {
 	finished chan struct{}
 }
 
-func (d returnAfterRouteDeadline) Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, policy llm.Policy, fallback llm.Fallback, failed llm.Verdict) (llm.Verdict, llm.Path) {
+func (d returnAfterRouteDeadline) Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, policy llm.Policy, fallback llm.Fallback, failed llm.Verdict) (llm.Verdict, llm.Path, llm.Cause) {
 	<-ctx.Done()
 	defer close(d.finished)
 	return d.Decider.Cascade(context.WithoutCancel(ctx), gate, req, policy, fallback, failed)

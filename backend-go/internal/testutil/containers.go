@@ -230,6 +230,11 @@ func Main(m *testing.M) {
 
 func newDatabase(t testing.TB) string {
 	t.Helper()
+	return newDatabaseFrom(t, "")
+}
+
+func newDatabaseFrom(t testing.TB, template string) string {
+	t.Helper()
 	RequireContainers(t)
 	pgOnce.Do(startPG)
 	if pgErr != nil {
@@ -246,7 +251,11 @@ func newDatabase(t testing.TB) string {
 		t.Fatalf("connect postgres: %v", err)
 	}
 	defer func() { _ = admin.Close(ctx) }()
-	if _, err := admin.Exec(ctx, "CREATE DATABASE "+name); err != nil {
+	stmt := "CREATE DATABASE " + name
+	if template != "" {
+		stmt += " TEMPLATE " + pgx.Identifier{template}.Sanitize()
+	}
+	if _, err := admin.Exec(ctx, stmt); err != nil {
 		t.Fatalf("create database: %v", err)
 	}
 	return name

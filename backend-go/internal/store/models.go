@@ -3233,6 +3233,16 @@ type FormsImportRow struct {
 	Score            decimal.Decimal
 }
 
+type ForumMention struct {
+	ID        uuid.UUID
+	CourseID  uuid.UUID
+	ThreadID  uuid.UUID
+	PostID    *uuid.UUID
+	UserID    uuid.UUID
+	Slot      int16
+	CreatedAt time.Time
+}
+
 type ForumPost struct {
 	ID                uuid.UUID
 	CourseID          uuid.UUID
@@ -3255,6 +3265,15 @@ type ForumPost struct {
 	CreatedAt         time.Time
 	UpdatedAt         time.Time
 	EditedAt          *time.Time
+	ParentID          *uuid.UUID
+	ReplyToID         *uuid.UUID
+	AskState          *ThreadAiState
+	AskSkipReason     *string
+	AskAt             *time.Time
+	AskAttemptID      *uuid.UUID
+	AiStartedAt       *time.Time
+	AiQuotaDay        pgtype.Date
+	BodyEscaped       *bool
 }
 
 type ForumThread struct {
@@ -3281,6 +3300,12 @@ type ForumThread struct {
 	HiddenReason   *string
 	HiddenBy       *uuid.UUID
 	EditedAt       *time.Time
+	BestPostID     *uuid.UUID
+	BestBy         *uuid.UUID
+	BestAt         *time.Time
+	AiQuotaDay     pgtype.Date
+	AiStartedAt    *time.Time
+	BodyEscaped    *bool
 }
 
 type GradeAppeal struct {

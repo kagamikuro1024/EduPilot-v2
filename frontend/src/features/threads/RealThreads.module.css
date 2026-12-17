@@ -47,3 +47,19 @@
 
 .similar { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--ep-space-2); font-size: var(--ep-text-label); overflow-wrap: anywhere; }
 .similar a { color: var(--ep-ink); text-decoration: underline; text-underline-offset: 3px; }
+
+/* Sprint 12: nhánh trả lời, giữ chỗ, câu trả lời hay nhất (SRS FEAT-thread-discussion §7.2) */
+.branch { list-style: none; margin: 0; padding: 0 0 0 var(--ep-space-6); display: grid; }
+.branchMore { padding: var(--ep-space-1) 0 var(--ep-space-2) var(--ep-space-6); }
+.gone { margin: 0; padding: var(--ep-space-4) 0; border-top: 1px solid var(--ep-rule); font-size: var(--ep-text-label); color: var(--ep-ink-3); }
+.posts > li:first-child .gone { border-top: 0; padding-top: 0; }
+.replyLink { justify-self: start; padding: 0; border: 0; background: none; font: inherit; font-size: var(--ep-text-meta); color: var(--ep-ink-3); text-align: start; cursor: pointer; overflow-wrap: anywhere; }
+@media (hover: hover) and (pointer: fine) { .replyLink:hover { text-decoration: underline; text-underline-offset: 3px; } }
+.best { display: grid; gap: var(--ep-space-3); }
+/* bài mở từ chuông: vạch mực 1 px bên trái (không đỏ: đỏ chỉ còn nghĩa nút chính, khẩn, lỗi, xoá); với câu AI thì vạch mực thay vạch của câu AI */
+.post[data-focused] { border-left: 1px solid var(--ep-ink); padding-left: var(--ep-space-4); }
+.ai[data-focused] { border-left-color: var(--ep-ink); }
+@media (max-width: 719px) {
+  .branch { padding-left: var(--ep-space-4); }
+  .branchMore { padding-left: var(--ep-space-4); }
+}

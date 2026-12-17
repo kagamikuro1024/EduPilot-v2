@@ -13,6 +13,7 @@ import (
 
 	"github.com/google/uuid"
 
+	"github.com/edupilot/backend-go/internal/forumbody"
 	"github.com/edupilot/backend-go/internal/privacy"
 )
 
@@ -59,40 +60,85 @@ func placeholderOnly(text string) bool {
 	return strings.IndexFunc(rest, func(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }) < 0
 }
 
+// bodyView là nội dung bài ở ba cách đọc (SRS §5.7) cùng cách dựng lại bản đã ẩn. Bài không tag: ba cách đọc giống nhau.
+type bodyView struct {
+	orig     string                      // bản trả lại khi chỉ là câu hỏi riêng tư (không có khoảng để thay)
+	identify string                      // «nhận diện»: Detect chạy trên đây; tag giữ dạng `@{n}`
+	neutral  string                      // «trung tính»: phân loại, nhúng, cổng riêng tư
+	tagged   bool                        // có tag người thật
+	redact   func(spans [][2]int) string // dựng bản «[đã ẩn]» từ các khoảng rune của `identify`
+}
+
+func plainView(body string) bodyView {
+	return bodyView{orig: body, identify: body, neutral: body, redact: func(spans [][2]int) string { return redactRunes(body, spans) }}
+}
+
+// storedView đọc nội dung ở dạng lưu (đã thoát). Bản «đã ẩn» cũng ở dạng lưu, giữ nguyên tag.
+func storedView(stored string) bodyView {
+	segs := forumbody.Parse(stored)
+	v := bodyView{orig: stored, identify: forumbody.Identify(stored, new(true)), neutral: forumbody.Neutral(stored, new(true))}
+	for _, g := range segs {
+		v.tagged = v.tagged || g.Kind == forumbody.Slot
+	}
+	v.redact = func(spans [][2]int) string { return forumbody.Format(forumbody.Redact(segs, spans, Redacted)) }
+	return v
+}
+
+// redactRunes thay mỗi khoảng rune [Start,End) bằng Redacted.
+func redactRunes(text string, spans [][2]int) string {
+	if len(spans) == 0 {
+		return text
+	}
+	r := []rune(text)
+	var b strings.Builder
+	pos := 0
+	for _, x := range spans {
+		b.WriteString(string(r[pos:x[0]]))
+		b.WriteString(Redacted)
+		pos = x[1]
+	}
+	b.WriteString(string(r[pos:]))
+	return b.String()
+}
+
 // CheckPost: `Detect` trên tiêu đề và nội dung (từng phần, chỉ số rune của chính phần đó) + `Classify` câu hỏi cá nhân.
 // `Allowed = không có Finding && !Personal`. `Redacted*` chỉ thay các Finding; câu hỏi cá nhân không có khoảng để thay.
-// Đây là hàm DUY NHẤT được phép dùng trước khi lưu một bài công khai (đăng, bình luận; P4: sửa bài).
+// Đây là hàm DUY NHẤT được phép dùng trước khi lưu một bài công khai (đăng, bình luận; P4: sửa bài). `body` là chữ thường.
 func (f *Firewall) CheckPost(ctx context.Context, courseID uuid.UUID, title, body string) (Verdict, error) {
+	return f.check(ctx, courseID, title, plainView(body))
+}
+
+// CheckPostBody như CheckPost cho nội dung ở dạng lưu (đã thoát, có thể có tag, SRS §5.7): Detect trên cách đọc «nhận diện», phân loại và nhúng trên «trung tính»,
+// cộng luật riêng tư cho tag (TLR-3, `PERSONAL_QUESTION`). `RedactedBody` ở dạng lưu, giữ nguyên tag. Tên người được tag không bao giờ nằm trong chữ nên không bị che nhầm (AC10).
+func (f *Firewall) CheckPostBody(ctx context.Context, courseID uuid.UUID, title, stored string) (Verdict, error) {
+	return f.check(ctx, courseID, title, storedView(stored))
+}
+
+func (f *Firewall) check(ctx context.Context, courseID uuid.UUID, title string, b bodyView) (Verdict, error) {
 	var v Verdict
 	counts := map[string]int{}
-	redact := func(text string) (string, error) {
+	detect := func(text string) ([][2]int, error) {
 		fs, err := f.Detector.Detect(ctx, courseID, text)
 		if err != nil {
-			return "", fmt.Errorf("thread: tường lửa: %w", err)
+			return nil, fmt.Errorf("thread: tường lửa: %w", err)
 		}
-		if len(fs) == 0 {
-			return text, nil
-		}
-		r := []rune(text)
-		var b strings.Builder
-		pos := 0
-		for _, x := range fs {
+		spans := make([][2]int, len(fs))
+		for i, x := range fs {
 			counts[string(x.Kind)]++
-			b.WriteString(string(r[pos:x.Start]))
-			b.WriteString(Redacted)
-			pos = x.End
+			spans[i] = [2]int{x.Start, x.End}
 		}
-		b.WriteString(string(r[pos:]))
-		return b.String(), nil
+		return spans, nil
 	}
-	var err error
-	if v.RedactedTitle, err = redact(title); err != nil {
+	spans, err := detect(title)
+	if err != nil {
 		return v, err
 	}
-	if v.RedactedBody, err = redact(body); err != nil {
+	v.RedactedTitle = redactRunes(title, spans)
+	if spans, err = detect(b.identify); err != nil {
 		return v, err
 	}
-	full := strings.TrimSpace(title + "\n" + body)
+	v.RedactedBody = b.redact(spans)
+	full := strings.TrimSpace(title + "\n" + b.neutral)
 	var embed func(context.Context) ([]float32, error)
 	if f.Embed != nil {
 		embed = func(c context.Context) ([]float32, error) { return f.Embed(c, full) }
@@ -106,7 +152,10 @@ func (f *Firewall) CheckPost(ctx context.Context, courseID uuid.UUID, title, bod
 			v.Personal = true
 		}
 	}
-	if placeholderOnly(body) { // nội dung chỉ là placeholder: mô hình không đọc ra được → luật chặn, không tới decision (US-DM-03 AC4)
+	if placeholderOnly(b.neutral) { // nội dung chỉ là placeholder: mô hình không đọc ra được → luật chặn, không tới decision (US-DM-03 AC4)
+		v.Personal = true
+	}
+	if b.tagged && personalAboutTag(b.identify) { // «điểm của @bạn», «@bạn vắng 3 buổi»: không có lối ẩn rồi đăng, kể cả khi cổng tắt (AC12)
 		v.Personal = true
 	}
 	if v.Personal {
@@ -119,7 +168,7 @@ func (f *Firewall) CheckPost(ctx context.Context, courseID uuid.UUID, title, bod
 	sort.Slice(v.Reasons, func(i, j int) bool { return v.Reasons[i].Type < v.Reasons[j].Type })
 	v.Allowed = len(v.Reasons) == 0
 	if v.Personal && len(counts) == 1 { // chỉ là câu hỏi cá nhân: không có khoảng để thay
-		v.RedactedTitle, v.RedactedBody = title, body
+		v.RedactedTitle, v.RedactedBody = title, b.orig
 	}
 	return v, nil
 }

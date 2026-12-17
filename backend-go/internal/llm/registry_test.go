@@ -314,8 +314,8 @@ func TestRegistryDisabledDecisionProviderTurnsEveryGateOff(t *testing.T) {
 	for _, gate := range gates {
 		require.False(t, g.GateEffective(ctx, gate), gate)
 		ran := false
-		_, path := g.Cascade(ctx, gate, llm.DecideRequest{Gate: gate, Input: "câu hỏi mẫu", Questions: noulQ}, llm.AddOnly{QID: "q"},
-			func(context.Context) (llm.Verdict, error) { ran = true; return llm.Verdict{}, nil }, llm.Verdict{})
+		_, path, _ := g.Cascade(ctx, gate, llm.DecideRequest{Gate: gate, Input: "câu hỏi mẫu", Questions: noulQ}, llm.AddOnly{QID: "q"},
+			func(context.Context, llm.Cause) (llm.Verdict, error) { ran = true; return llm.Verdict{}, nil }, llm.Verdict{})
 		require.Equal(t, llm.PathNotUsed, path, gate)
 		require.False(t, ran, "%s: không chạy cả đường dự phòng của cổng — người gọi chạy đường cũ", gate)
 	}

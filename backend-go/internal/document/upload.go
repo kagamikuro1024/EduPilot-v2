@@ -284,6 +284,8 @@ type Doc struct {
 	Version           int32     `json:"version"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
+	// Deferred: việc nạp bị dời sang ngày mai vì hệ thống hết lượt AI (chỉ có ở list / get của Staff, status QUEUED; vắng mặt = false).
+	Deferred bool `json:"deferred,omitempty"`
 	// PreviewURL: URL ký sẵn (inline, 5 phút) của tệp PDF — chỉ có ở `GET …/documents/{id}` (US-P6-04: `Mở trang N` ở trích dẫn công thức).
 	PreviewURL *string `json:"preview_url,omitempty"`
 }

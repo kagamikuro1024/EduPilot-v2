@@ -259,7 +259,7 @@ func TestThreadLockerErrorDenies(t *testing.T) {
 	require.Zero(t, r.count(`select count(*) from forum_threads`))
 }
 
-// TestThreadReadAllowedWhileLocked — AC20: trong giờ thi vẫn ĐỌC được danh sách và chi tiết; bình luận và precheck không bị khoá (chủ dự án chỉ nêu thread mới).
+// US-TH-01 AC11: trong giờ thi vẫn đọc và kiểm tra trước được, nhưng không đăng bình luận.
 func TestThreadReadAllowedWhileLocked(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -271,8 +271,11 @@ func TestThreadReadAllowedWhileLocked(t *testing.T) {
 	require.NoError(t, err)
 	_, err = r.svc.Precheck(t.Context(), r.sv, r.course, "", clean)
 	require.NoError(t, err)
+	require.Zero(t, r.count(`select count(*) from forum_posts where thread_id=$1`, id), "chưa có phản hồi trước khi thử đăng")
 	_, err = r.svc.Comment(t.Context(), r.sv, r.course, id, thread.CommentIn{Body: "bổ sung"})
-	require.NoError(t, err)
+	require.Equal(t, 409, status(err))
+	require.Equal(t, apierr.ExamInProgress, code(err))
+	require.Zero(t, r.count(`select count(*) from forum_posts where thread_id=$1`, id))
 }
 
 // TestThreadUnlockedAfterSubmit — AC20: hết khoá (nộp bài) → đăng được ngay.
@@ -354,7 +357,7 @@ func TestThreadCreatedHandlerOnlyEnqueues(t *testing.T) {
 	r := newRig(t)
 	id := r.mustCreate(r.sv, "Hỏi", clean)
 	run := jobs.NewRunner(r.pool, nil, clock.Real{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	thread.RegisterKind(run, r.rdb)
+	thread.RegisterKind(run, r.rdb, ingest.StreamName) // nguồn lùi (THREAD_ANSWER_QUEUE=ingest)
 	var msg outbox.Message
 	require.NoError(t, r.pool.QueryRow(t.Context(), `select id, topic, payload from outbox where topic='job.enqueue' and payload::text like '%'||$1||'%'`, id.String()).Scan(&msg.ID, &msg.Topic, &msg.Payload))
 	before, err := r.rdb.XLen(t.Context(), ingest.StreamName).Result()
@@ -433,7 +436,11 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 				require.Equal(t, viewer.UserID == r.sv.UserID, got.Thread.AIUnanswered)
 				if viewer.UserID == r.ta.UserID {
 					require.Equal(t, "SKIPPED", *got.Thread.AIState)
-					require.Equal(t, thread.SkipNoContext, *got.Thread.AISkipReason)
+					reason := thread.SkipNoContext
+					if strings.Contains(c.answer, "[OUTSIDE]") {
+						reason = thread.SkipOutOfScope
+					}
+					require.Equal(t, reason, *got.Thread.AISkipReason)
 				} else {
 					require.Nil(t, got.Thread.AISkipReason)
 				}
@@ -691,12 +698,16 @@ func TestPosterNotified(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	id := r.answered()
-	_, err := r.svc.Comment(t.Context(), r.other, r.course, id, thread.CommentIn{Body: "Mình trả lời nhé"})
+	reply, err := r.svc.Comment(t.Context(), r.other, r.course, id, thread.CommentIn{Body: "Mình trả lời nhé"})
 	require.NoError(t, err)
 	_, err = r.svc.Decide(t.Context(), r.ta, r.course, r.aiPost(id), thread.Verify, "", 0)
 	require.NoError(t, err)
 	for _, typ := range []string{"THREAD_ANSWERED", "THREAD_REPLY", "THREAD_VERIFIED"} {
-		require.Equal(t, 1, r.count(`select count(*) from notifications where user_id=$1 and type=$2 and link=$3`, r.sv.UserID, typ, "/threads/"+id.String()), typ)
+		link := "/threads/" + id.String()
+		if typ == "THREAD_REPLY" {
+			link += "?post=" + reply.ID.String()
+		}
+		require.Equal(t, 1, r.count(`select count(*) from notifications where user_id=$1 and type=$2 and link=$3`, r.sv.UserID, typ, link), typ)
 	}
 }
 

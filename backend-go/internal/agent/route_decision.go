@@ -6,7 +6,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"time"
 
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/privacy"
@@ -15,7 +14,7 @@ import (
 
 // Decider là phần của cổng LLM mà CHAT_ROUTING dùng.
 type Decider interface {
-	Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, pol llm.Policy, fb llm.Fallback, failClosed llm.Verdict) (llm.Verdict, llm.Path)
+	Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, pol llm.Policy, fb llm.Fallback, failClosed llm.Verdict) (llm.Verdict, llm.Path, llm.Cause)
 	GateEffective(ctx context.Context, gate llm.DecideGate) bool
 }
 
@@ -143,10 +142,7 @@ func routingGradeRequest(in Input) bool {
 	return followShape(in.Text) || len(ordinals(k)) > 0
 }
 
-func (r routing) below(hits []rag.Hit) bool {
-	cos := BestCosine(hits)
-	return len(hits) == 0 || cos < 0.36 || (cos <= 0.52 && r.scope < routingScopeMin)
-}
+func (r routing) below(hits []rag.Hit) bool { return ScopeBelow(hits, r.scope) }
 
 // Chỉ dùng để nhận diện tên ở đầu câu gửi Jev; không đổi luật hỏi hộ hoặc nhúng.
 var reRoutingPersonalVerb = regexp.MustCompile(`\b(nop|vang|nghi|di hoc|phat bieu|lam bai)\b`)
@@ -161,10 +157,7 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 	if err != nil {
 		return routing{}
 	}
-	check := func(text string) ([]privacy.Entity, bool) {
-		k := keyText(text)
-		return names.Check(text, hasPersonalKeyword(text) || rePersonalInfo.MatchString(k) || reRoutingPersonalVerb.MatchString(k))
-	}
+	check := func(text string) ([]privacy.Entity, bool) { return checkNames(names, text) }
 	current, unsafe := check(in.Text)
 	if unsafe {
 		if a.Log != nil {
@@ -182,25 +175,17 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 	if priorOther {
 		in.Previous.Text = ""
 	}
-	course, docs := "này", ""
-	if a.RoutingScope != nil {
-		meta, cancel := context.WithTimeout(ctx, 80*time.Millisecond)
-		var err error
-		course, docs, err = a.RoutingScope(meta, tc)
-		cancel()
-		if err != nil {
-			docs = ""
-		}
-		if course == "" {
-			course = "này"
-		}
+	course, docs := routingMeta(ctx, a.RoutingScope, tc)
+	// Kiểm tên toàn văn trước khi chỉ giữ vế học; Gateway vẫn che dữ liệu trên phần thực gửi.
+	text := in.Text
+	if in.lesson != "" {
+		text = in.lesson
 	}
-	// Chú giải cố định nằm ở chỉ thị; Input và tin trước giữ nguyên byte để kiểm tên và che PII đọc đúng dữ liệu gốc.
-	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: "Câu này: " + in.Text, Questions: []llm.Question{
+	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: "Câu này: " + text, Questions: []llm.Question{
 		llm.ChoiceQ{ID: routeQID, Text: fmt.Sprintf(routeQuestion, Cut(course, 160)) + shorthandGlossary, Options: routeOptions},
-		llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500)) + shorthandGlossary},
+		scopeQ(course, docs),
 	}}
-	if in.Previous.Text != "" && !in.Previous.Discard {
+	if in.lesson == "" && in.Previous.Text != "" && !in.Previous.Discard {
 		req.Previous, req.PreviousPersonal = in.Previous.Text, personalPrevious(in.Previous)
 	}
 	if ctx.Err() != nil {
@@ -227,7 +212,7 @@ func (a *Analyzer) routeDecision(ctx context.Context, tc TrustedContext, in Inpu
 		out = routing{intent: intent, label: ch.Choice, scope: scope.Noul}
 		return llm.Verdict{Label: ch.Choice, Confidence: ch.Confidence}, true
 	})
-	_, path := a.Decider.Cascade(ctx, llm.GateRouting, req, policy, func(context.Context) (llm.Verdict, error) { return llm.Verdict{}, nil }, llm.Verdict{})
+	_, path, _ := a.Decider.Cascade(ctx, llm.GateRouting, req, policy, ScopeNoFallback, llm.Verdict{})
 	if path != llm.PathFast {
 		return routing{}
 	}

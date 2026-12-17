@@ -12,7 +12,8 @@ import { guidanceKey, regradeStale, useGuidance } from "@/features/assignments/g
 import { useSchemes } from "@/features/gradebook/gradeApi";
 import { formatWhen } from "@/shared/lib/datetime";
 import { SOURCE_LABEL } from "./submissionApi";
-import { FAILED_TEXT, FLAG_TEXT, gradeAll, importSubmissions, publishResults, reviewStateText, syncFromTeams, useQueue, type QueueFilter, type QueueRow, type QueueStatus, type TeamsSyncResult } from "./gradingApi";
+import { FAILED_TEXT, FLAG_TEXT, gradeAll, importSubmissions, publishResults, syncFromTeams, useQueue, type QueueFilter, type QueueRow, type QueueStatus, type TeamsSyncResult } from "./gradingApi";
+import { isGradingWaiting, reviewStateText, reviewTone } from "./gradingStatus";
 import s from "./Grading.module.css";
 
 const STATUS_OPTIONS: Array<{ value: QueueStatus; label: string }> = [
@@ -23,8 +24,6 @@ const STATUS_OPTIONS: Array<{ value: QueueStatus; label: string }> = [
   { value: "RUNNING", label: "Đang chấm" },
   { value: "NONE", label: "Chưa chấm" },
 ];
-
-const reviewTone = (text: string) => text === "Đã duyệt" ? "blue" : text === "Chấm lỗi" ? "red" : text === "Đang chấm" ? "neutral" : "amber";
 
 /** Lý do một bài Teams không lấy được (mã của máy chủ → lời thường). */
 const TEAMS_FAIL_TEXT: Record<string, string> = {
@@ -154,7 +153,7 @@ export function QueueTab({ courseId, teacher, onHeader }: { courseId: string; te
     void qc.invalidateQueries({ queryKey: ["grading-queue", courseId] });
     if (assignmentId) void qc.invalidateQueries({ queryKey: guidanceKey(assignmentId) });
   }, [job, jobState.status, batch, qc, courseId, assignmentId]);
-  const waiting = rows.some((r) => r.result && (r.result.run_state === "QUEUED" || r.result.run_state === "RUNNING"));
+  const waiting = rows.some((r) => isGradingWaiting(r.result));
   useEffect(() => {
     if (!waiting && !batchRunning) return;
     const t = setInterval(() => void list.refetch(), 5000);

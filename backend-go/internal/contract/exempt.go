@@ -31,7 +31,6 @@ func Exemptions() []Exemption {
 		{"PUT /api/v1/courses/{id}/posts/{pid}", 503, "Như trên: `contract.TestCascadeThreadsHTTP` (c)."},
 		{"PUT /api/v1/courses/{id}/sessions/{sid}/attendance", 503, "503 chỉ khi DB không dùng được giữa lúc lưu; không kéo sập Postgres dùng chung của bộ hợp đồng. `crm.TestPutGridDBDownAtomic` kiểm 503 và không ghi nửa chừng bằng pool đã đóng."},
 		{"POST /api/v1/courses/{id}/students/{uid}/ai-summary", 503, "Cần provider chết / quá tải: `crm.TestAISummaryLLMDown503` kiểm với LLM giả báo lỗi; đường 200 đi qua llm.Gateway thật + provider giả ở kịch bản này và `crm.TestAISummaryThroughRealGateway`."},
-		{"PATCH /api/v1/courses/{id}/documents/{docId}/chunks/{chunkId}", 503, "503 chỉ khi nhúng lỗi; bộ hợp đồng chạy nhà cung cấp `fake` luôn nhúng được. `document.TestEditChunkEmbedFailureKeepsOld` kiểm 503 + giữ nguyên đoạn cũ bằng hàm nhúng lỗi."},
 		{"POST /api/v1/courses/{id}/questions/extract", 429, "Trần 5 việc / lớp / giờ cần 6 lần xếp việc trong cùng một giờ; `practice.TestJobLimitsPerCourse` kiểm 429 + Retry-After và việc thứ 6 không được xếp (P-10-8 F3)."},
 		{"POST /api/v1/courses/{id}/questions/generate", 429, "Như extract: `practice.TestJobLimitsPerCourse` (P-10-8 F3)."},
 		{"POST /api/v1/courses/{id}/practice/attempts/{aid}/items/{itemId}/explain", 429, "Trần 30 lượt cần LLM / giờ / sinh viên cần 31 lần gọi; `practice.TestExplainRateLimit` kiểm 429 + Retry-After trước khi mở luồng (P-10-8 F4)."},

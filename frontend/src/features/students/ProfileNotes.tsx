@@ -110,6 +110,7 @@ export function ProfileNotes({ courseId, studentId, userId, focusSignal }: { cou
     }
   }
 
+  const aiCap = aiErr instanceof ApiError && aiErr.code === "AI_DAILY_LIMIT"; // hết lượt AI trong ngày: báo tại chỗ, không có nút Thử lại
   const aiDown = aiErr instanceof ApiError && (aiErr.status === 503 || aiErr.status === 504 || aiErr.status === 0);
   const noData = aiErr instanceof ApiError && aiErr.code === "NOT_ENOUGH_DATA";
   const drafting = ai.value !== "";
@@ -131,7 +132,8 @@ export function ProfileNotes({ courseId, studentId, userId, focusSignal }: { cou
           Chưa soạn được nhận xét. Thử lại.
         </InlineNotice>
       )}
-      {aiErr instanceof ApiError && !aiDown && !noData && <ApiErrorNotice error={aiErr} title="Chưa soạn được nhận xét." />}
+      {aiCap && <InlineNotice tone="warning" compact>{aiErr.userMessage}</InlineNotice>}
+      {aiErr instanceof ApiError && !aiCap && !aiDown && !noData && <ApiErrorNotice error={aiErr} title="Chưa soạn được nhận xét." />}
 
       {drafting && (
         <div className={s.compose} data-part="ai-draft">

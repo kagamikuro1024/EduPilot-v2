@@ -15,8 +15,8 @@ func TestChatThreadsContract(t *testing.T) {
 			keys = append(keys, o.Key())
 		}
 	}
-	if len(keys) != 39 {
-		t.Fatalf("chat + threads: %d thao tác (cần 39): %v", len(keys), keys)
+	if len(keys) != 44 {
+		t.Fatalf("chat + threads: %d thao tác (cần 44): %v", len(keys), keys)
 	}
 	seen := map[string]bool{}
 	for _, o := range observations(t) {

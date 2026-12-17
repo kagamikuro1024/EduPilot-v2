@@ -51,6 +51,14 @@ type QueueStudent struct {
 	Inactive    bool      `json:"inactive"`
 }
 
+// capCode tách dấu hoãn do hết lượt AI (`DAILY_CAP|…`, ghi bởi hàng chờ chấm) khỏi `error_code`: dấu là nội bộ, không ra API; `deferred` chỉ khi bài còn QUEUED.
+func capCode(runState string, code *string) (*string, bool) {
+	if outbox.CapSince(code).IsZero() {
+		return code, false
+	}
+	return nil, runState == "QUEUED"
+}
+
 // QueueResult là kết quả hiện hành của dòng.
 type QueueResult struct {
 	ID          uuid.UUID `json:"id"`
@@ -60,7 +68,9 @@ type QueueResult struct {
 	Flags       []string  `json:"flags"`
 	NeedsReview bool      `json:"needs_review"`
 	ErrorCode   *string   `json:"error_code,omitempty"`
-	Version     int32     `json:"version"`
+	// Deferred: bài được dời sang ngày mai vì hệ thống hết lượt AI (run_state QUEUED; vắng mặt = false). API này chỉ dành cho Staff.
+	Deferred bool  `json:"deferred,omitempty"`
+	Version  int32 `json:"version"`
 	// StaleReview: bài đã duyệt chấm theo bản lưu ý cũ — công bố được (miễn so phiên bản), hộp công bố đếm theo EDITED / ACCEPTED_AS_IS (US-GD-05 AC6a). Rỗng khi không lệch bản.
 	StaleReview string `json:"stale_review,omitempty"`
 }
@@ -144,7 +154,8 @@ func (s *Service) Queue(ctx context.Context, course uuid.UUID, f QueueFilter) (Q
 			row.Student = &QueueStudent{ID: *r.StudentID, FullName: r.StudentName, StudentCode: r.StudentCode, Inactive: r.EnrollmentStatus != "" && r.EnrollmentStatus != "ACTIVE"}
 		}
 		if r.ResultID != nil {
-			qr := &QueueResult{ID: *r.ResultID, Status: deref(r.ResultStatus), RunState: deref(r.RunState), Flags: r.Flags, ErrorCode: r.ErrorCode}
+			qr := &QueueResult{ID: *r.ResultID, Status: deref(r.ResultStatus), RunState: deref(r.RunState), Flags: r.Flags}
+			qr.ErrorCode, qr.Deferred = capCode(qr.RunState, r.ErrorCode)
 			if qr.Flags == nil {
 				qr.Flags = []string{}
 			}
@@ -224,6 +235,7 @@ type ResultView struct {
 		Status          string     `json:"status"`
 		RunState        string     `json:"run_state"`
 		ErrorCode       *string    `json:"error_code,omitempty"`
+		Deferred        bool       `json:"deferred,omitempty"` // dời sang ngày mai vì hết lượt AI (run_state QUEUED)
 		Total           *string    `json:"total"`
 		AITotal         *string    `json:"ai_total_before_late"`
 		OverallFeedback string     `json:"overall_feedback"`
@@ -291,7 +303,8 @@ func viewOf(d store.ReviewLockRow) (ResultView, error) {
 	if len(d.AiScores) > 0 {
 		_ = json.Unmarshal(d.AiScores, &ai)
 	}
-	v.Result.ID, v.Result.Round, v.Result.Status, v.Result.RunState, v.Result.ErrorCode, v.Result.Version = d.ID, d.Round, d.Status, d.RunState, d.ErrorCode, d.Version
+	v.Result.ID, v.Result.Round, v.Result.Status, v.Result.RunState, v.Result.Version = d.ID, d.Round, d.Status, d.RunState, d.Version
+	v.Result.ErrorCode, v.Result.Deferred = capCode(d.RunState, d.ErrorCode)
 	v.Result.ReviewedAt = d.ReviewedAt
 	if d.Total.Valid {
 		t := d.Total.Decimal.StringFixed(2)
@@ -760,7 +773,8 @@ func (s *Service) SubmissionDetail(ctx context.Context, course, id uuid.UUID) (S
 			v.LateDays = grading.LateDays(r.SubmittedAt, *r.DueAt)
 		}
 		if r.ResultID != nil {
-			qr := &QueueResult{ID: *r.ResultID, Status: deref(r.ResultStatus), RunState: deref(r.RunState), Flags: r.Flags, ErrorCode: r.ErrorCode, NeedsReview: r.ResultNeedsReview != nil && *r.ResultNeedsReview}
+			qr := &QueueResult{ID: *r.ResultID, Status: deref(r.ResultStatus), RunState: deref(r.RunState), Flags: r.Flags, NeedsReview: r.ResultNeedsReview != nil && *r.ResultNeedsReview}
+			qr.ErrorCode, qr.Deferred = capCode(qr.RunState, r.ErrorCode)
 			if qr.Flags == nil {
 				qr.Flags = []string{}
 			}

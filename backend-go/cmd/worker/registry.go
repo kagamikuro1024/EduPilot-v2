@@ -69,7 +69,15 @@ func newRegistry(d Deps) *outbox.Registry {
 	// Sự kiện chưa có bên tiêu thụ ở sprint 6 (P4 thông báo gộp, P10 cảnh báo ngân sách): vẫn PHẢI có handler ghi nhận — thiếu thì tin dead-letter sau 4 lần (TestEveryEmittedTopicHasHandler).
 	ack := func(context.Context, outbox.Message) error { return nil }
 	reg.Register(budget.TopicWarn, ack)
-	thread.RegisterKind(runner, d.Redis)  // thread.answer: chỉ XADD ep:ingest (US-P3-06); AI trả lời chạy ở consumer ep:ingest
+	// thread.answer / thread.ask_ai: chỉ XADD (US-P3-06). Nguồn thread.answer theo THREAD_ANSWER_QUEUE (mặc định ep:thread_ai; lùi = ep:ingest, §5.14); thread.ask_ai luôn ep:thread_ai.
+	// Phải đăng ký thread.ask_ai cả khi `@AI` tắt: việc đã nhận vẫn chạy (S16).
+	answerStream, err := ingest.ThreadAnswerStream(d.Cfg.ThreadAnswerQueue)
+	if err != nil { // config.Load đã chặn giá trị sai; về hàng cũ là hàng worker nào cũng đọc
+		d.Log.Error("THREAD_ANSWER_QUEUE sai, dùng ep:ingest", "error", err.Error())
+		answerStream = ingest.StreamName
+	}
+	thread.RegisterKind(runner, d.Redis, answerStream)
+	thread.RegisterAskKind(runner, d.Redis)
 	ingest.RegisterKinds(runner, d.Redis) // document.ingest / reindex / reindex_all: chỉ XADD ep:ingest (US-P8-01), không gọi docling trong consumer outbox
 	mh := &mail.Handler{Pool: d.DB, Clock: clock.Real{}, Sender: mail.SMTP{Cfg: d.Cfg}, Cfg: d.Cfg, Log: d.Log, Resolvers: map[string]mail.Resolver{}}
 	thread.MailResolver{PublicURL: d.Cfg.AppPublicURL}.Register(mh.Resolvers)
@@ -90,7 +98,7 @@ func newRegistry(d Deps) *outbox.Registry {
 	for _, t := range []string{exam.TopicExamOpened, exam.TopicExamClosed, exam.TopicAttemptStarted, exam.TopicAttemptSubmitted, exam.TopicSimilarityDone, exam.TopicSimilarityReviewed, exam.TopicQuestionReviewed, course.TopicChanged, auth.TopicUserVerified, calendar.TopicChanged} {
 		reg.Register(t, inv.Handle)
 	}
-	// Threads (US-P3-08): thread mới / quyết định về bài AI đổi việc AI_CONFIRM của Staff → xoá cache "Hôm nay". Việc AI trả lời đi bằng `job.enqueue` → ep:ingest (không chạy trong consumer outbox này).
+	// Threads (US-P3-08): thread mới / quyết định về bài AI đổi việc AI_CONFIRM của Staff → xoá cache "Hôm nay". Việc AI trả lời đi bằng `job.enqueue` → ep:thread_ai (không chạy trong consumer outbox này).
 	reg.Register(thread.TopicCreated, outbox.Chain(thread.OnCreated, inv.Handle))
 	// Kiểm duyệt Threads (US-P4-06, SRS 4.11): đếm lại hai dòng gộp của Staff, chuông chủ bài, vô hiệu "Hôm nay" — việc DB thuần trước, `inv.Handle` cuối.
 	tn := &thread.Notifier{Q: store.New(d.DB), Notify: nt}

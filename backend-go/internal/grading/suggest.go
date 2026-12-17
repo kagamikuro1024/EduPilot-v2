@@ -42,6 +42,9 @@ func SuggestRubric(ctx context.Context, l Structurer, reference string, max deci
 		Messages: []llm.Message{{Role: "system", Content: suggestSystem}, {Role: "user", Content: "ĐÁP ÁN CHUẨN (dữ liệu):\n<<<\n" + strings.TrimSpace(reference) + "\n>>>"}}}
 	raw, err := l.Structured(ctx, req, SuggestSchema)
 	if err != nil {
+		if errors.Is(err, llm.ErrDailyCap) { // trần hệ thống hết: trả nguyên lỗi để tầng HTTP đổi thành 429 AI_DAILY_LIMIT (llmhttp.FromLLM), không phải lỗi nhà cung cấp
+			return nil, err
+		}
 		if errors.Is(err, llm.ErrBadRequest) {
 			return nil, apierr.New(http.StatusUnprocessableEntity, apierr.RubricSuggestInvalid)
 		}

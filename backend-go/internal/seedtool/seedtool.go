@@ -262,28 +262,36 @@ func DueTarget(due time.Time, hours int) time.Time {
 	return target
 }
 
-// AgeActivity đưa `created_at` của tin chat (USER), thread và bình luận của lớp nằm trong tuần hiện tại về một mốc ngẫu nhiên-nhưng-ổn-định (băm của `id`) trong `weeks` tuần TRƯỚC tuần hiện tại.
-// Chạy lại không đổi gì thêm: dòng đã ở trước đầu tuần hiện tại không bị chạm. Không đổi nội dung; mọi truy vấn đếm theo tuần lọc bằng `created_at`, không bằng khoảng `id`.
+// AgeActivity đưa `created_at` của tin chat (USER) và thread của lớp nằm trong tuần hiện tại về một mốc ngẫu nhiên-nhưng-ổn-định (băm của `id`) trong `weeks` tuần TRƯỚC tuần hiện tại.
+// Mọi bài của thread (người và AI, cả bài trong nhánh) dời CÙNG khoảng với thread, nên thứ tự và khoảng cách trong nhánh giữ nguyên, trả lời không bao giờ có trước bài cha (TLR-25). Khoảng dời tối thiểu 1 giờ:
+// bài cách câu hỏi dưới 1 giờ vẫn nằm trước đầu tuần hiện tại. Chạy lại không đổi gì thêm: thread đã ở trước đầu tuần hiện tại không bị chạm. Không đổi nội dung; mọi truy vấn đếm theo tuần lọc bằng `created_at`, không bằng khoảng `id`.
 func AgeActivity(ctx context.Context, pool *pgxpool.Pool, courseID uuid.UUID, weeks int, now time.Time) (int64, error) {
 	if weeks < 1 || weeks > 52 {
 		return 0, errors.New("--weeks phải từ 1 đến 52")
 	}
 	cur := monday(now)
 	from := time.Date(cur.Year(), cur.Month(), cur.Day(), 0, 0, 0, 0, ict)
+	tx, err := pool.Begin(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("rải hoạt động: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
 	var total int64
 	for _, q := range []string{
 		`update chat_messages m set created_at = $2 - make_interval(days => abs(hashtext(m.id::text)) % ($3 * 7), hours => 1 + abs(hashtext(m.id::text || 'h')) % 20)
 		 where m.course_id = $1 and m.role = 'USER' and m.created_at >= $2`,
+		// bài trước, thread sau: khoảng dời tính từ `created_at` CŨ của thread
+		`with tgt as (select t.id, $2::timestamptz - make_interval(days => abs(hashtext(t.id::text)) % ($3 * 7), hours => 1 + abs(hashtext(t.id::text || 'h')) % 20) - t.created_at as d
+		   from forum_threads t where t.course_id = $1 and t.created_at >= $2)
+		 update forum_posts p set created_at = p.created_at + tgt.d from tgt where p.course_id = $1 and p.thread_id = tgt.id`,
 		`update forum_threads t set created_at = $2 - make_interval(days => abs(hashtext(t.id::text)) % ($3 * 7), hours => 1 + abs(hashtext(t.id::text || 'h')) % 20)
 		 where t.course_id = $1 and t.created_at >= $2`,
-		`update forum_posts p set created_at = $2 - make_interval(days => abs(hashtext(p.id::text)) % ($3 * 7), hours => 1 + abs(hashtext(p.id::text || 'h')) % 20)
-		 where p.course_id = $1 and p.kind = 'HUMAN' and p.created_at >= $2`,
 	} {
-		tag, err := pool.Exec(ctx, q, courseID, from, weeks)
+		tag, err := tx.Exec(ctx, q, courseID, from, weeks)
 		if err != nil {
-			return total, fmt.Errorf("rải hoạt động: %w", err)
+			return 0, fmt.Errorf("rải hoạt động: %w", err)
 		}
 		total += tag.RowsAffected()
 	}
-	return total, nil
+	return total, tx.Commit(ctx)
 }

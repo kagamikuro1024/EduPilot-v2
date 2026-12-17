@@ -24,6 +24,7 @@ import (
 	"github.com/edupilot/backend-go/internal/grading"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/httpapi/httpx"
+	"github.com/edupilot/backend-go/internal/httpapi/llmhttp"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/notify"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
@@ -847,8 +848,16 @@ func (s *Service) SuggestRubric(ctx context.Context, a Actor, course, id uuid.UU
 	if s.LLM == nil {
 		return nil, apierr.New(http.StatusServiceUnavailable, apierr.LLMUnavailable)
 	}
-	ctx = llm.WithIdentity(ctx, llm.Identity{UserID: &a.UserID, CourseID: &course})
-	return grading.SuggestRubric(ctx, s.LLM, ref, cur.MaxScore)
+	if err := llmhttp.GuardCap(ctx, s.LLM, llm.GroupStaff); err != nil {
+		return nil, err
+	}
+	ctx = llm.WithCallGroup(llm.WithIdentity(ctx, llm.Identity{UserID: &a.UserID, CourseID: &course}), llm.GroupStaff)
+	out, err := grading.SuggestRubric(ctx, s.LLM, ref, cur.MaxScore)
+	if errors.Is(err, llm.ErrDailyCap) {
+		e, _ := llmhttp.FromLLM(err)
+		return nil, e
+	}
+	return out, err
 }
 
 // criteriaSum là tổng điểm các tiêu chí HIỆN HÀNH (kể cả điểm giảng viên đã sửa) trước khi trừ muộn; ok=false khi chưa có điểm tiêu chí nào (bài lỗi).

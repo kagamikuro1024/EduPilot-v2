@@ -207,8 +207,11 @@ func (r *runner) docMgmtScenarios(x examRig) {
 	r.must(call{method: "GET", path: D + "/" + doc + "/chunks", token: x.sv}, 403)
 	r.must(call{method: "GET", path: D + "/" + uuid.NewString() + "/chunks", token: x.ta}, 404)
 	r.must(call{method: "GET", path: D + "/" + doc + "/chunks?cursor=x", token: x.ta}, 422)
-	// 8: sửa đoạn (nhà cung cấp `fake` nhúng được; 503 khi nhúng lỗi nằm ở exempt.go).
+	// 8: sửa đoạn (nhà cung cấp `fake` nhúng được). Nhúng đi qua trần AI: hết lượt → 429, không đọc được bộ đếm → 503; cả hai chưa ghi gì.
 	C := D + "/" + doc + "/chunks/" + chunk
+	for _, f := range []func(call){r.atDailyCap, r.capUnreadable} {
+		f(call{method: "PATCH", path: C, token: x.ta, body: `{"text":"Chữ bị chặn"}`})
+	}
 	r.must(call{method: "PATCH", path: C, token: x.ta, body: `{"text":"Chữ mới"}`}, 200)
 	r.must(call{method: "PATCH", path: C, body: `{"text":"x"}`}, 401)
 	r.must(call{method: "PATCH", path: C, token: x.sv, body: `{"text":"x"}`}, 403)

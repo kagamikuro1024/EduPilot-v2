@@ -20,6 +20,7 @@ import (
 	"github.com/edupilot/backend-go/internal/escalation"
 	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
+	"github.com/edupilot/backend-go/internal/httpapi/llmhttp"
 	"github.com/edupilot/backend-go/internal/platform/clock"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 	"github.com/edupilot/backend-go/internal/privacy"
@@ -76,9 +77,11 @@ type Locker interface {
 
 // Service là nghiệp vụ chat riêng.
 type Service struct {
-	Pool    *pgxpool.Pool
-	Redis   *appredis.Client
-	Agent   Responder
+	Pool  *pgxpool.Pool
+	Redis *appredis.Client
+	Agent Responder
+	// Cap (tuỳ chọn, *llm.Gateway): kiểm trần lời gọi AI trong ngày trước khi lưu tin; nil = không kiểm.
+	Cap     llmhttp.CapChecker
 	Lock    Locker
 	Members auth.CourseResolver
 	// RoutingEnabled cho biết có dùng quy tắc lịch sử CHAT_ROUTING ở lớp này không.

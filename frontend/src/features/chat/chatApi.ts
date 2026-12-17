@@ -2,6 +2,7 @@
 
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/shared/data";
+import { LOCK_KEY } from "./examLock";
 
 // Hợp đồng thật: backend-go/api/openapi.yaml (`/chat/*`, `/me/exam-lock`).
 export type ChatSession = { id: string; title: string | null; last_message_at: string; document_id: string | null };
@@ -30,7 +31,6 @@ export type ChatMessage = {
 
 export const sessionsKey = (courseId: string) => ["chat", "sessions", courseId] as const;
 export const messagesKey = (sid: string) => ["chat", "messages", sid] as const;
-export const LOCK_KEY = ["me", "exam-lock"] as const;
 
 export const useChatSessions = (courseId: string | null) =>
   useQuery({
@@ -50,12 +50,14 @@ export const useChatMessages = (sid: string | null) =>
     },
   });
 
-/** Khoá chat trong giờ thi: đọc khi mở, mỗi 30 s và khi gặp 409 (người gọi `refetch`). */
-export const useExamLock = () =>
+/** Khi đang khoá, kiểm tra lại ngay lúc quay về tab, kể cả khi cache còn mới. */
+export const useExamLock = (lockedPollMs = 30_000) =>
   useQuery({
     queryKey: LOCK_KEY,
-    refetchInterval: 30_000,
     queryFn: async ({ signal }) => (await apiClient.get<{ locked: boolean; until?: string }>("/me/exam-lock", { signal })).data,
+    refetchInterval: (q) => q.state.data?.locked ? lockedPollMs : 30_000,
+    refetchOnWindowFocus: (q) => q.state.data?.locked ? "always" : true,
+    refetchOnMount: (q) => q.state.data?.locked ? "always" : true,
   });
 
 /**

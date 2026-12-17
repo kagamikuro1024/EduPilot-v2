@@ -159,8 +159,15 @@ func (c *Consumer) handle(ctx context.Context, m goredis.XMessage) {
 		c.done(ctx, m.ID)
 		return
 	}
+	if staleRedelivery(row, c.clk.Now()) { // tin cũ của dòng đã dời tới giờ hẹn (hết lượt AI): để relay xếp lại đúng giờ, không chạy sớm (S04)
+		c.done(ctx, m.ID)
+		return
+	}
 
-	if runErr := c.runHandler(ctx, row); runErr != nil {
+	if runErr := c.runHandler(ctx, row); errors.Is(runErr, ErrRescheduled) {
+		c.done(ctx, m.ID) // đã commit việc dời giờ: chỉ XACK sau commit, KHÔNG đánh dấu dispatched
+		return
+	} else if runErr != nil {
 		c.fail(ctx, row, runErr)
 		c.done(ctx, m.ID)
 		return
@@ -184,13 +191,17 @@ func (c *Consumer) runHandler(ctx context.Context, row store.Outbox) (err error)
 			err = fmt.Errorf("handler panic: %v", p)
 		}
 	}()
-	return h(ctx, Message{ID: row.ID, Topic: row.Topic, Payload: row.Payload, Attempts: int(row.Attempts)})
+	return h(ctx, Message{ID: row.ID, Topic: row.Topic, Payload: row.Payload, Attempts: int(row.Attempts), DeferSince: CapSince(row.LastError)})
 }
 
 // fail ghi lỗi + backoff; tới lần thứ maxAttempts thì dead-letter.
 func (c *Consumer) fail(ctx context.Context, row store.Outbox, cause error) {
 	// last_error: chỉ thông điệp lỗi, KHÔNG kèm payload (tránh lộ PII — SRS 5.3).
-	msg := truncate(cause.Error(), maxErrLen)
+	msg := cause.Error()
+	if since := CapSince(row.LastError); !since.IsZero() {
+		msg = CapMark(since) + "|" + msg
+	}
+	msg = truncate(msg, maxErrLen)
 	q := store.New(c.pool)
 	attempts, err := q.MarkOutboxFailed(ctx, store.MarkOutboxFailedParams{
 		ID: row.ID, LastError: msg, BackoffMs: c.backoffMS(int(row.Attempts)),

@@ -268,6 +268,9 @@ func (s *Service) callLLM(ctx context.Context, pages []Page) (json.RawMessage, e
 			i--
 			continue
 		}
+		if errors.Is(err, llm.ErrDailyCap) { // hết lượt AI trong ngày: Runner hoãn việc sang ngày mai; không thử lại, không UserError
+			return nil, err
+		}
 		if llm.IsBadOutput(err) { // mọi nhà cung cấp trả đầu ra sai schema: thử lại không đổi kết quả (DEF-R8-A1)
 			return nil, userErr(CodeExtractionBad, "Không đọc được công thức từ quy chế.")
 		}

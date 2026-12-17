@@ -130,6 +130,8 @@ func DetectIntent(text string) Intent {
 	switch {
 	case isCrisis(text, f):
 		return IntentCrisis
+	case strings.TrimSpace(text) != "" && LessonPart(text) == "":
+		return IntentOffTopic
 	case asksWhatIf(text):
 		return IntentWhatIf
 	case asksProfile(k):
@@ -147,7 +149,7 @@ func DetectIntent(text string) Intent {
 		return IntentExamSchedule
 	case asksUpcoming(k):
 		return IntentUpcoming
-	case asksHomeworkSolution(text), asksChore(k):
+	case asksHomeworkSolution(text):
 		return IntentOffTopic
 	case listsDocuments(k), reLibrary.MatchString(k) && !reInDoc.MatchString(k):
 		return IntentLibrary

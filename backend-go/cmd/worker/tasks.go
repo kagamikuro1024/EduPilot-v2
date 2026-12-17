@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/edupilot/backend-go/internal/activity"
-	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/attendance"
 	"github.com/edupilot/backend-go/internal/calendar"
 	"github.com/edupilot/backend-go/internal/chat"
@@ -15,17 +14,16 @@ import (
 	"github.com/edupilot/backend-go/internal/escalation"
 	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/grade"
+	"github.com/edupilot/backend-go/internal/grading"
 	"github.com/edupilot/backend-go/internal/httpapi/sse"
 	"github.com/edupilot/backend-go/internal/ingest"
 	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/judge"
-	"github.com/edupilot/backend-go/internal/library"
 	"github.com/edupilot/backend-go/internal/notify"
 	"github.com/edupilot/backend-go/internal/observability"
 	"github.com/edupilot/backend-go/internal/platform/clock"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	"github.com/edupilot/backend-go/internal/practice"
-	"github.com/edupilot/backend-go/internal/rag"
 	"github.com/edupilot/backend-go/internal/submission"
 	"github.com/edupilot/backend-go/internal/thread"
 	"github.com/google/uuid"
@@ -51,7 +49,12 @@ func newTasks(d Deps) []Task {
 	tasks = append(tasks, examTickTask{&exam.Ticker{Svc: &exam.Service{Pool: d.DB, Clock: clock.Real{}, Jobs: jobs.NewService(d.DB), Attempt: exam.AttemptConfig{Grace: time.Duration(d.Cfg.ExamGraceSeconds) * time.Second}, Redis: d.Redis}, Redis: d.Redis, Log: d.Log, Name: name, Every: d.Cfg.ExamTickInterval}})
 	tasks = append(tasks, reminderTask{&calendar.Reminder{Svc: &calendar.Service{Pool: d.DB, Redis: d.Redis, Clock: clock.Real{}, PublicURL: d.Cfg.AppPublicURL, Log: d.Log}, Name: name, Every: d.Cfg.ReminderTick, Lead: d.Cfg.ReminderLead, Log: d.Log, Notify: nt}})
 	tasks = append(tasks, slaTask{&escalation.SLAJob{Svc: &escalation.Service{Pool: d.DB, Clock: clock.Real{}, Log: d.Log, Notify: nt, Cfg: escalation.ConfigFrom(d.Cfg)}, Redis: d.Redis, Name: name, Every: d.Cfg.TicketSLATick, Log: d.Log}})
-	tasks = append(tasks, decisionAlertTask{&decision.Alerter{Pool: d.DB, Notify: nt, Redis: d.Redis, Name: name, Every: d.Cfg.DecisionAlertTick, Dedupe: d.Cfg.DecisionAlertDedupe, Log: d.Log}})
+	da := &decision.Alerter{Pool: d.DB, Notify: nt, Redis: d.Redis, Name: name, Every: d.Cfg.DecisionAlertTick, Dedupe: d.Cfg.DecisionAlertDedupe, Log: d.Log}
+	if d.llmRT != nil && d.llmRT.Gateway != nil {
+		da.Quota = d.llmRT.Gateway.DecisionQuota // worker không dựng được cổng LLM thì không báo hạn mức
+		da.SystemCap = d.llmRT.Gateway.DailyCapUsage
+	}
+	tasks = append(tasks, decisionAlertTask{da})
 	tasks = append(tasks, rollupTask{&activity.RollupJob{Svc: &activity.Service{Pool: d.DB, Redis: d.Redis, Clock: clock.Real{}, Log: d.Log}, Redis: d.Redis, Name: name, Every: d.Cfg.RollupTick, Log: d.Log}})
 	tasks = append(tasks, riskTask{&crm.RiskJob{Svc: &crm.Service{Pool: d.DB, Clock: clock.Real{}, Log: d.Log}, Redis: d.Redis, Name: name, At: d.Cfg.RiskJobAt, Every: time.Minute, Log: d.Log}})
 	attSvc := &attendance.Service{Pool: d.DB, Redis: d.Redis, Clock: clock.Real{}, Log: d.Log, Cfg: d.Cfg.Attendance}
@@ -70,6 +73,12 @@ func newTasks(d Deps) []Task {
 	if rq := newReflectQueue(d); rq != nil {
 		tasks = append(tasks, reflectTask{rq})
 	}
+	if d.Redis != nil { // dời việc đã hoãn do hết lượt AI (ep:defer:*) về hàng gốc đúng giờ, kể cả khi trần đã tắt (SRS đợt 0 §3.6)
+		tasks = append(tasks, deferSweepTask{&jobs.DeferSweeper{Redis: d.Redis, Name: name, Log: d.Log, Sets: []jobs.DeferSet{
+			{Redis: d.Redis, Key: jobs.DeferKeyIngest, Stream: ingest.StreamName, MaxLen: 10000},
+			{Redis: d.Redis, Key: jobs.DeferKeyReflect, Stream: grading.StreamReflect, MaxLen: 10000},
+		}}})
+	}
 	if ys := newImapSyncer(d); ys != nil {
 		tasks = append(tasks, imapTask{ys})
 	}
@@ -86,16 +95,24 @@ func newTasks(d Deps) []Task {
 	if d.JudgeConsumer {
 		tasks = append(tasks, judgeTask{d.Judge})
 	}
+	pub := sse.NewPublisher(d.Redis, d.Cfg.SSEBufferMaxLen, d.Cfg.SSEBufferTTL)
+	run := jobs.NewRunner(d.DB, pub, clock.Real{}, d.Log)
+	ts := newThreadService(d, nt, run)
+	tasks = append(tasks, threadAITasks(d, ts, name)...) // hàng ep:thread_ai riêng (TLR-14): một PDF lớn ở ep:ingest không làm `@AI` đứng chờ
 	if d.LLM != nil && d.Blob != nil {
 		set := ingest.LoadSettings(os.Getenv)
-		pub := sse.NewPublisher(d.Redis, d.Cfg.SSEBufferMaxLen, d.Cfg.SSEBufferTTL)
-		proc := &ingest.Processor{Pool: d.DB, Blob: d.Blob, Docling: &ingest.Docling{BaseURL: set.DoclingURL, Poll: set.PollInterval}, LLM: d.LLM,
-			Jobs: jobs.NewRunner(d.DB, pub, clock.Real{}, d.Log), Log: d.Log, Set: set}
-		ts := &thread.Service{Pool: d.DB, Redis: d.Redis, Rag: &rag.Service{DB: d.DB}, LLM: d.LLM, Embed: agent.NewEmbedder(d.LLM, d.Redis), Run: proc.Jobs, Sim: agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil}, Clock: clock.Real{}, Log: d.Log, Notify: nt, Public: agent.NewPublicRegistry(agent.NewLibraryTool(&library.Service{Pool: d.DB, Log: d.Log}))}
+		proc := &ingest.Processor{Pool: d.DB, Blob: d.Blob, Docling: &ingest.Docling{BaseURL: set.DoclingURL, Poll: set.PollInterval}, LLM: d.LLM, Jobs: run, Log: d.Log, Set: set}
+		// ep:ingest vẫn xử lý `thread.answer` còn sót (tin đặt trước khi chuyển hàng, hoặc nguồn đang lùi, SRS 5.12 / 5.14).
 		tasks = append(tasks, ingestTask{&ingest.Queue{P: proc, Redis: d.Redis, Consumer: d.Cfg.InstanceID, Log: d.Log, Extra: map[string]func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error{thread.KindAnswer: ts.AnswerHandler}}})
 	}
 	return tasks
 }
+
+// deferSweepTask chạy `defer.sweep`: một bản nhờ khoá leader Redis.
+type deferSweepTask struct{ s *jobs.DeferSweeper }
+
+func (deferSweepTask) Name() string                    { return "defer.sweep" }
+func (t deferSweepTask) Run(ctx context.Context) error { return t.s.Run(ctx) }
 
 // ingestTask chạy consumer hàng ep:ingest (đọc tài liệu, lập chỉ mục lại) — tách khỏi consumer outbox để việc dài không chặn việc ngắn.
 type ingestTask struct{ q *ingest.Queue }

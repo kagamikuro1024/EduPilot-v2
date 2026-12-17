@@ -65,7 +65,7 @@ const fromDetail = (a: Assignment): Form => ({
 
 const rubricOf = (f: Form): RubricIn[] => f.rubric.filter((r) => r.name.trim() !== "" || r.max.trim() !== "").map((r) => ({ id: r.id, name: r.name.trim(), max_score: r.max.replace(",", "."), guidance: r.guidance.trim() }));
 const sameRubric = (f: Form, a: Assignment) => JSON.stringify(rubricOf(f).map((r) => [r.name, r.max_score, r.guidance])) === JSON.stringify(a.rubric.map((c) => [c.name, c.max_score, c.guidance]));
-const retryable = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status === 408 || e.status === 429 || e.status >= 500;
+const retryable = (e: unknown) => !(e instanceof ApiError) || e.status === 0 || e.status === 408 || (e.status === 429 && e.code !== "AI_DAILY_LIMIT") || e.status >= 500;
 const sleep = async (ms: number) => {
   const w = Promise.withResolvers<void>();
   setTimeout(w.resolve, ms);

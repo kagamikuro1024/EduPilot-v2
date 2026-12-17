@@ -4,7 +4,9 @@ package llmhttp
 import (
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"time"
 
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/llm"
@@ -16,7 +18,16 @@ func FromLLM(err error) (*apierr.Error, bool) {
 	var ov *llm.ErrOverloaded
 	var un *llm.ErrUnavailable
 	var dm *llm.ErrDimsMismatch
+	var dc *llm.DailyCapError
 	switch {
+	case errors.Is(err, llm.ErrDailyCap): // trần hệ thống hết: 429 tại chỗ, không phải lỗi nhà cung cấp
+		e := apierr.New(http.StatusTooManyRequests, apierr.AIDailyLimit)
+		if errors.As(err, &dc) {
+			if sec := int(math.Ceil(time.Until(dc.ResetAt).Seconds())); sec > 0 {
+				e = e.WithRetryAfter(sec)
+			}
+		}
+		return e, true
 	case errors.As(err, &ov):
 		return apierr.New(http.StatusServiceUnavailable, apierr.Overloaded).WithRetryAfter(max(1, int(ov.RetryAfter.Seconds()))), true
 	case errors.Is(err, llm.ErrNotConfigured):

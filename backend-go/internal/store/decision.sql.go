@@ -307,6 +307,43 @@ func (q *Queries) DecisionCoursesPage(ctx context.Context, arg DecisionCoursesPa
 	return items, nil
 }
 
+const decisionFailClosedRate = `-- name: DecisionFailClosedRate :many
+select cascade_gate::text as gate,
+       count(*)::int as calls,
+       (count(*) filter (where cascade_path = 'FAIL_CLOSED'))::int as fail_closed
+  from llm_audit
+ where task = 'DECIDE' and cascade_gate is not null and created_at >= $1
+   and coalesce(error_kind, '') not in ('REAL_DAILY_CAP', 'BUDGET', 'RATE_LIMIT_SUSTAINED')
+ group by cascade_gate
+`
+
+type DecisionFailClosedRateRow struct {
+	Gate       string
+	Calls      int32
+	FailClosed int32
+}
+
+// Tử/mẫu của cảnh báo FAIL_CLOSED: bỏ lượt hết lượt đã xác nhận (QUOTA: trần riêng, ngân sách, 429 kéo dài), không phải lỗi của cổng. Không đổi số hiển thị ở Quan sát.
+func (q *Queries) DecisionFailClosedRate(ctx context.Context, createdAt time.Time) ([]DecisionFailClosedRateRow, error) {
+	rows, err := q.db.Query(ctx, decisionFailClosedRate, createdAt)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	items := []DecisionFailClosedRateRow{}
+	for rows.Next() {
+		var i DecisionFailClosedRateRow
+		if err := rows.Scan(&i.Gate, &i.Calls, &i.FailClosed); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const decisionGateGet = `-- name: DecisionGateGet :one
 select gate, enabled, threshold, timeout_ms, version from decision_gates where gate = $1
 `
