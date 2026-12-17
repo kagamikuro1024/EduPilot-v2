@@ -144,16 +144,15 @@ Giữ mọi cột cũ, các bảng khác và phép so bằng toàn bộ danh sá
 - `r.sv` là tác giả bài `root`. Khi đọc lại để sửa, `root.mentions[0].member_id` phải bằng đúng `enrollments.id` của `twin` trong lớp đó, không chỉ khác `nil`. `is_me` vẫn là `false`.
 - Khi `twin` hoặc người đọc khác không phải tác giả xem cùng bài `root`, giữ kiểm `MemberID == nil`. Được tag không phải là tác giả. Giữ các kiểm còn lại, kể cả khi `twin` đọc bài do chính mình viết.
 
-## S32 — Thử trần trong ngày 18/12 và hậu kiểm việc hoãn ngày 19/12
+## S32 — Áp một lần, hoãn phần trần mới
 
-**CHẤP NHẬN** 01:08 ngày 18/12/2026, PO theo quyết định của chủ dự án. Ngoại lệ vận hành duy nhất ngày 18/12, giờ Việt Nam, cho thời điểm thử trần (S05, US-TH-09 AC10, SRS đợt 0 §5) và thời điểm kiểm việc hoãn của G0 (S23, plan §2 và §4). Không đổi ngưỡng, không phát sinh phí mới.
+**CHẤP NHẬN** 01:10 ngày 18/12/2026, PO theo quyết định của chủ dự án: «Phần giới hạn, bỏ qua luôn, chưa cần làm». Thay toàn bộ phương án 01:08. Với lần áp này, quyết định sau thay các điều kiện tương ứng trong S23 và [plan §2, §4](plan.md):
 
-1. Áp riêng bản đợt 0 đủ 0a/0b/0c đã qua CI, cả ba biến trần bằng 0. Chỉ khi cả gateway và worker đã có 0c mới bật cùng cấu hình thử thấp trên cả hai trong một khoảng có kiểm soát: `MAX=20`, `STAFF_RESERVE=10`, trần SV thấp hơn phần còn dùng được. Ghi giờ bắt đầu, kết thúc và đối chiếu bộ đếm với từng lần thực gửi trong khoảng đó theo S05. Không tính phần trước khi bật, không gọi đây là số đo cả ngày hay cho phép bật trần chính thức giữa ngày.
-2. Giữ K7, K8 và G0 trước khi áp toàn bộ `2b50f2f8` trong ngày 18/12. Phải có kết quả SV dừng trước, GV vẫn hỏi được, tài liệu đã hoãn đúng lịch và bộ câu Threads chặn oan ≤ 5 %. **Chỉ bước xác nhận việc hoãn tự chạy xong được hậu kiểm**; ghi chờ, không ghi G0 đã đạt trọn vẹn. Nếu điều kiện phải kiểm trước chưa đạt thì dừng, không áp phần phụ thuộc.
-3. Giữ `@AI` tắt cho đến khi đo G9 thật trên cấu hình máy chủ thật, đạt đủ US-TH-07 AC5 và PO đồng ý bật. Báo cả số câu trượt và nguyên văn từng câu trượt cho PO, kể cả khi tỷ lệ vẫn trong ngưỡng.
-4. **00:00–00:30 ngày 19/12:** đối chiếu đúng tài liệu đã hoãn với lịch chạy lại và kết quả nạp xong; không chạy tay thay cho tự chạy. Trượt kiểm trần hoặc việc hoãn thì đặt `MAX=0` trên cả hai dịch vụ và khởi động lại theo S18. Trượt G9 thì không bật hoặc tắt `@AI`. Giữ consumer xử lý việc đã nhận, không hạ khi hàng còn việc (S16). Báo PO phần trượt, không ghi đạt.
-
-Ngoài hai mốc trên, giữ nguyên quy trình thường lệ. Đây là quyết định cho phép thực hiện, không phải biên bản đã đo hay đã áp.
+1. Áp một lần toàn bộ `2b50f2f8`, gồm migration `00033`. Không áp riêng đợt 0, không yêu cầu K8 về đo đợt 0 trước khi áp. Bỏ G0 và hậu kiểm việc hoãn lúc 00:00; không ghi các bước này là đạt.
+2. Giữ mã trần mới để làm sau, không chặn lần áp này. Cả gateway và worker giữ `MAX=0`, `STUDENT_MAX=0`, `STAFF_RESERVE=0`. Không thử trần thấp, không thay các trần cũ, không phát sinh phí mới.
+3. Mở tag người ngay khi áp. Đo D1 sau khi áp thay vì chờ kết quả D1 trước khi mở tag người theo K7. Nếu trượt, báo PO các câu trượt và sửa.
+4. Giữ `@AI` tắt. Chỉ bật khi G9 đo thật trên cấu hình máy chủ thật đạt đủ [US-TH-07 AC5](../../specs/FEAT-thread-discussion/US.md) và PO đồng ý. Giữ nguyên tiêu chí, báo số câu trượt và nguyên văn từng câu trượt, kể cả khi tỷ lệ vẫn trong ngưỡng.
+5. Khi lùi, giữ S16: ngừng nhận `@AI` và thử lại, chuyển nguồn việc mới về `ep:ingest`, giữ consumer đến khi xử lý hết outbox và việc đang chờ hoặc đang chạy trên `ep:thread_ai` rồi mới hạ worker. Giữ `00033`.
 
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
