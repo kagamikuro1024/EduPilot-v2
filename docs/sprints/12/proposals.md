@@ -84,6 +84,22 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 | --- | --- | --- | --- |
 | S25 | Chỉ thêm `IngestPartialChunks` vào danh sách đường đọc của `TestNoUnscopedChunkQuery`. Khi hết lượt giữa lúc nhúng, worker giữ phần đã trích và chỉ nhúng tiếp phần còn thiếu theo [SRS đợt 0 §3.6](../../specs/FEAT-thread-discussion/SRS-DOT-0.md). | Giữ kiểm `course_ids` cho mọi đường đọc, kể cả `IngestPartialChunks`. Chỉ trả đoạn đúng `document_id`, có lớp yêu cầu trong `course_ids`, tài liệu chưa `READY` và không thuộc loại `THREAD_KNOWLEDGE`. Kiểm riêng hai ca: đúng tài liệu nhưng sai lớp; đúng lớp nhưng là `THREAD_KNOWLEDGE` chưa `READY`. Cả hai phải trả 0 đoạn. | **CHẤP NHẬN** 17/12/2026, PO. Không miễn kiểm hoặc thêm đường đọc khác. |
 
+## S26 — Năm thao tác HTTP mới sau `00033`
+
+**CHẤP NHẬN** 17/12/2026, PO. Mốc đợt 0 giữ **345** thao tác OpenAPI. Sau `00033`, khi đủ năm thao tác mới ở [SRS §6.1, dòng 3–7](../../specs/FEAT-thread-discussion/SRS.md), đổi số kỳ vọng và thông báo lỗi trong `backend-go/internal/contract/contract_test.go` thành **350**. Đếm theo phương thức và đường dẫn, không tính lại các thao tác chỉ đổi hợp đồng.
+
+Tiền tố `/api/v1/courses/{id}`. Với từng thao tác, gửi yêu cầu HTTP thật và đối chiếu phản hồi với OpenAPI cho **mọi mã trạng thái** đã khai báo, kể cả lỗi chung. Không miễn kiểm thao tác hay mã nào.
+
+| # | Thao tác | Quyền | Thành công |
+| --- | --- | --- | --- |
+| 3 | `GET /posts/{pid}/replies` | Thành viên | `200` |
+| 4 | `PUT /threads/{tid}/best-answer` | TA, TEACHER | `200` |
+| 5 | `DELETE /threads/{tid}/best-answer` | TA, TEACHER | `204` |
+| 6 | `POST /threads/mentionable` | Thành viên | `200` |
+| 7 | `POST /posts/{pid}/ask-ai/retry` | Chỉ thành viên đã tag | `202` |
+
+Theo [US-TH-07 AC8](../../specs/FEAT-thread-discussion/US.md), kiểm **từng thao tác** với đủ sáu nhóm: STUDENT, TA, TEACHER, ADMIN, người ngoài lớp và người đã rời lớp. Chỉ tính thành viên `ACTIVE`; ADMIN nhận `403` ở cả năm đường. Với dòng 7, kiểm cả thành viên không phải người đã tag. Kiểm quyền không thay kiểm hợp đồng HTTP và ngược lại.
+
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
