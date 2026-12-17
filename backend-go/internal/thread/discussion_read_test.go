@@ -562,3 +562,32 @@ func TestThreadListFlags(t *testing.T) {
 	require.ElementsMatch(t, []uuid.UUID{a, b}, ids(list(r.ta, "verified")), "verified: câu AI đầu đã xác nhận hoặc có câu hay nhất")
 	require.ElementsMatch(t, []uuid.UUID{c, d, e}, ids(list(r.ta, "none")), "none: không có câu AI đầu còn hiệu lực và chưa có câu hay nhất")
 }
+
+// TestReplyAskCanRetryHidden — G1, US-TH-05 AC25: bài hoặc câu hỏi đang ẩn thì `can_retry` false ở cả đường Get và Replies (Thử lại sẽ trả 404).
+func TestReplyAskCanRetryHidden(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	r.svc.AskAIEnabled = true
+	tid := r.drThread(r.sv, "Hỏi AI")
+	root := r.drPost(r.other, tid, nil, nil, "gốc", 0)
+	asked := r.drPost(r.sv, tid, &root, &root, "@AI giúp", 1)
+	r.drExec(`update forum_posts set ask_state = 'SKIPPED', ask_skip_reason = 'LLM_UNAVAILABLE', ask_at = now(), ask_attempt_id = uuidv7() where id = $1`, asked)
+
+	canRetry := func() (get, replies bool) {
+		pg, err := r.svc.Replies(t.Context(), r.sv, r.course, root, httpx.PageParams{Limit: 10})
+		require.NoError(t, err)
+		require.Len(t, pg.Items, 1)
+		return r.drGet(r.sv, tid, 30).Posts[0].Replies[0].Ask.CanRetry, pg.Items[0].Ask.CanRetry
+	}
+	g, p := canRetry()
+	require.True(t, g && p, "bài hiện")
+
+	r.drExec(`update forum_posts set hidden_at = now(), hidden_reason = 'x' where id = $1`, asked)
+	g, p = canRetry()
+	require.False(t, g || p, "bài ẩn")
+
+	r.drExec(`update forum_posts set hidden_at = null, hidden_reason = null where id = $1`, asked)
+	r.drExec(`update forum_threads set hidden_at = now(), hidden_reason = 'x' where id = $1`, tid)
+	g, p = canRetry()
+	require.False(t, g || p, "câu hỏi ẩn")
+}

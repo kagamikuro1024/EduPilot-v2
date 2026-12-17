@@ -323,12 +323,20 @@ func (s *Service) askNotify(ctx context.Context, tx pgx.Tx, active bool, asker *
 	if err != nil {
 		return notify.Row{}, false
 	}
-	row, ok := s.notifyPost(ctx, store.New(sp), *asker, p.CourseID, p.ThreadID, ai, "THREAD_ASK_ANSWERED", "Trợ lý AI đã trả lời bạn", "ask:"+ai.String())
-	if err := sp.Commit(ctx); err != nil {
-		_ = sp.Rollback(ctx)
+	// Không dùng notifyPost: nó nuốt lỗi SendTx, savepoint đã hỏng mà vẫn RELEASE → hỏng cả giao dịch ngoài và câu AI mất. Lỗi thì ROLLBACK TO trước, rồi bỏ chuông.
+	link := "/threads/" + p.ThreadID.String() + "?post=" + ai.String()
+	row, created, err := notify.SendTx(ctx, store.New(sp), notify.Spec{UserID: *asker, CourseID: &p.CourseID, Type: "THREAD_ASK_ANSWERED", Title: "Trợ lý AI đã trả lời bạn", Link: &link, DedupeKey: "ask:" + ai.String()})
+	if err == nil {
+		err = sp.Commit(ctx)
+	}
+	if err != nil {
+		_ = sp.Rollback(context.WithoutCancel(ctx))
+		if s.Log != nil {
+			s.Log.WarnContext(ctx, "thread: tạo thông báo lỗi", "error", err)
+		}
 		return notify.Row{}, false
 	}
-	return row, ok
+	return row, created
 }
 
 // askCommit lưu câu AI dưới khoá (câu hỏi rồi bài, §5.15): kiểm lại ẩn / xoá / mã lượt / hạn, so lại chữ đầu vào, rồi CAS ANSWERED + chèn câu AI + đếm lại + outbox + chuông.

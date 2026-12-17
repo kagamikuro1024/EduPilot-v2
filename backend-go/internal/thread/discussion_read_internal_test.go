@@ -326,3 +326,35 @@ func TestPersonSuffix(t *testing.T) {
 	}
 	require.Nil(t, suffixOf(nil, nil), "không có enrollment")
 }
+
+// TestPostOutCanRetryHidden — G1: bài hoặc câu hỏi đang ẩn thì Thử lại trả 404 (retryCandidate), nên đường đọc không được báo `can_retry`.
+func TestPostOutCanRetryHidden(t *testing.T) {
+	t.Parallel()
+	owner := Actor{UserID: uuid.New(), Role: auth.RoleStudent}
+	now := time.Date(2026, 12, 20, 9, 0, 0, 0, time.UTC)
+	skipped := store.ThreadAiStateSKIPPED
+	reason := "LLM_UNAVAILABLE"
+	row := func(hidden bool) postRow {
+		return rowOf(owner, func(r *postRow) {
+			r.AskState, r.AskSkipReason, r.AskAt = &skipped, &reason, &now
+			if hidden {
+				r.HiddenAt = &now
+			}
+		})
+	}
+	for name, c := range map[string]struct {
+		postHidden, threadHidden, want bool
+	}{
+		"hiện":          {false, false, true},
+		"bài ẩn":        {true, false, false},
+		"câu hỏi ẩn":    {false, true, false},
+		"cả hai đều ẩn": {true, true, false},
+	} {
+		p := projectorOf(owner, map[uuid.UUID]person{})
+		p.threadHidden = c.threadHidden
+		got := p.postOut(row(c.postHidden))
+		require.NotNil(t, got.Ask, name)
+		require.Equal(t, c.want, got.Ask.CanRetry, name)
+		require.Equal(t, "SKIPPED", got.Ask.State, name)
+	}
+}

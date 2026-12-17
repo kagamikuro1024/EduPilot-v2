@@ -245,10 +245,12 @@ type projector struct {
 	a          Actor
 	now        time.Time
 	askEnabled bool
-	best       *uuid.UUID
-	people     map[uuid.UUID]person
-	targets    map[uuid.UUID]postRow                       // bài đích của `reply_to`
-	mentions   map[uuid.UUID][]store.ThreadMentionsReadRow // theo bài; uuid.Nil = câu hỏi
+	// threadHidden: câu hỏi đang ẩn với mọi người trừ Staff và chủ. Thử lại trả 404 (retryCandidate) nên không báo `can_retry`. Người gọi đặt sau hydrate; postView (Staff, sau Thử lại) để false.
+	threadHidden bool
+	best         *uuid.UUID
+	people       map[uuid.UUID]person
+	targets      map[uuid.UUID]postRow                       // bài đích của `reply_to`
+	mentions     map[uuid.UUID][]store.ThreadMentionsReadRow // theo bài; uuid.Nil = câu hỏi
 }
 
 func (p *projector) author(id *uuid.UUID) *Author {
@@ -298,7 +300,7 @@ func (p *projector) postOut(r postRow) PostOut {
 		Hidden: hiddenOf(r.HiddenAt, r.HiddenReason, r.HiddenAuto), Edited: r.EditedAt != nil,
 		RootID: r.ParentID, ReplyTo: p.replyTo(r), Mentions: p.mentionsOf(r.ID, r.AuthorID), IsBest: p.best != nil && *p.best == r.ID}
 	own := r.AuthorID != nil && *r.AuthorID == p.a.UserID
-	o.Ask = askView(r.AskState, r.AskSkipReason, r.AskAt, p.now, own, p.a.Staff(), p.askEnabled)
+	o.Ask = askView(r.AskState, r.AskSkipReason, r.AskAt, p.now, own, p.a.Staff(), p.askEnabled && r.HiddenAt == nil && !p.threadHidden)
 	if r.Kind == store.PostKindHUMAN {
 		o.Author = p.author(r.AuthorID)
 	} else {
@@ -597,6 +599,7 @@ func (s *Service) view(ctx context.Context, a Actor, courseID, id uuid.UUID, pg 
 	if err != nil {
 		return ThreadView{}, err
 	}
+	pj.threadHidden = t.HiddenAt != nil
 	pj.best = t.BestPostID
 	empty := &branchData{}
 	for _, r := range roots {
@@ -714,6 +717,9 @@ func (s *Service) Replies(ctx context.Context, a Actor, courseID, rootID uuid.UU
 	pj, err := s.hydrate(ctx, q, a, courseID, threadID, b.rows, authorsOf(b.rows), false)
 	if err != nil {
 		return httpx.Page[PostOut]{}, err
+	}
+	if err = s.Pool.QueryRow(ctx, `select hidden_at is not null from forum_threads where course_id=$1 and id=$2`, courseID, threadID).Scan(&pj.threadHidden); err != nil {
+		return httpx.Page[PostOut]{}, fmt.Errorf("thread: nạp câu hỏi: %w", err)
 	}
 	out := httpx.Page[PostOut]{Items: make([]PostOut, 0, len(b.rows)), NextCursor: next}
 	for _, r := range b.rows {

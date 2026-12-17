@@ -154,3 +154,42 @@ func TestMigrationThreadDiscussionDownUnescapes(t *testing.T) {
 	require.Equal(t, `\@{2}`, e.str(t, `select body from forum_threads where id = $1`, thread))
 	require.Equal(t, "8000", e.str(t, `select max(char_length(body))::text from forum_threads where title = 'dài'`), "về đúng giới hạn cũ")
 }
+
+// TestMigrationThreadDiscussionAskIndexes — N1: AskLoad (theo mã lượt) và bộ quét ExpireAsks (theo ask_at) có chỉ mục từng phần; mã lượt là duy nhất; Down gỡ cả hai.
+func TestMigrationThreadDiscussionAskIndexes(t *testing.T) {
+	t.Parallel()
+	e := newTDEnv(t)
+	_, err := e.prov.UpTo(e.ctx, 33)
+	require.NoError(t, err)
+	course, thread, root, user := e.seed(t)
+	def := func(name string) string {
+		return e.str(t, `select coalesce((select indexdef from pg_indexes where schemaname = 'public' and indexname = $1), '')`, name)
+	}
+	require.Contains(t, def("forum_posts_ask_attempt_key"), "UNIQUE INDEX")
+	require.Contains(t, def("forum_posts_ask_attempt_key"), "(ask_attempt_id)")
+	require.Contains(t, def("forum_posts_ask_pending_idx"), "(ask_at, id)")
+
+	// Mã lượt duy nhất: hai bài không dùng chung một mã.
+	e.exec(t, `update forum_posts set ask_state = 'PENDING', ask_at = now(), ask_attempt_id = '0198a000-0000-7000-8000-000000000001' where id = $1`, root)
+	other := e.str(t, `insert into forum_posts (course_id, thread_id, author_id, kind, body) values ($1, $2, $3, 'HUMAN', 'hai') returning id::text`, course, thread, user)
+	_, err = e.conn.Exec(e.ctx, `update forum_posts set ask_state = 'PENDING', ask_at = now(), ask_attempt_id = '0198a000-0000-7000-8000-000000000001' where id = $1`, other)
+	require.Error(t, err, "mã lượt trùng")
+
+	// Hai truy vấn dùng đúng chỉ mục (ép bỏ quét tuần tự để plan không phụ thuộc kích thước bảng thử).
+	e.exec(t, `set enable_seqscan = off`)
+	plan := func(q string) string {
+		rows, err := e.conn.Query(e.ctx, "explain "+q)
+		require.NoError(t, err)
+		lines, err := pgx.CollectRows(rows, pgx.RowTo[string])
+		require.NoError(t, err)
+		return strings.Join(lines, "\n")
+	}
+	require.Contains(t, plan(`select id from forum_posts where ask_attempt_id = '0198a000-0000-7000-8000-000000000001' and kind = 'HUMAN'`), "forum_posts_ask_attempt_key")
+	require.Contains(t, plan(`select id from forum_posts where kind = 'HUMAN' and ask_state = 'PENDING' and deleted_at is null and ask_at < now() order by ask_at, id limit 10`), "forum_posts_ask_pending_idx")
+
+	e.exec(t, `update forum_posts set ask_state = null, ask_at = null, ask_attempt_id = null where id = $1`, root)
+	_, err = e.prov.DownTo(e.ctx, 32)
+	require.NoError(t, err)
+	require.Equal(t, "", def("forum_posts_ask_attempt_key"))
+	require.Equal(t, "", def("forum_posts_ask_pending_idx"))
+}

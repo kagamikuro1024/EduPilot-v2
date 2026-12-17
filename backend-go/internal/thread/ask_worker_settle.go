@@ -96,7 +96,7 @@ func (s *Service) settleAsk(ctx context.Context, course, thread, post, attempt u
 
 // ExpireAsks là việc định kỳ của worker (SRS §5.11, S11): chốt các lượt `@AI` PENDING quá 10 phút của bài CHƯA xoá dù việc ban đầu thất lạc và không ai bấm `Thử lại`.
 // Mỗi lượt một giao dịch ngắn; kiểm lại mã lượt và hạn dưới khoá. Bài đã xoá giữ chỗ T-7 không bao giờ bị quét. Trả số lượt đã chốt.
-// ponytail: quét theo lô không có chỉ mục riêng cho ask_state; thêm chỉ mục từng phần nếu bảng forum_posts lớn.
+// Quét theo chỉ mục từng phần forum_posts_ask_pending_idx (00033).
 func (s *Service) ExpireAsks(ctx context.Context, batch int32) (int, error) {
 	rows, err := store.New(s.Pool).AskExpiredList(ctx, store.AskExpiredListParams{ExpiredBefore: s.now().Add(-askTTL), PageLimit: batch})
 	if err != nil {

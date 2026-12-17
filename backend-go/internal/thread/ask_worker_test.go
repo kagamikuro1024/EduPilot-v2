@@ -768,3 +768,24 @@ func TestAskAIRegisterKindCarriesGroupAndAttempt(t *testing.T) {
 	require.Contains(t, r.svc.AskHandlers(), thread.AskStreamKind(llm.GroupStaff))
 	require.Contains(t, r.svc.AskHandlers(), thread.AskStreamKind(llm.GroupStudent))
 }
+
+// TestAskAINotifyFailureKeepsAnswer — N2, TLR-16: lỗi ghi chuông chỉ lùi savepoint; câu AI, ANSWERED và outbox vẫn lưu, việc xong (không giao lại, không gọi LLM lần hai).
+func TestAskAINotifyFailureKeepsAnswer(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	a := r.askLLM()
+	th, _, post, attempt := r.askFix("@{ai} cho ví dụ đi")
+	_, err := r.pool.Exec(t.Context(), `create function zz_deny_notify() returns trigger language plpgsql as $$ begin raise exception 'giả lập'; end $$`)
+	require.NoError(t, err)
+	_, err = r.pool.Exec(t.Context(), `create trigger zz_deny_notify before insert on notifications for each row when (new.type = 'THREAD_ASK_ANSWERED') execute function zz_deny_notify()`)
+	require.NoError(t, err)
+
+	require.NoError(t, r.runAsk(llm.GroupStudent, r.sv, attempt))
+	require.Equal(t, 1, r.aiPosts(th), "câu AI vẫn lưu")
+	st, _ := r.askState(post)
+	require.Equal(t, "ANSWERED", st)
+	require.Zero(t, r.count(`select count(*) from notifications where type='THREAD_ASK_ANSWERED'`))
+	require.Equal(t, 1, r.count(`select count(*) from outbox where topic=$1 and payload->>'thread_id'=$2`, thread.TopicAIAnswerd, th.String()))
+	_, c := a.counts()
+	require.Equal(t, 1, c, "không sinh chữ lại")
+}

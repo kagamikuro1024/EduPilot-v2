@@ -66,6 +66,9 @@ CREATE UNIQUE INDEX forum_posts_one_ai_key ON forum_posts (thread_id) WHERE kind
 CREATE UNIQUE INDEX forum_posts_one_ai_reply_key ON forum_posts (reply_to_id) WHERE kind = 'AI' AND verification_state <> 'REJECTED' AND reply_to_id IS NOT NULL;
 CREATE INDEX forum_posts_root_idx ON forum_posts (course_id, thread_id, created_at, id) WHERE parent_id IS NULL;
 CREATE INDEX forum_posts_branch_idx ON forum_posts (course_id, parent_id, created_at, id) WHERE parent_id IS NOT NULL;
+-- Việc `@AI`: AskLoad tìm bài theo mã lượt (duy nhất vì mỗi lượt sinh mã mới); ExpireAsks quét lượt PENDING theo ask_at mỗi phút. Điều kiện chỉ mục khớp từng chữ truy vấn.
+CREATE UNIQUE INDEX forum_posts_ask_attempt_key ON forum_posts (ask_attempt_id) WHERE ask_attempt_id IS NOT NULL;
+CREATE INDEX forum_posts_ask_pending_idx ON forum_posts (ask_at, id) WHERE kind = 'HUMAN' AND ask_state = 'PENDING' AND deleted_at IS NULL;
 
 -- 5.4 forum_threads: câu hay nhất, lượt AI của câu AI đầu ---------------------------------------------------------------------------
 ALTER TABLE forum_threads
@@ -133,6 +136,8 @@ DROP TRIGGER forum_posts_branch_guard_upd ON forum_posts;
 DROP TRIGGER forum_posts_branch_guard_ins ON forum_posts;
 DROP FUNCTION forum_posts_branch_guard();
 
+DROP INDEX forum_posts_ask_pending_idx;
+DROP INDEX forum_posts_ask_attempt_key;
 DROP INDEX forum_posts_branch_idx;
 DROP INDEX forum_posts_root_idx;
 DROP INDEX forum_posts_one_ai_reply_key;
