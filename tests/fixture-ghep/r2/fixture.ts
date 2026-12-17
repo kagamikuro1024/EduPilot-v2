@@ -61,7 +61,12 @@ export async function login(api: APIRequestContext, role: 'gv' | 'ta' | 'a' | 'b
 
 let asking = false;
 export const mailbox = { stage: 'idle', request: 0, published: 0, ack: 0 };
-async function ask<T extends object>(req: { side: Side } | { session: number } | { pause: boolean }): Promise<T> {
+export async function wireHits(wire: string) {
+  const reply = await ask<{ wire: string; hits: Record<Side, number[]> }>({ wire });
+  expect(reply.wire).toBe(wire);
+  return reply.hits;
+}
+async function ask<T extends object>(req: { side: Side } | { session: number } | { pause: boolean } | { wire: string }): Promise<T> {
   mailbox.request++;
   mailbox.stage = 'busy';
   if (asking) throw new Error('R2 mailbox already in use');

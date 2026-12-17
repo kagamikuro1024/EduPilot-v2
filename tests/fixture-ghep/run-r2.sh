@@ -10,6 +10,9 @@ set -Eeuo pipefail
 [[ ${QC_FE_PAIR_SHA256:?} == sha256:c95a2aaafb81670f0d0e2aa687026f39b94b3b5b9a4b0a098a506f1c6f096237 ]] || exit 1
 QC_R2=1
 source "$(dirname -- "${BASH_SOURCE[0]}")/stack.sh"
+base_files=("${compose_files[@]}")
+[[ $(sha256sum < "$QC_FIXTURE/r2/rl5-wire.cjs") == '6a6c09a54c4af63df3940fb8406c0697d800ad4acd22f7cc91c7d7e89f12c58d  -' ]] || fail wire_preload
+step wire_manifest install -m 644 "$QC_GENERATED/static.json" "$QC_GENERATED/wire-static.json"
 
 for p in 0 1 2; do
   projects=(chromium-1440 chromium-390 webkit-375)
@@ -23,6 +26,11 @@ for p in 0 1 2; do
       export QC_CELL=$name QC_EXPECTED_FE_SHA=$FE_SHA
       if [[ $from == target ]]; then
         export QC_EXPECTED_FE_SHA=$FE_TARGET_SHA
+      fi
+      compose_files=("${base_files[@]}")
+      if [[ $case_no == 5 ]]; then
+        compose_files+=(-f "$QC_FIXTURE/r2/wire.yml")
+        lan_config
       fi
       lan_select_fe "$from"
       start_cell
@@ -57,6 +65,12 @@ for p in 0 1 2; do
         wait "$controller_pid" 2>/dev/null || controller_rc=1
         controller_pid=
         node "$QC_FIXTURE/r2/report.mjs" "$QC_GENERATED/controller.json" "$name" --controller >> "$out/browser.txt" 2>/dev/null || controller_rc=1
+      fi
+      if [[ $case_no == 5 ]]; then
+        kill "$controller_pid" 2>/dev/null || controller_rc=1
+        wait "$controller_pid" 2>/dev/null || controller_rc=1
+        controller_pid=
+        [[ $(<"$QC_GENERATED/controller.json") == wire_sealed ]] || controller_rc=1
       fi
       rm -f -- "$QC_GENERATED/controller.json"
       ((rc == 0 && filter_rc == 0)) || fail "cell_$name"

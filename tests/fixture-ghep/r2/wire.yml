@@ -1,0 +1,15 @@
+# Overlay for RL5 only. No NODE_OPTIONS: readers and execs must not start another observer.
+x-observed: &observed
+  ipc: private
+  shm_size: 64m
+  command: [node, --require, /fixture/rl5-wire.cjs, frontend/server.js]
+  volumes:
+    - ${QC_FIXTURE:?}/r2/rl5-wire.cjs:/fixture/rl5-wire.cjs:ro
+    - ${QC_GENERATED:?}/wire-static.json:/fixture/static.json:ro
+services:
+  fe-target:
+    <<: *observed
+    environment: { QC_WIRE_SIDE: target, QC_CELL: '${QC_CELL:?}' }
+  fe-rollback:
+    <<: *observed
+    environment: { QC_WIRE_SIDE: rollback, QC_CELL: '${QC_CELL:?}' }

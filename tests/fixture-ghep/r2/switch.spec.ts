@@ -1,7 +1,8 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { expect, test, type APIRequestContext, type BrowserContext, type Page, type Request, type Response, type Route } from '@playwright/test';
-import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, writeControl } from './fixture';
+import { cell, courseId, dock, grid, gridFor, login, mailbox, openGrid, origin, pauseMarks, readState, row, sessionIdFor, shaFor, switchFE, userId, wireHits, writeControl } from './fixture';
+import { observeWire } from './calendar-wire';
 import { attendanceRouter, initialBuild } from './calendar-flight';
 import { observeCalendarFlight } from './calendar-capture';
 import { observeScripts } from './calendar-scripts';
@@ -545,6 +546,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   const cancelled = { total: 0, before_document: 0, same_url: 0 };
   const kinds = { before: 0, spa: 0, document: 0, http: 0, network: 0, prefetch: 0, worker: 0, unknown: 0, script: 0, other: 0 };
   const scriptEvidence = await observeScripts(page, browserName === 'chromium', origin);
+  const wire = observeWire(context, origin, Object.keys(manifest), cell.from, wireHits);
   const key1 = draftKey(1, 1);
   await page.addInitScript(observeBackGrid, { key: key1, path: grid });
   const lease1 = (p: Page) => p.evaluate(async (key) =>
@@ -656,7 +658,9 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
   });
   await login(page.request, 'gv');
   try {
+    await wire.cut('empty');
     for (const key of assets) await asset(key, cell.from);
+    await wire.cut('load', assets);
     const initial = await openGrid(page);
     expect(initial.headers()['x-qc-fe-sha']).toBe(shaFor(cell.from));
     expect(initialBuild(await initial.text())).toBe(from.build);
@@ -668,6 +672,8 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     await mark(page, 3, 'ABSENT');
     const before = await dirty(page);
     expect(before).toMatchObject({ [userId(3)]: { status: 'ABSENT' } });
+    await wire.cut('switch');
+    expect(puts.size).toBe(0);
     await pauseMarks(true); // Only the isolated Caddy holds attendance PUT; browser routes/cache untouched.
     paused = swapping = true;
     await switchFE(cell.to);
@@ -680,6 +686,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(wrong.headers()['x-qc-fe-sha']).toBe(shaFor(cell.to));
     expect(wrong.headers()['location']).toBeUndefined();
     expect(wrong.status()).toBe(404);
+    await wire.cut('click', assets);
     trace.stage = 'navigate';
     expect((await page.evaluate(() => window.qcRl5)).token).toBe(oldDocument.token);
     expect(await lease1(page)).toEqual(oldLease);
@@ -759,6 +766,13 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     issues.overflow = Number(measured.overflow);
     issues.pending = measured.pending;
     issues.failed = measured.failed;
+    if (measured.pending) {
+      const s = measured.stalled[0];
+      if (s) await info.attach('r2-pending', { body: JSON.stringify({ ordinal: s.ordinal, wire: s.wireOrdinal,
+        loader: s.loader, pw: s.pw, cdp: s.cdp, before: Number(s.beforeDocument) }), contentType: 'application/json' });
+      throw new Error('script_terminal_missing');
+    }
+    await wire.cut('assets');
     cancelled.total = measured.cancelled;
     cancelled.before_document = measured.cancel_before_document;
     cancelled.same_url = measured.cancel_with_same_url;
@@ -780,8 +794,9 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
       check(r.status() === 200, 'status');
       const servedBy = r.headers()['x-qc-fe-sha'];
       const reusedFrom = !selected && lane === 'document' && pathOf(r) !== lazyPath && servedBy === shaFor(cell.from) &&
-        prior !== undefined && asset?.fe.includes(shaFor(cell.from)) && prior.length === asset.size && prior.sha === asset.sha256;
-      check(servedBy === shaFor(cell.to) || reusedFrom === true, 'sha');
+        prior !== undefined && asset?.fe.includes(shaFor(cell.from)) && prior.length === asset.size && prior.sha === asset.sha256 &&
+        wire.shared(key);
+      check(servedBy === shaFor(cell.to) && wire.fetched(key) || reusedFrom === true, 'sha');
       check(/javascript/.test(r.headers()['content-type'] ?? ''), 'mime');
       check(/immutable/.test(r.headers()['cache-control'] ?? '') && cache !== 'worker', 'cache');
       check(!!asset?.fe.includes(shaFor(cell.to)), 'member');
@@ -800,10 +815,12 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     expect(issues.pending + issues.overflow + measured.failed).toBe(0);
     expect(trace.hashes).toBe(trace.assets);
     expect(trace.lazy).toBe(true);
+    expect(wire.fetched(to.key)).toBe(true);
     await expect.poll(() => lease1(page)).toEqual([]);
     const savedDraft = await raw1();
     expect(savedDraft.dirty).toEqual(before);
     if (clickedDraft.flight) expect(savedDraft.flight).toEqual({ key: clickedDraft.flight.key, body: clickedDraft.flight.body });
+    await wire.cut('back');
     const backAt = await page.evaluate(() => performance.timeOrigin + performance.now());
     issues.late = scriptEvidence.stop();
     expect(issues.late).toBe(0);
@@ -1001,6 +1018,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
     ]);
     expect(await readState(2)).toMatchObject({ completeCount: 0, doneAt: null, doneBy: null });
     await expect.poll(() => dirty(successor, 2)).toEqual({});
+    await wire.cut('seal');
     trace.stage = 'done';
   } finally {
     issues.late = scriptEvidence.stop();
@@ -1010,7 +1028,7 @@ test('RL5 · cache thật: tab cũ sang lazy Lịch, Back còn nháp rồi mới
       if (!put.terminal) trace.put_pending++;
     }
     await info.attach('r2-static', { body: JSON.stringify(samples), contentType: 'application/json' });
-    await info.attach('r2-calendar', { body: JSON.stringify({ ...trace, issues, kinds, cancelled, lazy_path: trace.lazy ? lazyPath : null,
+    await info.attach('r2-calendar', { body: JSON.stringify({ ...trace, journal: wire.receipt, issues, kinds, cancelled, lazy_path: trace.lazy ? lazyPath : null,
       rsc: calendar.length, failed_requests: failures.length, runtime_errors: runtimeErrors }), contentType: 'application/json' });
   }
 });

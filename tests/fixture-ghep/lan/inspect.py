@@ -92,6 +92,14 @@ def config(obj, role, cid, host_net):
         'browser-marker': {'/app/frontend/fixture'},
         'browser-signals': {'/app/frontend/fixture', '/fixture/signals'},
     }
+    observed = role in ('fe-target', 'fe-rollback') and os.environ.get('QC_CELL', '').endswith('-RL5')
+    if observed:
+        bind_targets[role].update(('/fixture/rl5-wire.cjs', '/fixture/static.json'))
+        require(c['Cmd'] == ['node', '--require', '/fixture/rl5-wire.cjs', 'frontend/server.js']
+                and c['User'] == 'node' and hc['ReadonlyRootfs'] is True and hc['ShmSize'] == 64 * 2**20
+                and hc['IpcMode'] == 'private' and not hc.get('Tmpfs'), 'wire_command')
+        for key, value in [('QC_CELL', os.environ['QC_CELL']), ('QC_WIRE_SIDE', role[3:])]:
+            require([v for v in c['Env'] if v.startswith(key + '=')] == [f'{key}={value}'], 'wire_env')
     mounts = obj.get('Mounts')
     require(isinstance(mounts, list) and all(isinstance(m, dict) and {'Type', 'Destination', 'RW'} <= m.keys()
             and type(m['Destination']) is str and type(m['RW']) is bool for m in mounts), 'container_mounts_shape')
@@ -100,6 +108,10 @@ def config(obj, role, cid, host_net):
         require(len(binds) == len(mounts), 'shared_mount_type_or_duplicate')
     require(binds.keys() == bind_targets.get(role, set())
             and all(m['RW'] is (dest == '/fixture/signals') for dest, m in binds.items()), 'container_untrusted_mount')
+    if observed:
+        require(len(mounts) == len(binds) and
+                Path(binds['/fixture/rl5-wire.cjs']['Source']) == FIXTURE.parent / 'r2' / 'rl5-wire.cjs' and
+                Path(binds['/fixture/static.json']['Source']) == STATE.parent / 'wire-static.json', 'wire_sources')
     if role == 'caddy':
         root = STATE.parent
         require(Path(binds['/fixture/control']['Source']) == root / 'control'

@@ -1,4 +1,5 @@
 """Host-side bridge: browser never mounts switch state or the Docker socket."""
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -32,7 +33,67 @@ def toggle(path: Path, enabled: bool) -> None:
         temp.unlink()
 
 
-def serve(root: Path, cell: str, p: int, n: int, psql: list[str], counts: dict) -> None:
+WIRE_PHASES = ('empty', 'load', 'switch', 'click', 'assets', 'back', 'seal', 'exit')
+
+
+def delta(previous, sample, header, limit):
+    inode, text = sample['inode'], sample['text']
+    old_inode, prefix, ordinal = previous or (inode, header, 0)
+    if (not re.fullmatch(r'\d+:\d+', inode) or inode != old_inode or len(text) > 96 * 1024
+            or not text.startswith(prefix) or not text.endswith('\n')):
+        raise ValueError('wire continuity')
+    active, hits = {}, []
+    for line in text[len(prefix):-1].split('\n') if text != prefix else ():
+        start = re.fullmatch(r's ([1-9]\d*) ([1-9]\d*) 0', line)
+        end = re.fullmatch(r'e ([1-9]\d*) (200|404)', line)
+        if start and int(start[1]) == ordinal + 1 and int(start[2]) <= limit:
+            ordinal += 1
+            active[ordinal] = int(start[2])
+        elif end and int(end[1]) in active:
+            key = active.pop(int(end[1]))
+            if (key == 1) != (end[2] == '404'):
+                raise ValueError('wire status')
+            hits.append(key)
+        else:
+            # Includes conditional GET, 304, close without finish, unknown asset and duplicate terminal.
+            raise ValueError('wire event')
+    if active or len(hits) > 512:
+        raise ValueError('wire incomplete')
+    return (inode, text, ordinal), hits
+
+
+class Journal:
+    def __init__(self, root, cell):
+        self.cell = cell
+        self.phases = iter(WIRE_PHASES)
+        self.previous = {}
+        manifest = (root / 'static.json').read_bytes()
+        self.digest = hashlib.sha256(manifest).hexdigest()
+        self.limit = 1 + sum(k.startswith('chunks/') and k.endswith('.js') for k in json.loads(manifest))
+        self.tags = {side: json.loads((root / 'lan-state' / ('fe-' + side)).read_text())
+                     for side in ('rollback', 'target')}
+
+    def take(self, phase):
+        if phase != next(self.phases, None):
+            raise ValueError('wire order')
+        result = {}
+        for side, (cid, image, pid, started, stamp) in self.tags.items():
+            if not re.fullmatch('[0-9a-f]{64}', cid):
+                raise ValueError('wire cid')
+            # The full ID is never reused. The LAN gates recheck this same process before and after the cell.
+            raw = subprocess.run(['docker', 'exec', cid, 'node', '/fixture/rl5-wire.cjs'],
+                                 capture_output=True, check=True, timeout=3)
+            if raw.stderr or len(raw.stdout) > 128 * 1024:
+                raise ValueError('wire output')
+            header = f'v1 {self.cell} {side} {stamp} {self.digest}\n'
+            self.previous[side], hits = delta(self.previous.get(side), json.loads(raw.stdout), header, self.limit)
+            if phase in ('empty', 'back', 'exit') and hits:
+                raise ValueError('wire late')
+            result[side] = hits
+        return result
+
+
+def serve(root: Path, cell: str, p: int, n: int, psql: list[str], counts: dict, journal=None) -> None:
     inbox = root / 'signals'
     marker = root / 'control' / 'target'
     sql = Path(__file__).with_name('state.sql').read_text()
@@ -73,6 +134,9 @@ def serve(root: Path, cell: str, p: int, n: int, psql: list[str], counts: dict) 
                 toggle(marker, req['side'] == 'target')
                 counts['switch'] += 1
                 ack['side'] = req['side']
+            elif journal and set(req) == {'case', 'nonce', 'wire'} and req['wire'] in WIRE_PHASES[:-1]:
+                ack['wire'] = req['wire']
+                ack['hits'] = journal.take(req['wire'])
             elif cell.endswith('-RL5') and type(req.get('pause')) is bool and set(req) == {'case', 'nonce', 'pause'}:
                 counts['stage'] = 'pause'
                 toggle(marker.with_name('pause-mark'), req['pause'])
@@ -101,7 +165,15 @@ def stop(_number, _frame):
 if __name__ == '__main__':
     counts = dict(stage='start', seen=0, claimed=0, switch=0, select=0, ack=0)
     args = (Path(sys.argv[1]), sys.argv[2], int(sys.argv[3]), int(sys.argv[4]), sys.argv[5:], counts)
-    if not sys.argv[2].endswith('-RL1'):
+    if sys.argv[2].endswith('-RL5'):
+        wire = Journal(*args[:2])
+        signal.signal(signal.SIGTERM, stop)
+        try:
+            serve(*args, journal=wire)
+        except SystemExit:
+            wire.take('exit')
+            print('wire_sealed', flush=True)
+    elif not sys.argv[2].endswith('-RL1'):
         serve(*args)
     else:
         signal.signal(signal.SIGTERM, stop)

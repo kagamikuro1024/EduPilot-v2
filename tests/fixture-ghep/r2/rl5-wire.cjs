@@ -24,9 +24,11 @@ function monitor(ids, port, write, stop) {
   const ch = channel('http.server.request.start');
   const receive = ({ request, response, socket, server }) => {
     try {
+      if (request.method !== 'GET') return;
       const raw = request.url.split('?', 1)[0];
-      const path = decodeURIComponent(raw);
-      if (request.method !== 'GET' || !path.startsWith(prefix + 'chunks/') || !path.endsWith('.js')) return;
+      if (!raw.startsWith(prefix + 'chunks/') || !raw.endsWith('.js')) return;
+      let path;
+      try { path = decodeURIComponent(raw); } catch { path = ''; } // unknown ordinal → reject at drain
       assert(socket.localPort === port && (!owner || owner === server));
       owner = server;
       const n = ++ordinal, id = ids.get(path.slice(prefix.length)) ?? 0;
@@ -66,7 +68,7 @@ function identity() {
 
 function preload() {
   const { header, ids } = identity();
-  assert(process.pid === 1);
+  assert(process.pid === 1 && process.execArgv.join(' ') === '--require /fixture/rl5-wire.cjs');
   const out = fs.openSync(journal, 'ax', 0o600);
   let bytes = 0;
   const write = line => {
@@ -85,9 +87,12 @@ function snapshot() {
     const col = line.trim().split(/\s+/);
     return col[1]?.endsWith(':0BB8') && col[3] === '0A' ? [col[9]] : [];
   }));
-  assert(listen.length === 1 && fs.readdirSync('/proc/1/fd').some(name => {
-    try { return fs.readlinkSync('/proc/1/fd/' + name) === `socket:[${listen[0]}]`; } catch (e) { if (e.code === 'ENOENT') return false; throw e; }
-  }));
+  const owners = fs.readdirSync('/proc').filter(k => /^\d+$/.test(k) && Number(k) !== process.pid);
+  assert.deepEqual(owners, ['1']);
+  const open = fs.readdirSync('/proc/1/fd').map(name => {
+    try { return fs.readlinkSync('/proc/1/fd/' + name); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  });
+  assert(listen.length === 1 && open.includes(`socket:[${listen[0]}]`) && open.includes(journal));
   const fd = fs.openSync(journal, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
     const a = fs.fstatSync(fd, { bigint: true });
@@ -96,7 +101,7 @@ function snapshot() {
     assert.equal(fs.readSync(fd, data, 0, data.length, 0), data.length);
     const b = fs.fstatSync(fd, { bigint: true });
     assert(a.size === b.size && a.mtimeNs === b.mtimeNs && a.ctimeNs === b.ctimeNs);
-    const text = data.toString('ascii');
+    const text = data.toString('latin1');
     assert(text.startsWith(header) && text.endsWith('\n'));
     process.stdout.write(JSON.stringify({ inode: `${a.dev}:${a.ino}`, text }));
   } finally { fs.closeSync(fd); }

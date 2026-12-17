@@ -128,6 +128,15 @@ try {
             new Set(hits.map(r => `${r.side}:${r.path}`)).size !== 4) throw new Error();
       }
     }
+    const stalled = attachments.filter(a => a.name === 'r2-pending');
+    if (stalled.length > 1 || (ok && stalled.length)) throw new Error();
+    if (stalled.length) {
+      const p = decode(stalled[0]);
+      const pw = oneOf(p.pw, ['pending', 'headers', 'finished', 'cancel', 'other']);
+      const cdp = oneOf(p.cdp, ['pending', 'headers', 'finished', 'failed', 'unknown']);
+      const loader = oneOf(p.loader, ['unknown', 'old', 'new']);
+      lines.push(`${cell} RL5 pending ordinal=${count(p.ordinal, 256)} wire=${count(p.wire, 256)} loader=${loader} pw=${pw} cdp=${cdp} before=${count(p.before, 1)}`);
+    }
     if (receipts.length) {
       const r = decode(receipts[0]);
       const stage = oneOf(r.stage, ['setup', 'navigate', 'asset', 'back', 'ack', 'handoff', 'done']);
@@ -143,6 +152,9 @@ try {
       count(r.back_read, 1);
       count(r.back_put, 7);
       count(r.cached_from, r.hashes);
+      lines.push(`${cell} RL5 journal ${fields(r.journal, ['cuts', 'controls', 'initial', 'network', 'tail', 'shared'])}`);
+      if (ok && (r.journal.cuts !== 7 || r.journal.controls !== 5 || !r.journal.initial ||
+          !r.journal.network || r.journal.shared !== r.cached_from)) throw new Error();
       const issueKeys = ['overflow', 'late', 'pending', 'wire', 'failed', 'unfinished', 'evicted', 'resource', 'read', 'limit',
         'redirect', 'origin', 'status', 'sha', 'mime', 'cache', 'member', 'size', 'hash'];
       const kindKeys = ['before', 'spa', 'document', 'http', 'network', 'prefetch', 'worker', 'unknown', 'script', 'other'];
