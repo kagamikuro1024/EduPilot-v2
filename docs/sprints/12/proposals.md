@@ -115,6 +115,19 @@ Theo [US-TH-07 AC8](../../specs/FEAT-thread-discussion/US.md), kiểm **từng t
 | 0 | `editDocumentChunk` | `429 AI_DAILY_LIMIT` |
 | 3 | `retryThreadAskAI` | `503` khi Redis lỗi hoặc không tra được khoá thi; kiểm cả hai nguyên nhân |
 
+## S29 — Cột của hai bảng Threads sau `00033`
+
+**CHẤP NHẬN** 17/12/2026, PO. Đợt 0 giữ nguyên `TestSchemaChat` (`backend-go/internal/store/chat_schema_test.go`). Chỉ sau `00033_thread_discussion.sql`, nối vào sau `edited_at` trong danh sách kỳ vọng của từng bảng, đúng thứ tự `Up`:
+
+| Bảng | Cột thêm theo thứ tự |
+| --- | --- |
+| `forum_posts` | `parent_id`, `reply_to_id`, `ask_state`, `ask_skip_reason`, `ask_at`, `ask_attempt_id`, `ai_started_at`, `ai_quota_day`, `body_escaped` |
+| `forum_threads` | `best_post_id`, `best_by`, `best_at`, `ai_quota_day`, `ai_started_at`, `body_escaped` |
+
+Giữ mọi cột cũ, các bảng khác và phép so bằng toàn bộ danh sách theo `ordinal_position`. Không giảm kiểm `CHECK`, `UNIQUE` hay mã lỗi.
+
+**Áp dụng S24 cho ca worker ngoài phạm vi:** chỉ đổi lý do kỳ vọng từ `LOW_SCORE` ở đợt 0 sang `OUT_OF_SCOPE` sau `00033` khi cổng kết luận ngoài phạm vi. Giữ nguyên vectơ đầu vào và số lần gọi từng loại, kể cả 0 lần sinh chữ. Không đổi ca thiếu tài liệu (`NO_CONTEXT`) hay dưới sàn (`LOW_SCORE`).
+
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
