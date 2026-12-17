@@ -67,6 +67,17 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 | --- | --- | --- | --- |
 | S23 | Một PR cho cả sprint. K8 không chặn viết mã và kiểm thử cách ly đợt 3. QC kiểm tay khi dev bàn giao toàn bộ; TL rà toàn bộ diff trước merge. | Giữ commit đủ 0a/0b/0c trước migration `00033`; CI phải đạt trên chính SHA đó trước khi áp riêng đợt 0. K7/K8/G0 phải đạt trước khi áp phần phụ thuộc. G9 và PM duyệt trước khi bật `@AI`. Giữ S05, S16 và mọi ngưỡng. | **CHẤP NHẬN** 17/12/2026, PO và TL theo chỉ đạo của chủ dự án. [Plan §§1–4, 6](plan.md), thứ tự story trong [US](../../specs/FEAT-thread-discussion/US.md). |
 
+## S24 — Lý do bỏ qua sau `00033` và số câu hỏi trong một decision
+
+| # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
+| --- | --- | --- | --- |
+| S24 | Đổi kỳ vọng kiểm thử theo mốc lược đồ và loại lượt AI. [SRS](../../specs/FEAT-thread-discussion/SRS.md) §5.2 dẫn tới §5.5 cho `forum_posts.ask_skip_reason`; §5.4 quy định `forum_threads.ai_skip_reason` của câu AI đầu. | Kiểm riêng các trường hợp dưới đây. Giữ ngưỡng, số lượt gọi và các kiểm tra tác dụng phụ. | **CHẤP NHẬN** 17/12/2026, PO. Chỉ đổi kỳ vọng tương ứng, không sửa AC hay lược đồ. |
+
+- **Đợt 0, trước `00033`:** giữ kỳ vọng cũ cho câu AI đầu: hết lượt người dùng ghi `LLM_UNAVAILABLE`, bị cổng phạm vi chặn ghi `LOW_SCORE`. Khi đủ điều kiện gọi cổng, S06/S17 chỉ hỏi `pham_vi` một lần, không `duong` hay `xin_loi_giai`.
+- **Từ `00033`:** `TestThreadAIDailyQuota` đòi `QUOTA` khi xác nhận hết lượt người dùng. Redis lỗi không đọc được hạn mức vẫn là `LLM_UNAVAILABLE`. Cả hai ca vẫn đăng bài, không xếp việc AI.
+- **Phạm vi sau `00033`:** trong `TestThreadScopeGate` và các ca chặn theo luật sáng tác, chỉ kết luận ngoài phạm vi mới ghi `OUT_OF_SCOPE`; câu AI đầu bị loại vì lý do này không thành việc chờ Staff. Không có tài liệu được phép ghi `NO_CONTEXT`; có tài liệu nhưng dưới sàn ghi `LOW_SCORE`. Không đổi đồng loạt các ca `LOW_SCORE` thành `OUT_OF_SCOPE`.
+- **Đợt 3, riêng lượt `@AI`** (FR-20, [US-TH-05 AC5/AC15](../../specs/FEAT-thread-discussion/US.md)): khi gọi cổng, kiểm đúng một decision chứa hai câu `pham_vi` và `xin_loi_giai`, không tách thành hai lần gọi. Câu khái niệm được trả lời đầy đủ; xin lời giải hoặc không xác định chắc về liêm chính thì chỉ gợi ý. Không áp kỳ vọng hai câu cho câu AI đầu.
+
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
