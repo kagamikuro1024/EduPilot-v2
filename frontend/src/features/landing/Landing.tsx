@@ -39,7 +39,7 @@ const cx = (v: string) => v.split(" ").map((n) => s[n] ?? (n.startsWith("is-") ?
 function Shot({ name, alt, className, single }: { name: string; alt: string; className?: string; single?: boolean }) {
   if (name === "sinh-vien-375-hom-nay-360") {
     // eslint-disable-next-line @next/next/no-img-element
-    return <img src={`/landing/${name}.webp`} width={360} height={780} alt={alt} loading="lazy" decoding="async" className={className} />;
+    return <img src={`/landing/${name}.webp`} width={360} height={615} alt={alt} loading="lazy" decoding="async" className={className} />;
   }
   const mid = name.startsWith("story-") ? "800w, " : "";
   if (single) {
@@ -163,7 +163,7 @@ export function Landing() {
           <li data-story-item className={cx("story__item")}><h3 className={cx("h3")}>Sổ điểm có giải trình</h3><p>Mở điểm học phần để xem cách tính.</p></li>
         </ol>
         <div className={cx("story__shot frame")} data-story-shots>
-          <Shot name="story-chat-v1" alt="Chat riêng của sinh viên: câu trả lời kèm nguồn trong tài liệu của lớp" />
+          <Shot name="story-chat-v1" alt="Chat riêng: sinh viên hỏi cách nhận biết email lừa đảo và có thể nhờ giảng viên hỗ trợ" />
           <Shot name="story-review-v1" alt="Màn duyệt bài của giảng viên: bài làm bên trái, điểm từng tiêu chí, đoạn trích và nhận xét nháp bên phải" className={cx("is-on")} />
           <Shot name="story-gradebook-v1" alt="Sổ điểm: điểm học phần mở ra cách tính từng dòng" />
         </div>
