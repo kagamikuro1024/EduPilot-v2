@@ -9,6 +9,7 @@ import (
 	"github.com/pgvector/pgvector-go"
 
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
+	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/store"
 )
 
@@ -60,7 +61,7 @@ func (s *Service) SimilarConfirmed(ctx context.Context, a Actor, courseID uuid.U
 			return out, nil
 		}
 	}
-	vec, err := s.FW.Embed(ctx, q)
+	vec, err := s.FW.Embed(llm.WithCallGroup(ctx, a.callGroup()), q)
 	if err != nil || len(vec) == 0 {
 		s.warn(ctx, "thread.similar_confirmed: không nhúng được") // không kèm chữ
 		return out, nil

@@ -20,6 +20,7 @@ import (
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
+	"github.com/edupilot/backend-go/internal/quota"
 	"github.com/edupilot/backend-go/internal/rag"
 	"github.com/edupilot/backend-go/internal/store"
 	"github.com/pgvector/pgvector-go"
@@ -82,6 +83,16 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	if lesson == "" {
 		return s.skip(ctx, jobID, t, SkipLowScore)
 	}
+	reservation, err := q.ThreadAnswerReservation(ctx, store.ThreadAnswerReservationParams{ThreadID: threadID.String(), Version: t.Version})
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return fmt.Errorf("thread: đọc nhóm trần: %w", err)
+	}
+	// Việc cũ không có nhóm không được lấy phần giữ cho giảng viên.
+	group := llm.GroupStudent
+	if reservation.CallGroup == string(llm.GroupStaff) {
+		group = llm.GroupStaff
+	}
+	ctx = llm.WithCallGroup(ctx, group)
 	ctx = llm.WithIdentity(ctx, llm.Identity{CourseID: &t.CourseID}) // việc nền không có Principal (TLR-8)
 	scope := s.startScope(ctx, t.CourseID, text, lesson)
 	if scope != nil {
@@ -94,7 +105,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		vec = t.Embedding.Slice()
 	} else if s.Embed != nil {
 		if vec, err = s.Embed(llm.WithSingleDispatch(ctx), lesson); err != nil {
-			return s.unavailable(ctx, jobID, t, fmt.Errorf("nhúng: %w", err))
+			return s.unavailable(ctx, jobID, t, reservation.QuotaDay, fmt.Errorf("nhúng: %w", err))
 		}
 		if !mixed {
 			v := pgvector.NewVector(vec)
@@ -110,13 +121,13 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	}
 	if intent == agent.IntentLibrary {
 		if hits, err = s.libraryHits(ctx, t.CourseID, t.AuthorID, lesson); err != nil {
-			return s.unavailable(ctx, jobID, t, fmt.Errorf("tìm thư viện: %w", err))
+			return s.unavailable(ctx, jobID, t, reservation.QuotaDay, fmt.Errorf("tìm thư viện: %w", err))
 		}
 	}
 	semantic := hits == nil
 	if semantic {
 		if hits, err = s.Rag.SearchStudent(ctx, rag.Query{CourseID: t.CourseID, Vec: vec, Text: lesson}); err != nil {
-			return s.unavailable(ctx, jobID, t, fmt.Errorf("truy xuất: %w", err))
+			return s.unavailable(ctx, jobID, t, reservation.QuotaDay, fmt.Errorf("truy xuất: %w", err))
 		}
 	}
 	if v, ok := scopeOutcome(scope); ok {
@@ -137,14 +148,14 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		if err == nil {
 			err = errors.New("mọi nhà cung cấp lỗi")
 		}
-		return s.unavailable(ctx, jobID, t, err)
+		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	emit := func(s string) { filtered.WriteString(s) }
 	filter.Push(resp.Text, emit)
 	if _, err := filter.Finish(filtered.String()); err != nil {
-		return s.unavailable(ctx, jobID, t, err)
+		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
 	if filter.SawMarker() || agent.HasRefusalSignal(filtered.String()) {
 		return s.skip(ctx, jobID, t, SkipNoContext)
@@ -154,7 +165,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		return s.skip(ctx, jobID, t, SkipNoContext)
 	}
 	if body == "" {
-		return s.unavailable(ctx, jobID, t, errors.New("câu trả lời rỗng"))
+		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, errors.New("câu trả lời rỗng"))
 	}
 	if len(cites) == 0 { // luôn kèm nguồn: câu trả lời dựa trên đoạn đầu tiên
 		cites = []agent.Citation{agent.CitationOf(1, hits[0])}
@@ -228,7 +239,14 @@ func (s *Service) libraryHits(ctx context.Context, course, author uuid.UUID, tex
 }
 
 // unavailable: thử lại cho đến khi Redis ghi nhận đủ lỗi tạm trong vòng đời khóa, không đếm số HTTP xuyên crash hoặc hết TTL.
-func (s *Service) unavailable(ctx context.Context, jobID uuid.UUID, t store.ThreadAnswerLoadRow, cause error) error {
+func (s *Service) unavailable(ctx context.Context, jobID uuid.UUID, t store.ThreadAnswerLoadRow, day string, cause error) error {
+	if errors.Is(cause, llm.ErrDailyCap) {
+		var ticket quota.Ticket
+		if day != "" {
+			ticket = quota.Ticket(appredis.Key("quota", s.daily().Name, day, t.AuthorID.String()))
+		}
+		return s.skipWithRefund(ctx, jobID, t, SkipLLMUnavailable, ticket)
+	}
 	st, err := store.New(s.Pool).ThreadAnswerStatus(ctx, t.ID)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return s.finish(ctx, jobID, map[string]any{"thread_id": t.ID, "gone": true})
@@ -257,6 +275,10 @@ func (s *Service) unavailable(ctx context.Context, jobID uuid.UUID, t store.Thre
 }
 
 func (s *Service) skip(ctx context.Context, jobID uuid.UUID, t store.ThreadAnswerLoadRow, reason string) error {
+	return s.skipWithRefund(ctx, jobID, t, reason, "")
+}
+
+func (s *Service) skipWithRefund(ctx context.Context, jobID uuid.UUID, t store.ThreadAnswerLoadRow, reason string, ticket quota.Ticket) error {
 	n, err := store.New(s.Pool).ThreadAnswerSkip(ctx, store.ThreadAnswerSkipParams{ID: t.ID, Version: t.Version, Reason: &reason})
 	if err != nil {
 		return fmt.Errorf("thread: ghi SKIPPED: %w", err)
@@ -264,6 +286,7 @@ func (s *Service) skip(ctx context.Context, jobID uuid.UUID, t store.ThreadAnswe
 	if n == 0 {
 		return s.settleAnswer(ctx, jobID, t.ID)
 	}
+	s.refundDay(ctx, ticket)
 	return s.finish(ctx, jobID, map[string]any{"thread_id": t.ID, "ai_state": "SKIPPED", "reason": reason})
 }
 

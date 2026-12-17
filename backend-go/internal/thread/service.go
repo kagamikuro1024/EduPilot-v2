@@ -95,6 +95,13 @@ type Actor struct {
 // Staff: TEACHER hoặc TA của lớp.
 func (a Actor) Staff() bool { return a.Role == auth.RoleTeacher || a.Role == auth.RoleTA }
 
+func (a Actor) callGroup() llm.CallGroup {
+	if a.Staff() {
+		return llm.GroupStaff
+	}
+	return llm.GroupStudent
+}
+
 func (s *Service) now() time.Time {
 	if s.Clock == nil {
 		return time.Now().UTC()
@@ -386,7 +393,7 @@ func (s *Service) Precheck(ctx context.Context, a Actor, courseID uuid.UUID, tit
 	if utf8.RuneCountInString(title) > 4000 || utf8.RuneCountInString(body) > 20000 {
 		return PrecheckOut{}, apierr.Validation(apierr.FieldError{Field: "body", Code: "max", Message: "Nội dung quá dài."})
 	}
-	v, err := s.FW.CheckPost(ctx, courseID, title, body)
+	v, err := s.FW.CheckPost(llm.WithCallGroup(ctx, a.callGroup()), courseID, title, body)
 	if err != nil {
 		return PrecheckOut{}, err
 	}
@@ -446,6 +453,7 @@ func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, 
 	if err != nil { // trước tường lửa: lượt quá nhanh không tốn lần nhúng nào
 		return "", "", nil, err
 	}
+	ctx = llm.WithCallGroup(ctx, a.callGroup())
 	v, err := s.FW.CheckPublish(ctx, courseID, title, body)
 	if err != nil {
 		refund()
@@ -492,9 +500,10 @@ func (s *Service) daily() quota.Daily {
 // Trả lượt đã giữ để người gọi hoàn lại nếu giao dịch không commit.
 func (s *Service) queueAnswer(ctx context.Context, tx pgx.Tx, a Actor, courseID, threadID uuid.UUID) (quota.Ticket, error) {
 	var t quota.Ticket
+	now := s.now()
 	if !a.Staff() {
 		var err error
-		if t, err = s.daily().Take(ctx, a.UserID, s.now()); err != nil {
+		if t, err = s.daily().Take(ctx, a.UserID, now); err != nil {
 			if !errors.Is(err, quota.ErrExhausted) && s.Log != nil {
 				s.Log.ErrorContext(ctx, "thread: không đọc được hạn mức ngày, AI bỏ qua", "error", err)
 			}
@@ -504,6 +513,13 @@ func (s *Service) queueAnswer(ctx context.Context, tx pgx.Tx, a Actor, courseID,
 			}
 			return "", nil
 		}
+	}
+	var day string
+	if t != "" {
+		day = now.UTC().Add(7 * time.Hour).Format("20060102")
+	}
+	if err := store.New(tx).ReserveThreadAnswer(ctx, store.ReserveThreadAnswerParams{ID: threadID, CallGroup: string(a.callGroup()), QuotaDay: day}); err != nil {
+		return t, fmt.Errorf("thread: lưu nhóm trần: %w", err)
 	}
 	return t, s.enqueueAnswer(ctx, tx, a.UserID, courseID, threadID)
 }
