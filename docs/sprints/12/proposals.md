@@ -76,7 +76,7 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 - **Đợt 0, trước `00033`:** giữ kỳ vọng cũ cho câu AI đầu: hết lượt người dùng ghi `LLM_UNAVAILABLE`, bị cổng phạm vi chặn ghi `LOW_SCORE`. Khi đủ điều kiện gọi cổng, S06/S17 chỉ hỏi `pham_vi` một lần, không `duong` hay `xin_loi_giai`.
 - **Từ `00033`:** `TestThreadAIDailyQuota` đòi `QUOTA` khi xác nhận hết lượt người dùng. Redis lỗi không đọc được hạn mức vẫn là `LLM_UNAVAILABLE`. Cả hai ca vẫn đăng bài, không xếp việc AI.
 - **Phạm vi sau `00033`:** trong `TestThreadScopeGate` và các ca chặn theo luật sáng tác, chỉ kết luận ngoài phạm vi mới ghi `OUT_OF_SCOPE`; câu AI đầu bị loại vì lý do này không thành việc chờ Staff. Không có tài liệu được phép ghi `NO_CONTEXT`; có tài liệu nhưng dưới sàn ghi `LOW_SCORE`. Không đổi đồng loạt các ca `LOW_SCORE` thành `OUT_OF_SCOPE`.
-- **Đợt 3, riêng lượt `@AI`** (FR-20, [US-TH-05 AC5/AC15](../../specs/FEAT-thread-discussion/US.md)): khi gọi cổng, kiểm đúng một decision chứa hai câu `pham_vi` và `xin_loi_giai`, không tách thành hai lần gọi. Câu khái niệm được trả lời đầy đủ; xin lời giải hoặc không xác định chắc về liêm chính thì chỉ gợi ý. Không áp kỳ vọng hai câu cho câu AI đầu.
+- **Đợt 3, cả câu AI đầu và `@AI`** (FR-20, [US-TH-05 AC5/15/23/24](../../specs/FEAT-thread-discussion/US.md), [SRS đợt 0 §2.5](../../specs/FEAT-thread-discussion/SRS-DOT-0.md)): kiểm riêng từng loại lượt. Khi gọi cổng, mỗi lượt gửi đúng một decision chứa cả `pham_vi` và `xin_loi_giai`. Cả hai áp dụng cùng luật phạm vi và liêm chính: ngoài phạm vi thì không sinh chữ; trong phạm vi thì trả lời đầy đủ câu khái niệm, chỉ gợi ý khi xin lời giải hoặc không xác định chắc về liêm chính.
 
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
