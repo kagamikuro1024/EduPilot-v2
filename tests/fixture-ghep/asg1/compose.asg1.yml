@@ -1,0 +1,30 @@
+services:
+  gateway:
+    environment:
+      ATTENDANCE_SELF_CHECKIN_ENABLED: 'false'
+  browser:
+    environment:
+      QC_EXPECTED_FE_SHA: ${FE_TARGET_SHA:?}
+      QC_ASG_FE: ${FE_TARGET_SHA:?}
+      QC_ASG_GATEWAY: ${GATEWAY_SHA:?}
+      QC_ASG_APPROVAL: isolated-asg1-gateway
+      QC_ASG_NONCE: ${QC_ASG_NONCE:?}
+      QC_ASG_ORACLE_SHA256: ${QC_ASG_ORACLE_SHA256:-}
+      QC_RUN_ID: ${QC_RUN_ID:?}
+      QC_NO_PDF_WIDTH: ${QC_ASG_WIDTH:?}
+      QC_BASE: https://localhost
+      QC_MAILPIT: http://mailpit:8025
+      QC_OUT: /out
+      QC_PW: ${QC_LOGIN_PW:?}
+    volumes: !override
+      - type: bind
+        source: ${QC_FIXTURE:?}/asg1/browser
+        target: /app/frontend/fixture
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: ${QC_GENERATED:?}/asg1-oracle.json
+        target: /fixture/asg1-oracle.json
+        read_only: true
+        bind: {create_host_path: false}
+    command: ["./node_modules/.bin/playwright", test, -c, fixture/asg1.config.ts, "--workers=1", "--retries=0"]

@@ -91,6 +91,9 @@ def config(obj, role, cid, host_net):
                     '/app/frontend/smoke-source' if os.environ.get('QC_PAIR_SMOKE') == '1' else '/fixture/signals'},
         'browser-marker': {'/app/frontend/fixture'},
     }
+    is_asg1 = role == 'browser' and os.environ.get('QC_ASG1') == '1'
+    if is_asg1:
+        bind_targets['browser'] = {'/app/frontend/fixture', '/fixture/asg1-oracle.json'}
     mounts = obj.get('Mounts')
     require(isinstance(mounts, list) and all(isinstance(m, dict) and {'Type', 'Destination', 'RW'} <= m.keys()
             and type(m['Destination']) is str and type(m['RW']) is bool for m in mounts), 'container_mounts_shape')
@@ -99,6 +102,17 @@ def config(obj, role, cid, host_net):
         require(len(binds) == len(mounts), 'shared_mount_type_or_duplicate')
     require(binds.keys() == bind_targets.get(role, set())
             and all(m['RW'] is (dest == '/fixture/signals') for dest, m in binds.items()), 'container_untrusted_mount')
+    if is_asg1:
+        require(Path(binds['/app/frontend/fixture']['Source']) == FIXTURE.parent / 'asg1' / 'browser', 'asg1_browser_source')
+        env = dict(v.split('=', 1) for v in c['Env'])
+        expected = {k: os.environ[k] for k in ('QC_RUN_ID', 'QC_NO_PDF_WIDTH', 'QC_ASG_NONCE', 'QC_ASG_ORACLE_SHA256')}
+        require(Path(binds['/fixture/asg1-oracle.json']['Source']) == STATE.parent / 'asg1-oracle.json', 'asg1_oracle_source')
+        require(len(env) == len(c['Env']) and not {'PGHOST','PGUSER','PGPASSWORD','PGPASSFILE','QC_DOT2'} & env.keys(), 'asg1_env')
+        expected.update(QC_ASG_FE=os.environ['FE_TARGET_SHA'], QC_ASG_GATEWAY=os.environ['GATEWAY_SHA'], QC_ASG_APPROVAL='isolated-asg1-gateway', QC_BASE='https://localhost', QC_MAILPIT='http://mailpit:8025', QC_OUT='/out')
+        require(all(env.get(k) == v for k, v in expected.items()) and not any(
+                k.startswith(('QC_PG', 'QC_REDIS', 'QC_DB_', 'QC_APP_', 'QC_READ_')) or k in ('DATABASE_URL','REDIS_URL','QC_FAKE_HTTP','DOCLING_URL')
+                for k in env), 'asg1_browser_env')
+        require(c['Cmd'] == ['./node_modules/.bin/playwright','test','-c','fixture/asg1.config.ts','--workers=1','--retries=0'], 'asg1_browser_cmd')
     if role == 'caddy':
         root = STATE.parent
         require(Path(binds['/fixture/control']['Source']) == root / 'control'
@@ -124,9 +138,16 @@ def config(obj, role, cid, host_net):
                 and hc.get('Tmpfs') == {'/tmp': 'rw,nosuid,nodev,size=256m,nr_inodes=32768,mode=1777'}, 'browser_scratch')
     if role == 'gateway-migrate':
         require(hc.get('Tmpfs', {}) == {}, 'migrate_tmpfs')
+    if role == 'gateway' and os.environ.get('QC_ASG1') == '1':
+        expected_flag = 'ATTENDANCE_SELF_CHECKIN_ENABLED=' + os.environ['QC_ASG1_GATEWAY_ATT']
+        require([v for v in c['Env'] if v.startswith('ATTENDANCE_SELF_CHECKIN_ENABLED=')] == [expected_flag], 'asg1_gateway_flag')
     if role in ('gateway', 'worker', 'gateway-migrate'):
         vars_ = dict(v.split('=', 1) for v in c['Env'])
         db = urlsplit(vars_['DATABASE_URL'])
+        if os.environ.get('QC_ASG1') == '1':
+            require(db.path == '/qc' and db.port == 5432 and db.query == 'sslmode=disable' and not db.fragment, 'asg1_local_database')
+            if role != 'gateway-migrate':
+                require(vars_['REDIS_URL'] == 'redis://redis:6379/0', 'asg1_local_redis')
         if role == 'gateway-migrate':
             require(vars_['APP_ENV'] == 'dev' and db.hostname == '127.0.0.1' and db.username == 'postgres', 'migrate_loopback')
         else:
