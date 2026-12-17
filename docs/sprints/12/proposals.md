@@ -144,15 +144,17 @@ Giữ mọi cột cũ, các bảng khác và phép so bằng toàn bộ danh sá
 - `r.sv` là tác giả bài `root`. Khi đọc lại để sửa, `root.mentions[0].member_id` phải bằng đúng `enrollments.id` của `twin` trong lớp đó, không chỉ khác `nil`. `is_me` vẫn là `false`.
 - Khi `twin` hoặc người đọc khác không phải tác giả xem cùng bài `root`, giữ kiểm `MemberID == nil`. Được tag không phải là tác giả. Giữ các kiểm còn lại, kể cả khi `twin` đọc bài do chính mình viết.
 
-## S32 — Áp một lần, hoãn phần trần mới
+## S32 — Áp toàn bộ, bật `@AI` sau kiểm nhanh, không chạy bộ đo
 
-**CHẤP NHẬN** 01:10 ngày 18/12/2026, PO theo quyết định của chủ dự án: «Phần giới hạn, bỏ qua luôn, chưa cần làm». Thay toàn bộ phương án 01:08. Với lần áp này, quyết định sau thay các điều kiện tương ứng trong S23 và [plan §2, §4](plan.md):
+**CHẤP NHẬN** 01:11 ngày 18/12/2026, chủ dự án chốt «Đừng đo gì nữa», ưu tiên đủ tính năng. Quyết định này thay cả hai phương án 01:08 và 01:10, thay các điều kiện tương ứng ở S23 và [plan §2, §4](plan.md) cho lần áp này.
 
-1. Áp một lần toàn bộ `2b50f2f8`, gồm migration `00033`. Không áp riêng đợt 0, không yêu cầu K8 về đo đợt 0 trước khi áp. Bỏ G0 và hậu kiểm việc hoãn lúc 00:00; không ghi các bước này là đạt.
-2. Giữ mã trần mới để làm sau, không chặn lần áp này. Cả gateway và worker giữ `MAX=0`, `STUDENT_MAX=0`, `STAFF_RESERVE=0`. Không thử trần thấp, không thay các trần cũ, không phát sinh phí mới.
-3. Mở tag người ngay khi áp. Đo D1 sau khi áp thay vì chờ kết quả D1 trước khi mở tag người theo K7. Nếu trượt, báo PO các câu trượt và sửa.
-4. Giữ `@AI` tắt. Chỉ bật khi G9 đo thật trên cấu hình máy chủ thật đạt đủ [US-TH-07 AC5](../../specs/FEAT-thread-discussion/US.md) và PO đồng ý. Giữ nguyên tiêu chí, báo số câu trượt và nguyên văn từng câu trượt, kể cả khi tỷ lệ vẫn trong ngưỡng.
+1. Áp ngay một lần toàn bộ `2b50f2f8`, gồm migration `00033`. Không áp riêng đợt 0, không chờ điều kiện K8 về áp và đo đợt 0. Mở tag người ngay khi áp.
+2. Huỷ G0, G9, K7, D1 và hậu kiểm việc hoãn lúc 00:00. Ghi **không đo theo quyết định của chủ dự án**, không ghi đạt. Không đổi test hay ngưỡng.
+3. Giữ trần hệ thống mới tắt trên cả gateway và worker: `MAX=0`, `STUDENT_MAX=0`, `STAFF_RESERVE=0`. Giữ mã để làm sau, giữ các trần cũ, không phát sinh phí mới.
+4. Sau kiểm nhanh bản vừa áp, bật `@AI` theo quyết định của chủ dự án, không chờ G9. QC dùng trình duyệt omp đi tay một vòng, gồm một câu hỏi tag `@AI` sau khi bật. Ghi kết quả thực tế và báo lỗi nếu có. Một câu chỉ kiểm luồng, không thay bộ đo.
 5. Khi lùi, giữ S16: ngừng nhận `@AI` và thử lại, chuyển nguồn việc mới về `ep:ingest`, giữ consumer đến khi xử lý hết outbox và việc đang chờ hoặc đang chạy trên `ep:thread_ai` rồi mới hạ worker. Giữ `00033`.
+
+**Rủi ro chưa đo:** chưa xác minh tỷ lệ chặn nhầm, khả năng lọc câu ngoài phạm vi, bảo vệ dữ liệu cá nhân, chống lệnh chèn và ngăn trả lời giải trọn vẹn. Trần mới không bảo vệ tổng lượt dùng toàn hệ thống; chưa xác minh việc hoãn chạy lại qua ngày. Không suy từ vòng kiểm tay rằng các tiêu chí này đã đạt.
 
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
