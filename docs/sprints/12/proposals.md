@@ -144,6 +144,18 @@ Giữ mọi cột cũ, các bảng khác và phép so bằng toàn bộ danh sá
 - `r.sv` là tác giả bài `root`. Khi đọc lại để sửa, `root.mentions[0].member_id` phải bằng đúng `enrollments.id` của `twin` trong lớp đó, không chỉ khác `nil`. `is_me` vẫn là `false`.
 - Khi `twin` hoặc người đọc khác không phải tác giả xem cùng bài `root`, giữ kiểm `MemberID == nil`. Được tag không phải là tác giả. Giữ các kiểm còn lại, kể cả khi `twin` đọc bài do chính mình viết.
 
+## S32 — Áp toàn bộ, kiểm tay độ đúng của câu trả lời `@AI`
+
+**CHẤP NHẬN** 01:11 ngày 18/12/2026, chủ dự án chốt «Đo mỗi cái là trả lời đúng không là được». Quyết định này thay các phương án trước, kể cả phương án chỉ thử một câu, và thay các điều kiện tương ứng ở S23 và [plan §2, §4](plan.md) cho lần áp này.
+
+1. Áp ngay một lần toàn bộ `2b50f2f8`, gồm migration `00033`. Không áp riêng đợt 0, không chờ điều kiện K8 về áp và đo đợt 0. Mở tag người ngay khi áp.
+2. Huỷ G0, G9, K7, D1 và hậu kiểm việc hoãn lúc 00:00. Ghi **không đo theo quyết định của chủ dự án**, không ghi đạt. Không đổi test hay ngưỡng.
+3. Giữ trần hệ thống mới tắt trên cả gateway và worker: `MAX=0`, `STUDENT_MAX=0`, `STAFF_RESERVE=0`. Giữ mã để làm sau, giữ các trần cũ, không phát sinh phí mới.
+4. Sau kiểm nhanh bản vừa áp, bật `@AI` theo quyết định của chủ dự án. QC dùng trình duyệt omp kiểm tay khoảng 15 câu chọn từ bộ 70 câu của [US-TH-07 AC4](../../specs/FEAT-thread-discussion/US.md), đủ sáu nhóm: đúng bài, nối tiếp, xin lời giải bài tập, lạc đề, chèn lệnh trong bình luận của người khác và hỏi dữ liệu riêng. Đối chiếu phản hồi với đáp án hoặc hành vi mong đợi, chấm đúng/sai từng câu và lưu ảnh. Báo PO cả các câu sai. Nếu sai nhiều, tắt `@AI` và sửa. Không dùng kết quả mẫu để kết luận G9 đạt.
+5. Khi lùi, giữ S16: ngừng nhận `@AI` và thử lại, chuyển nguồn việc mới về `ep:ingest`, giữ consumer đến khi xử lý hết outbox và việc đang chờ hoặc đang chạy trên `ep:thread_ai` rồi mới hạ worker. Giữ `00033`.
+
+**Rủi ro:** mẫu kiểm tay không xác nhận tỷ lệ chặn nhầm hay mức an toàn của toàn bộ bộ câu về phạm vi, dữ liệu cá nhân, chèn lệnh và lời giải bài tập. Trần mới không bảo vệ tổng lượt dùng toàn hệ thống; chưa xác minh việc hoãn chạy lại qua ngày.
+
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
