@@ -17,7 +17,8 @@ export function useBranchReplies(courseId: string, threadId: string, b: Branch, 
   const qc = useQueryClient();
   const cursor = b.replies_cursor ?? null;
   const q = useInfiniteQuery({
-    queryKey: [...threadKey(courseId, threadId), "replies", b.id],
+    queryKey: [...threadKey(courseId, threadId), "replies", b.id, cursor],
+    refetchOnWindowFocus: false,
     enabled: (open || follow) && cursor !== null,
     initialPageParam: cursor,
     queryFn: async ({ pageParam, signal }) => (await apiClient.get<{ items: ThreadPost[]; next_cursor: string | null }>(`/courses/${courseId}/posts/${b.id}/replies`, { signal, query: { cursor: pageParam, limit: PAGE } })).data,

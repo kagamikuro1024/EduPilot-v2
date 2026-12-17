@@ -258,7 +258,7 @@ func TestMentionNotify(t *testing.T) {
 	require.Equal(t, 2, send(&post, ms), "người được tag ACTIVE, không phải chính mình, không phải người đã rời")
 	require.Equal(t, 0, send(&post, ms), "gửi lại không báo lần hai (cùng khoá reply:{post})")
 	require.Equal(t, 1, r.count(`select count(*) from notifications where user_id = $1 and type = 'THREAD_MENTIONED' and dedupe_key = $2`, r.other.UserID, "reply:"+post.String()))
-	require.Equal(t, 0, r.count(`select count(*) from notifications where user_id = any($1)`, []uuid.UUID{r.sv.UserID, left}))
+	require.Equal(t, 0, r.count(`select count(*) from notifications where user_id in ($1,$2)`, r.sv.UserID, left))
 	var title, link string
 	require.NoError(t, r.pool.QueryRow(ctx, `select title, link from notifications where user_id = $1`, r.other.UserID).Scan(&title, &link))
 	require.Equal(t, "Bạn được nhắc tới trong một câu hỏi", title)

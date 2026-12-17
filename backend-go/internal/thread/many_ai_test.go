@@ -46,7 +46,11 @@ func (r *rig) chunkText(post uuid.UUID) string {
 
 func (r *rig) items(posts ...uuid.UUID) int {
 	r.t.Helper()
-	return r.count(`select count(*) from knowledge_items where source_type='POST' and source_id = any($1::uuid[])`, posts)
+	ids := make([]string, len(posts))
+	for i, post := range posts {
+		ids[i] = post.String()
+	}
+	return r.count(`select count(*) from knowledge_items where source_type='POST' and source_id = any($1::uuid[])`, ids)
 }
 
 func (r *rig) inTx(fn func(tx pgx.Tx) error) {

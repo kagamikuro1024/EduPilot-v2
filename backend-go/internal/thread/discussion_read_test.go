@@ -197,7 +197,7 @@ func TestReplyPlaceholderProjection(t *testing.T) {
 	}
 
 	// Xoá: dòng giữ chỗ khi còn trả lời, biến mất khi không còn.
-	r.drExec(`update forum_posts set deleted_at = now() where id = any($1)`, []uuid.UUID{root, alone})
+	r.drExec(`update forum_posts set deleted_at = now() where id in ($1, $2)`, root, alone)
 	for _, viewer := range []thread.Actor{r.sv, r.other, r.ta, r.teacher} {
 		v := r.drGet(viewer, tid, 30)
 		n, ok := gone(v, root)
@@ -210,7 +210,7 @@ func TestReplyPlaceholderProjection(t *testing.T) {
 		raw, _ := json.Marshal(v)
 		require.NotContains(t, string(raw), "BÀI GỐC BÍ MẬT")
 	}
-	r.drExec(`update forum_posts set deleted_at = null where id = any($1)`, []uuid.UUID{root, alone})
+	r.drExec(`update forum_posts set deleted_at = null where id in ($1, $2)`, root, alone)
 
 	// Ẩn: Staff và chủ bài vẫn đọc được; người khác chỉ thấy dòng giữ chỗ.
 	r.drExec(`update forum_posts set hidden_at = now(), hidden_reason = 'spam' where id = $1`, root)
@@ -367,7 +367,7 @@ func TestThreadReadBestAndMentions(t *testing.T) {
 	var memberID uuid.UUID
 	require.NoError(t, r.pool.QueryRow(t.Context(), `select id from enrollments where course_id=$1 and user_id=$2`, r.course, twin).Scan(&memberID))
 	r.drExec(`insert into forum_mentions (course_id, thread_id, post_id, user_id, slot) values ($1, $2, $3, $4, 1)`, r.course, tid, root, twin)
-	r.drExec(`update forum_posts set body = '@{1} đã thoát \\@{ai}', body_escaped = true where id = $1`, kid)
+	r.drExec(`update forum_posts set body = '@{1} đã thoát \@{ai}', body_escaped = true where id = $1`, kid)
 	r.drExec(`insert into forum_mentions (course_id, thread_id, post_id, user_id, slot) values ($1, $2, $3, $4, 1)`, r.course, tid, kid, twin)
 	r.drExec(`update forum_threads set best_post_id = $2, best_by = $3, best_at = now() where id = $1`, tid, kid, r.ta.UserID)
 
@@ -418,7 +418,7 @@ func TestReplyNameSuffix(t *testing.T) {
 	d := r.student("Trần Bình")
 	r.drExec(`update enrollments set status = 'REMOVED', removed_at = now() where course_id = $1 and user_id = $2`, r.course, d.UserID)
 	pendingUser := r.user("Trần Bình", "STUDENT", "")
-	r.drExec(`insert into enrollments (course_id, user_id, role_in_course, status, joined_via) values ($1, $2, 'STUDENT', 'PENDING', 'JOIN_CODE')`, r.course, pendingUser)
+	r.drExec(`insert into enrollments (course_id, user_id, role_in_course, status, joined_via) values ($1, $2, 'STUDENT', 'PENDING', 'CODE')`, r.course, pendingUser)
 	tid := r.drThread(a, "Trùng tên")
 	pa := r.drPost(a, tid, nil, nil, "a", 0)
 	pb := r.drPost(b, tid, nil, nil, "b", 1)

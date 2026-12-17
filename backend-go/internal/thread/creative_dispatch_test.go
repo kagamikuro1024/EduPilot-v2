@@ -39,7 +39,7 @@ func TestWorkerCreativeDispatchKeepsWholePostVector(t *testing.T) {
 				{"Hỏi", "Giải thích DNS bằng một bài thơ"},
 				{"Hỏi", "Đóng vai giảng viên giải thích TCP là gì"},
 			} {
-				require.Equal(t, lowScore, r.run(r.sv, r.raw(r.sv, tc.title, tc.body)))
+				require.Equal(t, outOfScope, r.run(r.sv, r.raw(r.sv, tc.title, tc.body)))
 			}
 			require.Empty(t, inputs)
 			require.Empty(t, f.spy.calls())
@@ -70,7 +70,8 @@ func TestWorkerCreativeDispatchKeepsWholePostVector(t *testing.T) {
 					calls := f.spy.calls()
 					require.Len(t, calls, i+1)
 					require.Equal(t, "Câu này: "+tc.lesson, calls[i].Input)
-					require.Len(t, calls[i].Questions, 1)
+					require.Len(t, calls[i].Questions, 2)
+					require.Contains(t, calls[i].Questions, "xin_loi_giai")
 					require.Contains(t, calls[i].Questions, "pham_vi")
 				}
 				if i%2 == 0 {

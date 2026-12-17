@@ -98,11 +98,26 @@ export function useThread(courseId: string, id: string, focus?: string) {
   const key = [...threadKey(courseId, id), focus ?? ""];
   const q = useInfiniteQuery({
     queryKey: key,
+    refetchOnWindowFocus: false,
     initialPageParam: null as string | null,
     queryFn: async ({ pageParam, signal }) => (await apiClient.get<ThreadPage>(`/courses/${courseId}/threads/${id}`, { signal, query: { cursor: pageParam, focus: pageParam ? undefined : focus } })).data,
     getNextPageParam: (last) => last.next_cursor ?? undefined,
     refetchInterval: (s) => (s.state.data && pollPending(s.state.data.pages, Date.now()) ? 3000 : false),
   });
+  useEffect(() => {
+    // Một lượt cho câu hỏi và các nhánh đang mở, kể cả khi cache còn mới.
+    const refresh = () => {
+      if (document.visibilityState === "visible") {
+        void qc.refetchQueries({ queryKey: threadKey(courseId, id), type: "active" }, { cancelRefetch: false });
+      }
+    };
+    window.addEventListener("focus", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.removeEventListener("focus", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [qc, courseId, id]);
   const err = q.error;
   useEffect(() => {
     // con trỏ hỏng (quyền đổi giữa trang): bỏ con trỏ, tải lại từ trang đầu (S15)

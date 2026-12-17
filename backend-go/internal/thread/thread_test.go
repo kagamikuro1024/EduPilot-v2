@@ -259,7 +259,7 @@ func TestThreadLockerErrorDenies(t *testing.T) {
 	require.Zero(t, r.count(`select count(*) from forum_threads`))
 }
 
-// TestThreadReadAllowedWhileLocked — AC20: trong giờ thi vẫn ĐỌC được danh sách và chi tiết; bình luận và precheck không bị khoá (chủ dự án chỉ nêu thread mới).
+// US-TH-01 AC11: trong giờ thi vẫn đọc và kiểm tra trước được, nhưng không đăng bình luận.
 func TestThreadReadAllowedWhileLocked(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
@@ -272,7 +272,9 @@ func TestThreadReadAllowedWhileLocked(t *testing.T) {
 	_, err = r.svc.Precheck(t.Context(), r.sv, r.course, "", clean)
 	require.NoError(t, err)
 	_, err = r.svc.Comment(t.Context(), r.sv, r.course, id, thread.CommentIn{Body: "bổ sung"})
-	require.NoError(t, err)
+	require.Equal(t, 409, status(err))
+	require.Equal(t, apierr.ExamInProgress, code(err))
+	require.Zero(t, r.count(`select count(*) from forum_posts where thread_id=$1`, id))
 }
 
 // TestThreadUnlockedAfterSubmit — AC20: hết khoá (nộp bài) → đăng được ngay.
@@ -695,12 +697,16 @@ func TestPosterNotified(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	id := r.answered()
-	_, err := r.svc.Comment(t.Context(), r.other, r.course, id, thread.CommentIn{Body: "Mình trả lời nhé"})
+	reply, err := r.svc.Comment(t.Context(), r.other, r.course, id, thread.CommentIn{Body: "Mình trả lời nhé"})
 	require.NoError(t, err)
 	_, err = r.svc.Decide(t.Context(), r.ta, r.course, r.aiPost(id), thread.Verify, "", 0)
 	require.NoError(t, err)
 	for _, typ := range []string{"THREAD_ANSWERED", "THREAD_REPLY", "THREAD_VERIFIED"} {
-		require.Equal(t, 1, r.count(`select count(*) from notifications where user_id=$1 and type=$2 and link=$3`, r.sv.UserID, typ, "/threads/"+id.String()), typ)
+		link := "/threads/" + id.String()
+		if typ == "THREAD_REPLY" {
+			link += "?post=" + reply.ID.String()
+		}
+		require.Equal(t, 1, r.count(`select count(*) from notifications where user_id=$1 and type=$2 and link=$3`, r.sv.UserID, typ, link), typ)
 	}
 }
 

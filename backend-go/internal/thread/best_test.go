@@ -274,10 +274,10 @@ func TestBestAnswerThreadOfOtherCourse(t *testing.T) {
 	r := newRig(t)
 	tid := r.mustCreate(r.sv, "Thi lại", clean)
 	c := r.baHuman(r.other, tid, nil, "A")
-	r2 := newRig(t)
-	_, err := r.svc.SelectBest(t.Context(), r2.teacher, r2.course, tid, thread.BestIn{PostID: c, PostVersion: r.baPV(c), Version: r.baTV(tid)})
+	elsewhere := r.newCourse(r.teacher.UserID) // lớp khác CÙNG CSDL: mỗi newRig có CSDL riêng nên lớp của rig khác không tồn tại ở đây
+	_, err := r.svc.SelectBest(t.Context(), r.teacher, elsewhere, tid, thread.BestIn{PostID: c, PostVersion: r.baPV(c), Version: r.baTV(tid)})
 	require.Equal(t, http.StatusNotFound, status(err), "câu hỏi của lớp khác → 404")
-	require.Equal(t, http.StatusNotFound, status(r.svc.ClearBest(t.Context(), r2.teacher, r2.course, tid, 1)))
+	require.Equal(t, http.StatusNotFound, status(r.svc.ClearBest(t.Context(), r.teacher, elsewhere, tid, 1)))
 	require.Nil(t, r.baBest(tid))
 }
 
@@ -294,7 +294,7 @@ func TestBestAnswerPermission(t *testing.T) {
 	}
 	require.Nil(t, r.baBest(tid))
 
-	_, err := r.pool.Exec(t.Context(), `update courses set status='ARCHIVED' where id=$1`, r.course)
+	_, err := r.pool.Exec(t.Context(), `update courses set status='ARCHIVED', archived_at=now(), join_enabled=false where id=$1`, r.course)
 	require.NoError(t, err)
 	_, err = r.pick(r.teacher, tid, c)
 	require.Equal(t, apierr.CourseArchived, code(err))
@@ -338,6 +338,7 @@ func TestBestAnswerFaultBetweenVerifyAndSelect(t *testing.T) {
 	})
 
 	v := r.baTV(tid)
+	audits := r.count(`select count(*) from audit_log where entity_id in ($1, $2)`, p.String(), tid.String()) // nhật ký sẵn có của câu hỏi (vd. giữ lượt AI)
 	_, err = r.pick(r.teacher, tid, p)
 	require.Error(t, err)
 	require.Nil(t, r.baBest(tid))
@@ -345,7 +346,7 @@ func TestBestAnswerFaultBetweenVerifyAndSelect(t *testing.T) {
 	require.Equal(t, 1, r.count(`select count(*) from forum_posts where id=$1 and verification_state='PENDING' and verified_by is null`, p), "xác nhận lùi theo")
 	require.Zero(t, r.count(`select count(*) from knowledge_items where source_id=$1`, p))
 	require.Zero(t, r.count(`select count(*) from outbox where topic='thread.post_decided' and payload->>'post_id'=$1`, p.String()))
-	require.Zero(t, r.count(`select count(*) from audit_log where entity_id in ($1, $2)`, p.String(), tid.String()))
+	require.Equal(t, audits, r.count(`select count(*) from audit_log where entity_id in ($1, $2)`, p.String(), tid.String()), "không thêm dòng nhật ký nào")
 	require.Zero(t, r.baNotified(r.sv.UserID, "THREAD_VERIFIED"))
 }
 

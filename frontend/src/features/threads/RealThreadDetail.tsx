@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useExamLock } from "@/features/chat/chatApi";
-import { ApiError } from "@/shared/data";
+import { ApiError, ApiErrorNotice } from "@/shared/data";
 import { CitationList } from "@/shared/domain";
 import { formatWhen } from "@/shared/lib/datetime";
 import { useSession } from "@/shared/session/session";
@@ -105,7 +105,12 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
   };
 
   if (q.error instanceof ApiError && q.error.code === "NOT_FOUND") {
-    return <Page kind="read"><PageHeader title={threadErrorText(q.error, "thread")} back={{ href: "/threads", label: "Tất cả câu hỏi" }} /></Page>;
+    return (
+      <Page kind="read">
+        <PageHeader title="Câu hỏi" back={{ href: "/threads", label: "Tất cả câu hỏi" }} />
+        <Panel><ApiErrorNotice error={q.error} title={threadErrorText(q.error, "thread")} onRetry={() => void q.refetch()} /></Panel>
+      </Page>
+    );
   }
 
   return (

@@ -87,7 +87,7 @@ type ReplyTo struct {
 	Kind     string    `json:"kind,omitempty"`
 	FullName *string   `json:"full_name,omitempty"`
 	Suffix   *string   `json:"suffix,omitempty"`
-	Gone     bool      `json:"gone,omitempty"`
+	Gone     bool      `json:"gone"`
 }
 
 // Ask là trạng thái gọi `@AI` của một bài (§6.4). `skip_reason` chỉ Staff.

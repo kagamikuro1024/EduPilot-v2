@@ -22,6 +22,7 @@ func (r *rig) modHuman(a thread.Actor, tid uuid.UUID, parent *uuid.UUID) uuid.UU
 	var id uuid.UUID
 	require.NoError(r.t, r.pool.QueryRow(r.t.Context(), `insert into forum_posts (course_id, thread_id, author_id, kind, body, verification_state, parent_id, reply_to_id, created_at)
 		values ($1, $2, $3, 'HUMAN', 'Bình luận thử', 'NONE', $4, $4, clock_timestamp()) returning id`, r.course, tid, a.UserID, parent).Scan(&id))
+	r.modRecount(tid)
 	return id
 }
 
@@ -30,7 +31,15 @@ func (r *rig) modAI(tid uuid.UUID, state string) uuid.UUID {
 	var id uuid.UUID
 	require.NoError(r.t, r.pool.QueryRow(r.t.Context(), `insert into forum_posts (course_id, thread_id, kind, body, verification_state, created_at)
 		values ($1, $2, 'AI', 'Theo quy chế, được thi lại một lần.', $3::post_verification, clock_timestamp()) returning id`, r.course, tid, state).Scan(&id))
+	r.modRecount(tid)
 	return id
+}
+
+// modRecount đếm lại như đường đăng bài thật (§5.10): bài chèn thẳng bằng SQL không qua đường đó nên số đếm phải được dựng cùng lúc.
+func (r *rig) modRecount(tid uuid.UUID) {
+	r.t.Helper()
+	_, err := r.pool.Exec(r.t.Context(), `update forum_threads t set reply_count = (select count(*) from forum_posts p where p.thread_id=t.id and p.deleted_at is null and p.hidden_at is null and p.verification_state<>'REJECTED') where t.id=$1`, tid)
+	require.NoError(r.t, err)
 }
 
 func (r *rig) modV(kind string, id uuid.UUID) int32 {
