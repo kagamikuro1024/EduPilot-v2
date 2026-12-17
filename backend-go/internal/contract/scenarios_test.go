@@ -324,22 +324,41 @@ func (rg *rig) freshIP(t *testing.T) string {
 	return fmt.Sprintf("198.19.%d.%d", seq>>8, seq&255)
 }
 
-// Đặt cả hai ngày để request qua nửa đêm vẫn gặp trần. Chỉ tác động DB Redis của rig.
-func (r *runner) atDailyCap(c call) {
+// withDayCounter đặt bộ đếm trần AI của cả hai ngày (request qua nửa đêm vẫn gặp) rồi chạy fn; xong thì xoá. Chỉ tác động DB Redis của rig.
+func (r *runner) withDayCounter(val any, fn func()) {
 	r.t.Helper()
 	ctx := r.t.Context()
 	now := time.Now().UTC().Add(7 * time.Hour)
 	for _, day := range []time.Time{now, now.Add(24 * time.Hour)} {
 		key := "ep:llm:calls:" + day.Format("20060102")
-		if err := r.rig.deps.Redis.Set(ctx, key, r.rig.cfg.LLMDailyCallsMax, time.Minute).Err(); err != nil {
+		if err := r.rig.deps.Redis.Set(ctx, key, val, time.Minute).Err(); err != nil {
 			r.t.Fatal(err)
 		}
 		defer r.rig.deps.Redis.Del(ctx, key)
 	}
-	_, body := r.must(c, 429)
-	if !strings.Contains(string(body), "AI_DAILY_LIMIT") {
-		r.t.Fatal("429 không đúng mã AI_DAILY_LIMIT")
-	}
+	fn()
+}
+
+// atDailyCap: bộ đếm chạm trần → 429 AI_DAILY_LIMIT.
+func (r *runner) atDailyCap(c call) {
+	r.t.Helper()
+	r.withDayCounter(r.rig.cfg.LLMDailyCallsMax, func() {
+		_, body := r.must(c, 429)
+		if !strings.Contains(string(body), "AI_DAILY_LIMIT") {
+			r.t.Fatal("429 không đúng mã AI_DAILY_LIMIT")
+		}
+	})
+}
+
+// capUnreadable: bộ đếm không phải số nên script Lua của Redis báo lỗi (như Redis hỏng, nhưng không kéo sập Redis dùng chung) → 503, không bao giờ 429.
+func (r *runner) capUnreadable(c call) {
+	r.t.Helper()
+	r.withDayCounter("khong-phai-so", func() {
+		_, body := r.must(c, 503)
+		if strings.Contains(string(body), "AI_DAILY_LIMIT") {
+			r.t.Fatal("bộ đếm hỏng không được báo AI_DAILY_LIMIT")
+		}
+	})
 }
 
 // rateWindow dùng router thật và các kho của rig; chỉ truyền đồng hồ đứng yên cho đoạn kiểm hạn mức.
@@ -502,6 +521,10 @@ func (r *runner) llmScenarios() {
 	r.must(call{method: "POST", path: prov, token: teacher, headers: idem(), body: provBody("CT-X", "good-key")}, 403)
 	r.must(call{method: "POST", path: prov, token: admin, headers: idem(), body: provBody("CT-A", "good-key")}, 409)
 	r.must(call{method: "POST", path: prov, token: admin, headers: idem(), body: provBody("CT-B", "bad-key")}, 422)
+	// Trần AI chặn lần kiểm tra kết nối trước khi lưu: 429 / 503 và không lưu gì.
+	for _, c := range []func(call){r.atDailyCap, r.capUnreadable} {
+		c(call{method: "POST", path: prov, token: admin, headers: idem(), body: provBody("CT-CAP", "good-key")})
+	}
 
 	// GET providers
 	r.must(call{method: "GET", path: prov, token: admin}, 200)
@@ -517,6 +540,10 @@ func (r *runner) llmScenarios() {
 	r.must(call{method: "PUT", path: one, token: teacher, body: `{"type":"fake","name":"CT-A3","version":2}`}, 403)
 	r.must(call{method: "PUT", path: prov + "/" + uuid.NewString(), token: admin, body: `{"type":"fake","name":"CT-A3","version":1}`}, 404)
 	r.must(call{method: "PUT", path: one, token: admin, body: `{"type":"fake","name":"CT-A3","base_url":"file:///etc/passwd","version":2}`}, 422)
+	// Đổi api_key thì kiểm tra kết nối trước khi lưu; trần AI chặn → 429 / 503, version không đổi.
+	for _, c := range []func(call){r.atDailyCap, r.capUnreadable} {
+		c(call{method: "PUT", path: one, token: admin, body: `{"type":"fake","name":"CT-A3","api_key":"good-key","version":2}`})
+	}
 
 	// POST providers/{id}/test và providers/test: 200 / 401 / 403 / 404 / 422 / 429
 	r.must(call{method: "POST", path: one + "/test", token: admin}, 200)

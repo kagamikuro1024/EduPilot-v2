@@ -47,6 +47,39 @@ func TestCascadeCause(t *testing.T) {
 	}
 }
 
+func TestProcessClockJumpDoesNotConfirm429(t *testing.T) {
+	opts, err := goredis.ParseURL(testutil.RedisURL(t))
+	require.NoError(t, err)
+	rdb := goredis.NewClient(opts)
+	t.Cleanup(func() { _ = rdb.Close() })
+	id := uuid.NewString()
+	now := time.Date(2137, 1, 3, 0, 0, 0, 0, time.UTC)
+	d := &dstub{fn: func(context.Context, provider.DecideOpts) (provider.DecideResult, error) {
+		return noulRes(0.03), &provider.Error{Kind: provider.KindRateLimit, Status: 429}
+	}}
+	g, _, ctx := decideGW(t, d, "jev-test", func(o *llm.Options) {
+		o.DecisionRedis = rdb
+		o.Now = func() time.Time { return now }
+		target, _ := o.Registry.DecideTarget()
+		target.ProviderID = id
+		o.Registry.SetDecide(&target)
+	})
+	t.Cleanup(func() {
+		key := "ep:decision:429:" + id + ":jev-test"
+		_ = rdb.Del(context.Background(), key, key+":issued", key+":pending").Err()
+	})
+	for range 2 {
+		_, _, cause := g.Cascade(ctx, llm.GateThreads, req(llm.GateThreads, noulQ), llm.AddOnly{QID: "q"},
+			func(context.Context, llm.Cause) (llm.Verdict, error) { return llm.Verdict{}, nil }, llm.Verdict{})
+		require.Equal(t, llm.CauseError, cause)
+		now = now.Add(11 * time.Minute)
+	}
+	require.EqualValues(t, 2, d.calls.Load())
+	q, err := g.DecisionQuota(ctx, now)
+	require.NoError(t, err)
+	require.True(t, q.RateLimitedSince.IsZero())
+}
+
 func TestDecisionSustained429(t *testing.T) {
 	t.Parallel()
 	opts, err := goredis.ParseURL(testutil.RedisURL(t))
@@ -55,9 +88,10 @@ func TestDecisionSustained429(t *testing.T) {
 	rdb := goredis.NewClient(opts)
 	t.Cleanup(func() { _ = rdb.Close() })
 
-	// Clock chỉ đi vào cổng và mốc Redis, deadline ở ctx vẫn dùng đồng hồ thật.
+	// Chỉ thay mốc mẫu 429; deadline, first_wall và cleanup vẫn theo TIME của Redis.
 	start := time.Date(2070, 1, 1, 3, 20, 0, 0, time.UTC)
 	now := start
+	rdb.AddHook(llm.SampleClockForTest{Now: func() time.Time { return now }})
 	var responseErr error
 	d := &dstub{fn: func(context.Context, provider.DecideOpts) (provider.DecideResult, error) {
 		return noulRes(0.03), responseErr

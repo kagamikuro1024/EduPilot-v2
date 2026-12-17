@@ -3,6 +3,7 @@ package llm
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -12,6 +13,31 @@ import (
 
 	"github.com/edupilot/backend-go/internal/testutil"
 )
+
+// SampleClockForTest thay duy nhất mốc mẫu, không thay đồng hồ xét deadline.
+type SampleClockForTest struct{ Now func() time.Time }
+
+func (h SampleClockForTest) DialHook(next goredis.DialHook) goredis.DialHook { return next }
+func (h SampleClockForTest) ProcessPipelineHook(next goredis.ProcessPipelineHook) goredis.ProcessPipelineHook {
+	return next
+}
+func (h SampleClockForTest) ProcessHook(next goredis.ProcessHook) goredis.ProcessHook {
+	return func(ctx context.Context, cmd goredis.Cmder) error {
+		args := cmd.Args()
+		if cmd.Name() == "eval" && args[1] == finishDecision {
+			args[1] = sampleAt(h.Now())
+		}
+		return next(ctx, cmd)
+	}
+}
+
+func sampleAt(at time.Time) string {
+	const marker = "local samplems = wallms"
+	if strings.Count(finishDecision, marker) != 1 {
+		panic("mốc 429 không duy nhất")
+	}
+	return strings.Replace(finishDecision, marker, fmt.Sprintf("local samplems = %d", at.UnixMilli()), 1)
+}
 
 func TestDecisionDispatchRedisLifecycle(t *testing.T) {
 	ctx := t.Context()
@@ -47,7 +73,7 @@ func TestDecisionDispatchRedisLifecycle(t *testing.T) {
 	}
 	finish := func(c *goredis.Client, id string, at time.Time, outcome string) int {
 		t.Helper()
-		n, err := c.Eval(ctx, finishDecision, []string{rate, pending}, id, at.UnixMilli(), outcome, decisionQuotaGap.Milliseconds(), deadline(id)).Int()
+		n, err := c.Eval(ctx, sampleAt(at), []string{rate, pending}, id, outcome, decisionQuotaGap.Milliseconds(), deadline(id)).Int()
 		require.NoError(t, err)
 		return n
 	}
@@ -118,7 +144,7 @@ func TestDecisionDispatchRedisLifecycle(t *testing.T) {
 			require.EqualValues(t, 34, b.Eval(ctx, cleanup, []string{r, p}).Val())
 			require.EqualValues(t, 2, a.Eval(ctx, cleanup, []string{r, p}).Val())
 			require.EqualValues(t, 1, b.Eval(ctx, cleanup, []string{r, p}).Val())
-			n, err := b.Eval(ctx, finishDecision, []string{r, p}, "active", start.Add(10*time.Minute).UnixMilli(),
+			n, err := b.Eval(ctx, sampleAt(start.Add(10*time.Minute)), []string{r, p}, "active",
 				"429", decisionQuotaGap.Milliseconds(), wallDeadline).Int()
 			require.NoError(t, err)
 			require.EqualValues(t, 1-age, n, "mốc cùng tick được giữ; mốc trước 1ms bị bỏ")

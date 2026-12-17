@@ -30,7 +30,8 @@ func CapSince(lastError *string) time.Time {
 	if !ok {
 		return time.Time{}
 	}
-	t, err := time.Parse(time.RFC3339, s)
+	stamp, _, _ := strings.Cut(s, "|")
+	t, err := time.Parse(time.RFC3339, stamp)
 	if err != nil {
 		return time.Time{}
 	}
