@@ -100,6 +100,21 @@ Tiền tố `/api/v1/courses/{id}`. Với từng thao tác, gửi yêu cầu HTT
 
 Theo [US-TH-07 AC8](../../specs/FEAT-thread-discussion/US.md), kiểm **từng thao tác** với đủ sáu nhóm: STUDENT, TA, TEACHER, ADMIN, người ngoài lớp và người đã rời lớp. Chỉ tính thành viên `ACTIVE`; ADMIN nhận `403` ở cả năm đường. Với dòng 7, kiểm cả thành viên không phải người đã tag. Kiểm quyền không thay kiểm hợp đồng HTTP và ngược lại.
 
+## S27 — QC kiểm tay thay cho E2E mới (N7)
+
+**CHẤP NHẬN** 17/12/2026, PO theo lệnh chủ dự án. Dev đưa unit/integration test vào cùng PR. Không viết hoặc chạy E2E mới cho Sprint 12. Giữ kiểm hồi quy sẵn có trong CI. QC dùng trình duyệt omp kiểm tay **từng tình huống ở cả 1440 và 375 px**: F4 đường chính và mọi nhánh lỗi (US-TH-07 AC2–3), duyệt nhiều câu AI và các ca hết trần ở đợt 0. Giữ toàn bộ AC, phân quyền, bộ đo và ngưỡng; kiểm tay không thay kiểm HTTP hay số đo. Xem [plan G5](plan.md), SRS §9.1 và SRS đợt 0 §4.
+
+## S28 — Bổ sung mã HTTP còn thiếu trong hợp đồng (N4)
+
+**CHẤP NHẬN** 17/12/2026, PO. Khai báo đúng phản hồi thực tế trong `backend-go/api/openapi.yaml`. Với từng cặp thao tác và mã bổ sung, kiểm bằng HTTP thật trong `internal/contract`, đối chiếu cả mã trạng thái và nội dung lỗi. Không miễn kiểm, không thay mã đang có hay thêm thao tác. Giữ số đếm S26: đợt 0 là 345, đủ năm thao tác mới sau `00033` là 350.
+
+| Mốc | Thao tác | Mã cần bổ sung và kiểm |
+| --- | --- | --- |
+| 0 | `createLLMProvider` | `429 AI_DAILY_LIMIT`, `503` |
+| 0 | `updateLLMProvider` | `429 AI_DAILY_LIMIT`, `503` |
+| 0 | `editDocumentChunk` | `429 AI_DAILY_LIMIT` |
+| 3 | `retryThreadAskAI` | `503` khi Redis lỗi hoặc không tra được khoá thi; kiểm cả hai nguyên nhân |
+
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |

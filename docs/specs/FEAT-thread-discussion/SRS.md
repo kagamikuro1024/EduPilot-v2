@@ -243,7 +243,7 @@ flowchart TD
 | FR-21 | giữ, hoàn lượt và áp trần câu hỏi theo 5.5, 5.11 | 05: 10, 11, 17–20 |
 | FR-22 | tắt được `@AI` bằng cấu hình mà không ảnh hưởng phần còn lại | 07: 7 |
 | FR-23 | duyệt, nạp tri thức, đếm việc theo **từng** câu AI; câu hỏi tương tự xét câu AI **đầu** (TLR-11) | 06: 1–9, 11–13 |
-| FR-24 | có dữ liệu mẫu, E2E và bộ đo chạy lại được | 07: 1–6, 8, 9 |
+| FR-24 | có dữ liệu mẫu, ca kiểm tay F4 và bộ đo chạy lại được | 07: 1–6, 8, 9 |
 | FR-25 | áp đúng ma trận quyền ở mục 2 cho mọi đường mới và đường đổi | 01: 13; 02: 11; 03: 12; 04: 17; 05: 22; 06: 12 |
 | FR-26 | dùng được ở 375 px và 1440 px, bằng chạm và bằng bàn phím | 01: 14; 04: 4, 13 |
 | FR-27 | giữ nguyên bài cũ và thứ tự của chúng; có đường lùi | 01: 15 |
@@ -491,6 +491,8 @@ Ba loại đầu dùng chung khoá cũ `reply:{post}` cho mỗi bài. Khi sửa 
 | Lùi ảnh gateway, worker; **giữ** migration | Cách chính. Bản cũ hiện bài trong nhánh thành danh sách phẳng, không dịch dấu tag. Thực hiện theo thứ tự dưới bảng (S16). |
 | `goose down` | Chỉ khi chưa có bài trong nhánh, tag, câu hay nhất hay bài có `ask_state`. Có dữ liệu thì `Down` dừng với lỗi rõ ràng, không xoá âm thầm |
 
+**Hạn chế vận hành khi lùi ảnh nhưng giữ `00033` (G7 của lượt rà #198).** Trong thời gian chạy bản cũ, không xác nhận câu AI và không sửa bài. `ThreadKnowledgeSource` cũ có thể lấy nhầm câu AI trong nhánh; `PostEdit` cũ không đặt lại `body_escaped`. Đây là hướng dẫn vận hành, không đổi quyền hay hành vi API.
+
 1. Tắt `@AI` mới, gồm cả `Thử lại`. Việc đã nhận vẫn chạy.
 2. Chuyển mọi nguồn phát `thread.answer` mới về `ep:ingest`, kể cả relay xử lý việc mới. Xác nhận không tiến trình cũ hay giao dịch đang dở còn có thể nhận việc mới cho `ep:thread_ai`. Worker mới tiếp tục đọc cả hai hàng.
 3. Chuyển hết việc đã nhận còn trong outbox dành cho `ep:thread_ai`, rồi vét tin chờ và tin đang chạy. Chỉ hạ worker sau lần kiểm cuối xác nhận không còn việc đã nhận có thể vào hàng này. Câu hỏi mới đăng trong lúc vét vẫn dùng `ep:ingest`.
@@ -521,7 +523,7 @@ Tiền tố `/api/v1/courses/{id}`. Guard `Member` = STUDENT, TA, TEACHER đang 
 | 4 | `PUT /threads/{tid}/best-answer` (mới) | `Staff` | `200 {best_answer, version}` | `404`; `409 VERSION_CONFLICT`, `POST_STATE_CONFLICT` |
 | 5 | `DELETE /threads/{tid}/best-answer?version=` (mới) | `Staff` | `204` | `404`; `409 VERSION_CONFLICT` |
 | 6 | `POST /threads/mentionable` (mới) | `Member` | `200 {items, ai}` | `404`; `422`; `429 RATE_LIMITED` |
-| 7 | `POST /posts/{pid}/ask-ai/retry` (mới) | `Member`, chỉ người đã tag | `202` `ThreadPost` | `403`; `404`; `409 POST_STATE_CONFLICT` (kể cả công tắc tắt), `EXAM_IN_PROGRESS`; `429 DAILY_LIMIT_REACHED`, `RATE_LIMITED` |
+| 7 | `POST /posts/{pid}/ask-ai/retry` (mới) | `Member`, chỉ người đã tag | `202` `ThreadPost` | `403`; `404`; `409 POST_STATE_CONFLICT` (kể cả công tắc tắt), `EXAM_IN_PROGRESS`; `429 DAILY_LIMIT_REACHED`, `RATE_LIMITED`; `503` khi Redis lỗi hoặc không tra được khoá thi (S28) |
 | 8 | `POST /threads`, `PUT /threads/{tid}`, `PUT /posts/{pid}` (đổi) | như hiện nay | như hiện nay | thêm `422 MENTION_INVALID`, `503 POST_CHECK_UNAVAILABLE`; hai đường `PUT` thêm `409 EXAM_IN_PROGRESS`, `EDIT_LOCKED_BEST`; `PUT /posts/{pid}` thêm `409 EDIT_LOCKED_VERIFIED` (TLR-18) |
 | 8a | `POST /threads/precheck`, `POST /threads/similar-confirmed` (đổi) | như hiện nay | như hiện nay | nhận thêm `mentions` để đọc đúng dấu (TLR-10) |
 | 9 | `GET /threads` (đổi) | `Member` | thêm trường, 6.6 | |
@@ -832,7 +834,7 @@ Sprint 11.5 (`FEAT-ui-refresh`) sửa màn này trước, ở PR-04. Phần giao
 | Ghi | p95 ≤ 500 ms, **không kể** thời gian của cổng riêng tư (Jev tối đa 800 ms; model sinh chữ tối đa 6 giây) | k6, cổng tắt |
 | Gợi ý | p95 ≤ 300 ms với lớp 1.000 người | k6 |
 | Chuông | ≤ 5 giây | test tích hợp |
-| AI | câu trả lời hiện trong 5 giây sau khi lưu; không chờ việc trích PDF (TLR-14) | E2E; test chạy cùng lúc với một việc nạp tệp |
+| AI | câu trả lời hiện trong 5 giây sau khi lưu; không chờ việc trích PDF (TLR-14) | QC kiểm tay; test tích hợp chạy cùng lúc với một việc nạp tệp |
 | Lời gọi mỗi lượt `@AI` | 1 decision, 1 nhúng, 1 sinh chữ; thử lại khi lỗi tối đa 3 lần trong hiệu lực lượt; đầu vào đổi giữa chừng thì sinh lại tối đa một lần (TLR-18, S11–S12) | đếm ở nhà cung cấp giả |
 | Làn | mọi lời gọi của `@AI` ở `NEAR_REALTIME`, kể cả decision (T-2; phần decision làm ở US-TH-08) | đọc `llm_audit` |
 | Chi phí | không tăng trần: 55 sinh viên × 5 lượt = 275 lượt sinh chữ mỗi ngày | tính |
@@ -844,13 +846,13 @@ Sprint 11.5 (`FEAT-ui-refresh`) sửa màn này trước, ở PR-04. Phần giao
 | Phân trang | con trỏ ở cả hai tầng; không `OFFSET` | |
 | Không trạng thái | hạn mức, giới hạn phút ở Redis | |
 | Cache | không cache phía máy chủ cho trang câu hỏi | |
-| Truy cập | dùng được hết bằng bàn phím; tên nút đọc được; tương phản theo `DESIGN.md` | axe, E2E |
+| Truy cập | dùng được hết bằng bàn phím; tên nút đọc được; tương phản theo `DESIGN.md` | axe, QC kiểm tay |
 
 Số đo phải ghi cỡ mẫu và cấu hình. Chưa có số thì ghi «chưa đo».
 
 ## 9. Kiểm thử
 
-### 9.1 Test tự động
+### 9.1 Kiểm tự động và kiểm tay
 
 | Tầng | Tên | Phủ |
 | --- | --- | --- |
@@ -871,8 +873,8 @@ Số đo phải ghi cỡ mẫu và cấu hình. Chưa có số thì ghi «chưa 
 | Kiến trúc | `TestForumBodyReadersRender`: mọi truy vấn đọc `body` đi qua hàm 5.7 | 5.7 |
 | Kiến trúc, đã có | `TestAllWritePathsUseFirewall`, `TestNotificationsOnlyViaNotify`, `TestForumQueriesFilterHidden`, `TestDecideCallersAllowlist` | phải còn xanh |
 | Quyền | `TestThreadDiscussionRBAC`: từng đường mới × sáu loại người | 07: 8 |
-| Hợp đồng | `internal/contract` khớp `openapi.yaml` | 6 |
-| E2E | `threads-discussion.spec.ts`; `threads.spec.ts` cũ còn xanh | 07: 2, 3 |
+| Hợp đồng | `internal/contract` kiểm HTTP thật mọi mã phản hồi theo `openapi.yaml`, gồm cả hai nguyên nhân `503` ở đường 7 (S26, S28) | 6 |
+| F4 (S27) | QC kiểm tay bằng trình duyệt omp ở cả 1440 và 375 px, đủ đường chính và từng nhánh lỗi. Giữ `threads.spec.ts` cũ xanh trong CI. Unit/integration test cùng PR; không viết hay chạy E2E mới. | 07: 2, 3 |
 | Tải | `benchmarks/load/threads-detail.js` | 8 |
 
 ### 9.2 Bộ đo `@AI`
@@ -909,7 +911,7 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 | `FLOWS.md` F4 bước 7 | «**người đăng được báo** khi có câu trả lời và khi câu trả lời được xác nhận» | «người đăng, người được trả lời, người được tag, người đã tag `@AI` và tác giả câu được chọn được báo; mỗi người một lần cho một việc» |
 | `FLOWS.md` F4, đoạn decision | «LLM cũng lỗi → **chặn** (fail-closed) và hiện hộp thoại hai lối» | «decision (Jev) hết lượt → chỉ dùng luật, vẫn đăng; decision lỗi → LLM `Structured`, LLM cũng lỗi → **chặn**, báo «Chưa đăng được, thử lại sau», không hiện hộp thoại hai lối» |
 | `FLOWS.md` F4 nhánh | – | thêm: đang thi thì khoá đăng câu hỏi, bình luận, trả lời và sửa; bài cha bị xoá thì giữ chỗ; hết lượt AI thì bài vẫn đăng |
-| `FLOWS.md` F4 E2E | «`threads.spec.ts`» | «`threads.spec.ts`, `threads-discussion.spec.ts`» |
+| `FLOWS.md` F4 | «`threads.spec.ts`» | Giữ `threads.spec.ts` trong CI; QC kiểm tay US-TH-07 AC2–3 ở 1440 và 375 px (S27). |
 | `PRD.md` M2 dòng 1 | «Giữ luồng Project III (AI Socratic + citation, …)» | «Giữ luồng Project III (AI + citation, …). AI trả lời đầy đủ câu khái niệm, chỉ gợi ý hướng làm khi được xin lời giải» |
 | `PRD.md` M2 | – | thêm: «Trao đổi: trả lời theo nhánh một cấp; tag người trong lớp; tag `@AI` trong nhánh (gộp hạn mức với câu hỏi mới); Staff chọn một câu trả lời hay nhất. Không lượt thích, không điểm, không xếp hạng.» |
 | `PRD.md` M2 AC | «câu trả lời bị Reject không hiện…» | thêm: «một việc báo mỗi người tối đa một lần; không bảng nào của Threads lưu họ tên người được tag; nội dung gửi AI chỉ có vai» |
@@ -932,11 +934,11 @@ PM sửa khi sprint bắt đầu. BA không sửa thẳng các tệp này.
 
 | PRD | FLOWS | Story | FR | Test chính |
 | --- | --- | --- | --- | --- |
-| M2 | F4 bước 3, kiểm duyệt | US-TH-01a, US-TH-01b | FR-1…FR-7, FR-27 | `TestReply*`, `TestThreadLockOrder`, `TestThreadPagingNoGap`, `TestPostCheckUnavailable`, `-g 'reply'` |
+| M2 | F4 bước 3, kiểm duyệt | US-TH-01a, US-TH-01b | FR-1…FR-7, FR-27 | `TestReply*`, `TestThreadLockOrder`, `TestThreadPagingNoGap`, `TestPostCheckUnavailable`, kiểm tay trả lời |
 | M2 | F4 bước 7 | US-TH-02 | FR-8…FR-10, FR-28 | `TestReplyNotify`, `TestOneEventOneNotification`, `TestNotifyFailureKeepsPost` |
-| M2 | F4 bước 5–7 | US-TH-03 | FR-11…FR-13 | `TestBestAnswer*`, `-g 'best answer'` |
-| M1, M2 | F4 bước 1–2 | US-TH-04 | FR-14…FR-17 | `TestMention*`, `TestForumBodyReadersRender`, `-g 'mention'` |
-| M1, M2 | F4 bước 4 | US-TH-05 | FR-18…FR-22, FR-29, FR-30 | `TestAskAI*`, `-g 'ask ai'`, bộ đo |
-| M2, M14 | F4 bước 5–6, F14 | US-TH-06 | FR-23 | `TestManyAI*`, `-g 'staff review'` |
-| M2 | F4 E2E | US-TH-07 | FR-24 | `threads-discussion.spec.ts`, báo cáo đo |
-| M1, M2 | F4 | mọi story | FR-25, FR-26 | `TestThreadDiscussionRBAC`, E2E ở 1440 px và 375 px |
+| M2 | F4 bước 5–7 | US-TH-03 | FR-11…FR-13 | `TestBestAnswer*`, kiểm tay chọn câu hay nhất |
+| M1, M2 | F4 bước 1–2 | US-TH-04 | FR-14…FR-17 | `TestMention*`, `TestForumBodyReadersRender`, kiểm tay tag người |
+| M1, M2 | F4 bước 4 | US-TH-05 | FR-18…FR-22, FR-29, FR-30 | `TestAskAI*`, kiểm tay tag `@AI`, bộ đo |
+| M2, M14 | F4 bước 5–6, F14 | US-TH-06 | FR-23 | `TestManyAI*`, kiểm tay duyệt nhiều câu AI |
+| M2 | F4 | US-TH-07 | FR-24 | QC kiểm tay AC2–3, báo cáo đo |
+| M1, M2 | F4 | mọi story | FR-25, FR-26 | `TestThreadDiscussionRBAC`, QC kiểm tay ở 1440 px và 375 px |
