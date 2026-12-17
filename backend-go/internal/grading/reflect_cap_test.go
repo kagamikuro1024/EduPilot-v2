@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/edupilot/backend-go/internal/grading"
-	"github.com/edupilot/backend-go/internal/httpapi/sse"
 	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/platform/clock"
@@ -39,7 +38,7 @@ func TestDailyCapDeferReflectZAddThenAck(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
 	stream := "ep:test:reflect:" + uuid.NewString()
 	set := jobs.DeferSet{Redis: rdb, Key: "ep:test:defer:reflect:" + uuid.NewString(), Stream: stream, MaxLen: 100}
-	runner := jobs.NewRunner(g.pool, sse.NewPublisher(rdb, 100, time.Hour), clock.Real{}, log)
+	runner := jobs.NewRunner(g.pool, nil, clock.Real{}, log)
 	q := &grading.ReflectQueue{
 		R:      &grading.Reflector{Pool: g.pool, Flags: guidanceFlagsOn(g, true), Cfg: grading.DefaultGuidanceConfig(), LLM: capped},
 		Runner: runner, Redis: rdb, Consumer: "c1", Log: log, Group: "g-" + uuid.NewString()[:6], Stream: stream, Defer: &set, Retry: time.Millisecond,

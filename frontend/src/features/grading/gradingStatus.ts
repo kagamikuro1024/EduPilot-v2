@@ -1,7 +1,7 @@
 import { DEFERRED_LABEL } from "../documents/docStatus";
 import type { QueueRow } from "./gradingApi";
 
-type Result = QueueRow["result"];
+type Result = Pick<NonNullable<QueueRow["result"]>, "run_state" | "status" | "deferred"> | null | undefined;
 
 /** Việc chấm đang chạy thật: bài bị hoãn do trần AI hằng ngày (`deferred`, chỉ Staff) chờ đến mai nên không tính. */
 export const isGradingWaiting = (r: Result): boolean => !!r && (r.run_state === "QUEUED" || r.run_state === "RUNNING") && r.deferred !== true;
