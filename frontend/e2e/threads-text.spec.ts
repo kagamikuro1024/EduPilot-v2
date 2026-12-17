@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { QueryClient } from "@tanstack/react-query";
-import { LOCK_KEY, threadWrite } from "../src/features/chat/examLock";
+import { LOCK_KEY, postWithKey, threadWrite } from "../src/features/chat/examLock";
 import {
   activeQuery, canReplyTo, fromBody, askStatus, bodyToMarkdown, branchItems, branchPendingLeft, canAddMember, decodeDraft, editDraft, emptyDraft, encodeDraft, insertTag, isEmptyDraft, markAsk, mergeTop, plainText, pollPending, replyFound, replyLine, replyLost,
   roleLabel, rowBadge, serialize, threadErrorText, type Draft, type ReadMention,
@@ -43,6 +43,30 @@ test("AC11: thiếu until vẫn khoá đến GET mới; lỗi mạng và 409 m�
     await expect(threadWrite(qc, async () => { throw error; })).rejects.toBe(error);
   }
   expect(await threadWrite(qc, async () => "retry")).toBe("retry");
+  qc.clear();
+});
+
+test("AC11: mất phản hồi rồi gặp khoá cache giữ key, 409 thật phải đổi key", async () => {
+  const qc = new QueryClient();
+  const ref = { current: null };
+  const keys: string[] = [];
+  let seq = 0;
+  const post = () => postWithKey(qc, ref, "cùng nháp", () => String(++seq), async (key) => {
+    keys.push(key);
+    if (keys.length === 1) throw { status: 503, code: "POST_CHECK_UNAVAILABLE" };
+    if (keys.length === 2) throw { status: 409, code: "EXAM_IN_PROGRESS" };
+    return "posted";
+  });
+  await expect(post()).rejects.toMatchObject({ status: 503 });
+  qc.setQueryData(LOCK_KEY, { locked: true });
+  await post();
+  expect(keys).toEqual(["1"]);
+  qc.setQueryData(LOCK_KEY, { locked: false });
+  await post();
+  expect(keys).toEqual(["1", "1"]);
+  qc.setQueryData(LOCK_KEY, { locked: false });
+  expect(await post()).toBe("posted");
+  expect(keys).toEqual(["1", "1", "2"]);
   qc.clear();
 });
 

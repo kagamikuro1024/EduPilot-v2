@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { threadWrite } from "../chat/examLock";
+import { postWithKey } from "../chat/examLock";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, apiClient, newIdempotencyKey, seedDraft } from "@/shared/data";
@@ -88,12 +88,9 @@ export function usePostGate<T>(o: {
     setError(null);
     setPending(true);
     const sig = JSON.stringify([o.path, o.payload, redact]);
-    if (key.current?.sig !== sig) key.current = { sig, key: newIdempotencyKey() };
     try {
       const send = o.method === "PUT" ? apiClient.put<T> : apiClient.post<T>;
-      const idempotencyKey = key.current.key;
-      const r = await threadWrite(qc, () => send(o.path, { ...o.payload, redact }, { idempotencyKey }));
-      key.current = null;
+      const r = await postWithKey(qc, key, sig, newIdempotencyKey, (idempotencyKey) => send(o.path, { ...o.payload, redact }, { idempotencyKey }));
       if (r) o.onPosted(r.data);
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError({ status: 0, code: "NETWORK" });
