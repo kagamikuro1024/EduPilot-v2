@@ -320,6 +320,9 @@ func (g *Grader) passes(ctx context.Context, c store.EssayGradeContextRow, rubri
 	if errs[0] != nil {
 		return PassResult{}, PassResult{}, errs[0]
 	}
+	if errors.Is(errs[1], llm.ErrDailyCap) { // hết lượt AI giữa hai lượt chấm: hoãn cả bài, không lưu bản nháp thiếu một lượt
+		return PassResult{}, PassResult{}, errs[1]
+	}
 	if errs[1] != nil { // lượt 2 hỏng khi lượt 1 tốt: giữ lượt 1, Merge gắn NEEDS_REVIEW
 		var te *TransientError
 		if errors.As(errs[1], &te) && errors.Is(pctx.Err(), context.Canceled) && ctx.Err() != nil {

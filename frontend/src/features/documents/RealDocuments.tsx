@@ -9,7 +9,8 @@ import { useUndoLine } from "@/shared/lib/useUndoLine";
 import {
   Button, ConfirmIrreversible, DataTable, Drawer, EmptyState, Field, InlineNotice, Input, OverflowMenu, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Textarea, type Column, type MenuItem,
 } from "@/shared/ui";
-import { STATUS_LABEL, TYPE_LABEL, docsKey, useChunks, useDocList, useDocStats, type DocRow, type DocType } from "./documentsApi";
+import { TYPE_LABEL, docsKey, useChunks, useDocList, useDocStats, type DocRow, type DocType } from "./documentsApi";
+import { docBusy, docStatusText, docStatusTone } from "./docStatus";
 import r from "./RealDocuments.module.css";
 import { formatWhen } from "@/shared/lib/datetime";
 
@@ -54,7 +55,7 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
 
   // DEF-R6-U11: lấy lại khi tab đang hiện — 5 s khi còn hàng QUEUED / PROCESSING, 30 s khi rỗi (hàng do nơi khác tải lên).
   // ponytail: poll 30 s khi rỗi; đổi sang SSE document.changed nếu nhiều người mở.
-  const busy = rows.some((d) => d.status === "QUEUED" || d.status === "PROCESSING");
+  const busy = rows.some(docBusy);
   useEffect(() => {
     const t = setInterval(() => { if (document.visibilityState === "visible") refresh(); }, busy ? 5000 : 30000);
     return () => clearInterval(t);
@@ -161,8 +162,8 @@ export function RealDocuments({ courseId, canDelete }: { courseId: string; canDe
     {
       key: "status", header: "Trạng thái", mobileLabel: "", width: "12%",
       render: (d) => d.status === "READY" ? null : (
-        <StatusText tone={d.status === "FAILED" ? "red" : "amber"}>
-          {d.status === "FAILED" && d.error ? <span className={r.statusClip} title={d.error}>{STATUS_LABEL[d.status]} — {d.error}</span> : STATUS_LABEL[d.status]}
+        <StatusText tone={docStatusTone(d)}>
+          {d.status === "FAILED" && d.error ? <span className={r.statusClip} title={d.error}>{docStatusText(d)} — {d.error}</span> : docStatusText(d)}
         </StatusText>
       ),
     },
@@ -313,7 +314,7 @@ function ChunkList({ courseId, doc, readOnly, onSaved }: { courseId: string; doc
       await q.refetch();
       onSaved();
     } catch (e) {
-      setErr(e instanceof ApiError && e.status === 422 ? "Đoạn dài 1–4.000 ký tự." : "Chưa lưu được. Thử lại.");
+      setErr(e instanceof ApiError && e.status === 422 ? "Đoạn dài 1–4.000 ký tự." : e instanceof ApiError && e.code === "AI_DAILY_LIMIT" ? e.userMessage : "Chưa lưu được. Thử lại."); // hết lượt AI trong ngày: chữ trong ô còn nguyên
     } finally {
       setBusy(false);
     }

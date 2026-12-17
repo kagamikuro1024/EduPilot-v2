@@ -7,12 +7,14 @@ import (
 	"fmt"
 	"log/slog"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/edupilot/backend-go/internal/httpapi/sse"
+	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/platform/clock"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	"github.com/edupilot/backend-go/internal/store"
@@ -102,10 +104,17 @@ func (r *Runner) HandleMessage(ctx context.Context, m outbox.Message) error {
 	if errors.Is(err, ErrDeferred) {
 		return nil // việc dài do consumer riêng kết thúc (Report / Complete / Abort), không chặn consumer outbox
 	}
+	if errors.Is(err, llm.ErrDailyCap) {
+		if herr := r.deferCap(ctx, j, m, err); herr != nil {
+			return herr // ErrRescheduled (đã dời) hoặc lỗi hạ tầng để outbox thử lại; ok=false (quá 3 ngày) thì rơi xuống xử lý lỗi thường
+		}
+	}
 	if err != nil {
 		code, msg := codeFailed, "Việc chạy thất bại."
 		var ue *UserError
 		switch {
+		case errors.Is(err, llm.ErrDailyCap):
+			code, msg = CodeDailyLimit, msgDailyLimit
 		case errors.Is(err, errPanic):
 			code, msg = codePanic, "Việc dừng do lỗi không mong đợi."
 		case errors.As(err, &ue):
@@ -129,6 +138,37 @@ func (r *Runner) HandleMessage(ctx context.Context, m outbox.Message) error {
 	r.log.InfoContext(ctx, "job xong", "job_id", j.ID.String(), "kind", j.Kind, "duration_ms", dur)
 	r.publish(ctx, done)
 	return nil
+}
+
+// deferCap dời việc và dòng outbox của nó sang ngày mai TRONG MỘT giao dịch (S04): việc về QUEUED, dòng outbox bỏ dấu đã đưa vào hàng và đổi `next_attempt_at`,
+// `attempts` không tăng. Trả ErrRescheduled khi đã dời (consumer chỉ XACK sau commit); nil khi không dời được vì quá 3 ngày từ mốc hoãn đầu.
+func (r *Runner) deferCap(ctx context.Context, j store.Job, m outbox.Message, cause error) error {
+	now := r.clk.Now()
+	until, ok := CapResume(cause, now, m.DeferSince)
+	if !ok {
+		return nil
+	}
+	since := m.DeferSince
+	if since.IsZero() {
+		since = now
+	}
+	marker, _ := json.Marshal(map[string]string{"deferred_until": until.UTC().Format(time.RFC3339)})
+	var row store.Job
+	err := pgx.BeginFunc(ctx, r.db, func(tx pgx.Tx) (err error) {
+		if row, err = store.New(tx).JobDefer(ctx, store.JobDeferParams{ID: j.ID, Result: marker}); err != nil {
+			return fmt.Errorf("jobs: dời việc: %w", err)
+		}
+		return outbox.Defer(ctx, tx, m.ID, until, since)
+	})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return outbox.ErrRescheduled // việc đã kết thúc ở nơi khác: không còn gì để dời
+	}
+	if err != nil {
+		return err
+	}
+	r.log.InfoContext(ctx, "job hoãn vì hết lượt AI", "job_id", j.ID.String(), "kind", j.Kind, "until", until)
+	r.publish(ctx, row)
+	return outbox.ErrRescheduled
 }
 
 // ErrDeferred: hàm của loại việc trả lỗi này khi chỉ chuyển việc cho một consumer riêng (vd. hàng `ep:ingest`): Runner không đánh dấu

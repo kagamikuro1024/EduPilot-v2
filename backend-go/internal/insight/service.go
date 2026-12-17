@@ -343,7 +343,9 @@ func (s *Service) generate(ctx context.Context, owner uuid.UUID, p payload, stag
 		return nil, err
 	}
 	stage(70, "NAME")
-	s.name(ctx, &pl, d.piiMasked)
+	if err := s.name(ctx, &pl, d.piiMasked); err != nil {
+		return nil, err
+	}
 	guardLeaks(&pl) // trước khi lưu (FR-29); export đọc từ bản đã lưu
 	raw, err := json.Marshal(pl)
 	if err != nil {

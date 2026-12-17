@@ -120,23 +120,34 @@ func (s *Service) Get(ctx context.Context, p auth.Principal, id string) (store.J
 
 // view là thân phản hồi của `GET /api/v1/jobs/{id}` (SRS 6.2) — không thêm trường nào khác.
 type view struct {
-	ID         string          `json:"id"`
-	Kind       string          `json:"kind"`
-	Status     string          `json:"status"`
-	Progress   int             `json:"progress"`
-	Result     json.RawMessage `json:"result,omitempty"`
-	Error      json.RawMessage `json:"error,omitempty"`
-	CreatedAt  time.Time       `json:"created_at"`
-	UpdatedAt  time.Time       `json:"updated_at"`
-	FinishedAt *time.Time      `json:"finished_at,omitempty"`
+	ID       string          `json:"id"`
+	Kind     string          `json:"kind"`
+	Status   string          `json:"status"`
+	Progress int             `json:"progress"`
+	Result   json.RawMessage `json:"result,omitempty"`
+	Error    json.RawMessage `json:"error,omitempty"`
+	// Deferred: việc dời sang ngày mai vì hệ thống hết lượt AI (chỉ Staff thấy; vắng mặt = false). Trạng thái vẫn là QUEUED.
+	Deferred   bool       `json:"deferred,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	UpdatedAt  time.Time  `json:"updated_at"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
-func newView(j store.Job) view {
-	return view{
+// newViewAt dựng view; `staff` quyết có hiện cờ `deferred` hay không. Dấu giờ hoãn (JobDefer) không bao giờ ra ngoài trong `result`.
+func newViewAt(j store.Job, staff bool, now time.Time) view {
+	v := view{
 		ID: j.ID.String(), Kind: j.Kind, Status: string(j.Status), Progress: int(j.Progress),
 		Result: jsonOrNil(j.Result), Error: jsonOrNil(j.Error),
 		CreatedAt: j.CreatedAt, UpdatedAt: j.UpdatedAt, FinishedAt: j.FinishedAt,
 	}
+	var m struct {
+		Until *time.Time `json:"deferred_until"`
+	}
+	if v.Result != nil && json.Unmarshal(v.Result, &m) == nil && m.Until != nil {
+		v.Result = nil
+		v.Deferred = staff && j.Status == store.JobStatusQUEUED && m.Until.After(now)
+	}
+	return v
 }
 
 // jsonOrNil bỏ cột jsonb rỗng hoặc JSON `null` để `result`/`error` vắng mặt thay vì là null (SRS 6.2).
@@ -167,6 +178,6 @@ func Handler(svc *Service) http.HandlerFunc {
 		}
 		w.Header().Set("Content-Type", "application/json; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_ = json.NewEncoder(w).Encode(newView(j))
+		_ = json.NewEncoder(w).Encode(newViewAt(j, p.Role != auth.RoleStudent, time.Now()))
 	}
 }

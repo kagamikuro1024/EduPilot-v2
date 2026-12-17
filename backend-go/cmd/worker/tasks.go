@@ -15,6 +15,7 @@ import (
 	"github.com/edupilot/backend-go/internal/escalation"
 	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/grade"
+	"github.com/edupilot/backend-go/internal/grading"
 	"github.com/edupilot/backend-go/internal/httpapi/sse"
 	"github.com/edupilot/backend-go/internal/ingest"
 	"github.com/edupilot/backend-go/internal/jobs"
@@ -55,6 +56,7 @@ func newTasks(d Deps) []Task {
 	da := &decision.Alerter{Pool: d.DB, Notify: nt, Redis: d.Redis, Name: name, Every: d.Cfg.DecisionAlertTick, Dedupe: d.Cfg.DecisionAlertDedupe, Log: d.Log}
 	if d.llmRT != nil && d.llmRT.Gateway != nil {
 		da.Quota = d.llmRT.Gateway.DecisionQuota // worker không dựng được cổng LLM thì không báo hạn mức
+		da.SystemCap = d.llmRT.Gateway.DailyCapUsage
 	}
 	tasks = append(tasks, decisionAlertTask{da})
 	tasks = append(tasks, rollupTask{&activity.RollupJob{Svc: &activity.Service{Pool: d.DB, Redis: d.Redis, Clock: clock.Real{}, Log: d.Log}, Redis: d.Redis, Name: name, Every: d.Cfg.RollupTick, Log: d.Log}})
@@ -74,6 +76,12 @@ func newTasks(d Deps) []Task {
 	}
 	if rq := newReflectQueue(d); rq != nil {
 		tasks = append(tasks, reflectTask{rq})
+	}
+	if d.Redis != nil { // dời việc đã hoãn do hết lượt AI (ep:defer:*) về hàng gốc đúng giờ, kể cả khi trần đã tắt (SRS đợt 0 §3.6)
+		tasks = append(tasks, deferSweepTask{&jobs.DeferSweeper{Redis: d.Redis, Name: name, Log: d.Log, Sets: []jobs.DeferSet{
+			{Redis: d.Redis, Key: jobs.DeferKeyIngest, Stream: ingest.StreamName, MaxLen: 10000},
+			{Redis: d.Redis, Key: jobs.DeferKeyReflect, Stream: grading.StreamReflect, MaxLen: 10000},
+		}}})
 	}
 	if ys := newImapSyncer(d); ys != nil {
 		tasks = append(tasks, imapTask{ys})
@@ -106,6 +114,12 @@ func newTasks(d Deps) []Task {
 	}
 	return tasks
 }
+
+// deferSweepTask chạy `defer.sweep`: một bản nhờ khoá leader Redis.
+type deferSweepTask struct{ s *jobs.DeferSweeper }
+
+func (deferSweepTask) Name() string                    { return "defer.sweep" }
+func (t deferSweepTask) Run(ctx context.Context) error { return t.s.Run(ctx) }
 
 // ingestTask chạy consumer hàng ep:ingest (đọc tài liệu, lập chỉ mục lại) — tách khỏi consumer outbox để việc dài không chặn việc ngắn.
 type ingestTask struct{ q *ingest.Queue }

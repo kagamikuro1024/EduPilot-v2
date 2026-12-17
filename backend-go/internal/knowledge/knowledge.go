@@ -18,6 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/pgvector/pgvector-go"
 
+	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	"github.com/edupilot/backend-go/internal/store"
@@ -167,6 +168,9 @@ func (s *Syncer) Handle(ctx context.Context, m outbox.Message) error {
 	// Việc nền không có Principal: thiếu lớp thì tường lửa PII của llm từ chối (MASK_FAILED) và tri thức không bao giờ được nạp (QC US-P4-05 BUG-1).
 	ectx = llm.WithIdentity(ectx, llm.Identity{CourseID: &p.CourseID})
 	vec, err := s.Embed(ectx, c.Text)
+	if derr := jobs.DeferMessage(ctx, s.Pool, m, err); derr != nil { // hết lượt AI trong ngày: dời dòng outbox sang ngày mai, không tính lần thử (S04)
+		return derr
+	}
 	if err != nil {
 		return fmt.Errorf("knowledge: nhúng: %w", err)
 	}

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"regexp"
 	"sync"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -24,6 +25,8 @@ type Message struct {
 	Topic    string
 	Payload  json.RawMessage
 	Attempts int // số lần handler đã chạy TRƯỚC lần này (0 ở lần đầu)
+	// DeferSince: mốc hoãn ĐẦU TIÊN do hết lượt AI trong ngày (zero = chưa từng hoãn). Handler truyền lại cho Defer để giữ nguyên mốc qua các lần giao lại (S04).
+	DeferSince time.Time
 }
 
 // Handler xử lý một tin; trả lỗi (hoặc panic) = thất bại → retry/backoff/dead-letter. Phải idempotent theo Message.ID.

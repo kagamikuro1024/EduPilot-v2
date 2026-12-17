@@ -117,14 +117,30 @@ func (p *Processor) Ingest(ctx context.Context, jobID, docID uuid.UUID) (outcome
 	defer stop()
 	go p.renewLease(lctx, docID)
 
+	if doc.UseForRag { // lần trước hết lượt AI giữa lúc nhúng: giữ phần đã trích, chỉ nhúng phần còn thiếu (SRS đợt 0 §3.6)
+		rows, err := q.IngestPartialChunks(ctx, store.IngestPartialChunksParams{DocumentID: docID, CourseID: doc.CourseID})
+		if err != nil {
+			return outBusy, fmt.Errorf("ingest: đọc đoạn đã trích: %w", err)
+		}
+		if len(rows) > 0 {
+			return p.resume(ctx, lctx, q, jobID, doc, rows)
+		}
+	}
+
 	chunks, pages, ferr := p.extract(lctx, jobID, doc)
 	if ferr == nil {
 		var vecs [][]float32
 		if doc.UseForRag {
 			vecs, ferr = p.embed(lctx, jobID, doc.CourseID, doc.UploadedBy, chunks, 55, 95)
+			if errors.Is(ferr, llm.ErrDailyCap) {
+				if until, ok := jobs.CapResume(ferr, time.Now(), jobs.DeferSinceFrom(ctx)); ok {
+					return p.keepPartial(ctx, doc, chunks, vecs, until)
+				}
+				ferr = &failure{code: CodeEmbedFailed, cause: ferr} // quá 3 ngày từ mốc hoãn đầu: lỗi thường
+			}
 		}
 		if ferr == nil {
-			ok, err := p.write(ctx, doc, chunks, vecs, pages)
+			ok, err := p.write(ctx, doc, chunks, vecs, pages, true)
 			if err != nil {
 				return outBusy, err
 			}
@@ -134,6 +150,11 @@ func (p *Processor) Ingest(ctx context.Context, jobID, docID uuid.UUID) (outcome
 			return outDone, p.Jobs.Complete(ctx, jobID, map[string]string{"document_id": docID.String()})
 		}
 	}
+	return p.failIngest(ctx, q, jobID, docID, ferr)
+}
+
+// failIngest ghi FAILED cho tài liệu và đóng việc.
+func (p *Processor) failIngest(ctx context.Context, q *store.Queries, jobID, docID uuid.UUID, ferr error) (outcome, error) {
 	if errors.Is(ferr, errLostClaim) {
 		return outBusy, nil
 	}
@@ -149,6 +170,63 @@ func (p *Processor) Ingest(ctx context.Context, jobID, docID uuid.UUID) (outcome
 		return outDone, nil
 	}
 	return outDone, p.Jobs.Abort(ctx, jobID, f.code, msg)
+}
+
+// keepPartial: hết lượt AI giữa lúc nhúng. Ghi đoạn đã trích (vectơ của các lô đã nhúng, phần còn lại NULL) và trả tài liệu về QUEUED trong MỘT giao dịch,
+// rồi báo hoãn tới `until`. Tài liệu chưa READY nên RAG không thấy đoạn dở.
+func (p *Processor) keepPartial(ctx context.Context, doc store.IngestClaimRow, chunks []Chunk, vecs [][]float32, until time.Time) (outcome, error) {
+	ok, err := p.write(ctx, doc, chunks, vecs, 0, false)
+	if err != nil {
+		return outBusy, err
+	}
+	if !ok { // mất thuê: để lượt đang giữ tài liệu quyết
+		return outDone, nil
+	}
+	return outDone, &jobs.CapDeferral{Until: until}
+}
+
+// resume nhúng nốt các đoạn còn thiếu của tài liệu đã trích dở (không gọi lại docling), ghi vectơ theo từng lô rồi mới READY.
+func (p *Processor) resume(ctx, lctx context.Context, q *store.Queries, jobID uuid.UUID, doc store.IngestClaimRow, rows []store.IngestPartialChunksRow) (outcome, error) {
+	var ids []uuid.UUID
+	var inputs []string
+	pages := 0
+	for _, r := range rows {
+		pages = max(pages, int(r.PageNo))
+		if r.Embedded {
+			continue
+		}
+		c := Chunk{Text: r.Text}
+		if r.Heading != nil {
+			c.Heading = *r.Heading
+		}
+		ids, inputs = append(ids, r.ID), append(inputs, EmbedInput(c))
+	}
+	if len(ids) > 0 {
+		vecs, err := p.embedStrings(llm.WithIdentity(lctx, llm.Identity{UserID: doc.UploadedBy, CourseID: &doc.CourseID}), jobID, inputs, 55, 95)
+		if werr := p.writeEmbeddings(ctx, doc.CourseID, doc.ID, ids[:len(vecs)], vecs); werr != nil { // giữ phần đã nhúng được, kể cả khi lỗi
+			return outBusy, werr
+		}
+		if errors.Is(err, llm.ErrDailyCap) {
+			if until, ok := jobs.CapResume(err, time.Now(), jobs.DeferSinceFrom(ctx)); ok {
+				if _, rerr := q.IngestRelease(ctx, doc.ID); rerr != nil {
+					return outBusy, fmt.Errorf("ingest: trả tài liệu về hàng chờ: %w", rerr)
+				}
+				return outDone, &jobs.CapDeferral{Until: until}
+			}
+			err = &failure{code: CodeEmbedFailed, cause: err}
+		}
+		if err != nil {
+			return p.failIngest(ctx, q, jobID, doc.ID, err)
+		}
+	}
+	ok, err := p.finish(ctx, doc, pages)
+	if err != nil {
+		return outBusy, err
+	}
+	if !ok {
+		return outDone, nil
+	}
+	return outDone, p.Jobs.Complete(ctx, jobID, map[string]string{"document_id": doc.ID.String()})
 }
 
 // unclaimed: không nhận được dòng. READY / FAILED → job khớp theo (no-op với READY); QUEUED / PROCESSING (còn hạn, hoặc lớp đang bận) → KHÔNG đóng job.
@@ -335,7 +413,7 @@ func (p *Processor) embedStrings(ctx context.Context, jobID uuid.UUID, inputs []
 				continue
 			}
 			var dm *llm.ErrDimsMismatch
-			if err == nil || errors.As(err, &dm) || ctx.Err() != nil {
+			if err == nil || errors.As(err, &dm) || ctx.Err() != nil || errors.Is(err, llm.ErrDailyCap) { // hết lượt trong ngày: không thử lại (S01)
 				break
 			}
 			if attempt < p.Set.Retries {
@@ -344,6 +422,9 @@ func (p *Processor) embedStrings(ctx context.Context, jobID uuid.UUID, inputs []
 		}
 		if err == nil && len(vecs) != hi-lo {
 			err = fmt.Errorf("nhận %d vectơ cho %d đoạn", len(vecs), hi-lo)
+		}
+		if errors.Is(err, llm.ErrDailyCap) {
+			return out, err // các lô đã nhúng xong được giữ lại (người gọi ghi rồi hoãn)
 		}
 		if err != nil {
 			return nil, &failure{code: CodeEmbedFailed, cause: err}
@@ -371,7 +452,8 @@ func audienceOf(t store.DocumentType, visible bool) store.ChunkAudience {
 }
 
 // write: MỘT giao dịch — xoá đoạn cũ, chèn mới, READY (chỉ khi còn PROCESSING và băm không đổi), outbox document.changed.
-func (p *Processor) write(ctx context.Context, doc store.IngestClaimRow, chunks []Chunk, vecs [][]float32, pages int) (bool, error) {
+// final=false: lưu dở (hết lượt AI giữa lúc nhúng) — vectơ chỉ có ở các đoạn đầu, tài liệu về QUEUED thay vì READY.
+func (p *Processor) write(ctx context.Context, doc store.IngestClaimRow, chunks []Chunk, vecs [][]float32, pages int, final bool) (bool, error) {
 	ctx = context.WithoutCancel(ctx)
 	tx, err := p.Pool.Begin(ctx)
 	if err != nil {
@@ -391,7 +473,7 @@ func (p *Processor) write(ctx context.Context, doc store.IngestClaimRow, chunks 
 			heading = &h
 		}
 		var emb *pgvector.Vector
-		if vecs != nil {
+		if i < len(vecs) {
 			v := pgvector.NewVector(vecs[i])
 			emb = &v
 		}
@@ -402,7 +484,31 @@ func (p *Processor) write(ctx context.Context, doc store.IngestClaimRow, chunks 
 			return false, fmt.Errorf("ingest: chèn đoạn: %w", err)
 		}
 	}
-	n, err := q.IngestMarkReady(ctx, store.IngestMarkReadyParams{ID: doc.ID, PageCount: ptr(int32(pages)), Sha256: doc.Sha256}) //nolint:gosec // ≤ DOC_MAX_PAGES
+	if !final {
+		n, err := q.IngestRelease(ctx, doc.ID)
+		if err != nil {
+			return false, fmt.Errorf("ingest: trả tài liệu về hàng chờ: %w", err)
+		}
+		if n == 0 {
+			return false, nil
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return false, fmt.Errorf("ingest: commit: %w", err)
+		}
+		return true, nil
+	}
+	if ok, err := p.markReady(ctx, tx, doc, pages); err != nil || !ok {
+		return false, err
+	}
+	if err := tx.Commit(ctx); err != nil {
+		return false, fmt.Errorf("ingest: commit: %w", err)
+	}
+	return true, nil
+}
+
+// markReady: READY (chỉ khi còn PROCESSING và băm không đổi) + outbox document.changed, trong giao dịch tx.
+func (p *Processor) markReady(ctx context.Context, tx pgx.Tx, doc store.IngestClaimRow, pages int) (bool, error) {
+	n, err := store.New(tx).IngestMarkReady(ctx, store.IngestMarkReadyParams{ID: doc.ID, PageCount: ptr(int32(pages)), Sha256: doc.Sha256}) //nolint:gosec // ≤ DOC_MAX_PAGES
 	if err != nil {
 		return false, fmt.Errorf("ingest: đánh dấu READY: %w", err)
 	}
@@ -411,6 +517,20 @@ func (p *Processor) write(ctx context.Context, doc store.IngestClaimRow, chunks 
 	}
 	if _, err := outbox.Write(ctx, tx, TopicDocumentChanged, map[string]string{"course_id": doc.CourseID.String(), "document_id": doc.ID.String()}); err != nil {
 		return false, fmt.Errorf("ingest: %w", err)
+	}
+	return true, nil
+}
+
+// finish đánh dấu READY cho tài liệu đã đủ đoạn và vectơ (đường nhúng nốt sau hoãn).
+func (p *Processor) finish(ctx context.Context, doc store.IngestClaimRow, pages int) (bool, error) {
+	ctx = context.WithoutCancel(ctx)
+	tx, err := p.Pool.Begin(ctx)
+	if err != nil {
+		return false, fmt.Errorf("ingest: mở giao dịch: %w", err)
+	}
+	defer func() { _ = tx.Rollback(ctx) }()
+	if ok, err := p.markReady(ctx, tx, doc, pages); err != nil || !ok {
+		return false, err
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return false, fmt.Errorf("ingest: commit: %w", err)
@@ -482,14 +602,21 @@ func (p *Processor) reindexDoc(ctx context.Context, jobID, courseID, docID uuid.
 		if err != nil {
 			return err
 		}
-		if err := p.writeEmbeddings(ctx, courseID, docID, rows[lo:hi], vecs); err != nil {
+		ids := make([]uuid.UUID, hi-lo)
+		for i, r := range rows[lo:hi] {
+			ids[i] = r.ID
+		}
+		if err := p.writeEmbeddings(ctx, courseID, docID, ids, vecs); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func (p *Processor) writeEmbeddings(ctx context.Context, courseID, docID uuid.UUID, rows []store.ListChunkTextsRow, vecs [][]float32) error {
+func (p *Processor) writeEmbeddings(ctx context.Context, courseID, docID uuid.UUID, ids []uuid.UUID, vecs [][]float32) error {
+	if len(ids) == 0 {
+		return nil
+	}
 	ctx = context.WithoutCancel(ctx)
 	tx, err := p.Pool.Begin(ctx)
 	if err != nil {
@@ -497,8 +624,8 @@ func (p *Processor) writeEmbeddings(ctx context.Context, courseID, docID uuid.UU
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	q := store.New(tx)
-	for i, r := range rows {
-		if _, err := q.SetChunkEmbedding(ctx, store.SetChunkEmbeddingParams{ID: r.ID, DocumentID: docID, CourseID: courseID, Embedding: ptr(pgvector.NewVector(vecs[i]))}); err != nil {
+	for i, id := range ids {
+		if _, err := q.SetChunkEmbedding(ctx, store.SetChunkEmbeddingParams{ID: id, DocumentID: docID, CourseID: courseID, Embedding: ptr(pgvector.NewVector(vecs[i]))}); err != nil {
 			return fmt.Errorf("ingest: ghi vectơ: %w", err)
 		}
 	}

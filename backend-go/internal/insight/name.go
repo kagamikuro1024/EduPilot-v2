@@ -3,6 +3,7 @@ package insight
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -15,7 +16,7 @@ const nameSchema = `{"type":"object","additionalProperties":false,"required":["t
 
 // name đặt tên + khuyến nghị cho TopRanked chủ đề đầu bằng MỘT lời gọi Structured (BATCH). Lỗi / thiếu → giữ tên tạm từ từ khoá, named_by="fallback" (AC10).
 // Đầu vào chỉ là câu mẫu đã che + từ khoá; điểm và hạng không do LLM quyết.
-func (s *Service) name(ctx context.Context, pl *Payload, piiMasked int) {
+func (s *Service) name(ctx context.Context, pl *Payload, piiMasked int) error {
 	for i := range pl.Topics {
 		t := &pl.Topics[i]
 		if len(t.samples) == 0 { // FR-29 áp dụng cho cả chủ đề ngoài top 8 và khi không có LLM.
@@ -26,7 +27,7 @@ func (s *Service) name(ctx context.Context, pl *Payload, piiMasked int) {
 	}
 	n := min(len(pl.Topics), TopRanked)
 	if n == 0 || s.LLM == nil {
-		return
+		return nil
 	}
 	var b strings.Builder
 	for i := 0; i < n; i++ {
@@ -39,15 +40,18 @@ func (s *Service) name(ctx context.Context, pl *Payload, piiMasked int) {
 		}
 	}
 	if b.Len() == 0 { // mọi chủ đề đều không có câu mẫu: không gọi LLM
-		return
+		return nil
 	}
 	lane := llm.LaneBatch
 	raw, err := s.LLM.Structured(ctx, llm.Request{Task: llm.TaskInsight, Lane: &lane, Shareable: false, PIIMaskedCount: piiMasked, Messages: []llm.Message{{Role: "system", Content: nameSystem}, {Role: "user", Content: b.String()}}}, json.RawMessage(nameSchema))
+	if errors.Is(err, llm.ErrDailyCap) {
+		return err // hết lượt AI trong ngày: Runner hoãn việc sang ngày mai, không lưu báo cáo với tên tạm
+	}
 	if err != nil {
 		if s.Log != nil {
 			s.Log.WarnContext(ctx, "insight: đặt tên lỗi, dùng tên tạm", "err", err)
 		}
-		return
+		return nil
 	}
 	var out struct {
 		Topics []struct {
@@ -57,7 +61,7 @@ func (s *Service) name(ctx context.Context, pl *Payload, piiMasked int) {
 		} `json:"topics"`
 	}
 	if json.Unmarshal(raw, &out) != nil {
-		return
+		return nil
 	}
 	for _, o := range out.Topics {
 		name := strings.TrimSpace(o.Name)
@@ -68,4 +72,5 @@ func (s *Service) name(ctx context.Context, pl *Payload, piiMasked int) {
 		rec := strings.TrimSpace(o.Recommendation)
 		t.Name, t.Recommendation, t.NamedBy = trim(name), trim(rec), namedByLLM
 	}
+	return nil
 }
