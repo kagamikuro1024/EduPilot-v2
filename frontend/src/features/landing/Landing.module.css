@@ -309,7 +309,7 @@
 .vai__cta { margin-top: 32px; }
 @media (max-width: 639px) {
   .vai__cta { margin-top: 16px; }
-  .vai__shot img.phone { padding: 0; object-fit: cover; object-position: center 41%; }
+  .vai__shot img.phone { padding: 0; object-fit: cover; object-position: center 38%; }
 }
 
 /* hai tab cao bằng nhau: hai bảng xếp chồng trong một ô lưới (cao theo bảng dài hơn), bảng ẩn chỉ `visibility`; không script thì xếp dọc bình thường */
