@@ -18,7 +18,7 @@ export type QueueRow = {
   received_at: string;
   late_days: number;
   match_status: string;
-  result: { id: string; status: ResultStatus; run_state: RunState; total?: string; flags: string[]; needs_review: boolean; error_code?: string; version: number; stale_review?: "EDITED" | "ACCEPTED_AS_IS" } | null;
+  result: { id: string; status: ResultStatus; run_state: RunState; total?: string; flags: string[]; needs_review: boolean; error_code?: string; version: number; stale_review?: "EDITED" | "ACCEPTED_AS_IS"; /** chỉ Staff: bị hoãn do trần AI hằng ngày, chạy lại hôm sau */ deferred?: boolean } | null;
 };
 
 export type Criterion = {
@@ -50,7 +50,7 @@ export type Appeal = {
 };
 
 export type ResultView = {
-  result: { id: string; round: number; status: ResultStatus; run_state: RunState; error_code?: string; total: string | null; ai_total_before_late: string | null; overall_feedback: string; overall_edited: boolean; reviewed_at?: string; version: number };
+  result: { id: string; round: number; status: ResultStatus; run_state: RunState; error_code?: string; deferred?: boolean; total: string | null; ai_total_before_late: string | null; overall_feedback: string; overall_edited: boolean; reviewed_at?: string; version: number };
   submission: { id: string; version: number; file_name: string; received_at: string; late_days: number; source: string; extracted_text: string; flagged_ranges: Array<{ start: number; end: number; code: string }>; superseded: boolean };
   assignment: { id: string; title: string; max_score: string; rubric: unknown[]; reference_answer?: string };
   criteria: Criterion[];
@@ -97,14 +97,6 @@ export const FLAG_TODO: Record<string, string> = {
   TOTAL_MISMATCH: "Kiểm lại tổng điểm.",
   SCORE_ADJUSTED: "Điểm đã được chỉnh tay.",
 };
-
-/** Trạng thái duyệt bằng chữ (AC1). */
-export function reviewStateText(r: QueueRow["result"]): string {
-  if (!r) return "Chưa chấm";
-  if (r.run_state === "QUEUED" || r.run_state === "RUNNING") return "Đang chấm";
-  if (r.run_state === "FAILED") return "Chấm lỗi";
-  return r.status === "PUBLISHED" ? "Đã công bố" : r.status === "REVIEWED" ? "Đã duyệt" : "Chưa duyệt";
-}
 
 export type QueueFilter = { assignment_id?: string; status?: QueueStatus; needs_review?: boolean };
 

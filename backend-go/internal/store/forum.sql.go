@@ -11,13 +11,16 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5/pgtype"
 	pgvector "github.com/pgvector/pgvector-go"
 	"github.com/shopspring/decimal"
 )
 
 const bumpForumThread = `-- name: BumpForumThread :exec
-update forum_threads set reply_count = reply_count + 1, last_activity_at = now()
-where course_id = $1 and id = $2
+update forum_threads t set last_activity_at = now(), reply_count = (
+  select count(*) from forum_posts p
+  where p.course_id = t.course_id and p.thread_id = t.id and p.deleted_at is null and p.hidden_at is null and p.verification_state <> 'REJECTED')
+where t.course_id = $1 and t.id = $2
 `
 
 type BumpForumThreadParams struct {
@@ -26,6 +29,7 @@ type BumpForumThreadParams struct {
 }
 
 // hidden-ok: ghi nội bộ.
+// Gọi SAU khi bài mới đã chèn, dưới khoá câu hỏi: `reply_count` là số đếm lại (§5.10, TLR-6), không cộng dồn.
 func (q *Queries) BumpForumThread(ctx context.Context, arg BumpForumThreadParams) error {
 	_, err := q.db.Exec(ctx, bumpForumThread, arg.CourseID, arg.ID)
 	return err
@@ -33,10 +37,13 @@ func (q *Queries) BumpForumThread(ctx context.Context, arg BumpForumThreadParams
 
 const insertForumPost = `-- name: InsertForumPost :one
 
-insert into forum_posts (course_id, thread_id, author_id, kind, body, verification_state, citations, confidence)
+insert into forum_posts (course_id, thread_id, author_id, kind, body, verification_state, citations, confidence,
+                         parent_id, reply_to_id, ask_state, ask_skip_reason, ask_at, ask_attempt_id, ai_quota_day, body_escaped, created_at)
 values ($1, $2, $3, $4, $5, $6,
-        $7, $8)
-returning id, course_id, thread_id, author_id, kind, body, verification_state, citations, confidence, ai_body, verified_by, verified_at, hidden_at, hidden_reason, hidden_by, deleted_at, embedding, version, created_at, updated_at, edited_at
+        $7, $8,
+        $9, $10, $11::thread_ai_state, $12, $13, $14,
+        $15, $16, clock_timestamp())
+returning id, course_id, thread_id, author_id, kind, body, verification_state, citations, confidence, ai_body, verified_by, verified_at, hidden_at, hidden_reason, hidden_by, deleted_at, embedding, version, created_at, updated_at, edited_at, parent_id, reply_to_id, ask_state, ask_skip_reason, ask_at, ask_attempt_id, ai_started_at, ai_quota_day, body_escaped
 `
 
 type InsertForumPostParams struct {
@@ -48,10 +55,19 @@ type InsertForumPostParams struct {
 	VerificationState PostVerification
 	Citations         json.RawMessage
 	Confidence        decimal.NullDecimal
+	ParentID          *uuid.UUID
+	ReplyToID         *uuid.UUID
+	AskState          *ThreadAiState
+	AskSkipReason     *string
+	AskAt             *time.Time
+	AskAttemptID      *uuid.UUID
+	AiQuotaDay        pgtype.Date
+	BodyEscaped       *bool
 }
 
 // Threads (US-P3-01; service ở US-P3-06).
 // hidden-ok: ghi nội bộ.
+// `created_at = clock_timestamp()` chạy SAU khi người gọi đã khoá câu hỏi (§5.3, TLR-5): thứ tự thời gian của bài trong một câu hỏi trùng thứ tự commit, phân trang không sót.
 func (q *Queries) InsertForumPost(ctx context.Context, arg InsertForumPostParams) (ForumPost, error) {
 	row := q.db.QueryRow(ctx, insertForumPost,
 		arg.CourseID,
@@ -62,6 +78,14 @@ func (q *Queries) InsertForumPost(ctx context.Context, arg InsertForumPostParams
 		arg.VerificationState,
 		arg.Citations,
 		arg.Confidence,
+		arg.ParentID,
+		arg.ReplyToID,
+		arg.AskState,
+		arg.AskSkipReason,
+		arg.AskAt,
+		arg.AskAttemptID,
+		arg.AiQuotaDay,
+		arg.BodyEscaped,
 	)
 	var i ForumPost
 	err := row.Scan(
@@ -86,6 +110,15 @@ func (q *Queries) InsertForumPost(ctx context.Context, arg InsertForumPostParams
 		&i.CreatedAt,
 		&i.UpdatedAt,
 		&i.EditedAt,
+		&i.ParentID,
+		&i.ReplyToID,
+		&i.AskState,
+		&i.AskSkipReason,
+		&i.AskAt,
+		&i.AskAttemptID,
+		&i.AiStartedAt,
+		&i.AiQuotaDay,
+		&i.BodyEscaped,
 	)
 	return i, err
 }
@@ -125,6 +158,7 @@ type PostDecideRow struct {
 }
 
 // hidden-ok: Staff.
+// body-ok: chỉ câu AI (chữ thường, không có dấu tag).
 // Chuyển trạng thái bài AI (đã khoá hàng): verify / correct / reject. `ai_body` giữ bản AI gốc ở lần sửa đầu.
 func (q *Queries) PostDecide(ctx context.Context, arg PostDecideParams) (PostDecideRow, error) {
 	row := q.db.QueryRow(ctx, postDecide,
@@ -179,6 +213,7 @@ type PostGetRow struct {
 }
 
 // hidden-ok: quyết định của Staff trên bài (kể cả bài ẩn); đường người ngoài không dùng.
+// body-ok: chỉ dùng cho câu AI (Decide từ chối bài người): chữ thường, không có dấu tag.
 func (q *Queries) PostGet(ctx context.Context, arg PostGetParams) (PostGetRow, error) {
 	row := q.db.QueryRow(ctx, postGet, arg.CourseID, arg.ID)
 	var i PostGetRow
@@ -198,17 +233,21 @@ func (q *Queries) PostGet(ctx context.Context, arg PostGetParams) (PostGetRow, e
 }
 
 const threadAnswerLoad = `-- name: ThreadAnswerLoad :one
-select id, course_id, author_id, title, body, ai_state, embedding from forum_threads where id = $1 and deleted_at is null
+select id, course_id, author_id, title, body, body_escaped, ai_state, embedding, version, hidden_at
+from forum_threads where id = $1 and deleted_at is null
 `
 
 type ThreadAnswerLoadRow struct {
-	ID        uuid.UUID
-	CourseID  uuid.UUID
-	AuthorID  uuid.UUID
-	Title     string
-	Body      string
-	AiState   ThreadAiState
-	Embedding *pgvector.Vector
+	ID          uuid.UUID
+	CourseID    uuid.UUID
+	AuthorID    uuid.UUID
+	Title       string
+	Body        string
+	BodyEscaped *bool
+	AiState     ThreadAiState
+	Embedding   *pgvector.Vector
+	Version     int32
+	HiddenAt    *time.Time
 }
 
 // hidden-ok: việc nền AI (nội bộ).
@@ -222,15 +261,65 @@ func (q *Queries) ThreadAnswerLoad(ctx context.Context, id uuid.UUID) (ThreadAns
 		&i.AuthorID,
 		&i.Title,
 		&i.Body,
+		&i.BodyEscaped,
 		&i.AiState,
 		&i.Embedding,
+		&i.Version,
+		&i.HiddenAt,
 	)
 	return i, err
 }
 
+const threadAnswerSkip = `-- name: ThreadAnswerSkip :execrows
+update forum_threads set ai_state = 'SKIPPED', ai_skip_reason = $1,
+    ai_started_at = case when $2::boolean then null else ai_started_at end,
+    ai_quota_day = case when $2::boolean then null else ai_quota_day end
+where id = $3 and version = $4 and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null
+`
+
+type ThreadAnswerSkipParams struct {
+	Reason       *string
+	ClearStarted bool
+	ID           uuid.UUID
+	Version      int32
+}
+
+// hidden-ok: worker chỉ chốt đúng bản đã xử lý.
+func (q *Queries) ThreadAnswerSkip(ctx context.Context, arg ThreadAnswerSkipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, threadAnswerSkip,
+		arg.Reason,
+		arg.ClearStarted,
+		arg.ID,
+		arg.Version,
+	)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const threadAnswerStatus = `-- name: ThreadAnswerStatus :one
+select ai_state, version, hidden_at from forum_threads where id = $1 and deleted_at is null
+`
+
+type ThreadAnswerStatusRow struct {
+	AiState  ThreadAiState
+	Version  int32
+	HiddenAt *time.Time
+}
+
+// hidden-ok: chỉ đọc lại trạng thái sau khi bản đã nạp không ghi được.
+func (q *Queries) ThreadAnswerStatus(ctx context.Context, id uuid.UUID) (ThreadAnswerStatusRow, error) {
+	row := q.db.QueryRow(ctx, threadAnswerStatus, id)
+	var i ThreadAnswerStatusRow
+	err := row.Scan(&i.AiState, &i.Version, &i.HiddenAt)
+	return i, err
+}
+
 const threadDetail = `-- name: ThreadDetail :one
-select t.id, t.course_id, t.author_id, t.title, t.body, t.tags, t.week_no, t.state, t.ai_state, t.ai_skip_reason, t.similar_of, t.reply_count, t.last_activity_at, t.created_at, t.version,
-       t.hidden_at, t.hidden_reason, (t.hidden_by is null)::bool as hidden_auto, t.pinned_at, t.edited_at,
+select t.id, t.course_id, t.author_id, t.title, t.body, t.body_escaped, t.tags, t.week_no, t.state, t.ai_state, t.ai_skip_reason, t.similar_of, t.reply_count, t.last_activity_at, t.created_at, t.version,
+       t.best_post_id, t.hidden_at, t.hidden_reason, (t.hidden_by is null)::bool as hidden_auto, t.pinned_at, t.edited_at,
        u.full_name as author_name, u.role as author_role
 from forum_threads t join users u on u.id = t.author_id
 where t.course_id = $1 and t.id = $2 and t.deleted_at is null
@@ -250,6 +339,7 @@ type ThreadDetailRow struct {
 	AuthorID       uuid.UUID
 	Title          string
 	Body           string
+	BodyEscaped    *bool
 	Tags           []string
 	WeekNo         *int16
 	State          ThreadState
@@ -260,6 +350,7 @@ type ThreadDetailRow struct {
 	LastActivityAt time.Time
 	CreatedAt      time.Time
 	Version        int32
+	BestPostID     *uuid.UUID
 	HiddenAt       *time.Time
 	HiddenReason   *string
 	HiddenAuto     bool
@@ -284,6 +375,7 @@ func (q *Queries) ThreadDetail(ctx context.Context, arg ThreadDetailParams) (Thr
 		&i.AuthorID,
 		&i.Title,
 		&i.Body,
+		&i.BodyEscaped,
 		&i.Tags,
 		&i.WeekNo,
 		&i.State,
@@ -294,6 +386,7 @@ func (q *Queries) ThreadDetail(ctx context.Context, arg ThreadDetailParams) (Thr
 		&i.LastActivityAt,
 		&i.CreatedAt,
 		&i.Version,
+		&i.BestPostID,
 		&i.HiddenAt,
 		&i.HiddenReason,
 		&i.HiddenAuto,
@@ -323,8 +416,8 @@ func (q *Queries) ThreadGetAuthor(ctx context.Context, id uuid.UUID) (ThreadGetA
 }
 
 const threadInsert = `-- name: ThreadInsert :one
-insert into forum_threads (course_id, author_id, title, body, tags, week_no, embedding)
-values ($1, $2, $3, $4, $5, $6, $7)
+insert into forum_threads (course_id, author_id, title, body, tags, week_no, embedding, body_escaped)
+values ($1, $2, $3, $4, $5, $6, $7, true)
 returning id, created_at
 `
 
@@ -361,13 +454,19 @@ func (q *Queries) ThreadInsert(ctx context.Context, arg ThreadInsertParams) (Thr
 
 const threadList = `-- name: ThreadList :many
 
-select t.id, t.title, left(t.body, 160)::text as preview, t.tags, t.week_no, t.state, t.ai_state, t.reply_count, t.last_activity_at, t.created_at, t.author_id,
+select t.id, t.title, t.body, t.body_escaped, t.tags, t.week_no, t.state, t.ai_state, t.reply_count, t.last_activity_at, t.created_at, t.author_id,
        t.hidden_at, t.hidden_reason, (t.hidden_by is null)::bool as hidden_auto, t.pinned_at, t.edited_at,
        u.full_name as author_name, u.role as author_role,
+       -- ` + "`" + `answer_state` + "`" + ` theo câu AI ĐẦU (parent_id NULL), không theo câu AI mới nhất (§6.6).
        coalesce((select p.verification_state::text from forum_posts p
-         where p.thread_id = t.id and p.course_id = t.course_id and p.kind = 'AI' and p.deleted_at is null
+         where p.thread_id = t.id and p.course_id = t.course_id and p.kind = 'AI' and p.parent_id is null and p.deleted_at is null
            and ($1::bool or (p.hidden_at is null and p.verification_state <> 'REJECTED'))
-         order by (p.verification_state = 'REJECTED'), p.created_at desc limit 1), '')::text as ai_verification
+         order by (p.verification_state = 'REJECTED'), p.created_at desc limit 1), '')::text as ai_verification,
+       (t.best_post_id is not null)::bool as has_best_answer,
+       -- «Đang chờ giảng viên»: câu AI đầu bị bỏ qua vì lý do khác OUT_OF_SCOPE (T-8).
+       (t.ai_state = 'SKIPPED' and t.ai_skip_reason is distinct from 'OUT_OF_SCOPE')::bool as awaiting_staff,
+       (select count(*) from forum_posts p
+         where p.thread_id = t.id and p.course_id = t.course_id and p.kind = 'AI' and p.verification_state = 'PENDING' and p.deleted_at is null and p.hidden_at is null)::int as ai_pending_count
 from forum_threads t
 join users u on u.id = t.author_id
 where t.course_id = $2 and t.deleted_at is null
@@ -378,8 +477,8 @@ where t.course_id = $2 and t.deleted_at is null
   and ($7::text is null or vn_fold(t.title) like '%' || vn_fold($7::text) || '%' escape '\')
   and ($8::text is null
        or ($8::text = 'pending' and exists (select 1 from forum_posts p where p.thread_id = t.id and p.kind = 'AI' and p.verification_state = 'PENDING' and p.deleted_at is null and p.hidden_at is null))
-       or ($8::text = 'verified' and exists (select 1 from forum_posts p where p.thread_id = t.id and p.kind = 'AI' and p.verification_state in ('VERIFIED', 'CORRECTED') and p.deleted_at is null and p.hidden_at is null))
-       or ($8::text = 'none' and not exists (select 1 from forum_posts p where p.thread_id = t.id and p.kind = 'AI' and p.verification_state <> 'REJECTED' and p.deleted_at is null and p.hidden_at is null)))
+       or ($8::text = 'verified' and (t.best_post_id is not null or exists (select 1 from forum_posts p where p.thread_id = t.id and p.kind = 'AI' and p.parent_id is null and p.verification_state in ('VERIFIED', 'CORRECTED') and p.deleted_at is null and p.hidden_at is null)))
+       or ($8::text = 'none' and t.best_post_id is null and not exists (select 1 from forum_posts p where p.thread_id = t.id and p.kind = 'AI' and p.parent_id is null and p.verification_state <> 'REJECTED' and p.deleted_at is null and p.hidden_at is null)))
   and ($9::timestamptz is null or (t.last_activity_at, t.id) < ($9::timestamptz, $10::uuid))
 order by (case when $4::bool then t.pinned_at end) asc nulls last, t.last_activity_at desc, t.id desc
 limit $11
@@ -402,7 +501,8 @@ type ThreadListParams struct {
 type ThreadListRow struct {
 	ID             uuid.UUID
 	Title          string
-	Preview        string
+	Body           string
+	BodyEscaped    *bool
 	Tags           []string
 	WeekNo         *int16
 	State          ThreadState
@@ -419,10 +519,14 @@ type ThreadListRow struct {
 	AuthorName     string
 	AuthorRole     UserRole
 	AiVerification string
+	HasBestAnswer  bool
+	AwaitingStaff  bool
+	AiPendingCount int32
 }
 
 // ===== US-P3-06: service Threads =====
 // Một hàng gọn mỗi thread. Sinh viên không thấy bài AI REJECTED / ẩn; thread ẩn chỉ hiện với Staff và chủ bài (AC2, TLR-22). `only_pinned`: true = chỉ thread đang ghim (trang đầu), false = loại thread ghim khỏi `items`.
+// `body` + `body_escaped` (không còn `left(...)`): đoạn xem trước dựng ở Go bằng cách đọc «hiển thị» rồi mới cắt 160 ký tự (§5.7, TLR-10).
 func (q *Queries) ThreadList(ctx context.Context, arg ThreadListParams) ([]ThreadListRow, error) {
 	rows, err := q.db.Query(ctx, threadList,
 		arg.IsStaff,
@@ -447,7 +551,8 @@ func (q *Queries) ThreadList(ctx context.Context, arg ThreadListParams) ([]Threa
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
-			&i.Preview,
+			&i.Body,
+			&i.BodyEscaped,
 			&i.Tags,
 			&i.WeekNo,
 			&i.State,
@@ -464,6 +569,9 @@ func (q *Queries) ThreadList(ctx context.Context, arg ThreadListParams) ([]Threa
 			&i.AuthorName,
 			&i.AuthorRole,
 			&i.AiVerification,
+			&i.HasBestAnswer,
+			&i.AwaitingStaff,
+			&i.AiPendingCount,
 		); err != nil {
 			return nil, err
 		}
@@ -495,13 +603,22 @@ func (q *Queries) ThreadMailInfo(ctx context.Context, id uuid.UUID) (ThreadMailI
 }
 
 const threadMarkAnswered = `-- name: ThreadMarkAnswered :execrows
-update forum_threads set ai_state = 'ANSWERED', reply_count = reply_count + 1, last_activity_at = now()
-where id = $1 and ai_state = 'PENDING'
+update forum_threads t set ai_state = 'ANSWERED', last_activity_at = now(), reply_count = 1 + (
+  select count(*) from forum_posts p
+  where p.course_id = t.course_id and p.thread_id = t.id and p.deleted_at is null and p.hidden_at is null and p.verification_state <> 'REJECTED')
+where t.id = $1 and t.version = $2 and t.ai_state = 'PENDING'
+  and t.deleted_at is null and t.hidden_at is null
 `
 
+type ThreadMarkAnsweredParams struct {
+	ID      uuid.UUID
+	Version int32
+}
+
 // hidden-ok: ghi nội bộ (đường ghi), không trả nội dung.
-func (q *Queries) ThreadMarkAnswered(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, threadMarkAnswered, id)
+// `reply_count` đếm lại (§5.10), cộng 1 cho câu AI đầu mà người gọi chèn NGAY SAU lệnh này trong cùng giao dịch (bài AI mới chưa có lúc đếm).
+func (q *Queries) ThreadMarkAnswered(ctx context.Context, arg ThreadMarkAnsweredParams) (int64, error) {
+	result, err := q.db.Exec(ctx, threadMarkAnswered, arg.ID, arg.Version)
 	if err != nil {
 		return 0, err
 	}
@@ -527,113 +644,21 @@ func (q *Queries) ThreadMarkSkipped(ctx context.Context, arg ThreadMarkSkippedPa
 	return result.RowsAffected(), nil
 }
 
-const threadPosts = `-- name: ThreadPosts :many
-select p.id, p.thread_id, p.author_id, p.kind, p.body, p.verification_state, p.citations, p.confidence, p.ai_body, p.hidden_at, p.hidden_reason, (p.hidden_by is null)::bool as hidden_auto, p.edited_at, p.version, p.verified_at, p.created_at,
-       u.full_name as author_name, u.role as author_role
-from forum_posts p
-join forum_threads t on t.course_id = p.course_id and t.id = p.thread_id
-left join users u on u.id = p.author_id
-where p.course_id = $1 and p.thread_id = $2 and p.deleted_at is null
-  and ($3::bool or (
-        (p.hidden_at is null or p.author_id = $4::uuid)
-    and (t.hidden_at is null or t.author_id = $4::uuid)
-    and p.verification_state <> 'REJECTED'))
-  and ($5::timestamptz is null or (p.created_at, p.id) > ($5::timestamptz, $6::uuid))
-order by p.created_at, p.id
-limit $7
-`
-
-type ThreadPostsParams struct {
-	CourseID  uuid.UUID
-	ThreadID  uuid.UUID
-	IsStaff   bool
-	ViewerID  uuid.UUID
-	CursorAt  *time.Time
-	CursorID  *uuid.UUID
-	PageLimit int32
-}
-
-type ThreadPostsRow struct {
-	ID                uuid.UUID
-	ThreadID          uuid.UUID
-	AuthorID          *uuid.UUID
-	Kind              PostKind
-	Body              string
-	VerificationState PostVerification
-	Citations         json.RawMessage
-	Confidence        decimal.NullDecimal
-	AiBody            *string
-	HiddenAt          *time.Time
-	HiddenReason      *string
-	HiddenAuto        bool
-	EditedAt          *time.Time
-	Version           int32
-	VerifiedAt        *time.Time
-	CreatedAt         time.Time
-	AuthorName        *string
-	AuthorRole        *UserRole
-}
-
-// Sinh viên: bỏ bài REJECTED / xoá; bài ẩn chỉ hiện với chủ bài; thread ẩn chỉ hiện với chủ thread. Staff: thấy cả bài REJECTED (dòng thu gọn "Đã loại") và bài ẩn (nhãn "Đã ẩn").
-func (q *Queries) ThreadPosts(ctx context.Context, arg ThreadPostsParams) ([]ThreadPostsRow, error) {
-	rows, err := q.db.Query(ctx, threadPosts,
-		arg.CourseID,
-		arg.ThreadID,
-		arg.IsStaff,
-		arg.ViewerID,
-		arg.CursorAt,
-		arg.CursorID,
-		arg.PageLimit,
-	)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	items := []ThreadPostsRow{}
-	for rows.Next() {
-		var i ThreadPostsRow
-		if err := rows.Scan(
-			&i.ID,
-			&i.ThreadID,
-			&i.AuthorID,
-			&i.Kind,
-			&i.Body,
-			&i.VerificationState,
-			&i.Citations,
-			&i.Confidence,
-			&i.AiBody,
-			&i.HiddenAt,
-			&i.HiddenReason,
-			&i.HiddenAuto,
-			&i.EditedAt,
-			&i.Version,
-			&i.VerifiedAt,
-			&i.CreatedAt,
-			&i.AuthorName,
-			&i.AuthorRole,
-		); err != nil {
-			return nil, err
-		}
-		items = append(items, i)
-	}
-	if err := rows.Err(); err != nil {
-		return nil, err
-	}
-	return items, nil
-}
-
 const threadSetEmbedding = `-- name: ThreadSetEmbedding :exec
-update forum_threads set embedding = $1 where id = $2 and embedding is null
+update forum_threads set embedding = $1
+where id = $2 and version = $3 and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null and embedding is null
 `
 
 type ThreadSetEmbeddingParams struct {
 	Embedding *pgvector.Vector
 	ID        uuid.UUID
+	Version   int32
 }
 
 // hidden-ok: việc nền AI (nội bộ).
 func (q *Queries) ThreadSetEmbedding(ctx context.Context, arg ThreadSetEmbeddingParams) error {
-	_, err := q.db.Exec(ctx, threadSetEmbedding, arg.Embedding, arg.ID)
+	_, err := q.db.Exec(ctx, threadSetEmbedding, arg.Embedding, arg.ID, arg.Version)
 	return err
 }
 
@@ -643,27 +668,29 @@ update forum_threads t set similar_of = (
   where o.course_id = t.course_id and o.id <> t.id and o.deleted_at is null and o.hidden_at is null and o.embedding is not null and t.embedding is not null
     and 1 - (o.embedding <=> t.embedding) >= $1::float8
   order by o.embedding <=> t.embedding limit 1)
-where t.id = $2 and t.similar_of is null
+where t.id = $2 and t.version = $3 and t.ai_state = 'PENDING'
+  and t.deleted_at is null and t.hidden_at is null and t.similar_of is null
 `
 
 type ThreadSetSimilarOfParams struct {
 	MinCosine float64
 	ID        uuid.UUID
+	Version   int32
 }
 
 func (q *Queries) ThreadSetSimilarOf(ctx context.Context, arg ThreadSetSimilarOfParams) error {
-	_, err := q.db.Exec(ctx, threadSetSimilarOf, arg.MinCosine, arg.ID)
+	_, err := q.db.Exec(ctx, threadSetSimilarOf, arg.MinCosine, arg.ID, arg.Version)
 	return err
 }
 
 const threadSimilar = `-- name: ThreadSimilar :many
-select t.id, t.title, left(t.body, 160)::text as preview, (1 - (t.embedding <=> src.embedding))::float8 as cosine
+select t.id, t.title, t.body, t.body_escaped, (1 - (t.embedding <=> src.embedding))::float8 as cosine
 from forum_threads t, forum_threads src
 where src.course_id = $1 and src.id = $2 and t.course_id = src.course_id and t.id <> src.id
   and t.deleted_at is null and t.hidden_at is null and t.embedding is not null and src.embedding is not null
-  -- bài AI MỚI NHẤT bị loại / ẩn thì không gợi ý; thread đang sinh lại (bài cũ REJECTED, bài mới PENDING) vẫn được gợi ý
-  and not exists (select 1 from forum_posts p where p.thread_id = t.id and p.kind = 'AI' and (p.verification_state = 'REJECTED' or p.hidden_at is not null)
-                    and not exists (select 1 from forum_posts q where q.thread_id = p.thread_id and q.kind = 'AI' and q.created_at > p.created_at))
+  -- câu AI ĐẦU (parent_id NULL) MỚI NHẤT bị loại / ẩn thì không gợi ý; thread đang sinh lại (bài cũ REJECTED, bài mới PENDING) vẫn được gợi ý. Câu AI trong nhánh không ảnh hưởng (TLR-11)
+  and not exists (select 1 from forum_posts p where p.thread_id = t.id and p.kind = 'AI' and p.parent_id is null and (p.verification_state = 'REJECTED' or p.hidden_at is not null)
+                    and not exists (select 1 from forum_posts q where q.thread_id = p.thread_id and q.kind = 'AI' and q.parent_id is null and q.created_at > p.created_at))
   and 1 - (t.embedding <=> src.embedding) >= $3::float8
 order by t.embedding <=> src.embedding
 limit $4
@@ -677,10 +704,11 @@ type ThreadSimilarParams struct {
 }
 
 type ThreadSimilarRow struct {
-	ID      uuid.UUID
-	Title   string
-	Preview string
-	Cosine  float64
+	ID          uuid.UUID
+	Title       string
+	Body        string
+	BodyEscaped *bool
+	Cosine      float64
 }
 
 func (q *Queries) ThreadSimilar(ctx context.Context, arg ThreadSimilarParams) ([]ThreadSimilarRow, error) {
@@ -700,7 +728,8 @@ func (q *Queries) ThreadSimilar(ctx context.Context, arg ThreadSimilarParams) ([
 		if err := rows.Scan(
 			&i.ID,
 			&i.Title,
-			&i.Preview,
+			&i.Body,
+			&i.BodyEscaped,
 			&i.Cosine,
 		); err != nil {
 			return nil, err
@@ -711,4 +740,24 @@ func (q *Queries) ThreadSimilar(ctx context.Context, arg ThreadSimilarParams) ([
 		return nil, err
 	}
 	return items, nil
+}
+
+const threadStartGeneration = `-- name: ThreadStartGeneration :execrows
+update forum_threads set ai_started_at = coalesce(ai_started_at, clock_timestamp())
+where id=$1 and version=$2 and ai_state='PENDING'
+  and hidden_at is null and deleted_at is null
+`
+
+type ThreadStartGenerationParams struct {
+	ID      uuid.UUID
+	Version int32
+}
+
+// hidden-ok: không bắt đầu sinh nếu câu hỏi đã ẩn hoặc bị xoá.
+func (q *Queries) ThreadStartGeneration(ctx context.Context, arg ThreadStartGenerationParams) (int64, error) {
+	result, err := q.db.Exec(ctx, threadStartGeneration, arg.ID, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }

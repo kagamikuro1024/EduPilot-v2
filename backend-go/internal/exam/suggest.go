@@ -80,6 +80,8 @@ func (w *Worker) llmCall(ctx context.Context, system, user string) (json.RawMess
 		switch {
 		case err == nil:
 			return raw, nil
+		case errors.Is(err, llm.ErrDailyCap):
+			return nil, err
 		case errors.Is(err, llm.ErrNotConfigured):
 			return nil, &jobs.UserError{Code: "LLM_NOT_CONFIGURED", Message: "Chưa cấu hình AI. Nhờ quản trị viên thêm nhà cung cấp."}
 		case errors.As(err, &over) && attempt < len(backoff):

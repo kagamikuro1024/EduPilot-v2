@@ -369,8 +369,12 @@ func TestDecideInputCeiling(t *testing.T) {
 // TestCascadeTable: bảng Policy × kết quả decision × fallback → (Verdict, Path).
 func TestCascadeTable(t *testing.T) {
 	t.Parallel()
-	ok := func(v llm.Verdict) llm.Fallback { return func(context.Context) (llm.Verdict, error) { return v, nil } }
-	bad := func(context.Context) (llm.Verdict, error) { return llm.Verdict{}, errors.New("fallback lỗi") }
+	ok := func(v llm.Verdict) llm.Fallback {
+		return func(context.Context, llm.Cause) (llm.Verdict, error) { return v, nil }
+	}
+	bad := func(context.Context, llm.Cause) (llm.Verdict, error) {
+		return llm.Verdict{}, errors.New("fallback lỗi")
+	}
 	fbYes, fbNo := ok(llm.Verdict{Yes: true}), ok(llm.Verdict{Yes: false})
 	block := llm.Verdict{Yes: true}
 	for _, tc := range []struct {
@@ -402,7 +406,24 @@ func TestCascadeTable(t *testing.T) {
 			t.Parallel()
 			d := &dstub{fn: func(context.Context, provider.DecideOpts) (provider.DecideResult, error) { return tc.res, tc.derr }}
 			g, c, ctx := decideGW(t, d, llm.FakeDecisionModel)
-			v, path := g.Cascade(ctx, tc.gate, req(tc.gate, tc.qs), tc.pol, tc.fb, block)
+			wantCause := llm.CauseUnsure
+			if tc.wantPath == llm.PathFast {
+				wantCause = llm.CauseNone
+			} else if tc.derr != nil {
+				wantCause = llm.CauseError
+			}
+			var observed llm.Cause
+			v, path, cause := g.Cascade(ctx, tc.gate, req(tc.gate, tc.qs), tc.pol,
+				func(ctx context.Context, cause llm.Cause) (llm.Verdict, error) {
+					observed = cause
+					return tc.fb(ctx, cause)
+				}, block)
+			require.Equal(t, wantCause, cause)
+			if path == llm.PathFast {
+				require.Empty(t, observed)
+			} else {
+				require.Equal(t, wantCause, observed)
+			}
 			if path != tc.wantPath || v.Yes != tc.wantYes || v.Label != tc.wantLbl {
 				t.Fatalf("path=%s verdict=%+v", path, v)
 			}
@@ -422,8 +443,8 @@ func TestCascadeFailClosed(t *testing.T) {
 	}}
 	g, c, ctx := decideGW(t, d, llm.FakeDecisionModel)
 	want := llm.Verdict{Yes: true, Label: "chặn"}
-	v, path := g.Cascade(ctx, llm.GateThreads, req(llm.GateThreads, noulQ), llm.AddOnly{QID: "q"},
-		func(context.Context) (llm.Verdict, error) { return llm.Verdict{}, errors.New("x") }, want)
+	v, path, _ := g.Cascade(ctx, llm.GateThreads, req(llm.GateThreads, noulQ), llm.AddOnly{QID: "q"},
+		func(context.Context, llm.Cause) (llm.Verdict, error) { return llm.Verdict{}, errors.New("x") }, want)
 	rows := decRows(t, g, c)
 	if path != llm.PathFailClosed || v != want || len(rows) != 1 || rows[0].CascadePath != "FAIL_CLOSED" || rows[0].ErrorKind != "SERVER" {
 		t.Fatalf("path=%s v=%+v rows=%+v", path, v, rows)
@@ -448,15 +469,16 @@ func TestCascadeNotUsed(t *testing.T) {
 			g, c, ctx := decideGW(t, d, llm.FakeDecisionModel, func(o *llm.Options) { snap = o.Decision })
 			mut(snap)
 			ran := false
-			_, path := g.Cascade(ctx, llm.GateThreads, req(llm.GateThreads, noulQ), llm.AddOnly{QID: "q"},
-				func(context.Context) (llm.Verdict, error) { ran = true; return llm.Verdict{}, nil }, llm.Verdict{})
+			_, path, cause := g.Cascade(ctx, llm.GateThreads, req(llm.GateThreads, noulQ), llm.AddOnly{QID: "q"},
+				func(context.Context, llm.Cause) (llm.Verdict, error) { ran = true; return llm.Verdict{}, nil }, llm.Verdict{})
+			require.Equal(t, llm.CauseNone, cause)
 			if path != llm.PathNotUsed || ran || d.calls.Load() != 0 || len(decRows(t, g, c)) != 0 {
 				t.Fatalf("path=%s ran=%v calls=%d", path, ran, d.calls.Load())
 			}
 		})
 	}
 	g, _, ctx := decideGW(t, nil, "") // không có provider
-	if _, path := g.Cascade(ctx, llm.GateThreads, req(llm.GateThreads, noulQ), llm.AddOnly{QID: "q"}, nil, llm.Verdict{}); path != llm.PathNotUsed {
+	if _, path, _ := g.Cascade(ctx, llm.GateThreads, req(llm.GateThreads, noulQ), llm.AddOnly{QID: "q"}, nil, llm.Verdict{}); path != llm.PathNotUsed {
 		t.Fatalf("không provider: path = %s", path)
 	}
 }
@@ -473,8 +495,8 @@ func TestCascadeTimeout(t *testing.T) {
 	snap.Set(llm.DecisionConfig{Gates: map[llm.DecideGate]llm.GateCfg{llm.GateRouting: {Enabled: true, Threshold: 0.95, Timeout: 200 * time.Millisecond}},
 		Courses: map[llm.DecideGate]map[uuid.UUID]struct{}{llm.GateRouting: {decCourse: {}}}})
 	start := time.Now()
-	v, path := g.Cascade(ctx, llm.GateRouting, req(llm.GateRouting, choiceQ), llm.Symmetric{QID: "q"},
-		func(context.Context) (llm.Verdict, error) {
+	v, path, _ := g.Cascade(ctx, llm.GateRouting, req(llm.GateRouting, choiceQ), llm.Symmetric{QID: "q"},
+		func(context.Context, llm.Cause) (llm.Verdict, error) {
 			time.Sleep(100 * time.Millisecond)
 			return llm.Verdict{Label: "RULE"}, nil
 		}, llm.Verdict{})

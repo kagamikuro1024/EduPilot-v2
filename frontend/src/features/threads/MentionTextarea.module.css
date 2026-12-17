@@ -1,0 +1,15 @@
+.wrap { display: grid; gap: var(--ep-space-1); min-width: 0; }
+/* ≥ 720 px: ngay dưới ô nhập, rộng bằng ô. */
+.pop { border: 1px solid var(--ep-rule); border-radius: var(--ep-radius-sm); background: var(--ep-surface); overflow: hidden; }
+.list { list-style: none; margin: 0; padding: var(--ep-space-1); display: grid; max-height: calc(8 * 44px + 2 * var(--ep-space-1)); overflow-y: auto; }
+.opt {
+  display: flex; align-items: center; gap: var(--ep-space-3); width: 100%; min-height: 44px; padding: 0 var(--ep-space-3);
+  border: 0; border-radius: var(--ep-radius-xs); background: transparent; color: var(--ep-ink); font-size: var(--ep-text-label); text-align: start; cursor: pointer;
+}
+[aria-selected="true"] > .opt { background: var(--ep-surface-subtle); }
+.opt:disabled { color: var(--ep-ink-3); cursor: default; }
+.name { min-width: 0; overflow-wrap: anywhere; }
+.role { margin-inline-start: auto; flex: none; font-size: var(--ep-text-meta); color: var(--ep-ink-3); }
+.status { margin: 0; padding: var(--ep-space-3); font-size: var(--ep-text-label); color: var(--ep-ink-2); }
+/* 375 px: nằm TRÊN ô nhập để bàn phím ảo không che. */
+@media (max-width: 719px) { .pop { order: -1; } }

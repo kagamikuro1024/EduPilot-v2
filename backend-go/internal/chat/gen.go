@@ -53,6 +53,7 @@ type run struct {
 func (s *Service) start(reqCtx context.Context, a Actor, r *run) error {
 	base := context.WithoutCancel(reqCtx)
 	base = llm.WithIdentity(base, llm.Identity{UserID: &a.UserID, CourseID: &r.sess.CourseID})
+	base = llm.WithCallGroup(base, callGroup(a)) // nhóm theo vai lúc gửi, qua mọi lần nhúng / sinh chữ của lượt
 	base = privacy.WithSession(base, privacy.NewSession("chat:"+r.sess.ID.String()))
 	tctx, tcancel := context.WithTimeout(base, s.c().StreamMax)
 	ctx, cancel := context.WithCancelCause(tctx)
@@ -471,11 +472,24 @@ func (s *Service) history(ctx context.Context, r *run, routingOn bool) (in agent
 			continue
 		}
 		m := llm.Message{Role: "user", Content: rows[i].Content}
+		personal := rows[i].Personal
 		if rows[i].Role == store.ChatRoleASSISTANT {
+			// JOIN ngoài LIMIT chỉ để xét ranh; không đưa phản hồi rời câu hỏi vào model.
+			found := false
+			for j := i + 1; j < len(rows); j++ {
+				if rows[j].Role == store.ChatRoleUSER && rows[j].ID == rows[i].SourceID {
+					found = !routingOn || !rows[j].OtherPerson
+					personal = personal || rows[j].Personal
+					break
+				}
+			}
+			if !found {
+				continue
+			}
 			m.Role = "assistant"
 		}
 		in.Prior = append(in.Prior, m)
-		if !rows[i].Personal {
+		if !personal {
 			in.History = append(in.History, m)
 		}
 	}

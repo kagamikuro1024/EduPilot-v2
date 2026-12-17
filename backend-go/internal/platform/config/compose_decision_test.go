@@ -26,7 +26,8 @@ func TestComposeDecisionEnvReachesWorker(t *testing.T) {
 		block[string(raw[m[2]:m[3]])] = string(raw[m[0]:end])
 	}
 	shared := []string{"LLM_DECISION_TIMEOUT", "LLM_DECISION_ALLOW_REAL", "LLM_DECISION_REAL_DAILY_CAP", "LLM_DECISION_RPM", "LLM_DECISION_BASE_URL",
-		"LLM_DECISION_FAKE_P50_MS", "LLM_DECISION_FAKE_P95_MS", "LLM_DECISION_FAKE_ERROR_RATE", "LLM_DECISION_FAKE_MODE", "FAKE_DECISION_PROB"}
+		"LLM_DECISION_FAKE_P50_MS", "LLM_DECISION_FAKE_P95_MS", "LLM_DECISION_FAKE_ERROR_RATE", "LLM_DECISION_FAKE_MODE", "FAKE_DECISION_PROB",
+		"LLM_DAILY_CALLS_MAX", "LLM_DAILY_CALLS_STUDENT_MAX", "LLM_DAILY_CALLS_STAFF_RESERVE"}
 	for _, name := range []string{"gateway", "worker"} {
 		b, ok := block[name]
 		if !ok {

@@ -41,6 +41,7 @@ type Classification struct {
 	// Extra: ý định cá nhân còn lại của câu ghép (xem extraPersonal); rỗng với câu một ý.
 	Extra   []Intent
 	routing routing // khác rỗng khi đã nhận đường của Jev
+	lesson  string  // chỉ có ở câu ghép sáng tác; rào riêng tư vẫn dùng toàn văn
 }
 
 // Analyzer chạy phân loại kênh (luật + embedding) và quyết intent. Chạy đúng một lần mỗi tin nhắn.
@@ -83,12 +84,17 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	if intent != IntentCrisis && in.whatIf != nil {
 		intent = IntentWhatIf
 	}
-	var routed chan routing
+	if intent != IntentCrisis {
+		lesson := LessonPart(text)
+		if lesson != "" && lesson != text {
+			in.lesson = lesson
+		}
+	}
+	var routed *Within[routing]
 	var dctx context.Context
-	var cancel context.CancelFunc
 	defer func() {
-		if cancel != nil {
-			cancel()
+		if routed != nil {
+			routed.Stop()
 		}
 	}()
 	gateOn := in.RoutingReady && (intent == IntentCourseQA || weakRoute(intent))
@@ -99,19 +105,11 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		if !gateOn || routed != nil {
 			return
 		}
-		dctx, cancel = context.WithTimeout(dctx, 800*time.Millisecond)
-		routed = make(chan routing, 1)
-		go func(decisionCtx context.Context, ch chan<- routing) {
-			defer close(ch)
-			got := a.routeDecision(decisionCtx, tc, in) // gồm cả kiểm tra riêng tư sau Jev
-			deadline, _ := decisionCtx.Deadline()
-			if decisionCtx.Err() == nil && time.Now().Before(deadline) {
-				ch <- got
-			}
-		}(dctx, routed)
+		// routeDecision gồm cả kiểm tra riêng tư sau Jev; nhúng có thể mất hơn 800 ms: nhãn đã gửi đúng hạn vẫn dùng.
+		routed = StartWithin(dctx, 800*time.Millisecond, func(c context.Context) routing { return a.routeDecision(c, tc, in) })
 	}
 	var embed func(context.Context) ([]float32, error)
-	if a.Embed != nil && !intent.direct() && !followUp { // câu trả lời dựng thẳng và tìm theo từ khoá không cần vectơ
+	if a.Embed != nil && !intent.direct() && !followUp && in.lesson == "" { // câu ghép kiểm toàn văn bằng luật; nhúng vế học sau khi qua rào
 		embed = func(c context.Context) ([]float32, error) {
 			launch()
 			return a.Embed(c, text)
@@ -121,7 +119,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	if err != nil {
 		return Classification{}, fmt.Errorf("agent: phân loại: %w", err)
 	}
-	out = Classification{Class: res, Vec: vec, Intent: intent}
+	out = Classification{Class: res, Vec: vec, Intent: intent, lesson: in.lesson}
 	for _, r := range res.Reasons {
 		switch r {
 		case privacy.ReasonPIIMSSV, privacy.ReasonPIIEmail, privacy.ReasonPIIPhone, privacy.ReasonPIICCCD, privacy.ReasonPIIName:
@@ -161,7 +159,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	out.Extra = extraPersonal(text, out.Intent)
 	launch() // không nhúng (mẫu cá nhân / câu ngắn / nối tiếp) vẫn có thể cần decision
 	if routed != nil {
-		got := receiveRouting(dctx, routed)
+		got, _ := routed.Wait()
 		switch {
 		case got.intent == "" || ctx.Err() != nil:
 			// Lỗi, quá hạn hoặc nhãn dưới ngưỡng: không thay luật hay sàn truy xuất.
@@ -176,21 +174,6 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		}
 	}
 	return out, nil
-}
-
-func receiveRouting(ctx context.Context, results <-chan routing) routing {
-	select {
-	case got := <-results:
-		return got
-	case <-ctx.Done():
-		// Nhúng có thể mất hơn 800 ms; dùng nhãn đã gửi đúng hạn trước đó.
-		select {
-		case got := <-results:
-			return got
-		default:
-			return routing{}
-		}
-	}
 }
 
 // RoutingEnabled kiểm cùng công tắc có hiệu lực cho việc đọc lịch sử và quyết định.

@@ -54,6 +54,24 @@ type ReflectQueue struct {
 	Group string
 	// Retry: chờ giữa hai lần thử (mặc định 2 s).
 	Retry time.Duration
+	// Stream: rỗng = StreamReflect (test dùng Stream riêng vì Stream dùng chung giữa các test).
+	Stream string
+	// Defer: hàng hoãn khi hết lượt AI trong ngày (ZADD trước XACK); nil = `ep:defer:reflect`.
+	Defer *jobs.DeferSet
+}
+
+func (q *ReflectQueue) stream() string {
+	if q.Stream != "" {
+		return q.Stream
+	}
+	return StreamReflect
+}
+
+func (q *ReflectQueue) deferSet() jobs.DeferSet {
+	if q.Defer != nil {
+		return *q.Defer
+	}
+	return jobs.DeferSet{Redis: q.Redis, Key: jobs.DeferKeyReflect, Stream: q.stream(), MaxLen: 10000}
 }
 
 func (q *ReflectQueue) group() string {
@@ -65,8 +83,8 @@ func (q *ReflectQueue) group() string {
 
 // Run chạy tới khi ctx huỷ.
 func (q *ReflectQueue) Run(ctx context.Context) error {
-	if err := q.Redis.XGroupCreateMkStream(ctx, StreamReflect, q.group(), "0").Err(); err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
-		return fmt.Errorf("grading: tạo nhóm %s: %w", StreamReflect, err)
+	if err := q.Redis.XGroupCreateMkStream(ctx, q.stream(), q.group(), "0").Err(); err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
+		return fmt.Errorf("grading: tạo nhóm %s: %w", q.stream(), err)
 	}
 	for ctx.Err() == nil {
 		m, ok := q.next(ctx)
@@ -79,11 +97,11 @@ func (q *ReflectQueue) Run(ctx context.Context) error {
 }
 
 func (q *ReflectQueue) next(ctx context.Context) (goredis.XMessage, bool) {
-	msgs, _, err := q.Redis.XAutoClaim(ctx, &goredis.XAutoClaimArgs{Stream: StreamReflect, Group: q.group(), Consumer: q.Consumer, MinIdle: reflectReclaim, Start: "0-0", Count: 1}).Result()
+	msgs, _, err := q.Redis.XAutoClaim(ctx, &goredis.XAutoClaimArgs{Stream: q.stream(), Group: q.group(), Consumer: q.Consumer, MinIdle: reflectReclaim, Start: "0-0", Count: 1}).Result()
 	if err == nil && len(msgs) > 0 {
 		return msgs[0], true
 	}
-	res, err := q.Redis.XReadGroup(ctx, &goredis.XReadGroupArgs{Group: q.group(), Consumer: q.Consumer, Streams: []string{StreamReflect, ">"}, Count: 1, Block: 2 * time.Second}).Result()
+	res, err := q.Redis.XReadGroup(ctx, &goredis.XReadGroupArgs{Group: q.group(), Consumer: q.Consumer, Streams: []string{q.stream(), ">"}, Count: 1, Block: 2 * time.Second}).Result()
 	if err != nil || len(res) == 0 || len(res[0].Messages) == 0 {
 		if err != nil && !errors.Is(err, goredis.Nil) && ctx.Err() == nil {
 			q.Log.WarnContext(ctx, "grading.reflect: không đọc được hàng", "error", err.Error())
@@ -98,7 +116,7 @@ func (q *ReflectQueue) next(ctx context.Context) (goredis.XMessage, bool) {
 }
 
 func (q *ReflectQueue) ack(ctx context.Context, id string) {
-	if err := q.Redis.XAck(ctx, StreamReflect, q.group(), id).Err(); err != nil {
+	if err := q.Redis.XAck(ctx, q.stream(), q.group(), id).Err(); err != nil {
 		q.Log.WarnContext(ctx, "grading.reflect: không ACK được", "msg", id, "error", err.Error())
 	}
 }
@@ -121,6 +139,17 @@ func (q *ReflectQueue) handle(ctx context.Context, m goredis.XMessage) {
 	outage := 0
 	for attempt := 1; attempt <= ReflectAttempts; attempt++ {
 		res, err := q.R.Run(ctx, jobID, owner, p)
+		if errors.Is(err, llm.ErrDailyCap) {
+			// Hết lượt AI trong ngày: không tính lần thử, không dead-letter. ZADD vào `ep:defer:reflect` TRƯỚC khi XACK (S04); quá 3 ngày từ mốc hoãn đầu thì như lỗi thường.
+			if until, ok := jobs.CapResume(err, time.Now(), jobs.SinceOf(m)); ok {
+				if derr := q.deferSet().Add(ctx, m, until, time.Now()); derr != nil {
+					q.Log.ErrorContext(ctx, "grading.reflect: không ghi được việc hoãn, giữ tin để giao lại", "job_id", jobID.String(), "error", derr.Error())
+					return
+				}
+				q.ack(ctx, m.ID)
+				return
+			}
+		}
 		if llm.AwaitOutage(ctx, err, &outage) { // mất nhà cung cấp: hoãn, không tính lượt (P-11-23)
 			attempt--
 			continue

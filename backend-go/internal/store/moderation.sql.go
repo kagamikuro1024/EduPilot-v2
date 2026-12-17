@@ -45,8 +45,8 @@ func (q *Queries) ModerationPendingCount(ctx context.Context, courseID uuid.UUID
 }
 
 const moderationQueue = `-- name: ModerationQueue :many
-select kind, id, thread_id, post_id, title_or_excerpt, hidden_at, hidden_by_auto, created_at, qat from (
-  select 'thread'::text as kind, t.id as id, t.id as thread_id, null::uuid as post_id, left(t.title, 140)::text as title_or_excerpt,
+select kind, id, thread_id, post_id, title_or_excerpt, body_escaped, hidden_at, hidden_by_auto, created_at, qat from (
+  select 'thread'::text as kind, t.id as id, t.id as thread_id, null::uuid as post_id, left(t.title, 140)::text as title_or_excerpt, null::boolean as body_escaped,
          t.hidden_at, (t.hidden_at is not null and t.hidden_by is null)::bool as hidden_by_auto, t.created_at,
          case when $1::text = 'OPEN' then (select min(r.created_at) from post_reports r where r.target_id = t.id and r.status = 'OPEN') else t.hidden_at end as qat
   from forum_threads t
@@ -54,7 +54,7 @@ select kind, id, thread_id, post_id, title_or_excerpt, hidden_at, hidden_by_auto
     and (($1::text = 'OPEN' and exists (select 1 from post_reports r where r.target_id = t.id and r.status = 'OPEN'))
       or ($1::text = 'HIDDEN' and t.hidden_at is not null and t.deleted_at is null))
   union all
-  select 'post'::text, p.id, p.thread_id, p.id, left(p.body, 140)::text,
+  select 'post'::text, p.id, p.thread_id, p.id, p.body, p.body_escaped, -- nội dung thô: người gọi dựng đoạn xem trước (hiển thị rồi mới cắt 140 ký tự, SRS §5.7)
          p.hidden_at, (p.hidden_at is not null and p.hidden_by is null)::bool, p.created_at,
          case when $1::text = 'OPEN' then (select min(r.created_at) from post_reports r where r.target_id = p.id and r.status = 'OPEN') else p.hidden_at end
   from forum_posts p
@@ -81,6 +81,7 @@ type ModerationQueueRow struct {
 	ThreadID       uuid.UUID
 	PostID         *uuid.UUID
 	TitleOrExcerpt string
+	BodyEscaped    *bool
 	HiddenAt       *time.Time
 	HiddenByAuto   bool
 	CreatedAt      time.Time
@@ -110,6 +111,7 @@ func (q *Queries) ModerationQueue(ctx context.Context, arg ModerationQueueParams
 			&i.ThreadID,
 			&i.PostID,
 			&i.TitleOrExcerpt,
+			&i.BodyEscaped,
 			&i.HiddenAt,
 			&i.HiddenByAuto,
 			&i.CreatedAt,
@@ -189,7 +191,7 @@ func (q *Queries) ModerationStaffIDs(ctx context.Context, courseID uuid.UUID) ([
 }
 
 const postEdit = `-- name: PostEdit :exec
-update forum_posts set body = $1, edited_at = now(), version = version + 1 where id = $2 and course_id = $3
+update forum_posts set body = $1, body_escaped = true, edited_at = now(), version = version + 1 where id = $2 and course_id = $3
 `
 
 type PostEditParams struct {
@@ -223,55 +225,6 @@ func (q *Queries) PostHide(ctx context.Context, arg PostHideParams) error {
 		arg.CourseID,
 	)
 	return err
-}
-
-const postLockMod = `-- name: PostLockMod :one
-select p.id, p.course_id, p.thread_id, p.author_id, p.kind, p.body, p.version, p.hidden_at, p.hidden_by, p.deleted_at, p.verification_state, t.author_id as thread_author_id, t.deleted_at as thread_deleted_at
-from forum_posts p join forum_threads t on t.course_id = p.course_id and t.id = p.thread_id
-where p.course_id = $1 and p.id = $2 for update of p
-`
-
-type PostLockModParams struct {
-	CourseID uuid.UUID
-	ID       uuid.UUID
-}
-
-type PostLockModRow struct {
-	ID                uuid.UUID
-	CourseID          uuid.UUID
-	ThreadID          uuid.UUID
-	AuthorID          *uuid.UUID
-	Kind              PostKind
-	Body              string
-	Version           int32
-	HiddenAt          *time.Time
-	HiddenBy          *uuid.UUID
-	DeletedAt         *time.Time
-	VerificationState PostVerification
-	ThreadAuthorID    uuid.UUID
-	ThreadDeletedAt   *time.Time
-}
-
-// hidden-ok: khoá hàng cho đường Staff / chủ bài.
-func (q *Queries) PostLockMod(ctx context.Context, arg PostLockModParams) (PostLockModRow, error) {
-	row := q.db.QueryRow(ctx, postLockMod, arg.CourseID, arg.ID)
-	var i PostLockModRow
-	err := row.Scan(
-		&i.ID,
-		&i.CourseID,
-		&i.ThreadID,
-		&i.AuthorID,
-		&i.Kind,
-		&i.Body,
-		&i.Version,
-		&i.HiddenAt,
-		&i.HiddenBy,
-		&i.DeletedAt,
-		&i.VerificationState,
-		&i.ThreadAuthorID,
-		&i.ThreadDeletedAt,
-	)
-	return i, err
 }
 
 const postSoftDelete = `-- name: PostSoftDelete :exec
@@ -423,7 +376,7 @@ func (q *Queries) ReportRecentByUser(ctx context.Context, arg ReportRecentByUser
 }
 
 const threadAIPostStates = `-- name: ThreadAIPostStates :many
-select id, verification_state from forum_posts where thread_id = $1 and course_id = $2 and kind = 'AI' and deleted_at is null
+select id, verification_state from forum_posts where thread_id = $1 and course_id = $2 and kind = 'AI' and parent_id is null and deleted_at is null
 `
 
 type ThreadAIPostStatesParams struct {
@@ -436,7 +389,7 @@ type ThreadAIPostStatesRow struct {
 	VerificationState PostVerification
 }
 
-// hidden-ok: kiểm khoá sửa của chủ bài (trạng thái duyệt của bài AI, kể cả bài ẩn).
+// hidden-ok: kiểm khoá sửa của chủ bài (trạng thái duyệt của câu AI ĐẦU, kể cả bài ẩn). Câu AI trong nhánh không khoá việc sửa câu hỏi (US-TH-06 AC4).
 func (q *Queries) ThreadAIPostStates(ctx context.Context, arg ThreadAIPostStatesParams) ([]ThreadAIPostStatesRow, error) {
 	rows, err := q.db.Query(ctx, threadAIPostStates, arg.ThreadID, arg.CourseID)
 	if err != nil {
@@ -458,7 +411,7 @@ func (q *Queries) ThreadAIPostStates(ctx context.Context, arg ThreadAIPostStates
 }
 
 const threadEdit = `-- name: ThreadEdit :exec
-update forum_threads set title = $1, body = $2, tags = $3, week_no = $4, embedding = $5, similar_of = null,
+update forum_threads set title = $1, body = $2, body_escaped = true, tags = $3, week_no = $4, embedding = $5, similar_of = null,
        edited_at = now(), version = version + 1
 where id = $6 and course_id = $7
 `
@@ -487,6 +440,7 @@ func (q *Queries) ThreadEdit(ctx context.Context, arg ThreadEditParams) error {
 }
 
 const threadHide = `-- name: ThreadHide :exec
+
 update forum_threads set hidden_at = now(), hidden_reason = $1, hidden_by = $2, version = version + 1
 where id = $3 and course_id = $4 and hidden_at is null
 `
@@ -498,6 +452,7 @@ type ThreadHideParams struct {
 	CourseID uuid.UUID
 }
 
+// ThreadLock / PostLockMod (thứ tự khoá §5.15) nằm ở thread_mod.sql.
 func (q *Queries) ThreadHide(ctx context.Context, arg ThreadHideParams) error {
 	_, err := q.db.Exec(ctx, threadHide,
 		arg.Reason,
@@ -506,93 +461,6 @@ func (q *Queries) ThreadHide(ctx context.Context, arg ThreadHideParams) error {
 		arg.CourseID,
 	)
 	return err
-}
-
-const threadKnowledgeSource = `-- name: ThreadKnowledgeSource :one
-select p.id as post_id, p.verification_state::text as state, p.body as answer, (p.hidden_at is not null or p.deleted_at is not null or t.hidden_at is not null or t.deleted_at is not null)::bool as unavailable,
-       t.title, t.body as question
-from forum_posts p join forum_threads t on t.course_id = p.course_id and t.id = p.thread_id
-where p.course_id = $1 and p.thread_id = $2 and p.kind = 'AI'
-order by (p.verification_state = 'REJECTED'), p.created_at desc limit 1
-`
-
-type ThreadKnowledgeSourceParams struct {
-	CourseID uuid.UUID
-	ThreadID uuid.UUID
-}
-
-type ThreadKnowledgeSourceRow struct {
-	PostID      uuid.UUID
-	State       string
-	Answer      string
-	Unavailable bool
-	Title       string
-	Question    string
-}
-
-// hidden-ok: nguồn tri thức của thread (bài AI đang hiệu lực — chưa REJECTED, mới nhất — + câu hỏi); trạng thái ẩn / xoá trả kèm để người gọi quyết định nạp hay gỡ.
-func (q *Queries) ThreadKnowledgeSource(ctx context.Context, arg ThreadKnowledgeSourceParams) (ThreadKnowledgeSourceRow, error) {
-	row := q.db.QueryRow(ctx, threadKnowledgeSource, arg.CourseID, arg.ThreadID)
-	var i ThreadKnowledgeSourceRow
-	err := row.Scan(
-		&i.PostID,
-		&i.State,
-		&i.Answer,
-		&i.Unavailable,
-		&i.Title,
-		&i.Question,
-	)
-	return i, err
-}
-
-const threadLock = `-- name: ThreadLock :one
-select id, course_id, author_id, title, body, tags, week_no, version, hidden_at, hidden_reason, hidden_by, pinned_at, deleted_at, ai_state
-from forum_threads where course_id = $1 and id = $2 for update
-`
-
-type ThreadLockParams struct {
-	CourseID uuid.UUID
-	ID       uuid.UUID
-}
-
-type ThreadLockRow struct {
-	ID           uuid.UUID
-	CourseID     uuid.UUID
-	AuthorID     uuid.UUID
-	Title        string
-	Body         string
-	Tags         []string
-	WeekNo       *int16
-	Version      int32
-	HiddenAt     *time.Time
-	HiddenReason *string
-	HiddenBy     *uuid.UUID
-	PinnedAt     *time.Time
-	DeletedAt    *time.Time
-	AiState      ThreadAiState
-}
-
-// hidden-ok: khoá hàng cho đường Staff / chủ bài.
-func (q *Queries) ThreadLock(ctx context.Context, arg ThreadLockParams) (ThreadLockRow, error) {
-	row := q.db.QueryRow(ctx, threadLock, arg.CourseID, arg.ID)
-	var i ThreadLockRow
-	err := row.Scan(
-		&i.ID,
-		&i.CourseID,
-		&i.AuthorID,
-		&i.Title,
-		&i.Body,
-		&i.Tags,
-		&i.WeekNo,
-		&i.Version,
-		&i.HiddenAt,
-		&i.HiddenReason,
-		&i.HiddenBy,
-		&i.PinnedAt,
-		&i.DeletedAt,
-		&i.AiState,
-	)
-	return i, err
 }
 
 const threadPinCount = `-- name: ThreadPinCount :one
@@ -609,7 +477,7 @@ func (q *Queries) ThreadPinCount(ctx context.Context, courseID uuid.UUID) (int32
 
 const threadRejectPendingAI = `-- name: ThreadRejectPendingAI :many
 update forum_posts set verification_state = 'REJECTED', version = version + 1
-where thread_id = $1 and course_id = $2 and kind = 'AI' and verification_state = 'PENDING' and deleted_at is null
+where thread_id = $1 and course_id = $2 and kind = 'AI' and parent_id is null and verification_state = 'PENDING' and deleted_at is null
 returning id
 `
 
@@ -618,7 +486,7 @@ type ThreadRejectPendingAIParams struct {
 	CourseID uuid.UUID
 }
 
-// Sửa thread khi bài AI còn PENDING: bài cũ REJECTED (tự động, không báo ai).
+// Sửa thread khi câu AI ĐẦU còn PENDING: bài cũ REJECTED (tự động, không báo ai). Câu AI trong nhánh giữ nguyên (US-TH-06 AC4).
 func (q *Queries) ThreadRejectPendingAI(ctx context.Context, arg ThreadRejectPendingAIParams) ([]uuid.UUID, error) {
 	rows, err := q.db.Query(ctx, threadRejectPendingAI, arg.ThreadID, arg.CourseID)
 	if err != nil {

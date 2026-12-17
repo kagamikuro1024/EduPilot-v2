@@ -14,6 +14,11 @@ test("id lớp khác (DB khác) → từ chối, nêu project đích", () => {
   assert.match(m, /KHÁC/);
   assert.match(m, /ep-qc/);
 });
+test("Threads riêng: lệch DB phải báo đúng lớp demo, không nhầm lớp của seed đầy đủ", () => {
+  const m = stackMismatch({ ...base, course: "761989", adminOut: "seed-identity: 01a2-B" });
+  assert.match(m, /lớp 761989/);
+  assert.doesNotMatch(m, /761987/);
+});
 test("lệnh admin lỗi / không có lớp → từ chối", () => {
   assert.match(stackMismatch({ ...base, adminOut: null }), /không có/);
 });

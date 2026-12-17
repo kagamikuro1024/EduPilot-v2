@@ -17,6 +17,7 @@ import (
 
 	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/httpapi"
+	"github.com/edupilot/backend-go/internal/ingest"
 	"github.com/edupilot/backend-go/internal/judge"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/llm/llmrt"
@@ -45,6 +46,7 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 	fs := flag.NewFlagSet("worker", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	healthcheck := fs.Bool("healthcheck", false, "gọi /healthz cục bộ rồi thoát (Docker healthcheck)")
+	drained := fs.Bool("thread-ai-drained", false, "kiểm hàng ep:thread_ai đã rỗng chưa (exit 0 = rỗng; SRS Threads 5.14 bước 3) rồi thoát")
 	if err := fs.Parse(args); err != nil {
 		return 2
 	}
@@ -59,6 +61,9 @@ func run(args []string, getenv func(string) string, stdout, stderr io.Writer) in
 		return probe(httpURL(cfg.WorkerHealthAddr) + "/healthz")
 	}
 	appredis.SetLogger(log) // go-redis cũng phải ghi JSON (AC4)
+	if *drained {
+		return drainCheck(cfg, log, stdout)
+	}
 	jset, err := judge.SettingsFromEnv(getenv)
 	if err != nil {
 		log.Error("cấu hình máy chấm không hợp lệ", "error", err.Error()) // nêu tên biến (JUDGE_TOKEN / JUDGE_MEM_LIMIT / JUDGE_PARALLELISM …); không tự sửa
@@ -304,4 +309,23 @@ type Deps struct {
 	LLM     llm.Client
 	Blob    exam.Blob
 	llmRT   *llmrt.Runtime
+}
+
+// drainCheck mở kết nối riêng cho `-thread-ai-drained` (không dựng cả worker).
+func drainCheck(cfg config.Config, log *slog.Logger, stdout io.Writer) int {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, syscall.SIGINT)
+	defer stop()
+	pool, err := db.NewPool(ctx, cfg, log)
+	if err != nil {
+		log.ErrorContext(ctx, "không dựng được pool Postgres", "error", err.Error())
+		return 2
+	}
+	defer pool.Close()
+	rdb, err := appredis.New(ctx, cfg.RedisURL)
+	if err != nil {
+		log.ErrorContext(ctx, "không dựng được client Redis", "error", err.Error())
+		return 2
+	}
+	defer func() { _ = rdb.Close() }()
+	return threadAIDrainCheck(ctx, pool, rdb, stdout, ingest.StreamThreadAI, ingest.GroupThreadAI)
 }

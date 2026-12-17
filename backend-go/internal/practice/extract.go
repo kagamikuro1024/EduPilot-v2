@@ -147,6 +147,8 @@ func (w *Worker) call(ctx context.Context, system, user string, schema string) (
 		switch {
 		case err == nil:
 			return raw, nil
+		case errors.Is(err, llm.ErrDailyCap): // hết lượt AI trong ngày: Runner hoãn việc sang ngày mai (không UserError, không thử lại)
+			return nil, err
 		case errors.Is(err, llm.ErrNotConfigured):
 			return nil, &jobs.UserError{Code: "LLM_NOT_CONFIGURED", Message: "Chưa cấu hình AI. Nhờ quản trị viên thêm nhà cung cấp."}
 		case errors.As(err, &over) && attempt < len(backoff):

@@ -113,16 +113,26 @@ func (g *Gateway) GateEffective(ctx context.Context, gate DecideGate) bool {
 	return ok
 }
 
+// Cause giải thích vì sao Cascade chạy fallback, độc lập với kết luận và đường đi.
+type Cause string
+
+const (
+	CauseNone   Cause = "NONE"
+	CauseUnsure Cause = "UNSURE"
+	CauseQuota  Cause = "QUOTA"
+	CauseError  Cause = "ERROR"
+)
+
 // Fallback chạy đường cũ (luật / Structured). Trả lỗi → FAIL_CLOSED.
-type Fallback func(ctx context.Context) (Verdict, error)
+type Fallback func(ctx context.Context, cause Cause) (Verdict, error)
 
 // Cascade chạy cổng: decision trước; đủ chắc → FAST; ngược lại (lỗi, timeout, hết giấy phép, vùng lưỡng lự) → fallback → FALLBACK; fallback cũng lỗi →
 // trả failClosed + FAIL_CLOSED (người gọi quyết định chặn). Cổng tắt / provider chưa sẵn sàng → PathNotUsed, KHÔNG gọi gì: người gọi chạy đường cũ.
 // Ghi đúng một dòng llm_audit cho lời gọi decision (cascade_gate + cascade_path); fallback ghi dòng riêng của task gốc.
-func (g *Gateway) Cascade(ctx context.Context, gate DecideGate, req DecideRequest, pol Policy, fb Fallback, failClosed Verdict) (Verdict, Path) {
+func (g *Gateway) Cascade(ctx context.Context, gate DecideGate, req DecideRequest, pol Policy, fb Fallback, failClosed Verdict) (Verdict, Path, Cause) {
 	cfg, ok := g.effective(ctx, gate)
 	if !ok {
-		return Verdict{}, PathNotUsed
+		return Verdict{}, PathNotUsed, CauseNone
 	}
 	req.Gate = gate
 	if req.Lane != LaneBatch && gate == GateInjection {
@@ -133,18 +143,26 @@ func (g *Gateway) Cascade(ctx context.Context, gate DecideGate, req DecideReques
 		timeout = g.o.DecisionTimeout
 	}
 	resp, p, err := g.decide(ctx, req, timeout)
+	cause := CauseUnsure
 	if err == nil {
 		if v, ok := pol.judge(resp, cfg.Threshold); ok {
 			p.Close(PathFast)
-			return v, PathFast
+			return v, PathFast, CauseNone
+		}
+	} else {
+		switch p.c.row.ErrorKind {
+		case "REAL_DAILY_CAP", "BUDGET", decisionRateLimitSustained:
+			cause = CauseQuota
+		default:
+			cause = CauseError
 		}
 	}
 	if fb != nil {
-		if v, ferr := fb(ctx); ferr == nil {
+		if v, ferr := fb(ctx, cause); ferr == nil {
 			p.Close(PathFallback)
-			return v, PathFallback
+			return v, PathFallback, cause
 		}
 	}
 	p.Close(PathFailClosed)
-	return failClosed, PathFailClosed
+	return failClosed, PathFailClosed, cause
 }

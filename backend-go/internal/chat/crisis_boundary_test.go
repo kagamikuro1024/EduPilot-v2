@@ -3,6 +3,7 @@ package chat
 import (
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/edupilot/backend-go/internal/store"
@@ -25,6 +26,9 @@ func TestHistoryAfterCrisis(t *testing.T) {
 	orphan.UnlinkedAssistant = true
 	linked := assistant("Phản hồi cũ dò được USER gốc bình thường")
 	linked.UnlabeledSource = old.Content
+	delayed := assistant("Phản hồi mới cho lượt trước đã xác minh được nguồn")
+	delayed.SourceID = uuid.New()
+	delayed.UnlabeledSource = old.Content
 	for _, tc := range []struct {
 		name string
 		rows []store.ChatHistoryRow
@@ -37,6 +41,7 @@ func TestHistoryAfterCrisis(t *testing.T) {
 		{"cắt qua trợ lý mồ côi", []store.ChatHistoryRow{newest, orphan, old}, []store.ChatHistoryRow{newest}},
 		{"giữ trợ lý không nhãn nhưng ghép được USER thường", []store.ChatHistoryRow{newest, linked, old}, []store.ChatHistoryRow{newest, linked, old}},
 		{"lượt vừa rồi là hỗ trợ", []store.ChatHistoryRow{tagged, crisis, old}, nil},
+		{"giữ phản hồi đã xác minh dù đứng sát USER hỗ trợ", []store.ChatHistoryRow{newest, delayed, crisis, old}, []store.ChatHistoryRow{newest, delayed}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			got := historyAfterCrisis(tc.rows)

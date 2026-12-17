@@ -31,9 +31,14 @@ func (h *Handler) Mount(r chi.Router) {
 	const c = "/courses/{id}"
 	r.With(member).Get(c+"/threads", h.list)
 	r.With(member).Post(c+"/threads/precheck", h.precheck)
+	r.With(member).Post(c+"/threads/mentionable", h.mentionable)
+	r.With(member).Post(c+"/posts/{pid}/ask-ai/retry", h.retryAsk)
+	r.With(staff).Put(c+"/threads/{tid}/best-answer", h.best)
+	r.With(staff).Delete(c+"/threads/{tid}/best-answer", h.best)
 	r.With(member).Post(c+"/threads/similar-confirmed", h.similarConfirmed)
 	r.With(member, h.Idem).Post(c+"/threads", h.create)
 	r.With(member).Get(c+"/threads/{tid}", h.get)
+	r.With(member).Get(c+"/posts/{pid}/replies", h.replies)
 	r.With(member).Get(c+"/threads/{tid}/similar", h.similar)
 	r.With(member, h.Idem).Post(c+"/threads/{tid}/posts", h.comment)
 	r.With(staff).Post(c+"/posts/{pid}/verify", h.decide(thread.Verify))
@@ -147,7 +152,41 @@ func (h *Handler) get(w http.ResponseWriter, r *http.Request) {
 		apierr.Write(w, r, aerr)
 		return
 	}
-	out, err := h.Svc.Get(r.Context(), x.a, x.course, tid, pg)
+	var out thread.ThreadView
+	var err error
+	if raw := r.URL.Query().Get("focus"); raw != "" {
+		focus, perr := uuid.Parse(raw)
+		if perr != nil {
+			apierr.Write(w, r, apierr.Validation(apierr.FieldError{Field: "focus", Code: "invalid", Message: "focus phải là mã bài."}))
+			return
+		}
+		out, err = h.Svc.GetFocus(r.Context(), x.a, x.course, tid, pg, focus)
+	} else {
+		out, err = h.Svc.Get(r.Context(), x.a, x.course, tid, pg)
+	}
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+// replies đọc tiếp một nhánh: GET …/posts/{pid}/replies?cursor=&limit= (SRS §6.1 #3).
+func (h *Handler) replies(w http.ResponseWriter, r *http.Request) {
+	x, ok := h.ids(w, r)
+	if !ok {
+		return
+	}
+	pid, ok := param(w, r, "pid")
+	if !ok {
+		return
+	}
+	pg, aerr := httpx.ParsePageParams(r)
+	if aerr != nil {
+		apierr.Write(w, r, aerr)
+		return
+	}
+	out, err := h.Svc.Replies(r.Context(), x.a, x.course, pid, pg)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -172,19 +211,92 @@ func (h *Handler) similar(w http.ResponseWriter, r *http.Request) {
 	httpx.WriteJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
+func (h *Handler) best(w http.ResponseWriter, r *http.Request) {
+	x, ok := h.ids(w, r)
+	if !ok {
+		return
+	}
+	id, ok := param(w, r, "tid")
+	if !ok {
+		return
+	}
+	if r.Method == http.MethodDelete {
+		v, err := strconv.ParseInt(r.URL.Query().Get("version"), 10, 32)
+		if err != nil || v < 1 {
+			apierr.Write(w, r, apierr.Validation(apierr.FieldError{Field: "version", Code: "range", Message: "Phiên bản phải là số nguyên dương."}))
+			return
+		}
+		if err = h.Svc.ClearBest(r.Context(), x.a, x.course, id, int32(v)); err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	var in thread.BestIn
+	if !httpx.DecodeJSON(w, r, &in) {
+		return
+	}
+	post, v, err := h.Svc.ChooseBest(r.Context(), x.a, x.course, id, in)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusOK, map[string]any{"best_answer": post, "version": v})
+}
+
+func (h *Handler) mentionable(w http.ResponseWriter, r *http.Request) {
+	x, ok := h.ids(w, r)
+	if !ok {
+		return
+	}
+	var in struct {
+		Q        string     `json:"q"`
+		ThreadID *uuid.UUID `json:"thread_id"`
+	}
+	if !httpx.DecodeJSON(w, r, &in) {
+		return
+	}
+	out, err := h.Svc.Mentionable(r.Context(), x.a, x.course, thread.MentionableIn{Q: in.Q, ThreadID: in.ThreadID, AI: h.Svc.AskAIEnabled})
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	httpx.WriteJSON(w, http.StatusOK, out)
+}
+
+func (h *Handler) retryAsk(w http.ResponseWriter, r *http.Request) {
+	x, ok := h.ids(w, r)
+	if !ok {
+		return
+	}
+	id, ok := param(w, r, "pid")
+	if !ok {
+		return
+	}
+	out, err := h.Svc.RetryAsk(r.Context(), x.a, x.course, id)
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	httpx.WriteJSON(w, http.StatusAccepted, out)
+}
+
 func (h *Handler) precheck(w http.ResponseWriter, r *http.Request) {
 	x, ok := h.ids(w, r)
 	if !ok {
 		return
 	}
 	var in struct {
-		Title string `json:"title"`
-		Body  string `json:"body"`
+		Title    string                `json:"title"`
+		Body     string                `json:"body"`
+		Mentions []thread.MentionInput `json:"mentions"`
 	}
 	if !httpx.DecodeJSON(w, r, &in) {
 		return
 	}
-	out, err := h.Svc.Precheck(r.Context(), x.a, x.course, in.Title, in.Body)
+	out, err := h.Svc.Precheck(r.Context(), x.a, x.course, in.Title, in.Body, in.Mentions...)
 	if err != nil {
 		h.fail(w, r, err)
 		return
@@ -199,12 +311,13 @@ func (h *Handler) similarConfirmed(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var in struct {
-		Q string `json:"q"`
+		Q        string                `json:"q"`
+		Mentions []thread.MentionInput `json:"mentions"`
 	}
 	if !httpx.DecodeJSON(w, r, &in) {
 		return
 	}
-	out, err := h.Svc.SimilarConfirmed(r.Context(), x.a, x.course, in.Q)
+	out, err := h.Svc.SimilarConfirmed(r.Context(), x.a, x.course, in.Q, in.Mentions...)
 	if err != nil {
 		h.fail(w, r, err)
 		return

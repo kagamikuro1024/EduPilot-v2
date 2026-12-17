@@ -19,6 +19,7 @@ import (
 	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/grading"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
+	"github.com/edupilot/backend-go/internal/httpapi/llmhttp"
 	"github.com/edupilot/backend-go/internal/llm"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 	"github.com/edupilot/backend-go/internal/store"
@@ -106,13 +107,16 @@ func (s *Service) PrepareExplain(ctx context.Context, userID, courseID, attemptI
 			return &ExplainJob{Cached: string(b)}, nil
 		}
 	}
+	if err := llmhttp.GuardCap(ctx, s.LLM, llm.GroupStudent); err != nil { // trần hệ thống hết: 429 TRƯỚC khi mở luồng và trước khi tính lượt giờ
+		return nil, err
+	}
 	if err := s.hourLimit(ctx, "explain", userID.String(), ExplainPerHr); err != nil { // chỉ lượt cần LLM mới tính; câu đã cache không tốn
 		return nil, err
 	}
 	temp := 0.3
 	course := courseID
 	user := userID
-	return &ExplainJob{svc: s, key: key, ctx: llm.WithIdentity(context.WithoutCancel(ctx), llm.Identity{UserID: &user, CourseID: &course}), req: llm.Request{
+	return &ExplainJob{svc: s, key: key, ctx: llm.WithCallGroup(llm.WithIdentity(context.WithoutCancel(ctx), llm.Identity{UserID: &user, CourseID: &course}), llm.GroupStudent), req: llm.Request{
 		Task: llm.TaskChat, Params: llm.Params{Temperature: &temp, MaxTokens: 400},
 		Messages: []llm.Message{{Role: "system", Content: explainPrompt}, {Role: "user", Content: explainContext(sn, it.AnswerKey, it.Answer)}},
 	}}, nil
@@ -268,12 +272,19 @@ func (s *Service) Feedback(ctx context.Context, userID, courseID, attemptID, ite
 	if s.LLM == nil {
 		return FeedbackOut{}, apierr.New(http.StatusServiceUnavailable, apierr.ServiceUnavailable)
 	}
+	if err := llmhttp.GuardCap(ctx, s.LLM, llm.GroupStudent); err != nil {
+		return FeedbackOut{}, err
+	}
 	if err := s.feedbackLimit(ctx, userID); err != nil {
 		return FeedbackOut{}, err
 	}
 	user, course := userID, courseID
-	res, err := grading.Feedback(llm.WithIdentity(ctx, llm.Identity{UserID: &user, CourseID: &course}), s.LLM,
+	res, err := grading.Feedback(llm.WithCallGroup(llm.WithIdentity(ctx, llm.Identity{UserID: &user, CourseID: &course}), llm.GroupStudent), s.LLM,
 		grading.FeedbackInput{Stem: sn.Stem, ModelAnswer: key.ModelAnswer, Rubric: key.Rubric, Text: ans.Text})
+	if errors.Is(err, llm.ErrDailyCap) { // hết trần giữa chừng
+		e, _ := llmhttp.FromLLM(err)
+		return FeedbackOut{}, e
+	}
 	if err != nil {
 		return FeedbackOut{}, apierr.New(http.StatusServiceUnavailable, apierr.ServiceUnavailable)
 	}

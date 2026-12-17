@@ -180,6 +180,10 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /api/v1/admin/llm/providers/test:
     post:
       operationId: testLLMCandidate
@@ -244,6 +248,10 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteLLMProvider
       tags: [llm]
@@ -3278,7 +3286,7 @@ paths:
     post:
       operationId: suggestAssignmentRubric
       tags: [assignments]
-      summary: "Gợi ý rubric từ đáp án chuẩn (TA, TEACHER; Idempotency-Key bắt buộc): một lời gọi LLM, KHÔNG ghi DB. Thiếu đáp án 422 REFERENCE_ANSWER_REQUIRED; đầu ra sai 422 RUBRIC_SUGGEST_INVALID; LLM không sẵn sàng 503 LLM_UNAVAILABLE"
+      summary: "Gợi ý rubric từ đáp án chuẩn (TA, TEACHER; Idempotency-Key bắt buộc): một lời gọi LLM, KHÔNG ghi DB. Thiếu đáp án 422 REFERENCE_ANSWER_REQUIRED; đầu ra sai 422 RUBRIC_SUGGEST_INVALID; hệ thống hết lượt AI 429 AI_DAILY_LIMIT; LLM không sẵn sàng 503 LLM_UNAVAILABLE"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: aid
@@ -3307,6 +3315,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/courses/{id}/assignments/{aid}/mine:
@@ -8707,6 +8717,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/courses/{id}/library:
@@ -9094,7 +9106,7 @@ paths:
     post:
       operationId: retryChatMessage
       tags: [chat]
-      summary: "Sinh lại CÙNG hàng ASSISTANT đã FAILED / CANCELLED; trả SSE như gửi tin"
+      summary: "Sinh lại CÙNG hàng ASSISTANT đã FAILED / CANCELLED; trả SSE như gửi tin. Hệ thống hết lượt AI: 429 AI_DAILY_LIMIT trước khi mở luồng"
       parameters:
         - name: mid
           in: path
@@ -9119,6 +9131,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/chat/messages/{mid}/feedback:
     put:
       operationId: setChatFeedback
@@ -9154,7 +9168,7 @@ paths:
     get:
       operationId: listThreads
       tags: [threads]
-      summary: "Danh sách thread của lớp (Member không gồm ADMIN; lọc tuần / thẻ / trạng thái / tìm theo tiêu đề không dấu; phân trang con trỏ)"
+      summary: "Danh sách thread của lớp (Member không gồm ADMIN; lọc tuần / thẻ / trạng thái / tìm theo tiêu đề không dấu; phân trang con trỏ). `state=pending`: có câu AI nào chờ duyệt; `verified`: câu AI đầu đã xác nhận hoặc đã có câu hay nhất; `none`: không có câu AI đầu còn hiệu lực và chưa có câu hay nhất. Xem trước (`preview`) đã thay tag bằng họ tên"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: week
@@ -9205,7 +9219,7 @@ paths:
     post:
       operationId: createThread
       tags: [threads]
-      summary: "Đăng thread: tường lửa PII chạy lại ở máy chủ (422 PII_DETECTED; redact:true lưu bản đã ẩn); khoá giờ thi → 409 EXAM_IN_PROGRESS"
+      summary: "Đăng thread: tường lửa PII chạy lại ở máy chủ (422 PII_DETECTED; redact:true lưu bản đã ẩn); khoá giờ thi → 409 EXAM_IN_PROGRESS; khủng hoảng 422 CRISIS_SUPPORT (chạy trước khoá giờ thi); tag sai 422 MENTION_INVALID; quá giới hạn phút 429 RATE_LIMITED; không kiểm được riêng tư 503 POST_CHECK_UNAVAILABLE (chữ giữ nguyên, không lưu). Không nhận `ask_ai`"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: Idempotency-Key
@@ -9236,13 +9250,15 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/courses/{id}/threads/precheck:
     post:
       operationId: precheckThread
       tags: [threads]
-      summary: "Kiểm tường lửa khi đang gõ: không ghi gì; 60 yêu cầu / phút / người"
+      summary: "Kiểm tường lửa khi đang gõ: không ghi gì; 60 yêu cầu / phút / người. `mentions` để đọc đúng dấu tag: nhận diện rồi trung tính, như lúc đăng"
       parameters:
         - $ref: "#/components/parameters/CourseId"
       requestBody:
@@ -9272,7 +9288,7 @@ paths:
     post:
       operationId: similarConfirmedThreads
       tags: [threads]
-      summary: "Gợi ý ≤ 3 thread «Đã xác nhận» cùng lớp gần với chữ đang soạn (thành viên lớp). Chữ chưa qua tường lửa nên nằm trong THÂN, không trong URL; thân không ghi log; Cache-Control: no-store; chỉ đọc, không Idempotency-Key. Trả [] khi cờ THREAD_SUGGEST tắt, chưa đủ 3 từ, có PII hoặc lỗi; 429 quá THREAD_SUGGEST_RPM; 422 q > 4000 ký tự"
+      summary: "Gợi ý ≤ 3 thread «Đã xác nhận» cùng lớp gần với chữ đang soạn (thành viên lớp). Chữ chưa qua tường lửa nên nằm trong THÂN, không trong URL; thân không ghi log; Cache-Control: no-store; chỉ đọc, không Idempotency-Key. `mentions` để đọc đúng dấu tag (nội dung đọc dạng trung tính). Trả [] khi cờ THREAD_SUGGEST tắt, chưa đủ 3 từ, có PII hoặc lỗi; 429 quá THREAD_SUGGEST_RPM; 422 q > 4000 ký tự"
       parameters:
         - $ref: "#/components/parameters/CourseId"
       requestBody:
@@ -9285,6 +9301,11 @@ paths:
               additionalProperties: false
               properties:
                 q: {type: string}
+                mentions:
+                  type: array
+                  maxItems: 5
+                  items:
+                    $ref: "#/components/schemas/ThreadMentionInput"
       responses:
         "200":
           description: Danh sách (có thể rỗng)
@@ -9313,7 +9334,7 @@ paths:
     put:
       operationId: editThread
       tags: [threads]
-      summary: "Sửa thread của mình (cùng tường lửa PII; câu hỏi đã có câu trả lời xác nhận bị khoá; khoá giờ thi → 409 EXAM_IN_PROGRESS)"
+      summary: "Sửa thread của mình (cùng chuỗi kiểm như đăng: khủng hoảng, khoá giờ thi 409 EXAM_IN_PROGRESS, giới hạn phút 429, tag 422 MENTION_INVALID, tường lửa 422 PII_DETECTED, 503 POST_CHECK_UNAVAILABLE; câu hỏi đã có câu trả lời xác nhận hoặc đang có câu hay nhất bị khoá: 409 EDIT_LOCKED_VERIFIED | EDIT_LOCKED_BEST). Không nhận `ask_ai`: tag AI cũ giữ để hiện đúng, không tạo lượt mới"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: tid
@@ -9345,6 +9366,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
     delete:
@@ -9371,8 +9394,14 @@ paths:
     get:
       operationId: getThread
       tags: [threads]
-      summary: "Thread + bài theo projection vai (sinh viên không thấy bài AI bị loại, độ tin cậy, bản AI gốc)"
+      summary: "Thread + bài theo nhánh, theo projection vai (sinh viên không thấy bài AI bị loại, độ tin cậy, bản AI gốc). `limit` = số bài CẤP ĐẦU (mặc định 30, tối đa 100); mỗi bài cấp đầu kèm tối đa 3 trả lời đầu; bài cấp đầu đã xoá / ẩn / loại mà nhánh còn trả lời thấy được thì trả dòng giữ chỗ. `focus` = id bài (mở từ thông báo): trả thêm nhánh chứa bài đó (≤ 100 trả lời từ đầu nhánh); bài không còn thấy được → `focus: null`, vẫn 200. Con trỏ sai 422 INVALID_CURSOR. Đổi hợp đồng: `posts` không còn là danh sách phẳng"
       parameters:
+        - name: focus
+          in: query
+          required: false
+          schema:
+            type: string
+            format: uuid
         - $ref: "#/components/parameters/CourseId"
         - name: tid
           in: path
@@ -9403,6 +9432,8 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
   /api/v1/courses/{id}/threads/{tid}/similar:
     get:
       operationId: similarThreads
@@ -9433,7 +9464,7 @@ paths:
     post:
       operationId: commentThread
       tags: [threads]
-      summary: "Bình luận (HUMAN) qua cùng tường lửa; AI không trả lời bình luận"
+      summary: "Bình luận cấp đầu (bỏ `reply_to_id`) hoặc trả lời (`reply_to_id`; máy chủ tự suy đầu nhánh, chỉ hai cấp). Thứ tự kiểm: thấy được / lớp chưa lưu trữ, độ dài 1–8.000, khủng hoảng 422 CRISIS_SUPPORT, khoá giờ thi 409 EXAM_IN_PROGRESS, giới hạn phút 429 RATE_LIMITED, tag 422 MENTION_INVALID, tường lửa 422 PII_DETECTED | 503 POST_CHECK_UNAVAILABLE. Bài đích đã xoá / ẩn / câu AI đã loại: 409 REPLY_TARGET_GONE; bài đích không thuộc câu hỏi: 404. Chỉ tag `@{ai}` do bộ chọn tạo cùng `ask_ai: true` mới gọi AI. Phản hồi 201 không có `full_name`, `suffix` trong `mentions` (lớp idempotency lưu nguyên phản hồi)"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: tid
@@ -9470,8 +9501,144 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
+  /api/v1/courses/{id}/posts/{pid}/replies:
+    get:
+      operationId: listPostReplies
+      tags: [threads]
+      summary: "Tải tiếp trả lời của một nhánh (Member không gồm ADMIN). `pid` phải là bài cấp đầu. 404 khi câu hỏi không thấy được, `pid` không phải bài cấp đầu, hoặc nhánh không còn trả lời nào người đọc thấy được; đầu nhánh đã xoá / ẩn VẪN đọc tiếp được. Cùng phép chiếu theo quyền đọc với chi tiết; con trỏ sai 422 INVALID_CURSOR"
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: pid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: cursor
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: limit
+          in: query
+          required: false
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Trang trả lời
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadReplyPage"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/courses/{id}/threads/{tid}/best-answer:
+    put:
+      operationId: setBestAnswer
+      tags: [threads]
+      summary: "Chọn câu hay nhất (Staff). `version` là của câu hỏi, `post_version` là của bài Staff đang thấy. Bài của người hoặc câu AI đã xác nhận / sửa: chọn; câu AI PENDING: xác nhận trong cùng giao dịch (lõi Decide) rồi chọn; chọn lại câu đang được chọn: 200 không đổi gì, không cần khớp version. 409 VERSION_CONFLICT (version / post_version cũ; details {current_version, best_post_id}), 409 POST_STATE_CONFLICT (bài xoá, ẩn, hoặc câu AI đã loại). An toàn khi gửi lại nên không cần Idempotency-Key"
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: tid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetBestAnswerInput"
+      responses:
+        "200":
+          description: Đã chọn
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/BestAnswerResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+    delete:
+      operationId: clearBestAnswer
+      tags: [threads]
+      summary: "Bỏ chọn câu hay nhất (Staff; `version` của câu hỏi trong query). Không có câu nào được chọn: 204. 409 VERSION_CONFLICT (details {current_version, best_post_id}). Bỏ chọn không bỏ xác nhận của câu AI"
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: tid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+        - name: version
+          in: query
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Đã bỏ chọn
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+  /api/v1/courses/{id}/threads/mentionable:
+    post:
+      operationId: mentionableThread
+      tags: [threads]
+      summary: "Gợi ý người để tag (Member không gồm ADMIN). `q` trong thân, không trên URL; thân không ghi log; Cache-Control: no-store. `q` tối đa 60 ký tự; dưới 2 ký tự chỉ trả người có mặt trong câu hỏi và Staff. Tối đa 8 mục: có mặt trong câu hỏi → Staff → còn lại theo tên; không có chính mình; mọi thành viên ACTIVE, mọi vai. `ai: false` khi `@AI` chưa bật. Quá 30 lần / phút / người 429 RATE_LIMITED"
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/MentionableInput"
+      responses:
+        "200":
+          description: Danh sách gợi ý
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/MentionableResult"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "422":
+          $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/courses/{id}/posts/{pid}/verify:
     post:
       operationId: verifyThreadPost
@@ -9562,6 +9729,38 @@ paths:
           $ref: "#/components/responses/Forbidden"
         "404":
           $ref: "#/components/responses/NotFound"
+  /api/v1/courses/{id}/posts/{pid}/ask-ai/retry:
+    post:
+      operationId: retryThreadAskAI
+      tags: [threads]
+      summary: "Thử lại `@AI` (Member, chỉ người đã tag; không phải người tag: 403). Công tắc THREAD_ASK_AI_ENABLED tắt: 409 POST_STATE_CONFLICT, không giữ lượt, không tạo việc. Chỉ nhận khi bài `SKIPPED` với lý do cho thử lại, hoặc lượt `PENDING` quá 10 phút; `PENDING` còn hiệu lực: 202 như đã nhận. 429 DAILY_LIMIT_REACHED (hết 5 lượt hôm nay) | RATE_LIMITED (giới hạn phút); 409 EXAM_IN_PROGRESS. An toàn khi gửi lại nên không cần Idempotency-Key"
+      parameters:
+        - $ref: "#/components/parameters/CourseId"
+        - name: pid
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        "202":
+          description: Đã nhận (hoặc đang xử lý)
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ThreadPost"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "409":
+          $ref: "#/components/responses/Conflict"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /api/v1/chat/sessions/from-draft:
     post:
       operationId: chatFromDraft
@@ -10891,7 +11090,7 @@ paths:
     put:
       operationId: editThreadPost
       tags: [threads]
-      summary: "Sửa bình luận của mình (cùng tường lửa PII)"
+      summary: "Sửa bình luận của mình (cùng chuỗi kiểm như đăng: khủng hoảng, khoá giờ thi 409 EXAM_IN_PROGRESS, giới hạn phút 429, tag 422 MENTION_INVALID, tường lửa 422 PII_DETECTED | 503 POST_CHECK_UNAVAILABLE). Bài đang được chọn câu hay nhất: 409 EDIT_LOCKED_BEST; bài tag `@AI` mà câu trả lời đã xác nhận / sửa: 409 EDIT_LOCKED_VERIFIED. Không nhận `ask_ai`"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: pid
@@ -10923,6 +11122,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
     delete:
@@ -11623,7 +11824,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     RateLimited:
-      description: Quá hạn mức (`RATE_LIMITED`, `SSE_LIMIT_REACHED`, `DAILY_LIMIT_REACHED` = hết lượt của ngày, `details.limit`); kèm `Retry-After`
+      description: Quá hạn mức (`RATE_LIMITED`, `SSE_LIMIT_REACHED`, `DAILY_LIMIT_REACHED` = hết lượt riêng của người dùng trong ngày, `details.limit`; `AI_DAILY_LIMIT` = trần lời gọi AI toàn hệ thống đã hết, dừng hết ngày, thử lại sau 00:00 giờ Việt Nam, chữ người dùng giữ nguyên); kèm `Retry-After`
       headers:
         Retry-After:
           required: true
@@ -11635,7 +11836,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Unavailable:
-      description: "Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`); chưa kiểm được bài công khai nên không lưu (`POST_CHECK_UNAVAILABLE`)"
+      description: "Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`); chưa kiểm được bài công khai nên không lưu (`POST_CHECK_UNAVAILABLE`); nhà cung cấp AI lỗi hoặc không đọc được bộ đếm trần lời gọi trong ngày nên chưa lưu gì (`OVERLOADED`, `LLM_UNAVAILABLE`, `CHAT_UNAVAILABLE`)"
       content:
         application/json:
           schema:
@@ -13730,6 +13931,9 @@ components:
           minimum: 0
           maximum: 100
         result: {description: "Theo kind; grading.reflect → GuidanceReflectResult"}
+        deferred:
+          type: boolean
+          description: "Chỉ Staff thấy: việc đã dời sang ngày mai vì hệ thống hết lượt AI (`status` vẫn QUEUED). Vắng mặt = false"
         error:
           type: object
           required: [code, message]
@@ -14340,6 +14544,7 @@ components:
             - RATE_LIMITED
             - SSE_LIMIT_REACHED
             - DAILY_LIMIT_REACHED
+            - AI_DAILY_LIMIT
             - INTERNAL
             - SERVICE_UNAVAILABLE
             - NOT_READY
@@ -14446,6 +14651,9 @@ components:
             - ALREADY_REPORTED
             - CANNOT_REPORT_OWN
             - EDIT_LOCKED_VERIFIED
+            - EDIT_LOCKED_BEST
+            - REPLY_TARGET_GONE
+            - MENTION_INVALID
             - PIN_LIMIT
             - CRISIS_SUPPORT
             - SESSION_DUPLICATE
@@ -14632,6 +14840,9 @@ components:
         preview_url:
           type: string
           description: URL ký sẵn (xem trực tiếp, 5 phút) của tệp PDF; chỉ có ở một tài liệu (`GET …/documents/{docId}`)
+        deferred:
+          type: boolean
+          description: "Chỉ Staff thấy: tài liệu chờ xử lý đã dời sang ngày mai vì hệ thống hết lượt AI (`status` vẫn QUEUED hoặc PROCESSING). Vắng mặt = false"
     DocumentPage:
       type: object
       required: [items, next_cursor]
@@ -15133,6 +15344,7 @@ components:
                   error_code: {type: string}
                   version: {type: integer}
                   stale_review: {type: string, enum: [EDITED, ACCEPTED_AS_IS], description: "Chỉ khi bài đã duyệt chấm theo bản lưu ý cũ: có tiêu chí sửa tay (EDITED) hay duyệt nguyên nháp (ACCEPTED_AS_IS)"}
+                  deferred: {type: boolean, description: "Chỉ Staff thấy: bài chờ chấm đã dời sang ngày mai vì hệ thống hết lượt AI (`run_state` vẫn QUEUED). Vắng mặt = false"}
         next_cursor: {type: [string, "null"]}
     GradingResultEdit:
       type: object
@@ -15192,6 +15404,7 @@ components:
             overall_edited: {type: boolean}
             reviewed_at: {type: string, format: date-time}
             version: {type: integer}
+            deferred: {type: boolean, description: "Chỉ Staff thấy: bài chờ chấm đã dời sang ngày mai vì hệ thống hết lượt AI (`run_state` vẫn QUEUED). Vắng mặt = false"}
         submission:
           type: object
           required: [id, version, file_name, received_at, late_days, source, extracted_text, flagged_ranges, superseded]
@@ -15576,6 +15789,7 @@ components:
                   needs_review: {type: boolean}
                   error_code: {type: string}
                   version: {type: integer}
+                  deferred: {type: boolean, description: "Chỉ Staff thấy: bài chờ chấm đã dời sang ngày mai vì hệ thống hết lượt AI (`run_state` vẫn QUEUED). Vắng mặt = false"}
     SubmissionFileURL:
       type: object
       required: [url, expires_in]
@@ -20026,13 +20240,89 @@ components:
       properties:
         full_name:
           type: string
+        suffix:
+          type: [string, "null"]
+          description: Hậu tố khi trùng họ tên trong lớp ("A", "B"…); vắng hoặc null = không trùng
         role:
           type: string
         is_me:
           type: boolean
+    ThreadMentionInput:
+      type: object
+      required: [slot, member_id]
+      additionalProperties: false
+      properties:
+        slot:
+          type: integer
+          minimum: 1
+          maximum: 5
+          description: Số trong dấu `@{n}` chưa thoát của `body`; mỗi người một số
+        member_id:
+          type: string
+          format: uuid
+          description: "`enrollments.id` lấy từ `POST …/threads/mentionable`; không nhận `user_id`"
+    ThreadMention:
+      type: object
+      required: [slot]
+      additionalProperties: false
+      properties:
+        slot:
+          type: integer
+          minimum: 1
+          maximum: 5
+        full_name:
+          type: string
+          description: Họ tên hiện tại; vắng ở phản hồi 201 của đăng bài (không lưu cache tên ở lớp idempotency)
+        suffix:
+          type: [string, "null"]
+        role:
+          type: string
+        is_me:
+          type: boolean
+        member_id:
+          type: string
+          format: uuid
+          description: Chỉ có khi bài là của người đọc, để sửa lại được
+    ThreadAsk:
+      type: object
+      required: [state, notice, can_retry]
+      additionalProperties: false
+      properties:
+        state:
+          type: string
+          enum: [PENDING, ANSWERED, SKIPPED]
+        notice:
+          type: [string, "null"]
+          enum: [OUT_OF_TURNS, NOT_FOUND, UNAVAILABLE, null]
+          description: "Chỉ khi SKIPPED. SKIPPED chỉ người đã tag và Staff thấy; người khác nhận `ask: null`"
+        can_retry:
+          type: boolean
+          description: Luôn false khi THREAD_ASK_AI_ENABLED tắt
+        skip_reason:
+          type: string
+          enum: [QUOTA, THREAD_CAP, OUT_OF_SCOPE, NO_CONTEXT, LOW_SCORE, LLM_UNAVAILABLE, SYSTEM_CAP]
+          description: Chỉ Staff thấy
+    ThreadReplyRef:
+      type: object
+      required: [id, gone]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        kind:
+          type: string
+          enum: [AI, HUMAN]
+        full_name:
+          type: string
+        suffix:
+          type: [string, "null"]
+        gone:
+          type: boolean
+          description: true = bài đích không còn thấy được; khi đó chỉ có `id`, `gone`
     ThreadRow:
       type: object
-      required: [id, title, preview, tags, week_no, author, answer_state, reply_count, last_activity_at, created_at]
+      required: [id, title, preview, tags, week_no, author, answer_state, reply_count, last_activity_at, created_at, has_best_answer, awaiting_staff]
       properties:
         id:
           type: string
@@ -20069,6 +20359,15 @@ components:
           type: boolean
         edited:
           type: boolean
+        has_best_answer:
+          type: boolean
+        awaiting_staff:
+          type: boolean
+          description: Đúng khi câu AI đầu bị bỏ qua vì lý do khác `OUT_OF_SCOPE` (nhãn «Đang chờ giảng viên»)
+        ai_pending_count:
+          type: integer
+          minimum: 0
+          description: "Chỉ Staff: số câu AI chờ duyệt của câu hỏi"
     ThreadHidden:
       type: object
       required: [reason, auto]
@@ -20093,7 +20392,7 @@ components:
           type: [string, "null"]
     ThreadPost:
       type: object
-      required: [id, kind, author, body, verification_state, citations, version, created_at]
+      required: [id, kind, author, body, verification_state, citations, version, created_at, root_id, reply_to, mentions, ask, is_best]
       properties:
         id:
           type: string
@@ -20107,6 +20406,31 @@ components:
             - type: "null"
         body:
           type: string
+          description: "Bài của người còn thấy được: dạng đã thoát (`\\\\` = một dấu `\\`, `\\@{…}` = chữ, `@{n}` / `@{ai}` chưa thoát = tag) để dựng lại cả chữ và tag; không bỏ thoát ở JSON. Câu AI và bản Staff sửa câu AI: chữ thường"
+        root_id:
+          type: [string, "null"]
+          format: uuid
+          description: Đầu nhánh; null với bài cấp đầu
+        reply_to:
+          oneOf:
+            - $ref: "#/components/schemas/ThreadReplyRef"
+            - type: "null"
+          description: "Bài được trả lời; bài đích không còn thấy được thì chỉ `{id, gone: true}`"
+        gone:
+          type: [string, "null"]
+          enum: [DELETED, HIDDEN, null]
+          description: Chỉ dòng giữ chỗ (xem ThreadPlaceholder) có giá trị; bài thường vắng hoặc null
+        mentions:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadMention"
+        ask:
+          oneOf:
+            - $ref: "#/components/schemas/ThreadAsk"
+            - type: "null"
+          description: null khi bài không gọi AI, hoặc SKIPPED mà người đọc không phải người đã tag / Staff
+        is_best:
+          type: boolean
         verification_state:
           type: [string, "null"]
         citations:
@@ -20130,9 +20454,73 @@ components:
             - type: "null"
         edited:
           type: boolean
+    ThreadRootPost:
+      description: Bài cấp đầu kèm 3 trả lời đầu của nhánh
+      allOf:
+        - $ref: "#/components/schemas/ThreadPost"
+        - type: object
+          required: [replies, reply_total, replies_cursor]
+          properties:
+            replies:
+              type: array
+              maxItems: 3
+              items:
+                $ref: "#/components/schemas/ThreadPost"
+            reply_total:
+              type: integer
+              minimum: 0
+              description: Số trả lời người đọc thấy được (cùng điều kiện với `replies`)
+            replies_cursor:
+              type: [string, "null"]
+              description: Truyền cho `GET …/posts/{pid}/replies`; null khi đã hết
+            pending_rest:
+              type: integer
+              minimum: 0
+              description: "Chỉ Staff: số câu AI chờ duyệt nằm ngoài 3 trả lời đầu"
+    ThreadPlaceholder:
+      type: object
+      description: Dòng giữ chỗ cho bài cấp đầu đã xoá, đang ẩn với người đọc, hoặc là câu AI đã loại, khi nhánh còn ít nhất một trả lời thấy được. Không tên, nội dung, tag, bài đích, trạng thái AI, lý do ẩn
+      required: [id, gone, replies, reply_total, replies_cursor]
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          format: uuid
+        gone:
+          type: string
+          enum: [DELETED, HIDDEN]
+        replies:
+          type: array
+          maxItems: 3
+          items:
+            $ref: "#/components/schemas/ThreadPost"
+        reply_total:
+          type: integer
+          minimum: 0
+        replies_cursor:
+          type: [string, "null"]
+        pending_rest:
+          type: integer
+          minimum: 0
+          description: Chỉ Staff
+    ThreadBranch:
+      oneOf:
+        - $ref: "#/components/schemas/ThreadRootPost"
+        - $ref: "#/components/schemas/ThreadPlaceholder"
+    ThreadReplyPage:
+      type: object
+      required: [items, next_cursor]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/ThreadPost"
+        next_cursor:
+          type: [string, "null"]
     ThreadDetail:
       type: object
-      required: [id, title, body, tags, week_no, author, reply_count, created_at, last_activity_at, similar_of]
+      required: [id, title, body, tags, week_no, author, reply_count, created_at, last_activity_at, similar_of, best_post_id, mentions]
       properties:
         id:
           type: string
@@ -20141,6 +20529,16 @@ components:
           type: string
         body:
           type: string
+          description: Dạng đã thoát như `ThreadPost.body`, kèm `mentions`
+        best_post_id:
+          type: [string, "null"]
+          format: uuid
+          description: Câu hay nhất đang được chọn
+        mentions:
+          type: array
+          description: Tag trong nội dung câu hỏi
+          items:
+            $ref: "#/components/schemas/ThreadMention"
         tags:
           type: array
           items:
@@ -20164,6 +20562,7 @@ components:
           type: string
         ai_skip_reason:
           type: string
+          description: "Chỉ Staff. QUOTA | THREAD_CAP | OUT_OF_SCOPE | NO_CONTEXT | LOW_SCORE | LLM_UNAVAILABLE | SYSTEM_CAP"
         ai_unanswered:
           type: boolean
           description: Chỉ trả true cho chính người đăng không phải staff khi không đủ căn cứ hoặc trợ lý từ chối. Khác với lỗi nhà cung cấp.
@@ -20183,12 +20582,96 @@ components:
       properties:
         thread:
           $ref: "#/components/schemas/ThreadDetail"
+        best_answer:
+          oneOf:
+            - $ref: "#/components/schemas/ThreadPost"
+            - type: "null"
+          description: "Câu hay nhất; null khi chưa chọn hoặc người đọc không thấy câu đã chọn. Vẫn xuất hiện ở vị trí gốc trong `posts`. Chỉ có ở GET; phản hồi đăng / sửa câu hỏi có thể vắng"
         posts:
           type: array
+          description: Bài CẤP ĐẦU theo thời gian tăng dần, mỗi bài kèm ≤ 3 trả lời đầu hoặc là dòng giữ chỗ
           items:
-            $ref: "#/components/schemas/ThreadPost"
+            $ref: "#/components/schemas/ThreadBranch"
+        focus:
+          description: Chỉ GET; có khi gửi `focus`. null khi bài không còn thấy được
+          oneOf:
+            - type: object
+              required: [root_id, branch]
+              additionalProperties: false
+              properties:
+                root_id:
+                  type: string
+                  format: uuid
+                branch:
+                  $ref: "#/components/schemas/ThreadBranch"
+            - type: "null"
         next_cursor:
           type: [string, "null"]
+    SetBestAnswerInput:
+      type: object
+      required: [post_id, post_version, version]
+      additionalProperties: false
+      properties:
+        post_id:
+          type: string
+          format: uuid
+        post_version:
+          type: integer
+          description: Version của bài Staff đang nhìn thấy
+        version:
+          type: integer
+          description: Version của câu hỏi
+    BestAnswerResult:
+      type: object
+      required: [best_answer, version]
+      additionalProperties: false
+      properties:
+        best_answer:
+          $ref: "#/components/schemas/ThreadPost"
+        version:
+          type: integer
+          description: Version mới của câu hỏi
+    MentionableInput:
+      type: object
+      required: [q]
+      additionalProperties: false
+      properties:
+        q:
+          type: string
+          maxLength: 60
+        thread_id:
+          type: string
+          format: uuid
+    MentionableItem:
+      type: object
+      required: [member_id, full_name, suffix, role, in_thread]
+      additionalProperties: false
+      properties:
+        member_id:
+          type: string
+          format: uuid
+        full_name:
+          type: string
+        suffix:
+          type: [string, "null"]
+        role:
+          type: string
+          enum: [STUDENT, TA, TEACHER]
+        in_thread:
+          type: boolean
+    MentionableResult:
+      type: object
+      required: [items, ai]
+      additionalProperties: false
+      properties:
+        items:
+          type: array
+          maxItems: 8
+          items:
+            $ref: "#/components/schemas/MentionableItem"
+        ai:
+          type: boolean
+          description: false khi `@AI` chưa bật (THREAD_ASK_AI_ENABLED)
     ReportInput:
       type: object
       required: [reason]
@@ -20237,6 +20720,11 @@ components:
           type: string
         body:
           type: string
+        mentions:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ThreadMentionInput"
         tags:
           type: array
           items:
@@ -20254,6 +20742,11 @@ components:
       properties:
         body:
           type: string
+        mentions:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ThreadMentionInput"
         version:
           type: integer
         redact:
@@ -20312,6 +20805,12 @@ components:
           type: string
         body:
           type: string
+          description: 1–8.000 ký tự trước khi thoát (tính cả token tag); dạng đã thoát, tag là `@{n}` chưa thoát khớp `mentions`
+        mentions:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ThreadMentionInput"
         tags:
           type: array
           items:
@@ -20327,6 +20826,19 @@ components:
       properties:
         body:
           type: string
+          description: "1–8.000 ký tự trước khi thoát; dạng đã thoát; tag người `@{n}` khớp `mentions`, tag AI `@{ai}`"
+        reply_to_id:
+          type: [string, "null"]
+          format: uuid
+          description: Bài được trả lời; bỏ trống = bình luận cấp đầu. Máy khách KHÔNG gửi đầu nhánh
+        mentions:
+          type: array
+          maxItems: 5
+          items:
+            $ref: "#/components/schemas/ThreadMentionInput"
+        ask_ai:
+          type: boolean
+          description: "true = gọi AI trả lời trong nhánh; chỉ hợp lệ khi `body` có `@{ai}` do bộ chọn tạo. THREAD_ASK_AI_ENABLED tắt: 422 MENTION_INVALID"
         redact:
           type: boolean
     CorrectInput:

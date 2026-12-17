@@ -16,8 +16,11 @@ import (
 
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/httpapi/httpx"
+	"github.com/edupilot/backend-go/internal/httpapi/llmhttp"
 	"github.com/edupilot/backend-go/internal/ingest"
+	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/knowledge"
+	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	"github.com/edupilot/backend-go/internal/store"
 )
@@ -70,12 +73,34 @@ func (s *Service) List(ctx context.Context, course uuid.UUID, f ListFilter, p ht
 		c := httpx.EncodeCursor(rows[len(rows)-1].UpdatedAt, rows[len(rows)-1].ID.String())
 		out.NextCursor = &c
 	}
+	pending := s.deferredIngest(ctx, func() bool {
+		for _, r := range rows {
+			if r.Status == store.DocumentStatusQUEUED {
+				return true
+			}
+		}
+		return false
+	})
 	for _, r := range rows {
-		out.Items = append(out.Items, Row{Doc: Doc{ID: r.ID, CourseID: r.CourseID, Title: r.Title, Type: string(r.Type), Filename: r.Filename, MimeType: r.MimeType, SizeBytes: r.SizeBytes,
+		_, deferred := pending[r.ID.String()]
+		out.Items = append(out.Items, Row{Doc: Doc{Deferred: deferred && r.Status == store.DocumentStatusQUEUED, ID: r.ID, CourseID: r.CourseID, Title: r.Title, Type: string(r.Type), Filename: r.Filename, MimeType: r.MimeType, SizeBytes: r.SizeBytes,
 			Status: string(r.Status), Error: r.Error, PageCount: r.PageCount, VisibleToStudents: r.VisibleToStudents, UseForRAG: r.UseForRag, Category: r.Category, WeekNo: r.WeekNo,
 			Version: r.Version, CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt}, SharedFrom: r.SharedFrom})
 	}
 	return out, nil
+}
+
+// deferredIngest: id tài liệu có việc nạp đang nằm trong `ep:defer:ingest` (hết lượt AI trong ngày) — cho cờ `deferred` của Staff. Chỉ đọc Redis khi `need()`;
+// Redis lỗi / không có → không cờ (trạng thái QUEUED vẫn đúng).
+func (s *Service) deferredIngest(ctx context.Context, need func() bool) map[string]time.Time {
+	if s.Redis == nil || !need() {
+		return nil
+	}
+	p, err := jobs.DeferSet{Redis: s.Redis, Key: jobs.DeferKeyIngest}.Pending(ctx, "id")
+	if err != nil && s.Log != nil {
+		s.Log.WarnContext(ctx, "document: không đọc được hàng hoãn", "error", err.Error())
+	}
+	return p
 }
 
 // Get: một tài liệu của lớp (hoặc chia sẻ vào lớp).
@@ -88,6 +113,9 @@ func (s *Service) Get(ctx context.Context, course, id uuid.UUID) (Row, error) {
 		return Row{}, fmt.Errorf("document: đọc tài liệu: %w", err)
 	}
 	r := Row{Doc: docOf(d)}
+	if d.Status == store.DocumentStatusQUEUED {
+		_, r.Deferred = s.deferredIngest(ctx, func() bool { return true })[d.ID.String()]
+	}
 	if d.BlobKey != nil && s.Blob != nil && d.MimeType != nil && *d.MimeType == "application/pdf" && d.CourseID == course {
 		if u, err := s.Blob.PresignGetInline(ctx, *d.BlobKey); err == nil {
 			r.PreviewURL = &u
@@ -360,8 +388,12 @@ func (s *Service) EditChunk(ctx context.Context, actor, course, id, chunkID uuid
 		if s.Embed == nil {
 			return ChunkOut{}, apierr.New(http.StatusServiceUnavailable, apierr.ChatUnavailable)
 		}
-		v, err := s.Embed(ctx, text)
+		v, err := s.Embed(llm.WithCallGroup(ctx, llm.GroupStaff), text) // nút của giảng viên: tính vào phần của nhóm giảng viên
 		if err != nil {
+			if errors.Is(err, llm.ErrDailyCap) { // trần hệ thống hết: 429 AI_DAILY_LIMIT tại chỗ, chưa ghi gì
+				e, _ := llmhttp.FromLLM(err)
+				return ChunkOut{}, e
+			}
 			if s.Log != nil {
 				s.Log.WarnContext(ctx, "document: nhúng đoạn lỗi", "document_id", id.String(), "error", err.Error())
 			}

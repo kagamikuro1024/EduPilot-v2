@@ -45,7 +45,7 @@ func (oneHit) SearchStudent(context.Context, rag.Query) ([]rag.Hit, error) {
 	return []rag.Hit{{ChunkID: uuid.New(), DocumentID: uuid.New(), Title: "Quy chế", Text: "Nội dung.", Cosine: 0.9}}, nil
 }
 
-// TestRosterInvalidateNotBlockedByLongJob — US-P3-02 AC3 / SRS 4.9.5 (TLR-9): việc AI trả lời Threads (LLM treo) chạy ở consumer ep:ingest, KHÔNG ở consumer outbox tuần tự;
+// TestRosterInvalidateNotBlockedByLongJob — US-P3-02 AC3 / SRS 4.9.5 (TLR-9): việc AI trả lời Threads (LLM treo) chạy ở consumer ep:thread_ai, KHÔNG ở consumer outbox tuần tự;
 // handler `job.enqueue` của `thread.answer` chỉ XADD rồi trả ngay, và `course.member_changed` xoá ep:roster:{course} ≤ 5 s trong lúc lời gọi LLM còn treo.
 func TestRosterInvalidateNotBlockedByLongJob(t *testing.T) {
 	testutil.RequireContainers(t)
@@ -93,10 +93,10 @@ func TestRosterInvalidateNotBlockedByLongJob(t *testing.T) {
 	bl := blockingLLM{started: make(chan struct{}), release: make(chan struct{}), once: new(sync.Once)}
 	ts := &thread.Service{Pool: pool, Redis: d.Redis, Rag: oneHit{}, LLM: bl, Embed: func(context.Context, string) ([]float32, error) { return make([]float32, llm.EmbedDims), nil }, Log: d.Log}
 	group := "t-" + uuid.NewString() // nhóm riêng, đọc từ cuối: không nuốt tin tồn của gói khác trên Redis dùng chung
-	if err := d.Redis.XGroupCreateMkStream(ctx, ingest.StreamName, group, "$").Err(); err != nil {
+	if err := d.Redis.XGroupCreateMkStream(ctx, ingest.StreamThreadAI, group, "$").Err(); err != nil {
 		t.Fatal(err)
 	}
-	q := &ingest.Queue{P: &ingest.Processor{Pool: pool, Set: ingest.Settings{Workers: 1, Reclaim: time.Second}, Log: d.Log}, Redis: d.Redis, Consumer: "t", Log: d.Log, Group: group,
+	q := &ingest.Queue{P: &ingest.Processor{Pool: pool, Set: ingest.Settings{Workers: 1, Reclaim: time.Second}, Log: d.Log}, Redis: d.Redis, Consumer: "t", Log: d.Log, Group: group, Stream: ingest.StreamThreadAI,
 		Extra: map[string]func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error{thread.KindAnswer: ts.AnswerHandler}}
 	qctx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})
@@ -149,7 +149,7 @@ func (noLock) IsLocked(context.Context, uuid.UUID) (exam.Lock, bool, error) {
 func (noLock) RecordChatBlocked(context.Context, uuid.UUID, uuid.UUID) error { return nil }
 
 // TestThreadPostToAIAnswer — QC BUG-1 của US-P3-06: đi từ POST thread (thread.Service.Create) tới bài AI qua ĐÚNG bảng handler của worker:
-// mọi topic outbox mà đăng thread sinh ra đều có handler (không dead-letter), handler chỉ xếp hàng, consumer ep:ingest tạo đúng một bài AI.
+// mọi topic outbox mà đăng thread sinh ra đều có handler (không dead-letter), handler chỉ xếp hàng, consumer ep:thread_ai tạo đúng một bài AI.
 func TestThreadPostToAIAnswer(t *testing.T) {
 	testutil.RequireContainers(t)
 	d, _ := workerDeps(t)
@@ -182,10 +182,10 @@ func TestThreadPostToAIAnswer(t *testing.T) {
 	}
 
 	group := "t-" + uuid.NewString()
-	if err := d.Redis.XGroupCreateMkStream(ctx, ingest.StreamName, group, "$").Err(); err != nil {
+	if err := d.Redis.XGroupCreateMkStream(ctx, ingest.StreamThreadAI, group, "$").Err(); err != nil {
 		t.Fatal(err)
 	}
-	q := &ingest.Queue{P: &ingest.Processor{Pool: pool, Set: ingest.Settings{Workers: 1, Reclaim: time.Second}, Log: d.Log}, Redis: d.Redis, Consumer: "t", Log: d.Log, Group: group,
+	q := &ingest.Queue{P: &ingest.Processor{Pool: pool, Set: ingest.Settings{Workers: 1, Reclaim: time.Second}, Log: d.Log}, Redis: d.Redis, Consumer: "t", Log: d.Log, Group: group, Stream: ingest.StreamThreadAI,
 		Extra: map[string]func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error{thread.KindAnswer: ts.AnswerHandler}}
 	qctx, stop := context.WithCancel(ctx)
 	done := make(chan struct{})

@@ -27,6 +27,8 @@ import (
 	"github.com/edupilot/backend-go/internal/thread"
 )
 
+func TestMain(m *testing.M) { testutil.Main(m) }
+
 type fakeLock struct {
 	mu      sync.Mutex
 	lock    *exam.Lock
@@ -108,7 +110,7 @@ func newRig(t *testing.T) *rig {
 	t.Helper()
 	testutil.RequireContainers(t)
 	ctx := t.Context()
-	pool := testutil.RuntimePool(t) // đúng cấu hình runtime (QueryExecModeExec)
+	pool := testutil.ClonedRuntimePool(t) // đúng cấu hình runtime (QueryExecModeExec)
 	var err error
 	rdb, err := appredis.New(ctx, testutil.RedisURL(t))
 	require.NoError(t, err)

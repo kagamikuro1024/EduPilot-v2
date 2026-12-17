@@ -10,6 +10,7 @@ import { useSession } from "@/shared/session/session";
 import { fromUnits, toUnits, vi } from "@/features/assignments/assignmentApi";
 import { formatWhen } from "@/shared/lib/datetime";
 import { submissionFileUrl } from "./submissionApi";
+import { reviewStateText } from "./gradingStatus";
 import {
   FLAG_TEXT, FLAG_TODO, editResult, resultKey, reviewResult, useQueue, useResult,
   type Criterion, type QueueStatus, type ResultView,
@@ -258,7 +259,7 @@ function Body({ courseId, submissionId, view }: { courseId: string; submissionId
   const lockedReason = view.submission.superseded
     ? "Sinh viên vừa nộp lại — xem phiên bản mới"
     : view.result.run_state === "QUEUED" || view.result.run_state === "RUNNING"
-      ? "Đang chấm — chưa duyệt được"
+      ? `${reviewStateText(view.result)} — chưa duyệt được`
       : undefined;
 
   const approve = () =>

@@ -47,7 +47,7 @@ func TestZeroSampleReportJSONAndExport(t *testing.T) {
 			topics[0].samples = topics[0].Examples
 			p := Payload{Schema: PayloadSchema, Topics: topics}
 			s := &Service{LLM: c.llm}
-			s.name(t.Context(), &p, 0)
+			require.NoError(t, s.name(t.Context(), &p, 0))
 			raw, err := json.Marshal(p)
 			require.NoError(t, err)
 			md := markdown(Report{Payload: p})

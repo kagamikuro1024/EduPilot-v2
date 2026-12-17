@@ -19,6 +19,7 @@ import (
 	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/exam"
+	"github.com/edupilot/backend-go/internal/forumbody"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/httpapi/httpx"
 	"github.com/edupilot/backend-go/internal/jobs"
@@ -28,7 +29,6 @@ import (
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 	"github.com/edupilot/backend-go/internal/quota"
-	"github.com/edupilot/backend-go/internal/regress"
 	"github.com/edupilot/backend-go/internal/store"
 )
 
@@ -56,14 +56,17 @@ type Retriever = agent.Retriever
 
 // Service là nghiệp vụ Threads.
 type Service struct {
-	Pool  *pgxpool.Pool
-	Redis *appredis.Client
-	FW    *Firewall
-	Lock  Locker
-	Jobs  *jobs.Service // xếp việc AI trả lời cùng giao dịch đăng bài
-	Run   *jobs.Runner  // đóng việc (chỉ worker)
-	Rag   Retriever
-	LLM   llm.Client
+	// AskAIEnabled là THREAD_ASK_AI_ENABLED: tắt thì mọi `ask.can_retry` là false (S16). Đường đọc (discussion_read.go) dùng nó.
+	AskAIEnabled        bool
+	AskAIPerThreadDaily int32
+	Pool                *pgxpool.Pool
+	Redis               *appredis.Client
+	FW                  *Firewall
+	Lock                Locker
+	Jobs                *jobs.Service // xếp việc AI trả lời cùng giao dịch đăng bài
+	Run                 *jobs.Runner  // đóng việc (chỉ worker)
+	Rag                 Retriever
+	LLM                 llm.Client
 	// Embed nhúng một chuỗi (cache ep:emb); dùng ở việc AI khi thread chưa có vectơ.
 	Embed func(ctx context.Context, text string) ([]float32, error)
 	Clock clock.Clock
@@ -79,6 +82,8 @@ type Service struct {
 	Suggest SuggestConfig
 	// Public: registry tool của kênh công khai (chỉ search_library, SRS FEAT-docs-calendar 213 / US-P8-02 AC12); nil = tắt. Câu hỏi «có tài liệu nào về X» được trả lời từ kết quả tool.
 	Public *agent.PublicRegistry
+	// Scope: cổng phạm vi cho câu AI đầu (worker); nil = tắt, giữ luật và sàn cũ.
+	Scope *ScopeGate
 	// Regress: cờ REGRESSION_CAPTURE theo lớp (ca hồi quy khi bài đăng bị sửa / loại); nil = tắt.
 	Regress SuggestGate
 }
@@ -93,6 +98,13 @@ type Actor struct {
 // Staff: TEACHER hoặc TA của lớp.
 func (a Actor) Staff() bool { return a.Role == auth.RoleTeacher || a.Role == auth.RoleTA }
 
+func (a Actor) callGroup() llm.CallGroup {
+	if a.Staff() {
+		return llm.GroupStaff
+	}
+	return llm.GroupStudent
+}
+
 func (s *Service) now() time.Time {
 	if s.Clock == nil {
 		return time.Now().UTC()
@@ -104,9 +116,10 @@ func (s *Service) now() time.Time {
 
 // Author là tên công khai với cả lớp (Q3): không email, MSSV, user_id.
 type Author struct {
-	FullName string `json:"full_name"`
-	Role     string `json:"role"`
-	IsMe     bool   `json:"is_me"`
+	FullName string  `json:"full_name"`
+	Role     string  `json:"role"`
+	IsMe     bool    `json:"is_me"`
+	Suffix   *string `json:"suffix,omitempty"` // hậu tố trùng tên A, B, C… (§5.8); chỉ có ở chi tiết câu hỏi
 }
 
 // ThreadRow là một hàng của danh sách.
@@ -126,6 +139,10 @@ type ThreadRow struct {
 	Hidden  *Hidden `json:"hidden"` // chỉ Staff và chủ bài thấy bài ẩn
 	Pinned  bool    `json:"pinned"`
 	Edited  bool    `json:"edited"`
+	// §6.6: đã có câu hay nhất; câu AI đầu bị bỏ qua vì lý do khác OUT_OF_SCOPE (nhãn «Đang chờ giảng viên»); Staff: số câu AI chờ duyệt (mọi vị trí).
+	HasBestAnswer  bool   `json:"has_best_answer"`
+	AwaitingStaff  bool   `json:"awaiting_staff"`
+	AIPendingCount *int32 `json:"ai_pending_count,omitempty"`
 }
 
 // Hidden là trạng thái ẩn: `auto` = ẩn tự động chờ duyệt; lý do không lộ người báo cáo.
@@ -179,15 +196,13 @@ func (s *Service) List(ctx context.Context, a Actor, courseID uuid.UUID, f Filte
 	}
 	q := store.New(s.Pool)
 	out := ThreadPage{Pinned: []ThreadRow{}}
+	var pinned []store.ThreadListRow
 	if p.Cursor == nil { // ghim chỉ ở trang đầu, cùng bộ lọc
 		pin := arg
 		pin.OnlyPinned, pin.PageLimit = true, int32(s.Limits.pinMax()) //nolint:gosec // ≤ 10
-		rows, err := q.ThreadList(ctx, pin)
-		if err != nil {
+		var err error
+		if pinned, err = q.ThreadList(ctx, pin); err != nil {
 			return ThreadPage{}, fmt.Errorf("thread: ghim: %w", err)
-		}
-		for _, r := range rows {
-			out.Pinned = append(out.Pinned, listRow(r, a))
 		}
 	}
 	if p.Cursor != nil {
@@ -203,19 +218,35 @@ func (s *Service) List(ctx context.Context, a Actor, courseID uuid.UUID, f Filte
 		c := httpx.EncodeCursor(rows[len(rows)-1].LastActivityAt, rows[len(rows)-1].ID.String())
 		out.NextCursor = &c
 	}
+	ids := make([]uuid.UUID, 0, len(pinned)+len(rows))
+	for _, r := range pinned {
+		ids = append(ids, r.ID)
+	}
 	for _, r := range rows {
-		out.Items = append(out.Items, listRow(r, a))
+		ids = append(ids, r.ID)
+	}
+	tags, err := s.LoadMentionPreviews(ctx, q, courseID, ids, nil) // xem trước: thay tag SAU rồi mới cắt (§5.7)
+	if err != nil {
+		return ThreadPage{}, err
+	}
+	for _, r := range pinned {
+		out.Pinned = append(out.Pinned, listRow(r, a, previewOf(r.Body, r.BodyEscaped, tags[r.ID])))
+	}
+	for _, r := range rows {
+		out.Items = append(out.Items, listRow(r, a, previewOf(r.Body, r.BodyEscaped, tags[r.ID])))
 	}
 	return out, nil
 }
 
-func listRow(r store.ThreadListRow, a Actor) ThreadRow {
-	row := ThreadRow{ID: r.ID, Title: r.Title, Preview: r.Preview, Tags: r.Tags, WeekNo: r.WeekNo, Author: Author{FullName: r.AuthorName, Role: string(r.AuthorRole), IsMe: r.AuthorID == a.UserID},
+func listRow(r store.ThreadListRow, a Actor, preview string) ThreadRow {
+	row := ThreadRow{ID: r.ID, Title: r.Title, Preview: preview, Tags: r.Tags, WeekNo: r.WeekNo, Author: Author{FullName: r.AuthorName, Role: string(r.AuthorRole), IsMe: r.AuthorID == a.UserID},
 		AnswerState: nilIfEmpty(r.AiVerification), ReplyCount: r.ReplyCount, LastActivityAt: r.LastActivityAt, CreatedAt: r.CreatedAt,
-		Hidden: hiddenOf(r.HiddenAt, r.HiddenReason, r.HiddenAuto), Pinned: r.PinnedAt != nil, Edited: r.EditedAt != nil}
+		Hidden: hiddenOf(r.HiddenAt, r.HiddenReason, r.HiddenAuto), Pinned: r.PinnedAt != nil, Edited: r.EditedAt != nil,
+		HasBestAnswer: r.HasBestAnswer, AwaitingStaff: r.AwaitingStaff}
 	if a.Staff() {
 		st := string(r.AiState)
 		row.AIState = &st
+		row.AIPendingCount = &r.AiPendingCount
 	}
 	return row
 }
@@ -235,6 +266,12 @@ type PostOut struct {
 	Rejected     *bool           `json:"rejected,omitempty"`
 	Hidden       *Hidden         `json:"hidden"`
 	Edited       bool            `json:"edited"`
+	// Nhánh (§6.4): `root_id` là đầu nhánh (null ở bài cấp đầu; riêng best_answer luôn có), `reply_to` là bài được trả lời.
+	RootID   *uuid.UUID   `json:"root_id"`
+	ReplyTo  *ReplyTo     `json:"reply_to"`
+	Mentions []MentionOut `json:"mentions"`
+	Ask      *Ask         `json:"ask"`
+	IsBest   bool         `json:"is_best"`
 }
 
 // ThreadDetail là thread + bài.
@@ -256,82 +293,27 @@ type ThreadDetail struct {
 	Hidden         *Hidden    `json:"hidden"`
 	Pinned         bool       `json:"pinned"`
 	Edited         bool       `json:"edited"`
+	BestPostID     *uuid.UUID `json:"best_post_id"`
+	// Tag trong nội dung câu hỏi; `body` ở dạng đã thoát (§5.7).
+	Mentions []MentionOut `json:"mentions"`
 }
 
-// ThreadView là phản hồi của GET thread.
+// ThreadView là phản hồi của GET thread: `posts` chỉ còn bài cấp đầu, mỗi bài kèm nhánh (§6.3).
 type ThreadView struct {
 	Thread     ThreadDetail `json:"thread"`
-	Posts      []PostOut    `json:"posts"`
+	BestAnswer *PostNode    `json:"best_answer"`
+	Posts      []PostNode   `json:"posts"`
+	Focus      *FocusOut    `json:"focus"`
 	NextCursor *string      `json:"next_cursor"`
 }
 
 func notFound() *apierr.Error { return apierr.New(http.StatusNotFound, apierr.NotFound) }
-
-func postOut(p store.ThreadPostsRow, a Actor) PostOut {
-	o := PostOut{ID: p.ID, Kind: string(p.Kind), Body: p.Body, Citations: p.Citations, Version: p.Version, CreatedAt: p.CreatedAt, Hidden: hiddenOf(p.HiddenAt, p.HiddenReason, p.HiddenAuto), Edited: p.EditedAt != nil}
-	if p.Kind == store.PostKindHUMAN {
-		o.Author = &Author{FullName: deref(p.AuthorName), Role: roleStr(p.AuthorRole), IsMe: p.AuthorID != nil && *p.AuthorID == a.UserID}
-	} else {
-		v := string(p.VerificationState)
-		o.Verification = &v
-	}
-	if a.Staff() {
-		if p.Confidence.Valid {
-			c := p.Confidence.Decimal.StringFixed(3)
-			o.Confidence = &c
-		}
-		o.AIBody = p.AiBody
-		rej := p.VerificationState == store.PostVerificationREJECTED
-		o.Rejected = &rej
-	}
-	return o
-}
 
 func deref(s *string) string {
 	if s == nil {
 		return ""
 	}
 	return *s
-}
-
-// Get: thread + bài theo projection vai. Thread của lớp khác / đã xoá → 404.
-func (s *Service) Get(ctx context.Context, a Actor, courseID, id uuid.UUID, p httpx.PageParams) (ThreadView, error) {
-	q := store.New(s.Pool)
-	t, err := q.ThreadDetail(ctx, store.ThreadDetailParams{CourseID: courseID, ID: id, IsStaff: a.Staff(), ViewerID: a.UserID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return ThreadView{}, notFound()
-	}
-	if err != nil {
-		return ThreadView{}, fmt.Errorf("thread: nạp thread: %w", err)
-	}
-	arg := store.ThreadPostsParams{CourseID: courseID, ThreadID: id, IsStaff: a.Staff(), ViewerID: a.UserID, PageLimit: int32(p.Fetch())} //nolint:gosec // ≤ 101
-	if p.Cursor != nil {
-		arg.CursorAt, arg.CursorID = &p.Cursor.CreatedAt, &p.Cursor.ID
-	}
-	rows, err := q.ThreadPosts(ctx, arg)
-	if err != nil {
-		return ThreadView{}, fmt.Errorf("thread: nạp bài: %w", err)
-	}
-	v := ThreadView{Posts: make([]PostOut, 0, len(rows))}
-	if len(rows) > p.Limit {
-		rows = rows[:p.Limit]
-		c := httpx.EncodeCursor(rows[len(rows)-1].CreatedAt, rows[len(rows)-1].ID.String())
-		v.NextCursor = &c
-	}
-	for _, r := range rows {
-		v.Posts = append(v.Posts, postOut(r, a))
-	}
-	v.Thread = ThreadDetail{ID: t.ID, Title: t.Title, Body: t.Body, Tags: t.Tags, WeekNo: t.WeekNo, Author: Author{FullName: t.AuthorName, Role: string(t.AuthorRole), IsMe: t.AuthorID == a.UserID},
-		ReplyCount: t.ReplyCount, CreatedAt: t.CreatedAt, LastActivityAt: t.LastActivityAt, SimilarOf: t.SimilarOf,
-		Version: t.Version, Hidden: hiddenOf(t.HiddenAt, t.HiddenReason, t.HiddenAuto), Pinned: t.PinnedAt != nil, Edited: t.EditedAt != nil}
-	if a.Staff() {
-		st := string(t.AiState)
-		v.Thread.AIState, v.Thread.AISkipReason = &st, t.AiSkipReason
-	} else if t.AuthorID == a.UserID && t.AiState == store.ThreadAiStateSKIPPED {
-		reason := deref(t.AiSkipReason)
-		v.Thread.AIUnanswered = reason == SkipNoContext || reason == SkipLowScore
-	}
-	return v, nil
 }
 
 // SimilarRow là một thread tương tự.
@@ -358,9 +340,17 @@ func (s *Service) SimilarFor(ctx context.Context, a Actor, courseID, id uuid.UUI
 	if err != nil {
 		return nil, fmt.Errorf("thread: thread tương tự: %w", err)
 	}
+	ids := make([]uuid.UUID, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID
+	}
+	tags, err := s.LoadMentionPreviews(ctx, q, courseID, ids, nil)
+	if err != nil {
+		return nil, err
+	}
 	out := make([]SimilarRow, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, SimilarRow{ID: r.ID, Title: r.Title, Preview: r.Preview})
+		out = append(out, SimilarRow{ID: r.ID, Title: r.Title, Preview: previewOf(r.Body, r.BodyEscaped, tags[r.ID])})
 	}
 	return out, nil
 }
@@ -377,14 +367,18 @@ type PrecheckOut struct {
 }
 
 // Precheck không ghi gì (không forum_*, không pii_events); giới hạn 60 yêu cầu / phút / người.
-func (s *Service) Precheck(ctx context.Context, a Actor, courseID uuid.UUID, title, body string) (PrecheckOut, error) {
+func (s *Service) Precheck(ctx context.Context, a Actor, courseID uuid.UUID, title, body string, mentions ...MentionInput) (PrecheckOut, error) {
 	if err := s.rate(ctx, "precheck", a.UserID, PrecheckPerMin); err != nil {
 		return PrecheckOut{}, err
 	}
 	if utf8.RuneCountInString(title) > 4000 || utf8.RuneCountInString(body) > 20000 {
 		return PrecheckOut{}, apierr.Validation(apierr.FieldError{Field: "body", Code: "max", Message: "Nội dung quá dài."})
 	}
-	v, err := s.FW.CheckPost(ctx, courseID, title, body)
+	stored, err := draftBody(body, mentions)
+	if err != nil {
+		return PrecheckOut{}, err
+	}
+	v, err := s.FW.CheckPostBody(llm.WithCallGroup(ctx, a.callGroup()), courseID, title, stored)
 	if err != nil {
 		return PrecheckOut{}, err
 	}
@@ -433,18 +427,52 @@ func (s *Service) take(ctx context.Context, name string, uid uuid.UUID, limit in
 	}, nil
 }
 
-// gate là phần chung của mọi đường ghi bài công khai: chạy `CheckPost`; không sạch thì (có redact và !Personal) lưu bản đã ẩn SAU KHI kiểm lại bản đó sạch,
-// còn lại 422 PII_DETECTED kèm ghi BLOCKED. Trả tiêu đề / nội dung được phép lưu, hành động đã ghi, và vectơ (chỉ khi văn bản không đổi).
-func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, body string, redact bool) (string, string, []float32, error) {
-	// Khủng hoảng chạy TRƯỚC tường lửa PII (SRS 4.9.4): không lưu gì, không pii_events, không AI; chỉ đường tới chat riêng. `precheck` không bao giờ trả mã này.
-	if agent.DetectIntent(title+"\n"+body) == agent.IntentCrisis {
-		return "", "", nil, apierr.New(http.StatusUnprocessableEntity, apierr.CrisisSupport).WithMessage(agent.CrisisText(s.Support)).WithDetails(map[string]any{"actions": []string{"OPEN_PRIVATE_CHAT"}})
+// gate chạy cùng thứ tự trên cả bốn đường ghi (§6.2). Chỉ sửa bài mới
+// được giữ tag của thành viên đã rời lớp, nên bài mới dùng UUID rỗng.
+type publication struct {
+	title, body string
+	vec         []float32
+	mentions    []ResolvedMention
+}
+
+func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, body string, redact bool, mentions []MentionInput, old *target, ask bool) (publication, error) {
+	threadID := uuid.Nil
+	var postID *uuid.UUID
+	allowAI := ask && s.AskAIEnabled
+	if old != nil {
+		threadID = old.threadID
+		if old.kind == KindPost {
+			postID = &old.id
+		}
+		allowAI = forumbody.HasAI(old.body, old.escaped)
+	}
+	p, err := ParseBody(strings.TrimSpace(body), mentions, allowAI)
+	if err != nil {
+		return publication{}, err
+	}
+	if agent.DetectIntent(title+"\n"+p.Stored) == agent.IntentCrisis {
+		return publication{}, apierr.New(http.StatusUnprocessableEntity, apierr.CrisisSupport).WithMessage(agent.CrisisText(s.Support)).WithDetails(map[string]any{"actions": []string{"OPEN_PRIVATE_CHAT"}})
+	}
+	if err = s.guardExam(ctx, a); err != nil {
+		return publication{}, err
 	}
 	refund, err := s.postRate(ctx, a, title == "")
-	if err != nil { // trước tường lửa: lượt quá nhanh không tốn lần nhúng nào
-		return "", "", nil, err
+	if err != nil {
+		return publication{}, err
 	}
-	v, err := s.FW.CheckPublish(ctx, courseID, title, body)
+	if ask && !p.HasAI {
+		return publication{}, mentionInvalid()
+	}
+	ms, err := s.ResolveMentions(ctx, store.New(s.Pool), courseID, threadID, postID, p)
+	if err != nil {
+		return publication{}, err
+	}
+	title, body, vec, err := s.firewall(llm.WithCallGroup(ctx, a.callGroup()), a, courseID, title, p.Stored, redact, refund)
+	return publication{title, body, vec, ms}, err
+}
+
+func (s *Service) firewall(ctx context.Context, a Actor, courseID uuid.UUID, title, body string, redact bool, refund func()) (string, string, []float32, error) {
+	v, err := s.FW.CheckPublishBody(ctx, courseID, title, body)
 	if err != nil {
 		refund()
 		return "", "", nil, checkErr(err)
@@ -453,7 +481,7 @@ func (s *Service) gate(ctx context.Context, a Actor, courseID uuid.UUID, title, 
 		return title, body, v.Vec, nil
 	}
 	if redact && !v.Personal {
-		again, err := s.FW.CheckPublish(ctx, courseID, v.RedactedTitle, v.RedactedBody)
+		again, err := s.FW.CheckPublishBody(ctx, courseID, v.RedactedTitle, v.RedactedBody)
 		if err != nil {
 			refund()
 			return "", "", nil, checkErr(err)
@@ -490,21 +518,36 @@ func (s *Service) daily() quota.Daily {
 // Trả lượt đã giữ để người gọi hoàn lại nếu giao dịch không commit.
 func (s *Service) queueAnswer(ctx context.Context, tx pgx.Tx, a Actor, courseID, threadID uuid.UUID) (quota.Ticket, error) {
 	var t quota.Ticket
+	now := s.now()
 	if !a.Staff() {
 		var err error
-		if t, err = s.daily().Take(ctx, a.UserID, s.now()); err != nil {
+		if t, err = s.daily().Take(ctx, a.UserID, now); err != nil {
 			if !errors.Is(err, quota.ErrExhausted) && s.Log != nil {
 				s.Log.ErrorContext(ctx, "thread: không đọc được hạn mức ngày, AI bỏ qua", "error", err)
 			}
 			reason := SkipLLMUnavailable
+			if errors.Is(err, quota.ErrExhausted) {
+				reason = "QUOTA"
+			}
 			if _, err := store.New(tx).ThreadMarkSkipped(ctx, store.ThreadMarkSkippedParams{ID: threadID, Reason: &reason}); err != nil {
 				return "", fmt.Errorf("thread: ghi SKIPPED: %w", err)
 			}
 			return "", nil
 		}
 	}
-	_, err := s.Jobs.EnqueueTx(ctx, tx, a.UserID, KindAnswer, map[string]any{"thread_id": threadID, "course_id": courseID})
-	return t, err
+	var day string
+	if t != "" {
+		day = now.UTC().Add(7 * time.Hour).Format("20060102")
+	}
+	if err := store.New(tx).ReserveThreadAnswer(ctx, store.ReserveThreadAnswerParams{ID: threadID, CallGroup: string(a.callGroup()), QuotaDay: day}); err != nil {
+		return t, fmt.Errorf("thread: lưu nhóm trần: %w", err)
+	}
+	return t, s.enqueueAnswer(ctx, tx, a.UserID, courseID, threadID)
+}
+
+func (s *Service) enqueueAnswer(ctx context.Context, tx pgx.Tx, owner, courseID, threadID uuid.UUID) error {
+	_, err := s.Jobs.EnqueueTx(ctx, tx, owner, KindAnswer, map[string]any{"thread_id": threadID, "course_id": courseID})
+	return err
 }
 
 func (s *Service) refundDay(ctx context.Context, t quota.Ticket) {
@@ -537,7 +580,8 @@ func (s *Service) piiEvents(ctx context.Context, a Actor, courseID uuid.UUID, rs
 
 // RecordSwitched ghi SWITCHED cho `from-draft` (số Finding tính lại phía máy chủ).
 func (s *Service) RecordSwitched(ctx context.Context, userID, courseID uuid.UUID, title, body string) {
-	v, err := s.FW.CheckPost(ctx, courseID, title, body)
+	// FromDraft chỉ cho sinh viên của lớp chuyển sang chat riêng.
+	v, err := s.FW.CheckPost(llm.WithCallGroup(ctx, llm.GroupStudent), courseID, title, body)
 	if err != nil {
 		return
 	}
@@ -546,32 +590,34 @@ func (s *Service) RecordSwitched(ctx context.Context, userID, courseID uuid.UUID
 
 // CreateIn là thân POST …/threads.
 type CreateIn struct {
-	Title  string   `json:"title" validate:"required"`
-	Body   string   `json:"body" validate:"required"`
-	Tags   []string `json:"tags"`
-	WeekNo *int     `json:"week_no"`
-	Redact bool     `json:"redact"`
+	Mentions []MentionInput `json:"mentions"`
+	Title    string         `json:"title" validate:"required"`
+	Body     string         `json:"body" validate:"required"`
+	Tags     []string       `json:"tags"`
+	WeekNo   *int           `json:"week_no"`
+	Redact   bool           `json:"redact"`
 }
 
 func validField(field, msg string) *apierr.Error {
 	return apierr.Validation(apierr.FieldError{Field: field, Code: "invalid", Message: msg})
 }
 
-// Create đăng thread. Thứ tự (SRS 4.9.3): khoá giờ thi TRƯỚC → lớp lưu trữ → kiểm đầu vào → tường lửa → một giao dịch (thread + việc AI + outbox).
+// Khi đã gửi COMMIT, ngắt kết nối không được khiến request hoàn vé đã giao cho worker.
+func commitReserved(ctx context.Context, tx pgx.Tx) error {
+	return tx.Commit(context.WithoutCancel(ctx))
+}
+
+// Create đăng câu hỏi, tag và việc AI đầu cùng giao dịch.
 func (s *Service) Create(ctx context.Context, a Actor, courseID uuid.UUID, in CreateIn) (ThreadView, error) {
-	if err := s.guardExam(ctx, a); err != nil {
+	if err := s.writable(ctx, courseID); err != nil {
 		return ThreadView{}, err
-	}
-	if st, err := store.New(s.Pool).ChatCourseStatus(ctx, courseID); err != nil {
-		return ThreadView{}, fmt.Errorf("thread: trạng thái lớp: %w", err)
-	} else if st == store.CourseStatusARCHIVED {
-		return ThreadView{}, apierr.New(http.StatusConflict, apierr.CourseArchived)
 	}
 	title, body, tags, err := checkThreadInput(in.Title, in.Body, in.Tags, in.WeekNo)
 	if err != nil {
 		return ThreadView{}, err
 	}
-	title, body, vec, err := s.gate(ctx, a, courseID, title, body, in.Redact)
+	pub, err := s.gate(ctx, a, courseID, title, body, in.Redact, in.Mentions, nil, false)
+	title, body, vec := pub.title, pub.body, pub.vec
 	if err != nil {
 		return ThreadView{}, err
 	}
@@ -594,6 +640,12 @@ func (s *Service) Create(ctx context.Context, a Actor, courseID uuid.UUID, in Cr
 	if err != nil {
 		return ThreadView{}, fmt.Errorf("thread: lưu thread: %w", err)
 	}
+	if len(pub.mentions) > 0 {
+		if err := SaveMentions(ctx, store.New(tx), courseID, row.ID, nil, pub.mentions); err != nil {
+			return ThreadView{}, err
+		}
+	}
+	pending := s.NotifyMentioned(ctx, tx, a, courseID, row.ID, nil, pub.mentions)
 	day, err := s.queueAnswer(ctx, tx, a, courseID, row.ID)
 	saved := false
 	defer func() {
@@ -607,11 +659,16 @@ func (s *Service) Create(ctx context.Context, a Actor, courseID uuid.UUID, in Cr
 	if _, err := outbox.Write(ctx, tx, TopicCreated, map[string]any{"thread_id": row.ID, "course_id": courseID}); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: outbox: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitReserved(ctx, tx); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: commit: %w", err)
 	}
 	saved = true
-	return s.Get(ctx, a, courseID, row.ID, httpx.PageParams{Limit: httpx.DefaultLimit})
+	s.Notify.Announce(context.WithoutCancel(ctx), pending...)
+	view, err := s.Get(ctx, a, courseID, row.ID, httpx.PageParams{Limit: httpx.DefaultLimit})
+	for i := range view.Thread.Mentions {
+		view.Thread.Mentions[i].omitName()
+	}
+	return view, err
 }
 
 func weekPtr16(w *int32) *int16 {
@@ -641,180 +698,167 @@ func (s *Service) guardExam(ctx context.Context, a Actor) error {
 
 // CommentIn là thân POST …/threads/{id}/posts.
 type CommentIn struct {
-	Body   string `json:"body" validate:"required"`
-	Redact bool   `json:"redact"`
+	ReplyToID *uuid.UUID     `json:"reply_to_id"`
+	Mentions  []MentionInput `json:"mentions"`
+	AskAI     bool           `json:"ask_ai"`
+	Body      string         `json:"body" validate:"required"`
+	Redact    bool           `json:"redact"`
 }
 
-// Comment đăng bình luận (HUMAN) qua CÙNG tường lửa; AI không trả lời bình luận. Báo người đăng thread (không báo chính mình).
+// Comment khoá câu hỏi trước rồi mới khoá đích và đầu nhánh theo id.
 func (s *Service) Comment(ctx context.Context, a Actor, courseID, threadID uuid.UUID, in CommentIn) (PostOut, error) {
 	q := store.New(s.Pool)
 	if _, err := q.ThreadDetail(ctx, store.ThreadDetailParams{CourseID: courseID, ID: threadID, IsStaff: a.Staff(), ViewerID: a.UserID}); errors.Is(err, pgx.ErrNoRows) {
 		return PostOut{}, notFound()
 	} else if err != nil {
-		return PostOut{}, fmt.Errorf("thread: nạp thread: %w", err)
+		return PostOut{}, err
 	}
-	if st, err := q.ChatCourseStatus(ctx, courseID); err != nil {
-		return PostOut{}, fmt.Errorf("thread: trạng thái lớp: %w", err)
-	} else if st == store.CourseStatusARCHIVED {
-		return PostOut{}, apierr.New(http.StatusConflict, apierr.CourseArchived)
+	if err := s.writable(ctx, courseID); err != nil {
+		return PostOut{}, err
 	}
-	body := strings.TrimSpace(in.Body)
-	if n := utf8.RuneCountInString(body); n < 1 || n > 8000 {
-		return PostOut{}, validField("body", "Nội dung từ 1 đến 8.000 ký tự.")
-	}
-	_, body, _, err := s.gate(ctx, a, courseID, "", body, in.Redact)
+	pub, err := s.gate(ctx, a, courseID, "", in.Body, in.Redact, in.Mentions, nil, in.AskAI)
 	if err != nil {
 		return PostOut{}, err
 	}
+	var r askReservation
+	if in.AskAI {
+		r = s.reserveAsk(ctx, a)
+		defer func() {
+			if r.ticket != "" {
+				s.refundDay(ctx, r.ticket)
+			}
+		}()
+	}
 	tx, err := s.Pool.Begin(ctx)
 	if err != nil {
-		return PostOut{}, fmt.Errorf("thread: mở giao dịch: %w", err)
+		return PostOut{}, err
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	tq := store.New(tx)
-	var pending []notify.Row // thông báo ghi trong giao dịch, Announce sau commit
-	row, err := tq.InsertForumPost(ctx, store.InsertForumPostParams{CourseID: courseID, ThreadID: threadID, AuthorID: &a.UserID, Kind: store.PostKindHUMAN, Body: body, VerificationState: store.PostVerificationNONE, Citations: json.RawMessage("[]")})
+	t, err := s.lockTarget(ctx, tq, courseID, KindThread, threadID)
+	if err != nil {
+		return PostOut{}, err
+	}
+	if !t.visibleTo(a) {
+		return PostOut{}, notFound()
+	}
+	arg := store.InsertThreadCommentParams{CourseID: courseID, ThreadID: threadID, Body: pub.body, AuthorID: a.UserID, ReplyToID: in.ReplyToID}
+	var recipient *uuid.UUID
+	if in.ReplyToID != nil {
+		rows, err := tq.LockReplyTarget(ctx, store.LockReplyTargetParams{CourseID: courseID, ThreadID: threadID, ID: *in.ReplyToID})
+		if err != nil {
+			return PostOut{}, err
+		}
+		for _, p := range rows {
+			if p.ID != *in.ReplyToID {
+				continue
+			}
+			if p.DeletedAt != nil || p.HiddenAt != nil || p.VerificationState == store.PostVerificationREJECTED {
+				return PostOut{}, apierr.New(http.StatusConflict, apierr.ReplyTargetGone)
+			}
+			recipient = p.AuthorID
+			arg.ParentID = p.ParentID
+			if arg.ParentID == nil {
+				arg.ParentID = in.ReplyToID
+			}
+		}
+		if arg.ParentID == nil {
+			return PostOut{}, notFound()
+		}
+	}
+	id, err := tq.InsertThreadComment(ctx, arg)
 	if err != nil {
 		return PostOut{}, fmt.Errorf("thread: lưu bình luận: %w", err)
 	}
-	if err := tq.BumpForumThread(ctx, store.BumpForumThreadParams{CourseID: courseID, ID: threadID}); err != nil {
-		return PostOut{}, fmt.Errorf("thread: cập nhật thread: %w", err)
+	if err = tq.BumpForumThread(ctx, store.BumpForumThreadParams{CourseID: courseID, ID: threadID}); err != nil {
+		return PostOut{}, err
 	}
-	if owner, err := tq.ThreadGetAuthor(ctx, threadID); err == nil && owner.AuthorID != a.UserID {
-		if nr, ok := s.notify(ctx, tq, owner.AuthorID, courseID, threadID, "THREAD_REPLY", "Có bình luận mới trong câu hỏi của bạn", "reply:"+row.ID.String()); ok {
-			pending = append(pending, nr)
-		}
-		if err := enqueueMail(ctx, tx, owner.AuthorID, threadID, &row.ID, "REPLY"); err != nil {
+	if len(pub.mentions) > 0 {
+		if err = SaveMentions(ctx, tq, courseID, threadID, &id, pub.mentions); err != nil {
 			return PostOut{}, err
 		}
 	}
-	if err := tx.Commit(ctx); err != nil {
+	queued := false
+	if in.AskAI {
+		queued, err = s.registerAsk(ctx, tx, a, courseID, threadID, id, r, false)
+		if err != nil {
+			return PostOut{}, err
+		}
+	}
+	pending := s.NotifyMentioned(ctx, tx, a, courseID, threadID, &id, pub.mentions)
+	pending = append(pending, s.replyNotifications(ctx, tx, a, courseID, threadID, id, t.author, recipient, in.ReplyToID == nil)...)
+	if err = commitReserved(ctx, tx); err != nil {
 		return PostOut{}, fmt.Errorf("thread: commit: %w", err)
 	}
-	s.Notify.Announce(ctx, pending...)
-	name := ""
-	_ = s.Pool.QueryRow(ctx, `select full_name from users where id=$1`, a.UserID).Scan(&name)
-	return PostOut{ID: row.ID, Kind: "HUMAN", Author: &Author{FullName: name, Role: string(a.Role), IsMe: true}, Body: body, Citations: json.RawMessage("[]"), Version: row.Version, CreatedAt: row.CreatedAt}, nil
+	if queued {
+		r.ticket = ""
+	}
+	s.Notify.Announce(context.WithoutCancel(ctx), pending...)
+	post, err := s.postView(ctx, q, courseID, id, a)
+	for i := range post.Mentions {
+		post.Mentions[i].omitName()
+	}
+	return post, err
+}
+
+// Tag đã ghi trước; cùng khoá khử trùng nên trả lời đứng trước chuông của chủ câu hỏi.
+func (s *Service) replyNotifications(ctx context.Context, tx pgx.Tx, a Actor, course, thread, id uuid.UUID, owner, recipient *uuid.UUID, top bool) []notify.Row {
+	sp, err := tx.Begin(ctx)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = sp.Rollback(context.WithoutCancel(ctx)) }()
+	q := store.New(sp)
+	var rows []notify.Row
+	link := "/threads/" + thread.String() + "?post=" + id.String()
+	for i, to := range []*uuid.UUID{recipient, owner} {
+		if to == nil || *to == a.UserID {
+			continue
+		}
+		active, err := q.IsReplyRecipient(ctx, store.IsReplyRecipientParams{CourseID: course, Recipient: *to})
+		if err != nil {
+			return nil
+		}
+		if !active {
+			continue
+		}
+		typ, title := "THREAD_COMMENT_REPLIED", "Có người trả lời bình luận của bạn"
+		if i == 1 {
+			typ, title = "THREAD_REPLY", "Có bình luận mới trong câu hỏi của bạn"
+			if top && enqueueMail(ctx, sp, *to, thread, &id, "REPLY") != nil {
+				return nil
+			}
+		}
+		row, created, err := notify.SendTx(ctx, q, notify.Spec{UserID: *to, CourseID: &course, Type: typ, Title: title, Link: &link, DedupeKey: "reply:" + id.String()})
+		if err != nil {
+			return nil
+		}
+		if created {
+			rows = append(rows, row)
+		}
+	}
+	if sp.Commit(ctx) != nil {
+		return nil
+	}
+	return rows
 }
 
 // notify ghi chuông cho `to` trong giao dịch của người gọi qua một cửa `notify` (idempotent theo dedupe_key); người gọi Announce sau commit.
 // Lỗi chỉ log: không làm hỏng việc chính.
 func (s *Service) notify(ctx context.Context, q *store.Queries, to, courseID, threadID uuid.UUID, typ, title, dedupe string) (notify.Row, bool) {
+	return s.notifyPost(ctx, q, to, courseID, threadID, uuid.Nil, typ, title, dedupe)
+}
+
+func (s *Service) notifyPost(ctx context.Context, q *store.Queries, to, courseID, threadID, postID uuid.UUID, typ, title, dedupe string) (notify.Row, bool) {
 	link := "/threads/" + threadID.String()
+	if postID != uuid.Nil {
+		link += "?post=" + postID.String()
+	}
 	row, created, err := notify.SendTx(ctx, q, notify.Spec{UserID: to, CourseID: &courseID, Type: typ, Title: title, Link: &link, DedupeKey: dedupe})
 	if err != nil && s.Log != nil {
 		s.Log.WarnContext(ctx, "thread: tạo thông báo lỗi", "error", err)
 	}
 	return row, created && err == nil
-}
-
-// ---- quyết định của Staff ----------------------------------------------------------------------------------------------------------
-
-// Decision là loại quyết định.
-type Decision string
-
-// Ba quyết định.
-const (
-	Verify  Decision = "verify"
-	Correct Decision = "correct"
-	Reject  Decision = "reject"
-)
-
-// Decide: verify (PENDING|CORRECTED → VERIFIED), correct (PENDING|VERIFIED → CORRECTED, kèm version), reject (→ REJECTED). Lặp lại cùng quyết định → trả bài, không đổi,
-// không thêm thông báo; mâu thuẫn → 409 POST_STATE_CONFLICT; `version` cũ → 409 VERSION_CONFLICT. Mỗi quyết định có audit_log + outbox + chuông cho người đăng.
-func (s *Service) Decide(ctx context.Context, a Actor, courseID, postID uuid.UUID, d Decision, newBody string, version int32) (PostOut, error) {
-	tx, err := s.Pool.Begin(ctx)
-	if err != nil {
-		return PostOut{}, fmt.Errorf("thread: mở giao dịch: %w", err)
-	}
-	defer func() { _ = tx.Rollback(ctx) }()
-	q := store.New(tx)
-	var pending []notify.Row // thông báo ghi trong giao dịch, Announce sau commit
-	p, err := q.PostGet(ctx, store.PostGetParams{CourseID: courseID, ID: postID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return PostOut{}, notFound()
-	}
-	if err != nil {
-		return PostOut{}, fmt.Errorf("thread: nạp bài: %w", err)
-	}
-	if p.Kind != store.PostKindAI {
-		return PostOut{}, apierr.New(http.StatusConflict, apierr.PostStateConflict)
-	}
-	cur := p.VerificationState
-	var target store.PostVerification
-	var body *string
-	switch d {
-	case Verify:
-		target = store.PostVerificationVERIFIED
-		if cur == target {
-			return s.postView(ctx, q, courseID, postID, a)
-		}
-		if cur != store.PostVerificationPENDING && cur != store.PostVerificationCORRECTED {
-			return PostOut{}, apierr.New(http.StatusConflict, apierr.PostStateConflict)
-		}
-	case Reject:
-		target = store.PostVerificationREJECTED
-		if cur == target {
-			return s.postView(ctx, q, courseID, postID, a)
-		}
-	case Correct:
-		target = store.PostVerificationCORRECTED
-		nb := strings.TrimSpace(newBody)
-		if n := utf8.RuneCountInString(nb); n < 1 || n > 8000 {
-			return PostOut{}, validField("body", "Nội dung từ 1 đến 8.000 ký tự.")
-		}
-		if cur == store.PostVerificationREJECTED {
-			return PostOut{}, apierr.New(http.StatusConflict, apierr.PostStateConflict)
-		}
-		if p.Version != version {
-			return PostOut{}, apierr.New(http.StatusConflict, apierr.VersionConflict).WithDetails(map[string]any{"current_version": p.Version})
-		}
-		if cur == target && nb == p.Body { // sửa lại đúng nội dung đã sửa: không đổi
-			return s.postView(ctx, q, courseID, postID, a)
-		}
-		body = &nb
-	}
-	row, err := q.PostDecide(ctx, store.PostDecideParams{CourseID: courseID, ID: postID, State: target, NewBody: body, Actor: &a.UserID})
-	if err != nil {
-		return PostOut{}, fmt.Errorf("thread: ghi quyết định: %w", err)
-	}
-	after, _ := json.Marshal(map[string]any{"state": target, "version": row.Version})
-	before, _ := json.Marshal(map[string]any{"state": cur, "version": p.Version})
-	if _, err := q.InsertAuditLog(ctx, store.InsertAuditLogParams{CourseID: &courseID, ActorID: &a.UserID, Entity: "forum_post", EntityID: postID.String(), Action: "thread.post." + string(d), Before: before, After: after, TraceID: nonEmptyPtr(a.TraceID)}); err != nil {
-		return PostOut{}, fmt.Errorf("thread: audit: %w", err)
-	}
-	if s.Regress != nil {
-		if err := regress.CaptureThread(ctx, q, s.Regress, courseID, postID, string(target)); err != nil { // M2: ca THREAD_CORRECTED / THREAD_REJECTED
-			return PostOut{}, err
-		}
-	}
-	if err := s.syncKnowledge(ctx, tx, courseID, p.ThreadID, &a.UserID); err != nil { // VERIFY / CORRECT → nạp (embedding NULL), REJECT → gỡ: cùng giao dịch với quyết định
-		return PostOut{}, err
-	}
-	if _, err := outbox.Write(ctx, tx, TopicPostDecided, map[string]any{"post_id": postID, "thread_id": p.ThreadID, "course_id": courseID, "decision": d}); err != nil {
-		return PostOut{}, fmt.Errorf("thread: outbox: %w", err)
-	}
-	if target != store.PostVerificationREJECTED && p.ThreadAuthorID != a.UserID {
-		title := "Giảng viên đã xác nhận câu trả lời cho câu hỏi của bạn"
-		if target == store.PostVerificationCORRECTED {
-			title = "Giảng viên đã sửa câu trả lời cho câu hỏi của bạn"
-		}
-		if nr, ok := s.notify(ctx, q, p.ThreadAuthorID, courseID, p.ThreadID, "THREAD_VERIFIED", title, fmt.Sprintf("decided:%s:%s:%d", postID, target, row.Version)); ok {
-			pending = append(pending, nr)
-		}
-		if err := enqueueMail(ctx, tx, p.ThreadAuthorID, p.ThreadID, &postID, string(target)); err != nil {
-			return PostOut{}, err
-		}
-	}
-	out, err := s.postView(ctx, q, courseID, postID, a)
-	if err != nil {
-		return PostOut{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
-		return PostOut{}, err
-	}
-	s.Notify.Announce(ctx, pending...)
-	return out, nil
 }
 
 func nonEmptyPtr(s string) *string {
@@ -824,34 +868,9 @@ func nonEmptyPtr(s string) *string {
 	return &s
 }
 
-// postView đọc lại một bài theo projection của `a` (Staff).
-func (s *Service) postView(ctx context.Context, q *store.Queries, courseID, postID uuid.UUID, a Actor) (PostOut, error) {
-	var tid uuid.UUID
-	if err := s.Pool.QueryRow(ctx, `select thread_id from forum_posts where id=$1 and course_id=$2`, postID, courseID).Scan(&tid); err != nil {
-		return PostOut{}, fmt.Errorf("thread: nạp bài: %w", err)
-	}
-	rows, err := q.ThreadPosts(ctx, store.ThreadPostsParams{CourseID: courseID, ThreadID: tid, IsStaff: true, PageLimit: 500})
-	if err != nil {
-		return PostOut{}, fmt.Errorf("thread: nạp bài: %w", err)
-	}
-	for _, r := range rows {
-		if r.ID == postID {
-			return postOut(r, a), nil
-		}
-	}
-	return PostOut{}, notFound()
-}
-
 func nilIfEmpty(s string) *string {
 	if s == "" {
 		return nil
 	}
 	return &s
-}
-
-func roleStr(r *store.UserRole) string {
-	if r == nil {
-		return ""
-	}
-	return string(*r)
 }

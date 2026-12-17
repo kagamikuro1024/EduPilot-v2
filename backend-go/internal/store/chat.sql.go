@@ -67,19 +67,20 @@ func (q *Queries) ChatDocumentUsable(ctx context.Context, arg ChatDocumentUsable
 }
 
 const chatHistory = `-- name: ChatHistory :many
-select m.role, m.content, m.created_at,
+select m.id, m.role, m.content, m.created_at,
   (coalesce(m.intent, reply.intent, '') in ('PERSONAL_GRADE', 'PERSONAL_ATTENDANCE', 'PERSONAL_PARTICIPATION', 'WHAT_IF_GRADE', 'PERSONAL_EXAM_SCORE', 'PERSONAL_ASSIGNMENT'))::bool as personal,
   (coalesce(m.intent, reply.intent, '') = 'OTHER_PERSON')::bool as other_person,
   (coalesce(m.intent = 'CRISIS', false) or coalesce(reply.intent = 'CRISIS', false))::bool as crisis,
-  (m.role = 'ASSISTANT' and m.intent is null and original.id is null)::bool as unlinked_assistant,
-  coalesce(original.content, '')::text as unlabeled_source
+  (m.role = 'ASSISTANT' and original.id is null)::bool as unlinked_assistant,
+  coalesce(original.content, '')::text as unlabeled_source,
+  coalesce(original.id, '00000000-0000-0000-0000-000000000000'::uuid)::uuid as source_id
 from chat_messages m
 left join lateral (
   select a.intent from chat_messages a
   where a.session_id = m.session_id and a.reply_to = m.id and a.role = 'ASSISTANT'
   order by a.created_at desc, a.id desc limit 1
 ) reply on m.role = 'USER'
-left join chat_messages original on m.role = 'ASSISTANT' and m.intent is null
+left join chat_messages original on m.role = 'ASSISTANT'
   and original.id = m.reply_to and original.session_id = m.session_id and original.role = 'USER'
 where m.session_id = $1 and m.stream_status = 'DONE' and (m.created_at, m.id) < ($2::timestamptz, $3::uuid)
   and (m.intent is null or m.intent not in ('STAFF_ANSWER', 'ESCALATION_FOLLOWUP', 'COURSE_INFO', 'MY_PROFILE')) -- hai loại cuối chứa tên giảng viên / thông tin cá nhân: không đưa vào lời nhắc của lượt sau
@@ -95,6 +96,7 @@ type ChatHistoryParams struct {
 }
 
 type ChatHistoryRow struct {
+	ID                uuid.UUID
 	Role              ChatRole
 	Content           string
 	CreatedAt         time.Time
@@ -103,6 +105,7 @@ type ChatHistoryRow struct {
 	Crisis            bool
 	UnlinkedAssistant bool
 	UnlabeledSource   string
+	SourceID          uuid.UUID
 }
 
 // Các lượt gần nhất ĐÃ XONG trước tin hiện tại (mới nhất trước; người gọi đảo lại).
@@ -122,6 +125,7 @@ func (q *Queries) ChatHistory(ctx context.Context, arg ChatHistoryParams) ([]Cha
 	for rows.Next() {
 		var i ChatHistoryRow
 		if err := rows.Scan(
+			&i.ID,
 			&i.Role,
 			&i.Content,
 			&i.CreatedAt,
@@ -130,6 +134,7 @@ func (q *Queries) ChatHistory(ctx context.Context, arg ChatHistoryParams) ([]Cha
 			&i.Crisis,
 			&i.UnlinkedAssistant,
 			&i.UnlabeledSource,
+			&i.SourceID,
 		); err != nil {
 			return nil, err
 		}

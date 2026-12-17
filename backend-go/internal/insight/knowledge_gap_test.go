@@ -672,6 +672,22 @@ func TestKnowledgeGapChapterNullCategory(t *testing.T) {
 	require.Equal(t, 3, *tcp.Week)
 }
 
+func TestKnowledgeGapSkipsPartialEmbeddings(t *testing.T) {
+	r := newRig(t, 13)
+	r.seed()
+	var doc uuid.UUID
+	require.NoError(t, r.pool.QueryRow(t.Context(), `insert into documents (course_id, title, type, status, week_no, sha256) values ($1, 'Đang nhập', 'LECTURE', 'PROCESSING', 3, $2) returning id`, r.course, strings.Repeat("b", 64)).Scan(&doc))
+	vec := make([]float32, llm.EmbedDims)
+	vec[0] = 1
+	r.exec(`insert into content_chunks (document_id, course_ids, ord, text, embedding) values ($1, $2, 0, 'TCP', $3)`, doc, []uuid.UUID{r.course}, pgvector.NewVector(vec))
+	_, err := r.svc.RunNow(t.Context(), r.teacher, r.course, 30)
+	require.NoError(t, err)
+	tcp := r.report().Topics[0]
+	require.Equal(t, "Chủ đề TCP", tcp.Name)
+	require.Nil(t, tcp.Chapter)
+	require.Nil(t, tcp.Week)
+}
+
 // TestKnowledgeGapChapterFloor — DEF-GP10-05: chương / tuần chỉ gán khi tâm cụm đủ gần một đoạn tài liệu; cụm lạc đề (vuông góc mọi đoạn) để trống, không ép về tài liệu «gần nhất».
 func TestKnowledgeGapChapterFloor(t *testing.T) {
 	r := newRig(t, 13)

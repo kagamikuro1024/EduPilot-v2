@@ -14,10 +14,10 @@ import (
 // Decider là phần của cổng LLM mà cổng THREADS_PRECHECK dùng: Structured (fallback) + Cascade (decision model, D60).
 type Decider interface {
 	llm.Client
-	Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, pol llm.Policy, fb llm.Fallback, failClosed llm.Verdict) (llm.Verdict, llm.Path)
+	Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, pol llm.Policy, fb llm.Fallback, failClosed llm.Verdict) (llm.Verdict, llm.Path, llm.Cause)
 }
 
-// DefaultStructuredTimeout là THREADS_STRUCTURED_TIMEOUT mặc định (SRS FEAT-decision-model 4.3).
+// DefaultStructuredTimeout là hạn mặc định và tối đa của kiểm bài dự phòng (SRS-DOT-0 §2.3).
 const DefaultStructuredTimeout = 6 * time.Second
 
 const (
@@ -39,19 +39,39 @@ func (f *Firewall) CheckPublish(ctx context.Context, courseID uuid.UUID, title, 
 	if err != nil || !v.Allowed || f.Decider == nil {
 		return v, err
 	}
+	return f.publishGate(ctx, courseID, title+"\n"+body, v, title, body)
+}
+
+// CheckPublishBody như CheckPublish cho nội dung ở dạng lưu có tag (SRS §5.7): luật chạy trên cách đọc «nhận diện», cổng riêng tư nhận cách đọc «trung tính».
+// `RedactedBody` trả về ở dạng lưu, giữ nguyên tag.
+func (f *Firewall) CheckPublishBody(ctx context.Context, courseID uuid.UUID, title, stored string) (Verdict, error) {
+	v, err := f.CheckPostBody(ctx, courseID, title, stored)
+	if err != nil || !v.Allowed || f.Decider == nil {
+		return v, err
+	}
+	return f.publishGate(ctx, courseID, title+"\n"+NeutralText(stored, new(true)), v, title, stored)
+}
+
+// publishGate là cổng decision (THREADS_PRECHECK) sau khi luật đã cho qua. `input` là chữ đem hỏi mô hình; `title`, `body` là bản trả lại người gọi khi bị chặn.
+func (f *Firewall) publishGate(ctx context.Context, courseID uuid.UUID, input string, v Verdict, title, body string) (Verdict, error) {
 	ctx = llm.WithIdentity(ctx, llm.Identity{CourseID: &courseID})
-	input := title + "\n" + body
 	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: input, Questions: []llm.Question{llm.NoulQ{ID: privateQID, Text: privateQuestion}}}
-	timeout := f.StructuredTimeout
+	timeout := min(f.StructuredTimeout, DefaultStructuredTimeout)
 	if timeout <= 0 {
 		timeout = DefaultStructuredTimeout
 	}
-	fb := func(ctx context.Context) (llm.Verdict, error) {
+	fb := func(ctx context.Context, cause llm.Cause) (llm.Verdict, error) {
+		if cause == llm.CauseQuota {
+			return llm.Verdict{}, nil // hết lượt Jev: luật tất định đã cho qua, không gọi mô hình sinh chữ
+		}
 		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
-		raw, err := f.Decider.Structured(ctx, llm.Request{Task: llm.TaskClassify, Messages: []llm.Message{
+		raw, err := f.Decider.Structured(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskClassify, Messages: []llm.Message{
 			{Role: "system", Content: privateQuestion + " Trả lời answer=yes nếu có, answer=no nếu không."},
 			{Role: "user", Content: input}}}, json.RawMessage(privateSchema))
+		if errors.Is(err, llm.ErrDailyCap) {
+			return llm.Verdict{}, nil // không dispatch mô hình dự phòng; luật đã cho qua
+		}
 		if err != nil {
 			return llm.Verdict{}, err
 		}
@@ -63,7 +83,7 @@ func (f *Firewall) CheckPublish(ctx context.Context, courseID uuid.UUID, title, 
 		}
 		return llm.Verdict{Yes: out.Answer == "yes"}, nil
 	}
-	dv, path := f.Decider.Cascade(ctx, llm.GateThreads, req, llm.AddOnly{QID: privateQID}, fb, llm.Verdict{Yes: true}) // fail-closed = chặn
+	dv, path, _ := f.Decider.Cascade(ctx, llm.GateThreads, req, llm.AddOnly{QID: privateQID}, fb, llm.Verdict{Yes: true}) // fail-closed = chặn
 	if path == llm.PathFailClosed {
 		return Verdict{}, errCheckUnavailable
 	}

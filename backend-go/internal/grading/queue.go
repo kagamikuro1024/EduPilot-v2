@@ -410,6 +410,9 @@ func (q *Queue) touch(ctx context.Context, course uuid.UUID) {
 
 // retryOrFail: lỗi tạm còn lượt → QUEUED + not_before; hết lượt → FAILED + `.dead` (chỉ để đếm).
 func (q *Queue) retryOrFail(ctx context.Context, s *store.Queries, course, rid uuid.UUID, owner string, attempts int16, gerr error) {
+	if q.deferForCap(ctx, s, rid, owner, gerr) {
+		return
+	}
 	code := "INTERNAL"
 	var te *TransientError
 	if errors.As(gerr, &te) {
@@ -438,6 +441,34 @@ func (q *Queue) retryOrFail(ctx context.Context, s *store.Queries, course, rid u
 	q.touch(ctx, course)
 	q.Redis.XAdd(ctx, &goredis.XAddArgs{Stream: q.Prefix + StreamGradingDead, MaxLen: 10000, Approx: true, Values: map[string]any{"result_id": rid.String(), "code": code}})
 	q.progress(ctx, rid)
+}
+
+// deferForCap: hệ thống hết lượt AI trong ngày → MỘT cập nhật đưa bài về QUEUED tới 00:00 ICT kế tiếp (+ nhiễu 0–30 phút), hoàn lần thử vừa tính khi claim và bỏ thuê;
+// không FAILED, không dead-letter, không tính lần thử. Mốc hoãn đầu nằm ở `error_code` (`DAILY_CAP|<RFC3339>`) và giữ qua các lần hoãn; quá 3 ngày thì trả false để
+// đi đường lỗi thường (S04). Lỗi DB: để Tick thu hồi thuê hết hạn, tin Redis giao lại.
+func (q *Queue) deferForCap(ctx context.Context, s *store.Queries, rid uuid.UUID, owner string, gerr error) bool {
+	if !errors.Is(gerr, llm.ErrDailyCap) {
+		return false
+	}
+	mark, err := s.GradingCapMark(ctx, rid)
+	if err != nil {
+		return true
+	}
+	now := time.Now()
+	since := outbox.CapSince(mark)
+	until, ok := jobs.CapResume(gerr, now, since)
+	if !ok {
+		return false
+	}
+	if since.IsZero() {
+		since = now
+	}
+	if n, err := s.GradingDeferCap(ctx, store.GradingDeferCapParams{ID: rid, Owner: &owner, Until: until, Mark: outbox.CapMark(since)}); err != nil {
+		q.Log.WarnContext(ctx, "grading: không ghi được hoãn do hết lượt", "result_id", rid, "error", err.Error())
+	} else if n > 0 {
+		q.M.inc("cap_deferred")
+	}
+	return true
 }
 
 // outageBudget đếm số lần bài này được hoãn vì mất nhà cung cấp (Redis, hết hạn sau 2 giờ); còn trong trần thì true. Redis lỗi ⇒ false: rơi về cách tính lượt thử thường.

@@ -14,6 +14,7 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/edupilot/backend-go/internal/jobs"
+	"github.com/edupilot/backend-go/internal/llm"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 )
 
@@ -62,13 +63,11 @@ func RegisterKinds(r *jobs.Runner, rdb *appredis.Client) {
 
 // Enqueue đẩy việc vào hàng.
 func Enqueue(ctx context.Context, rdb *appredis.Client, jobID, owner uuid.UUID, kind string, id uuid.UUID) error {
-	err := rdb.XAdd(ctx, &goredis.XAddArgs{Stream: StreamName, MaxLen: maxLen, Approx: true,
-		Values: map[string]any{"job_id": jobID.String(), "owner": owner.String(), "kind": kind, "id": id.String()}}).Err()
-	if err != nil {
-		return fmt.Errorf("ingest: XADD: %w", err)
-	}
-	return nil
+	return EnqueueTo(ctx, rdb, StreamName, jobID, owner, kind, id)
 }
+
+// ErrBusy giữ cùng tin để XAUTOCLAIM, không báo lỗi hạ tầng hay ACK.
+var ErrBusy = errors.New("ingest: việc cần giao lại")
 
 // Queue là consumer của hàng ep:ingest: Workers goroutine; tin chưa nhận được tài liệu (lớp đang bận) KHÔNG được ACK và được giao lại sau Reclaim.
 type Queue struct {
@@ -80,9 +79,46 @@ type Queue struct {
 	Extra map[string]func(ctx context.Context, jobID, owner, id uuid.UUID) error
 	// Group: tên nhóm tiêu thụ; rỗng = GroupName. Test dùng nhóm riêng để không nuốt tin tồn của gói khác trên Redis dùng chung.
 	Group string
+	// Stream: hàng mà consumer đọc; rỗng = StreamName. Hàng ep:thread_ai (StreamThreadAI) chạy không Processor: chỉ các loại việc trong Extra.
+	Stream string
+	// Workers, Reclaim: số consumer và ngưỡng giao lại tin treo; 0 = lấy từ P.Set (hàng ep:ingest).
+	Workers int
+	Reclaim time.Duration
+	// Defer: hàng hoãn khi hết lượt AI trong ngày (ZADD trước XACK); nil = `ep:defer:ingest` (test dùng khoá riêng).
+	Defer *jobs.DeferSet
 
 	mu       sync.Mutex
 	inflight map[string]bool
+}
+
+// stream: tên Stream mà consumer đọc (mọi XREADGROUP / XAUTOCLAIM / XACK / XGROUP đi qua đây).
+func (q *Queue) stream() string {
+	if q.Stream != "" {
+		return q.Stream
+	}
+	return StreamName
+}
+
+func (q *Queue) workers() int {
+	if q.Workers > 0 {
+		return q.Workers
+	}
+	return max(1, q.P.Set.Workers)
+}
+
+func (q *Queue) reclaim() time.Duration {
+	if q.Reclaim > 0 {
+		return q.Reclaim
+	}
+	return q.P.Set.Reclaim
+}
+
+// deferSet là hàng hoãn `ep:defer:ingest` của Stream này (Defer rỗng = mặc định).
+func (q *Queue) deferSet() jobs.DeferSet {
+	if q.Defer != nil {
+		return *q.Defer
+	}
+	return jobs.DeferSet{Redis: q.Redis, Key: jobs.DeferKeyIngest, Stream: q.stream(), MaxLen: maxLen}
 }
 
 func (q *Queue) group() string {
@@ -113,10 +149,10 @@ func (q *Queue) unlock(id string) {
 
 // Run chạy tới khi ctx huỷ.
 func (q *Queue) Run(ctx context.Context) error {
-	if err := q.Redis.XGroupCreateMkStream(ctx, StreamName, q.group(), "0").Err(); err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
-		return fmt.Errorf("ingest: tạo nhóm %s: %w", StreamName, err)
+	if err := q.Redis.XGroupCreateMkStream(ctx, q.stream(), q.group(), "0").Err(); err != nil && !strings.HasPrefix(err.Error(), "BUSYGROUP") {
+		return fmt.Errorf("ingest: tạo nhóm %s: %w", q.stream(), err)
 	}
-	n := max(1, q.P.Set.Workers)
+	n := q.workers()
 	var wg sync.WaitGroup
 	for i := range n {
 		wg.Add(1)
@@ -145,11 +181,11 @@ func (q *Queue) loop(ctx context.Context, consumer string) {
 
 // next: ưu tiên tin treo quá Reclaim (bận / consumer chết), rồi tin mới (chặn tối đa 2 s).
 func (q *Queue) next(ctx context.Context, consumer string) (goredis.XMessage, bool) {
-	msgs, _, err := q.Redis.XAutoClaim(ctx, &goredis.XAutoClaimArgs{Stream: StreamName, Group: q.group(), Consumer: consumer, MinIdle: q.P.Set.Reclaim, Start: "0-0", Count: 1}).Result()
+	msgs, _, err := q.Redis.XAutoClaim(ctx, &goredis.XAutoClaimArgs{Stream: q.stream(), Group: q.group(), Consumer: consumer, MinIdle: q.reclaim(), Start: "0-0", Count: 1}).Result()
 	if err == nil && len(msgs) > 0 {
 		return msgs[0], true
 	}
-	res, err := q.Redis.XReadGroup(ctx, &goredis.XReadGroupArgs{Group: q.group(), Consumer: consumer, Streams: []string{StreamName, ">"}, Count: 1, Block: 2 * time.Second}).Result()
+	res, err := q.Redis.XReadGroup(ctx, &goredis.XReadGroupArgs{Group: q.group(), Consumer: consumer, Streams: []string{q.stream(), ">"}, Count: 1, Block: 2 * time.Second}).Result()
 	if err != nil || len(res) == 0 || len(res[0].Messages) == 0 {
 		if err != nil && !errors.Is(err, goredis.Nil) && ctx.Err() == nil {
 			q.Log.WarnContext(ctx, "ingest: không đọc được hàng", "error", err.Error())
@@ -173,6 +209,15 @@ func (q *Queue) handle(ctx context.Context, m goredis.XMessage) {
 		q.ack(ctx, m.ID)
 		return
 	}
+	if q.P == nil {
+		switch k := field("kind"); k {
+		case KindIngest, KindReindex, KindReindexAll: // lạc vào hàng không có Processor: không ai xử lý được, giữ lại cũng chỉ đầy PEL
+			q.Log.WarnContext(ctx, "ingest: hàng không nạp tài liệu, bỏ", "msg", m.ID, "kind", k, "stream", q.stream())
+			q.ack(ctx, m.ID)
+			return
+		}
+	}
+	ctx = jobs.WithDeferSince(ctx, jobs.SinceOf(m)) // mốc hoãn đầu của tin giao lại: quá 3 ngày thì không hoãn nữa (S04)
 	var perr error
 	busy := false
 	switch field("kind") {
@@ -181,9 +226,9 @@ func (q *Queue) handle(ctx context.Context, m goredis.XMessage) {
 		out, perr = q.P.Ingest(ctx, jobID, id)
 		busy = out == outBusy && perr == nil
 	case KindReindex:
-		perr = q.P.Reindex(ctx, jobID, id)
+		perr = q.capDeferral(ctx, m, jobID, q.P.Reindex(ctx, jobID, id))
 	case KindReindexAll:
-		perr = q.P.ReindexAll(ctx, jobID, id, owner)
+		perr = q.capDeferral(ctx, m, jobID, q.P.ReindexAll(ctx, jobID, id, owner))
 	default:
 		if h := q.Extra[field("kind")]; h != nil {
 			perr = h(ctx, jobID, owner, id)
@@ -191,7 +236,17 @@ func (q *Queue) handle(ctx context.Context, m goredis.XMessage) {
 			q.Log.WarnContext(ctx, "ingest: loại việc lạ, bỏ", "msg", m.ID, "kind", field("kind"))
 		}
 	}
+	var cd *jobs.CapDeferral
 	switch {
+	case errors.As(perr, &cd):
+		// Hết lượt AI trong ngày: ZADD vào tập hoãn TRƯỚC khi XACK (chết giữa chừng thì việc chạy hai lần, không mất).
+		if err := q.deferSet().Add(ctx, m, cd.Until, time.Now()); err != nil {
+			q.Log.ErrorContext(ctx, "ingest: không ghi được việc hoãn, giữ tin để giao lại", "job_id", jobID.String(), "error", err.Error())
+			return
+		}
+		q.ack(ctx, m.ID)
+	case errors.Is(perr, ErrBusy):
+		// Bản nguồn đổi trong khi xử lý. Giao lại cùng tin, không đóng job.
 	case perr != nil:
 		// lỗi hạ tầng (DB, Redis): giữ tin để giao lại; việc idempotent
 		q.Log.ErrorContext(ctx, "ingest: lỗi hạ tầng, sẽ giao lại", "job_id", jobID.String(), "error", perr.Error())
@@ -202,8 +257,19 @@ func (q *Queue) handle(ctx context.Context, m goredis.XMessage) {
 	}
 }
 
+// capDeferral đổi lỗi hết lượt của Reindex / ReindexAll thành *jobs.CapDeferral; quá 3 ngày từ mốc hoãn đầu thì đóng việc FAILED (như lỗi nhúng thường) và trả nil.
+func (q *Queue) capDeferral(ctx context.Context, m goredis.XMessage, jobID uuid.UUID, err error) error {
+	if !errors.Is(err, llm.ErrDailyCap) {
+		return err
+	}
+	if until, ok := jobs.CapResume(err, time.Now(), jobs.SinceOf(m)); ok {
+		return &jobs.CapDeferral{Until: until}
+	}
+	return q.P.Jobs.Abort(ctx, jobID, CodeEmbedFailed, message(CodeEmbedFailed, 0))
+}
+
 func (q *Queue) ack(ctx context.Context, id string) {
-	if err := q.Redis.XAck(ctx, StreamName, q.group(), id).Err(); err != nil {
+	if err := q.Redis.XAck(ctx, q.stream(), q.group(), id).Err(); err != nil {
 		q.Log.WarnContext(ctx, "ingest: không ACK được", "msg", id, "error", err.Error())
 	}
 }

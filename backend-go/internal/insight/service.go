@@ -20,6 +20,7 @@ import (
 	"github.com/pgvector/pgvector-go"
 
 	"github.com/edupilot/backend-go/internal/agent"
+	"github.com/edupilot/backend-go/internal/forumbody"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/llm"
@@ -343,7 +344,9 @@ func (s *Service) generate(ctx context.Context, owner uuid.UUID, p payload, stag
 		return nil, err
 	}
 	stage(70, "NAME")
-	s.name(ctx, &pl, d.piiMasked)
+	if err := s.name(ctx, &pl, d.piiMasked); err != nil {
+		return nil, err
+	}
 	guardLeaks(&pl) // trước khi lưu (FR-29); export đọc từ bản đã lưu
 	raw, err := json.Marshal(pl)
 	if err != nil {
@@ -420,10 +423,11 @@ func (s *Service) collect(ctx context.Context, q *store.Queries, courseID uuid.U
 		return d, fmt.Errorf("insight: thread: %w", err)
 	}
 	for _, r := range th {
-		if agent.DetectIntent(r.Title+". "+r.Body) == agent.IntentCrisis {
+		text := r.Title + ". " + forumbody.Neutral(r.Body, r.BodyEscaped) // cách đọc trung tính: không lộ dấu `@{1}` ra báo cáo (SRS FEAT-thread-discussion §5.7)
+		if agent.DetectIntent(text) == agent.IntentCrisis {
 			continue
 		}
-		t, n := s.anonymize(ctx, courseID, r.Title+". "+r.Body)
+		t, n := s.anonymize(ctx, courseID, text)
 		d.piiMasked += n
 		if t != "" {
 			d.items = append(d.items, item{student: r.UserID, text: t})

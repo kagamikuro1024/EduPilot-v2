@@ -91,7 +91,7 @@ const insightNearestChunk = `-- name: InsightNearestChunk :one
 select d.title, d.week_no, (1 - (c.embedding <=> $1::vector))::float8 as sim
 from content_chunks c
 join documents d on d.id = c.document_id
-where $2::uuid = any (c.course_ids) and c.embedding is not null and d.category is distinct from 'THREAD_KNOWLEDGE'
+where $2::uuid = any (c.course_ids) and c.embedding is not null and d.status = 'READY' and d.category is distinct from 'THREAD_KNOWLEDGE'
 order by c.embedding <=> $1::vector
 limit 1
 `
@@ -309,8 +309,8 @@ func (q *Queries) InsightReportLatestFor(ctx context.Context, arg InsightReportL
 }
 
 const insightThreadQuestions = `-- name: InsightThreadQuestions :many
-select t.id, t.author_id as user_id, t.title, t.body, t.created_at,
-       coalesce(t.ai_state = 'SKIPPED', false)::bool as ai_skipped
+select t.id, t.author_id as user_id, t.title, t.body, t.body_escaped, t.created_at,
+       coalesce(t.ai_state = 'SKIPPED' and t.ai_skip_reason is distinct from 'OUT_OF_SCOPE', false)::bool as ai_skipped
 from forum_threads t
 join enrollments e on e.course_id = t.course_id and e.user_id = t.author_id and e.role_in_course = 'STUDENT' and e.status = 'ACTIVE'
 where t.course_id = $1 and t.deleted_at is null and t.hidden_at is null
@@ -327,12 +327,13 @@ type InsightThreadQuestionsParams struct {
 }
 
 type InsightThreadQuestionsRow struct {
-	ID        uuid.UUID
-	UserID    uuid.UUID
-	Title     string
-	Body      string
-	CreatedAt time.Time
-	AiSkipped bool
+	ID          uuid.UUID
+	UserID      uuid.UUID
+	Title       string
+	Body        string
+	BodyEscaped *bool
+	CreatedAt   time.Time
+	AiSkipped   bool
 }
 
 // Hỏi đáp công khai (đã qua tường lửa PII khi lưu): chủ thread của sinh viên, chưa ẩn / xoá.
@@ -355,6 +356,7 @@ func (q *Queries) InsightThreadQuestions(ctx context.Context, arg InsightThreadQ
 			&i.UserID,
 			&i.Title,
 			&i.Body,
+			&i.BodyEscaped,
 			&i.CreatedAt,
 			&i.AiSkipped,
 		); err != nil {

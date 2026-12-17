@@ -89,7 +89,8 @@ func (r *runner) assignmentScenarios(x examRig) {
 	r.must(call{method: "POST", path: base + "/00000000-0000-7000-8000-000000000000/rubric/suggest", token: x.gv, headers: x.idem()}, 404)
 	_, b = r.must(call{method: "POST", path: base, token: x.gv, headers: x.idem(), body: `{"title":"Không đáp án","submission_code":"NOREF","due_at":"` + due + `"}`}, 201)
 	r.must(call{method: "POST", path: base + "/" + parse(b).ID + "/rubric/suggest", token: x.gv, headers: x.idem()}, 422) // REFERENCE_ANSWER_REQUIRED
-	fakeLLM := func(rate float64, kind provider.Kind) {                                                                   // route thử khi có tag (còn sinh quan sát cho openapi.test.yaml); không tag: chỉnh thẳng bộ điều khiển — cùng hiệu ứng, bản dựng mặc định vẫn chạy trọn kịch bản
+	r.atDailyCap(call{method: "POST", path: sg, token: x.gv, headers: x.idem()})
+	fakeLLM := func(rate float64, kind provider.Kind) { // route thử khi có tag (còn sinh quan sát cho openapi.test.yaml); không tag: chỉnh thẳng bộ điều khiển — cùng hiệu ứng, bản dựng mặc định vẫn chạy trọn kịch bản
 		if hasTestRoutes {
 			r.must(call{method: "POST", path: "/api/v1/_test/llm/fake", token: x.admin, body: fmt.Sprintf(`{"error_rate":%g,"error_kind":%q}`, rate, kind)}, 200)
 			return
