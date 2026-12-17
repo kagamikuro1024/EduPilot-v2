@@ -271,6 +271,7 @@ func TestThreadReadAllowedWhileLocked(t *testing.T) {
 	require.NoError(t, err)
 	_, err = r.svc.Precheck(t.Context(), r.sv, r.course, "", clean)
 	require.NoError(t, err)
+	require.Zero(t, r.count(`select count(*) from forum_posts where thread_id=$1`, id), "chưa có phản hồi trước khi thử đăng")
 	_, err = r.svc.Comment(t.Context(), r.sv, r.course, id, thread.CommentIn{Body: "bổ sung"})
 	require.Equal(t, 409, status(err))
 	require.Equal(t, apierr.ExamInProgress, code(err))

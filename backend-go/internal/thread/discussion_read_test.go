@@ -377,18 +377,21 @@ func TestThreadReadBestAndMentions(t *testing.T) {
 	m := v.Posts[0].Mentions[0]
 	require.Equal(t, svName, m.FullName)
 	require.NotNil(t, m.Suffix, "hai người trùng tên có hậu tố")
-	require.Nil(t, m.MemberID, "member_id chỉ có ở bài của mình")
+	require.Equal(t, &memberID, m.MemberID, "tác giả nhận đúng mã ghi danh của người được tag")
 	require.False(t, m.IsMe)
 	require.Equal(t, "STUDENT", m.Role)
 	require.NotEqual(t, *v.Posts[0].Author.Suffix, *m.Suffix, "hậu tố khác nhau")
 	require.NotNil(t, v.BestAnswer)
 	require.Equal(t, kid, v.BestAnswer.ID)
+	require.Nil(t, v.BestAnswer.Mentions[0].MemberID, "bản sao câu hay nhất của người khác không lộ mã ghi danh")
 	require.Equal(t, root, *v.BestAnswer.RootID, "best_answer luôn có root_id")
 	require.Equal(t, &kid, v.Thread.BestPostID)
 	require.True(t, v.BestAnswer.IsBest)
 	require.True(t, v.Posts[0].Replies[0].IsBest)
 
-	// Người đọc là chủ bài của tag: có member_id.
+	require.Nil(t, r.drGet(r.other, tid, 30).Posts[0].Mentions[0].MemberID, "người đọc cùng lớp không viết bài và không được tag")
+
+	// Người được tag không phải tác giả bài gốc; chỉ nhận member_id ở bài mình viết.
 	authorView := r.drGet(thread.Actor{UserID: twin, Role: r.sv.Role}, tid, 30)
 	require.Nil(t, authorView.Posts[0].Mentions[0].MemberID, "bài gốc là của người khác")
 	own := r.drPost(thread.Actor{UserID: twin, Role: r.sv.Role}, tid, &root, &root, "của tôi", 5)
