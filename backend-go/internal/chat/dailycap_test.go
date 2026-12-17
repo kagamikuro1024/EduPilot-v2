@@ -42,6 +42,13 @@ func TestDailyCapChatBeforeSave(t *testing.T) {
 	cp.set(capFull())
 	r.svc.Cap = cp
 	r.paid(1)
+	paid := r.ag.fn
+	r.ag.fn = func(ctx context.Context, tc agent.TrustedContext, in agent.Input) (agent.Outcome, error) {
+		if agent.AnswersWithoutModel(in.Text) { // tác tử thật trả lời câu luật bằng Go, không gọi nhà cung cấp
+			return agent.Outcome{Plan: agent.IntentSmalltalk, Canned: "Chào bạn."}, nil
+		}
+		return paid(ctx, tc, in)
+	}
 
 	_, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "giải thích giao thức TCP")
 	require.Equal(t, 429, httpStatus(err))

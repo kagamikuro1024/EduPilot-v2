@@ -65,6 +65,8 @@ func TestDailyCapPracticeExplain(t *testing.T) {
 	_ = collect(t, j)
 	require.Equal(t, llm.GroupStudent, l.group.Load())
 
+	// Lượt tạo cache đã dùng một suất. Đo cả ca bị chặn và ca mở lại trong cùng giờ mới.
+	r.svc.Clock = clock.NewFake(r.svc.Clock.Now().Add(time.Hour))
 	setErr(&l.capErr, capFull())
 	j, err = r.svc.PrepareExplain(ctx, sv, r.course, v.ID, it.ID)
 	require.NoError(t, err)

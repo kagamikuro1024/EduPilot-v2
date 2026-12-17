@@ -36,7 +36,7 @@ func (s *cappedStructurer) Structured(ctx context.Context, _ llm.Request, _ json
 // TestDailyCapSuggestRubric (US-TH-09 AC3): gợi ý rubric là nút của nhóm giảng viên/trợ giảng/quản trị; hết trần (trước hoặc giữa lời gọi) → 429 AI_DAILY_LIMIT, không phải 503 LLM_UNAVAILABLE.
 func TestDailyCapSuggestRubric(t *testing.T) {
 	e := newEnv(t)
-	i := in("BT-CAP")
+	i := in("BTCAP")
 	ref := strings.Repeat("Đáp án chuẩn của bài tập. ", 6)
 	i.ReferenceAnswer = &ref
 	a, err := e.svc.Create(e.ctx, e.act, e.course, i)

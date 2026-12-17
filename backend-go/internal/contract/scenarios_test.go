@@ -324,6 +324,24 @@ func (rg *rig) freshIP(t *testing.T) string {
 	return fmt.Sprintf("198.19.%d.%d", seq>>8, seq&255)
 }
 
+// Đặt cả hai ngày để request qua nửa đêm vẫn gặp trần. Chỉ tác động DB Redis của rig.
+func (r *runner) atDailyCap(c call) {
+	r.t.Helper()
+	ctx := r.t.Context()
+	now := time.Now().UTC().Add(7 * time.Hour)
+	for _, day := range []time.Time{now, now.Add(24 * time.Hour)} {
+		key := "ep:llm:calls:" + day.Format("20060102")
+		if err := r.rig.deps.Redis.Set(ctx, key, r.rig.cfg.LLMDailyCallsMax, time.Minute).Err(); err != nil {
+			r.t.Fatal(err)
+		}
+		defer r.rig.deps.Redis.Del(ctx, key)
+	}
+	_, body := r.must(c, 429)
+	if !strings.Contains(string(body), "AI_DAILY_LIMIT") {
+		r.t.Fatal("429 không đúng mã AI_DAILY_LIMIT")
+	}
+}
+
 // rateWindow dùng router thật và các kho của rig; chỉ truyền đồng hồ đứng yên cho đoạn kiểm hạn mức.
 func (r *runner) rateWindow() string {
 	deps := r.rig.deps

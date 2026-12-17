@@ -61,7 +61,7 @@ const ingestPartialChunks = `-- name: IngestPartialChunks :many
 select c.id, c.ord, c.heading, c.text, coalesce(c.page_no, 0)::int as page_no, (c.embedding is not null)::bool as embedded
 from content_chunks c
 join documents d on d.id = c.document_id
-where c.document_id = $1 and c.course_ids @> array[$2::uuid] and d.status <> 'READY'
+where c.document_id = $1 and c.course_ids @> array[$2::uuid] and d.status <> 'READY' and d.category is distinct from 'THREAD_KNOWLEDGE'
 order by c.ord
 `
 

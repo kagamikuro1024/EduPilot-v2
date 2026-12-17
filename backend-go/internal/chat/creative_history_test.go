@@ -18,7 +18,13 @@ func TestCreativeHistorySendAndRetryDoNotCrossBoundary(t *testing.T) {
 	for _, gate := range []bool{false, true} {
 		for _, kind := range []string{"mixed-outside-limit", "pure-inside-limit", "library-outside-limit", "format-inside-limit", "wrong-session", "labeled-orphan", "ordinary-outside-limit"} {
 			t.Run(fmt.Sprintf("gate=%t/%s", gate, kind), func(t *testing.T) {
-				r := newRig(t)
+				// Service chốt Cfg ở lần dùng đầu: giới hạn trang phải nằm trong cấu hình lúc dựng, không đặt sau các lần gửi.
+				// Hai cặp hợp lệ + một ASSISTANT; USER của nó nằm ngoài trang.
+				history := 5
+				if kind == "pure-inside-limit" || kind == "format-inside-limit" {
+					history = 7
+				}
+				r := newRig(t, func(c *chat.Config) { c.History = history })
 				r.svc.RoutingEnabled = func(context.Context, agent.TrustedContext) bool { return gate }
 				canned := func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
 					return agent.Outcome{Plan: agent.IntentCourseQA, Canned: "Trả lời đã lưu."}, nil
@@ -58,10 +64,6 @@ func TestCreativeHistorySendAndRetryDoNotCrossBoundary(t *testing.T) {
 				for _, q := range newer {
 					send(r.sess, q)
 					want = append(want, llm.Message{Role: "user", Content: q}, llm.Message{Role: "assistant", Content: "Trả lời đã lưu."})
-				}
-				r.svc.Cfg.History = 5 // Hai cặp hợp lệ + một ASSISTANT; USER của nó nằm ngoài trang.
-				if kind == "pure-inside-limit" || kind == "format-inside-limit" {
-					r.svc.Cfg.History = 7
 				}
 				var snapshots []agent.Input
 				r.ag.fn = func(_ context.Context, _ agent.TrustedContext, in agent.Input) (agent.Outcome, error) {

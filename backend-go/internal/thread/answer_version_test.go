@@ -3,6 +3,7 @@ package thread_test
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"sync"
 	"testing"
 	"time"
@@ -34,7 +35,7 @@ func TestOnlyActualThreadReopenQueuesPendingAnswer(t *testing.T) {
 			version := int32(2)
 			auto := mode == "auto-dismiss" || mode == "auto-to-manual"
 			if auto {
-				_, err := r.pool.Exec(t.Context(), `update forum_threads set hidden_at=now(), version=version+1 where id=$1`, id)
+				_, err := r.pool.Exec(t.Context(), `update forum_threads set hidden_at=now(), hidden_reason='Bị báo cáo', version=version+1 where id=$1`, id)
 				require.NoError(t, err)
 			} else {
 				m, err := r.svc.Hide(t.Context(), r.teacher, r.course, thread.KindThread, id, "Kiểm thử", 1)
@@ -200,7 +201,7 @@ func TestAnswerDoesNotCommitAnOlderVersion(t *testing.T) {
 					} else {
 						require.NoError(t, err)
 					}
-					require.EqualValues(t, i, r.rdb.Get(t.Context(), key).Val())
+					require.Equal(t, strconv.Itoa(i), r.rdb.Get(t.Context(), key).Val())
 					require.Greater(t, r.rdb.TTL(t.Context(), key).Val(), 59*time.Minute)
 				}
 				require.Equal(t, 1, r.count(`select count(*) from forum_threads where id=$1 and ai_state='SKIPPED' and ai_skip_reason=$2`, id, thread.SkipLLMUnavailable))
