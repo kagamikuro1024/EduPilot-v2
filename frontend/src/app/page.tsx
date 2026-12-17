@@ -6,7 +6,7 @@ import { PreShell } from "@/shared/shell/PreShell";
 import { introFor } from "@/shared/shell/intro";
 
 const TITLE = "EduPilot — vận hành lớp học có trợ lý AI";
-const DESC = "Hỏi đáp, chấm bài, sổ điểm và theo dõi lớp học, có trợ lý AI nhưng giảng viên là người quyết.";
+const DESC = "EduPilot hỗ trợ hỏi đáp, chấm bài và tính điểm theo quy chế học phần.";
 export const metadata: Metadata = {
   title: { absolute: TITLE },
   description: DESC,

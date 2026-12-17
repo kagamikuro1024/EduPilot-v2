@@ -8,7 +8,7 @@ import { Button, Field, InlineNotice, Input } from "@/shared/ui";
 import s from "@/app/login/login.module.css";
 
 const RESEND_SECONDS = 60;
-const SENT = "Nếu email này có tài khoản, chúng tôi đã gửi hướng dẫn đặt lại mật khẩu.";
+const SENT = "Nếu chưa thấy thư, kiểm tra mục thư rác hoặc gửi lại khi hết thời gian chờ.";
 
 export function ForgotForm() {
   const [email, setEmail] = useState("");
@@ -53,7 +53,7 @@ export function ForgotForm() {
       {sent ? (
         <p role="status">{SENT}</p>
       ) : (
-        <p>Nhập email đã đăng ký. Chúng tôi sẽ gửi hướng dẫn đặt lại mật khẩu.</p>
+        <p>Nhập email đã đăng ký để yêu cầu đặt lại mật khẩu.</p>
       )}
       {problem && <InlineNotice tone="danger" compact>{problem}</InlineNotice>}
       <form method="post" onSubmit={submit} className={s.form} noValidate>

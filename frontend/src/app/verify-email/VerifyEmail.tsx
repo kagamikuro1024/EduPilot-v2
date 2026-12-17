@@ -83,7 +83,7 @@ function Expired({ expired }: { expired: boolean }) {
     setNote(null);
     try {
       await apiClient.post("/auth/resend-verification", { email: email.trim() });
-      setNote("Nếu email này cần xác minh, chúng tôi đã gửi lại thư.");
+      setNote("Đã nhận yêu cầu gửi thư xác minh.");
       setWait(60);
     } catch (err) {
       if (err instanceof ApiError && err.code === "RATE_LIMITED" && err.retryAfter) setWait(err.retryAfter);

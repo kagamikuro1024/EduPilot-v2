@@ -90,9 +90,12 @@ export function LoginForm() {
             <Input id={id} name="email" aria-describedby={d} type="email" inputMode="email" autoComplete="username" autoCapitalize="none" spellCheck={false} required value={email} onChange={(e) => setEmail(e.target.value)} />
           )}
         </Field>
-        <Field label="Mật khẩu">
+        <Field label="Mật khẩu" className={s.passwordField}>
           {(id, d) => (
-            <PasswordInput id={id} name="password" ref={passwordRef} aria-describedby={d} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+            <>
+              <PasswordInput id={id} name="password" ref={passwordRef} aria-describedby={d} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              <Link className={s.forgot} href="/forgot-password">Quên mật khẩu?</Link>
+            </>
           )}
         </Field>
         {wait > 0 && (
@@ -110,7 +113,6 @@ export function LoginForm() {
         </Button>
       </form>
       <p className={s.links}>
-        <Link href="/forgot-password">Quên mật khẩu?</Link>
         <Link href="/register">Chưa có tài khoản? Đăng ký</Link>
       </p>
     </AuthPanel>
