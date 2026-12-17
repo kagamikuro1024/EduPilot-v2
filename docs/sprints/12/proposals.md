@@ -1,6 +1,6 @@
 # Sprint 12: quyết định sau thẩm định
 
-PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định Sprint 12 của Tech Lead và quyết định PM cùng ngày. Bảng ghi trạng thái **tài liệu**; chưa cho bắt đầu code, không đổi K1/K8/K9 của [plan](plan.md).
+PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định Sprint 12 của Tech Lead và quyết định PM cùng ngày. Bảng ghi trạng thái **tài liệu** tại thời điểm duyệt. Mốc cho phép viết mã xem K1 của [plan](plan.md); thời điểm áp dụng K8 theo S23.
 
 | # | Vấn đề | PM chốt | Nơi nhận | Trạng thái |
 | --- | --- | --- | --- | --- |
@@ -60,6 +60,12 @@ PM chấp nhận S01–S16 ngày **14/12/2026**. Nguồn: lượt thẩm định
 | S22 | D60, PII, quyền và hỏi hộ xét bản gốc. Chỉ khi có yêu cầu sáng tác **và** vế học độc lập mới đưa nguyên văn vế học đã che vào nhúng/Jev/truy xuất/sinh. Giữ bản hiển thị, không đọc/ghi cache đáp án ghép. Threads kiểm toàn văn ở `CheckPublish`/`CheckPost` khi tạo, sửa, kiểm bản che, kể cả nhúng riêng tư. `Answer` không dùng embedding toàn bài vào RAG/cosine sau khi cắt; chỉ nhúng vế học tối đa một HTTP/lần xử lý, cache nhúng theo chữ + tuyến, không lưu vào cột toàn bài. `ThreadSimilar`/`ThreadSetSimilarOf` vẫn dùng vectơ toàn bài đã lưu đúng phiên bản; thiếu thì không nhúng bù hoặc gán bằng vectơ vế học. Chat `Send`/`Retry`/lượt sau lọc `Previous`/`Prior`/`History`, không lùi qua ranh, không để mồ côi; không chắc thì bỏ cả cặp. `@AI` đợt 3 chọn tối đa 6 bài đúng quyền trước khi lọc từng phần kể cả bài gốc, không lấy bài thứ 7 bù. | SRS đợt 0 §2.5, US-TH-08 AC11, US-TH-05 AC6, Chat §4.5/§4.7.6 và AC D2a/A3. T0A-15/18 spy nội dung, không chỉ đếm: có/thiếu vectơ toàn bài, sau sửa, Chat `Send`/`Retry` và lượt sau; tách HTTP kiểm đăng và worker. Giữ một `pham_vi` cho câu AI đầu, quyền `STUDENT`, không ID/`duong`; đối chứng câu thường, nhiều ý cá nhân không sáng tác và rào an toàn trên bản gốc. | **CHẤP NHẬN** — PO/TL. Không đổi schema, ngưỡng, hạn 800 ms, số lời gọi Chat hay công tắc; không tự bật đợt 3. QC 2 quản lý tệp ca thử. |
 
 **Làm rõ ranh lịch sử Chat (S22, PO/TL chốt).** `Send` và `Retry` cắt từ mới đến cũ trước `Previous`/`Prior`/`History`, giữ cặp hợp lệ mới hơn. Lượt cũ ghép đã lọc hoặc thuần sáng tác: cắt cả cặp và mọi lượt cũ hơn, không giữ riêng vế học vì không chứng minh được câu trả lời cũ sạch. `ASSISTANT` không xác minh được `USER` gốc cũng là ranh, kể cả đã có `intent`. Chỉ `JOIN` đúng `reply_to`, cùng phiên và vai `USER` mới xác minh được. Không suy cặp bằng thứ tự, giờ, trace hay `intent`. Tin gốc ngoài `LIMIT` chỉ dùng xét ranh, không thêm vào trang hay xuất trợ lý lẻ. `USER` thường chưa có trợ lý không tự tạo ranh. Giữ bốn intent loại khỏi ngữ cảnh và lượt cá nhân chỉ vào `Prior` trong hai danh sách. Không đổi lịch sử hiển thị. Lượt hiện tại `Send`/`Retry` vẫn giữ vế học đã che; `@AI` đợt 3 vẫn lọc từng phần. Ca đối chiếu ở AC D2a/A3.
+
+## S23 — Thứ tự phát triển và áp Sprint 12
+
+| # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
+| --- | --- | --- | --- |
+| S23 | Một PR cho cả sprint. K8 không chặn viết mã và kiểm thử cách ly đợt 3. QC kiểm tay khi dev bàn giao toàn bộ; TL rà toàn bộ diff trước merge. | Giữ commit đủ 0a/0b/0c trước migration `00033`; CI phải đạt trên chính SHA đó trước khi áp riêng đợt 0. K7/K8/G0 phải đạt trước khi áp phần phụ thuộc. G9 và PM duyệt trước khi bật `@AI`. Giữ S05, S16 và mọi ngưỡng. | **CHẤP NHẬN** 17/12/2026, PO và TL theo chỉ đạo của chủ dự án. [Plan §§1–4, 6](plan.md), thứ tự story trong [US](../../specs/FEAT-thread-discussion/US.md). |
 
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 

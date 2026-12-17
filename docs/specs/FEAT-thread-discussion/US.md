@@ -54,7 +54,7 @@ Bảng này do **US-TH-08** (đợt 0) làm; bản đủ bảy tình huống ở
 
 US-TH-01 chia hai phần, 02 nâng lên M (TLR-27). Cỡ là ước lượng, dev chưa xác nhận.
 
-Giữ đủ các story trong Sprint 12. Làm US-TH-08 và US-TH-09 trước; US-TH-07 theo từng đợt. US-TH-05 và US-TH-06 giữ chung trong đợt 3. Hoàn tất K8 theo [kế hoạch sprint](../../sprints/12/plan.md#1-điều-kiện-bắt-đầu) trước khi bắt đầu đợt 3.
+Giữ đủ các story trong Sprint 12. Làm US-TH-08 và US-TH-09 trước; US-TH-07 theo từng đợt. US-TH-05 và US-TH-06 giữ chung trong đợt 3. Theo S23, phải đạt K8 trong [kế hoạch sprint](../../sprints/12/plan.md#1-điều-kiện-bắt-đầu) trước khi áp đợt 3 lên máy chủ thật, không phải trước khi viết mã và kiểm thử cách ly.
 
 ---
 
