@@ -1,5 +1,7 @@
 "use client";
 
+import { useQueryClient } from "@tanstack/react-query";
+import { threadWrite } from "../chat/examLock";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError, apiClient, newIdempotencyKey, seedDraft } from "@/shared/data";
@@ -40,6 +42,7 @@ export function usePostGate<T>(o: {
   suggest?: boolean;
 }): { check: Precheck | null; similar: SimilarConfirmed[]; submit: (redact?: boolean) => Promise<void>; pending: boolean; error: ApiError | null; dialog: ReactNode } {
   const router = useRouter();
+  const qc = useQueryClient();
   const { identity } = useSession();
   const [check, setCheck] = useState<Precheck | null>(null);
   const [similar, setSimilar] = useState<SimilarConfirmed[]>([]);
@@ -88,9 +91,10 @@ export function usePostGate<T>(o: {
     if (key.current?.sig !== sig) key.current = { sig, key: newIdempotencyKey() };
     try {
       const send = o.method === "PUT" ? apiClient.put<T> : apiClient.post<T>;
-      const r = await send(o.path, { ...o.payload, redact }, { idempotencyKey: key.current.key });
+      const idempotencyKey = key.current.key;
+      const r = await threadWrite(qc, () => send(o.path, { ...o.payload, redact }, { idempotencyKey }));
       key.current = null;
-      o.onPosted(r.data);
+      if (r) o.onPosted(r.data);
     } catch (e) {
       const err = e instanceof ApiError ? e : new ApiError({ status: 0, code: "NETWORK" });
       if (err.status >= 400 && err.status < 500) key.current = null; // khoá mới sau mọi 4xx; NETWORK / 5xx giữ khoá để gửi lại chỉ tạo một bài

@@ -1,6 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
+import { threadWrite } from "../chat/examLock";
 import Link from "next/link";
 import { createContext, useContext, useEffect, useState } from "react";
 import { ApiError, apiClient } from "@/shared/data";
@@ -97,14 +98,14 @@ function PostItem({ p, root, answered }: { p: ThreadPost; root: Branch; answered
 /** `Trả lời` dưới bài và ô trả lời mở tại chỗ. Không có ở bài đang ẩn, lúc thi, khi bài đã loại hay lớp đã lưu trữ. */
 function ReplyAction({ p, root }: { p: ThreadPost; root: Branch }) {
   const c = useCtx();
-  if (!canReplyTo(Boolean(p.hidden), c)) return null;
   const mine = c.reply?.to.id === p.id;
+  if (p.hidden || c.archived) return null;
   const to: ReplyTarget = { id: p.id, who: p.kind === "AI" ? "Trợ lý AI" : personName(p.author ?? {}), rootId: root.id };
   return (
     <>
-      <div className={r.actions}>
+      {canReplyTo(Boolean(p.hidden), c) && <div className={r.actions}>
         <Button variant="text" size="sm" aria-expanded={mine} onClick={() => c.setReply(mine ? null : to)}>Trả lời</Button>
-      </div>
+      </div>}
       {mine && <ReplyBox to={to} />}
     </>
   );
@@ -151,7 +152,7 @@ function HumanPost({ p, root, answered }: { p: ThreadPost; root: Branch; answere
       <ReplyLine p={p} />
       {p.hidden && <HiddenNotice hidden={p.hidden} staff={c.staff} />}
       {editing ? (
-        <EditForm courseId={c.courseId} threadId={c.threadId} target={target} body={p.body} mentions={p.mentions} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+        <EditForm examLocked={c.examLocked} courseId={c.courseId} threadId={c.threadId} target={target} body={p.body} mentions={p.mentions} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
       ) : (
         <ThreadBody body={p.body} mentions={p.mentions} />
       )}
@@ -174,7 +175,7 @@ function AskLine({ p }: { p: ThreadPost }) {
     setBusy(true);
     setError(null);
     try {
-      await apiClient.post(`/courses/${c.courseId}/posts/${p.id}/ask-ai/retry`);
+      if (!await threadWrite(qc, () => apiClient.post(`/courses/${c.courseId}/posts/${p.id}/ask-ai/retry`))) return;
       markAsk(identity?.sub, p.id, Date.now()); // bài đã quá 2 phút: tải lại câu AI tính từ lúc bấm, không từ lúc đăng
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError({ status: 0, code: "NETWORK" }));
@@ -187,7 +188,7 @@ function AskLine({ p }: { p: ThreadPost }) {
     <>
       <div className={r.actions}>
         <p className={r.collapsed} role="status" data-part="ask-status">{s.text}</p>
-        {s.retry && <Button size="sm" loading={busy} onClick={() => void retry()}>Thử lại</Button>}
+        {s.retry && !c.examLocked && <Button size="sm" loading={busy} onClick={() => void retry()}>Thử lại</Button>}
         {c.staff && p.ask?.skip_reason && <span className={r.collapsed}>{SKIP_LABEL[p.ask.skip_reason] ?? p.ask.skip_reason}</span>}
       </div>
       {error && <InlineNotice tone="danger" compact>{error.code === "DAILY_LIMIT_REACHED" ? "Hết lượt AI hôm nay" : threadErrorText(error)}</InlineNotice>}
@@ -311,13 +312,13 @@ function ReplyBox({ to, lost = false }: { to: ReplyTarget; lost?: boolean }) {
     if (gone) refresh(); // bài đích vừa mất: tải lại để dòng giữ chỗ hiện đúng; chữ đã gõ còn nguyên
   }, [gone, refresh]);
   return (
-    <form className={r.composer} onSubmit={(e) => { e.preventDefault(); if (!lost && !isEmptyDraft(d.draft)) void gate.submit(false); }} data-part={lost ? "reply-box-lost" : "reply-box"}>
-      <Field label={`Trả lời ${to.who}`}>{(fid) => <MentionTextarea id={fid} value={d.draft} onChange={d.setDraft} courseId={c.courseId} threadId={c.threadId} allowAi autoFocus={!lost} onOpenChange={setHold} />}</Field>
+    <form className={r.composer} onSubmit={(e) => { e.preventDefault(); if (!lost && !c.examLocked && !isEmptyDraft(d.draft)) void gate.submit(false); }} data-part={lost ? "reply-box-lost" : "reply-box"}>
+      <Field label={`Trả lời ${to.who}`}>{(fid) => <MentionTextarea id={fid} disabled={c.examLocked} value={d.draft} onChange={d.setDraft} courseId={c.courseId} threadId={c.threadId} allowAi autoFocus={!lost} onOpenChange={setHold} />}</Field>
       {lost && <p className={r.noticeLine} role="status" data-part="reply-gone">{threadErrorText({ code: "REPLY_TARGET_GONE", userMessage: "" })}</p>}
       {gate.check && !gate.check.allowed && <p className={r.noticeLine} role="status" data-part="pii-notice">Phát hiện {describeReasons(gate.check.reasons)}</p>}
-      {gate.error && <InlineNotice tone="danger" compact action={gate.error.status === 0 || gate.error.status >= 500 ? <Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button> : undefined}>{threadErrorText(gate.error)}</InlineNotice>}
+      {gate.error && <InlineNotice tone="danger" compact action={!c.examLocked && !lost && (gate.error.status === 0 || gate.error.status >= 500) ? <Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button> : undefined}>{threadErrorText(gate.error)}</InlineNotice>}
       <div className={r.actions}>
-        <Button type="submit" variant="primary" disabled={lost || isEmptyDraft(d.draft) || gate.pending}>Đăng</Button>
+        <Button type="submit" variant="primary" disabled={c.examLocked || lost || isEmptyDraft(d.draft) || gate.pending}>Đăng</Button>
         <Button variant="ghost" onClick={() => c.setReply(null)}>Huỷ</Button>
         {slow && <StatusText tone="neutral">Đang kiểm tra</StatusText>}
         {d.status === "saved" && <StatusText>Đã lưu nháp</StatusText>}
@@ -364,7 +365,7 @@ export function CommentBox() {
       <Field label="Bình luận">{(fid) => <MentionTextarea id={fid} value={d.draft} onChange={d.setDraft} courseId={c.courseId} threadId={c.threadId} allowAi disabled={c.examLocked} onOpenChange={setHold} />}</Field>
       {c.examLocked && <p className={r.noticeLine} role="status">{THREAD_LOCK_TEXT}</p>}
       {gate.check && !gate.check.allowed && <p className={r.noticeLine} role="status" data-part="pii-notice">Phát hiện {describeReasons(gate.check.reasons)}</p>}
-      {gate.error && <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button>}>{threadErrorText(gate.error)}</InlineNotice>}
+      {!c.examLocked && gate.error && <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button>}>{threadErrorText(gate.error)}</InlineNotice>}
       <div className={r.actions}>
         <Button type="submit" variant={c.reply === null ? "primary" : "secondary"} disabled={empty || c.examLocked || gate.pending}>Đăng</Button>
         {slow && <StatusText tone="neutral">Đang kiểm tra</StatusText>}

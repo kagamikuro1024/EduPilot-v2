@@ -200,6 +200,7 @@ export function PostMenu({
 
 /** Sửa tại chỗ (chủ bài). Cùng tường lửa PII như lúc đăng: 422 → hộp hai lối `Chuyển sang chat riêng` / `Ẩn thông tin rồi lưu`. Ô nội dung dựng lại tag từ `body` đã thoát; lưu không tạo lượt `@AI` mới (SRS §6.2). */
 export function EditForm({
+  examLocked,
   courseId,
   threadId,
   target,
@@ -213,6 +214,7 @@ export function EditForm({
   onCancel,
 }: {
   courseId: string;
+  examLocked: boolean;
   /** câu hỏi đang đọc (gợi ý tag xếp người có mặt trong câu hỏi trước) */
   threadId: string;
   target: Target;
@@ -254,12 +256,12 @@ export function EditForm({
   const empty = isEmptyDraft(draft) || (isThread && !title.trim());
   const slow = useSlow(gate.pending, 800);
   return (
-    <form onSubmit={(e) => { e.preventDefault(); if (!empty) void gate.submit(false); }} className={r.composer} data-part="edit-form">
-      {isThread && <Field label="Tiêu đề" required>{(id) => <Input id={id} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />}</Field>}
-      <Field label="Nội dung" required>{(id) => <MentionTextarea id={id} rows={4} value={draft} onChange={setDraft} courseId={courseId} threadId={threadId} onOpenChange={setHold} />}</Field>
+    <form onSubmit={(e) => { e.preventDefault(); if (!empty && !examLocked) void gate.submit(false); }} className={r.composer} data-part="edit-form">
+      {isThread && <Field label="Tiêu đề" required>{(id) => <Input id={id} disabled={examLocked} value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} />}</Field>}
+      <Field label="Nội dung" required>{(id) => <MentionTextarea id={id} disabled={examLocked} rows={4} value={draft} onChange={setDraft} courseId={courseId} threadId={threadId} onOpenChange={setHold} />}</Field>
       {gate.error && <InlineNotice tone="danger" compact>{threadErrorText(gate.error, target.kind)}</InlineNotice>}
       <div className={r.actions}>
-        <Button type="submit" variant="primary" disabled={empty || gate.pending}>Lưu</Button>
+        <Button type="submit" variant="primary" disabled={examLocked || empty || gate.pending}>Lưu</Button>
         <Button variant="ghost" onClick={onCancel}>Huỷ</Button>
         {slow && <StatusText tone="neutral">Đang kiểm tra</StatusText>}
       </div>

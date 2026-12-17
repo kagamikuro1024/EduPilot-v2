@@ -182,7 +182,7 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
   const sent = serialize(body.draft);
   const [week, setWeek] = useState("");
   const [tags, setTags] = useState("");
-  const lock = useExamLock();
+  const lock = useExamLock(5_000);
   const locked = lock.data?.locked === true;
   const until = lock.data?.until ? new Date(lock.data.until) : null;
   const tagList = tags.split(",").map((x) => x.trim()).filter(Boolean);
@@ -237,7 +237,7 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
         <p className={r.noticeLine} role="status" data-part="pii-notice">Phát hiện {describeReasons(gate.check.reasons)}</p>
       )}
       {locked && <p className={r.noticeLine} role="status">{THREAD_LOCK_TEXT}{until ? ` Dùng lại được sau ${formatTime(until)}.` : ""}</p>}
-      {gate.error && (
+      {!locked && gate.error && (
         <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button>}>{threadErrorText(gate.error)}</InlineNotice>
       )}
       <div className={r.actions}>

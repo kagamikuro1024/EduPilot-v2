@@ -1,4 +1,6 @@
 import { expect, test } from "@playwright/test";
+import { QueryClient } from "@tanstack/react-query";
+import { LOCK_KEY, threadWrite } from "../src/features/chat/examLock";
 import {
   activeQuery, canReplyTo, fromBody, askStatus, bodyToMarkdown, branchItems, branchPendingLeft, canAddMember, decodeDraft, editDraft, emptyDraft, encodeDraft, insertTag, isEmptyDraft, markAsk, mergeTop, plainText, pollPending, replyFound, replyLine, replyLost,
   roleLabel, rowBadge, serialize, threadErrorText, type Draft, type ReadMention,
@@ -7,6 +9,42 @@ import {
 // SRS FEAT-thread-discussion §5.7, §6.2–6.4, §7.2–7.5: phần thuần của Threads (không trình duyệt).
 const M = (slot: number, name: string, extra: Partial<ReadMention> = {}): ReadMention => ({ slot, full_name: name, suffix: null, member_id: `m${slot}`, ...extra });
 const tagOf = (d: Draft, name: string, id: string): Draft => ({ text: d.text + `@${name}`, tags: [...d.tags, { kind: "member", memberId: id, start: d.text.length, end: d.text.length + 1 + name.length, label: `@${name}` }] });
+
+test("AC11: 409 chỉ khoá ô, giữ nháp; GET cũ và Đăng lại không vượt khoá, nộp xong không tự gửi", async () => {
+  const qc = new QueryClient();
+  const draft = { text: "Câu hỏi đang viết", tags: [] };
+  const sent: string[] = [];
+  const send = async () => {
+    sent.push(draft.text);
+    if (sent.length === 1) throw { status: 409, code: "EXAM_IN_PROGRESS", details: { until: "2030-06-01T10:00:00Z" } };
+    draft.text = "";
+    return "posted";
+  };
+  let finish!: () => void;
+  const stale = qc.fetchQuery({ queryKey: LOCK_KEY, queryFn: () => new Promise((resolve) => { finish = () => resolve({ locked: false }); }) }).catch(() => undefined);
+  expect(await threadWrite(qc, send)).toBeUndefined();
+  finish();
+  await stale;
+  expect(qc.getQueryData(LOCK_KEY)).toEqual({ locked: true, until: "2030-06-01T10:00:00Z" });
+  expect(await threadWrite(qc, send)).toBeUndefined();
+  await qc.fetchQuery({ queryKey: LOCK_KEY, queryFn: async () => ({ locked: false }) });
+  expect(draft.text).toBe("Câu hỏi đang viết");
+  expect(sent).toEqual([draft.text]);
+  expect(await threadWrite(qc, send)).toBe("posted");
+  qc.clear();
+});
+
+test("AC11: thiếu until vẫn khoá đến GET mới; lỗi mạng và 409 mất đích vẫn tới ô đăng", async () => {
+  const qc = new QueryClient();
+  await threadWrite(qc, async () => { throw { status: 409, code: "EXAM_IN_PROGRESS" }; });
+  expect(qc.getQueryData(LOCK_KEY)).toEqual({ locked: true });
+  qc.setQueryData(LOCK_KEY, { locked: false });
+  for (const error of [{ status: 0, code: "NETWORK" }, { status: 409, code: "REPLY_TARGET_GONE" }]) {
+    await expect(threadWrite(qc, async () => { throw error; })).rejects.toBe(error);
+  }
+  expect(await threadWrite(qc, async () => "retry")).toBe("retry");
+  qc.clear();
+});
 
 // ---------- thoát dấu, ba cách đọc (S14, TLR-9) ----------
 test("serialize: thoát `\\` và dấu @{n} / @{ai} gõ tay, tag thật nhận slot theo thứ tự xuất hiện", () => {

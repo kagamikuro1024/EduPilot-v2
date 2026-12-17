@@ -31,7 +31,7 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
   const [lit, setLit] = useState<string>();
   const q = useThread(courseId, id, focus);
   const similar = useSimilar(courseId, id);
-  const lock = useExamLock();
+  const lock = useExamLock(5_000);
   const qc = useQueryClient();
   const staff = role === "teacher" || role === "ta";
   const router = useRouter();
@@ -147,7 +147,7 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
                   </div>
                   {th.hidden && <HiddenNotice hidden={th.hidden} staff={staff} />}
                   {editing ? (
-                    <EditForm courseId={courseId} threadId={id} target={{ kind: "thread", id, version: th.version ?? 1 }} title={th.title} tags={th.tags} weekNo={th.week_no} body={th.body} mentions={th.mentions} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+                    <EditForm examLocked={examLocked} courseId={courseId} threadId={id} target={{ kind: "thread", id, version: th.version ?? 1 }} title={th.title} tags={th.tags} weekNo={th.week_no} body={th.body} mentions={th.mentions} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
                   ) : (
                     <ThreadBody body={th.body} mentions={th.mentions} />
                   )}

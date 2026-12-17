@@ -12,7 +12,6 @@ import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { Button, Composer, EmptyState, IconButton, OverflowMenu, Page, PageHeader, PageState, Skeleton, Split } from "@/shared/ui";
 import {
   hideRawCites,
-  LOCK_KEY,
   messagesKey,
   sessionsKey,
   useChatMessages,
@@ -23,6 +22,7 @@ import {
   type ChatMessage,
   type ChatSession,
 } from "./chatApi";
+import { LOCK_KEY } from "./examLock";
 import { CHAT_SUGGESTIONS, ChatDock } from "./ChatDock";
 import { ChatSessionSheet } from "./ChatSessionSheet";
 import { StaffReplyActions } from "./StaffReplyActions";
