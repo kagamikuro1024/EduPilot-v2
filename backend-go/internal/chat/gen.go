@@ -53,6 +53,7 @@ type run struct {
 func (s *Service) start(reqCtx context.Context, a Actor, r *run) error {
 	base := context.WithoutCancel(reqCtx)
 	base = llm.WithIdentity(base, llm.Identity{UserID: &a.UserID, CourseID: &r.sess.CourseID})
+	base = llm.WithCallGroup(base, callGroup(a)) // nhóm theo vai lúc gửi, qua mọi lần nhúng / sinh chữ của lượt
 	base = privacy.WithSession(base, privacy.NewSession("chat:"+r.sess.ID.String()))
 	tctx, tcancel := context.WithTimeout(base, s.c().StreamMax)
 	ctx, cancel := context.WithCancelCause(tctx)

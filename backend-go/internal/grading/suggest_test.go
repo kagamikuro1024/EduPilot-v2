@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
@@ -43,6 +44,16 @@ func TestSuggestRubricOneCall(t *testing.T) {
 	require.NotNil(t, f.reqs[0].Params.Temperature)
 	require.Zero(t, *f.reqs[0].Params.Temperature)
 	require.Equal(t, []string{"4", "6"}, []string{out[0].MaxScore, out[1].MaxScore})
+}
+
+// TestSuggestRubricDailyCap: trần hệ thống hết → lỗi giữ nguyên để tầng HTTP đổi thành 429 AI_DAILY_LIMIT; không bị che thành 503 LLM_UNAVAILABLE.
+func TestSuggestRubricDailyCap(t *testing.T) {
+	f := llmFunc(func(context.Context, llm.Request, json.RawMessage) (json.RawMessage, error) {
+		return nil, &llm.DailyCapError{ResetAt: time.Now().Add(time.Hour)}
+	})
+	_, err := grading.SuggestRubric(t.Context(), f, refAnswer, decimal.NewFromInt(10))
+	require.ErrorIs(t, err, llm.ErrDailyCap)
+	require.Empty(t, code(err), "không phải apierr 503 của nhà cung cấp")
 }
 
 func TestSuggestRubricLargestRemainder(t *testing.T) {

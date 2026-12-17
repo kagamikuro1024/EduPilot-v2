@@ -15,7 +15,10 @@ import (
 	goredis "github.com/redis/go-redis/v9"
 
 	"github.com/edupilot/backend-go/internal/agent"
+	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
+	"github.com/edupilot/backend-go/internal/httpapi/llmhttp"
+	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/quota"
 	"github.com/edupilot/backend-go/internal/store"
 )
@@ -97,6 +100,22 @@ func (s *Service) daily() quota.Daily {
 	return quota.Daily{Redis: s.Redis, Name: "chat", Limit: s.c().DailyPerUser}
 }
 
+// capGuard: trần lời gọi AI trong ngày đã hết → 429 AI_DAILY_LIMIT TRƯỚC khi lưu tin hay trừ lượt riêng. Khủng hoảng và câu luật tự trả lời (không cần mô hình) không bị chặn.
+// Bộ đếm lỗi → 503 tạm thời, không phải «đã dừng hôm nay».
+func (s *Service) capGuard(ctx context.Context, a Actor, text string) error {
+	if s.Cap == nil || agent.AnswersWithoutModel(text) {
+		return nil
+	}
+	return llmhttp.GuardCap(ctx, s.Cap, callGroup(a))
+}
+
+func callGroup(a Actor) llm.CallGroup {
+	if a.Role == auth.RoleStudent {
+		return llm.GroupStudent
+	}
+	return llm.GroupStaff
+}
+
 // takeDay giữ một lượt của hạn mức ngày, sau khi đã giành CHAT_BUSY (tin phát lại không tốn lượt). Tin khủng hoảng không bao giờ bị chặn. Redis lỗi → chặn.
 func (s *Service) takeDay(ctx context.Context, uid uuid.UUID, text string) (quota.Ticket, error) {
 	if agent.DetectIntent(text) == agent.IntentCrisis {
@@ -163,6 +182,9 @@ func (s *Service) Send(ctx context.Context, a Actor, sid, clientMsgID uuid.UUID,
 	q := store.New(s.Pool)
 	if m, ok, err := s.replay(ctx, q, sid, clientMsgID); err != nil || ok {
 		return m, err
+	}
+	if err := s.capGuard(ctx, a, text); err != nil {
+		return store.ChatMessage{}, err
 	}
 	val := clientMsgID.String()
 	if got, cur := s.takeBusy(ctx, a.UserID, val); !got {
@@ -291,6 +313,9 @@ func (s *Service) Retry(ctx context.Context, a Actor, mid uuid.UUID) (store.Chat
 	user, err := q.GetChatUserMessageOf(ctx, *m.ReplyTo)
 	if err != nil {
 		return store.ChatMessage{}, fmt.Errorf("chat: nạp tin người dùng: %w", err)
+	}
+	if err := s.capGuard(ctx, a, user.Content); err != nil {
+		return store.ChatMessage{}, err
 	}
 	val := mid.String()
 	if got, _ := s.takeBusy(ctx, a.UserID, val); !got {

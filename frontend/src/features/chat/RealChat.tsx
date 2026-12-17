@@ -301,7 +301,7 @@ export function RealChat({ courseId }: { courseId: string }) {
                   placeholder="Hỏi về bài học, điểm, lịch…"
                   label="Câu hỏi của bạn"
                   error={sendError ? sendError.userMessage : undefined}
-                  onRetry={sendError && sendError.code !== "DAILY_LIMIT_REACHED" ? () => void submit() : undefined}
+                  onRetry={sendError && sendError.code !== "DAILY_LIMIT_REACHED" && sendError.code !== "AI_DAILY_LIMIT" ? () => void submit() : undefined}
                 />
               </ChatDock>
             </div>
