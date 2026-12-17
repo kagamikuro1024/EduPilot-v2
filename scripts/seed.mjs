@@ -3,6 +3,7 @@
 // `gateway admin seed-study-time | seed-age | crm-risk-run` cho việc phải ghi thời gian QUÁ KHỨ (API không có); chỉ chạy khi APP_ENV là dev / test.
 //
 //   node scripts/seed.mjs [--if-empty] [--verbose]      pnpm seed
+//   node scripts/seed.mjs --threads-only              chỉ lớp demo Threads 761989 và tài khoản liên quan
 //
 // Biến: API_URL (https://localhost/api/v1), MAILPIT_URL (http://localhost:8025), SEED_DEFAULT_PASSWORD, SEED_RNG (20261029),
 //       SEED_BASE_DATE (hôm nay, YYYY-MM-DD), SEED_ADMIN_CMD (mặc định: docker compose exec gateway /gateway admin create; bước 15–16 dùng cùng tiền tố, bỏ `create`).
@@ -28,6 +29,7 @@ import { adminPassword } from "./admin-password.mjs";
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const argv = process.argv.slice(2);
 const IF_EMPTY = argv.includes("--if-empty");
+const THREADS_ONLY = argv.includes("--threads-only");
 const VERBOSE = argv.includes("--verbose");
 
 // Dữ liệu của cmd/mock-graph (US-P7-11): sinh từ fixtures/teams-plan.csv, không cần stack / DB.
@@ -258,7 +260,7 @@ async function adminLogin() {
 async function isSeeded() {
   const a = await adminLogin();
   if (!a) return false;
-  for (const code of ["761987", "761988"]) if (!(await findCourse(call, a.access_token, code))) return false;
+  for (const code of THREADS_ONLY ? [THREAD_DEMO.code] : ["761987", "761988"]) if (!(await findCourse(call, a.access_token, code))) return false;
   return true;
 }
 
@@ -1467,6 +1469,11 @@ async function stepThreadDemo() {
   if (info.join_code !== THREAD_DEMO.join || !info.enabled || info.require_approval) {
     throw new Error("Seed dừng: mã hoặc chính sách tham gia lớp demo Threads không khớp.");
   }
+  if (THREADS_ONLY) {
+    assertSameStack(THREAD_DEMO.code, row.id);
+    for (const k of THREAD_DEMO.students) ctx.tokens[k] = (await registerVerified(k)).access_token;
+    await registerVerified("sv.moi"); // Đối chứng ngoài lớp, không join.
+  }
   let code = 20229100; // MSSV giả; usedCodes tránh trùng mã `genCode`
   for (const k of THREAD_DEMO.pair) {
     do code++; while (usedCodes.has(String(code)));
@@ -1488,17 +1495,17 @@ function inBackground(fn) {
   };
 }
 
-/** Trước lệnh admin đầu tiên ghi dữ liệu (bước 12): id lớp 761987 qua API phải bằng id qua lệnh admin; lệch → thoát 2 (DEF-R105S-05). */
-function assertSameStack() {
+/** Id lớp qua API phải bằng id qua lệnh admin; lệch → thoát 2 (DEF-R105S-05). */
+function assertSameStack(course, apiId) {
   let adminOut = null;
   try {
-    adminOut = gatewayAdmin("seed-identity", ["--course", "761987"]);
+    adminOut = gatewayAdmin("seed-identity", ["--course", course]);
   } catch {
     /* lệnh lỗi (DB khác không có lớp): xử như lệch */
   }
   const cmd = process.env.SEED_ADMIN_CMD;
   const target = cmd ? cmd.replace(/\s+create\s*$/, "") : `docker compose exec gateway (project ${process.env.COMPOSE_PROJECT_NAME || "edupilot"})`;
-  const bad = stackMismatch({ apiId: ctx.ids["761987"], adminOut, adminTarget: target, api: API });
+  const bad = stackMismatch({ apiId, course, adminOut, adminTarget: target, api: API });
   if (bad) {
     console.error("Seed dừng:", mask(bad));
     process.exit(2);
@@ -1513,8 +1520,13 @@ async function main() {
   }
   await step1Admin();
   await step2Staff();
+  if (THREADS_ONLY) {
+    await stepThreadDemo();
+    console.log("Seed riêng Threads xong: lớp 761989, 7 sinh viên. Admin có thể gán TA; sv.moi ở ngoài lớp.");
+    return;
+  }
   await step3Courses();
-  assertSameStack();
+  assertSameStack("761987", ctx.ids["761987"]);
   await step4Sessions();
   await step5Roster();
   await step6Register();
