@@ -91,6 +91,15 @@ func TestLaneOrder(t *testing.T) {
 	}
 }
 
+func TestDecisionWaitableLaneOrder(t *testing.T) {
+	t.Parallel()
+	s := scheduler.New(scheduler.Config{MaxConcurrency: 1, BatchShare: 1}, nil, discard())
+	got := grantOrder(t, s, []llm.Lane{llm.LaneNearRealtime, llm.LaneInteractive})
+	if got[0] != 1 || got[1] != 0 {
+		t.Fatalf("thứ tự cấp = %v, muốn [1 0]", got)
+	}
+}
+
 func TestFIFOWithinLane(t *testing.T) {
 	t.Parallel()
 	s := scheduler.New(scheduler.Config{MaxConcurrency: 1, BatchShare: 1}, nil, discard())

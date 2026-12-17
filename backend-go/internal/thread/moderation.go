@@ -65,6 +65,7 @@ type target struct {
 	author       *uuid.UUID // bài AI không có tác giả
 	threadAuthor uuid.UUID
 	version      int32
+	aiState      store.ThreadAiState
 	hiddenAt     *time.Time
 	hiddenBy     *uuid.UUID
 	deleted      bool
@@ -89,7 +90,7 @@ func (s *Service) lockTarget(ctx context.Context, q *store.Queries, courseID uui
 			return target{}, fmt.Errorf("thread: khoá thread: %w", err)
 		}
 		a := r.AuthorID
-		return target{kind: kind, id: r.ID, threadID: r.ID, author: &a, threadAuthor: r.AuthorID, version: r.Version, hiddenAt: r.HiddenAt, hiddenBy: r.HiddenBy, deleted: r.DeletedAt != nil}, nil
+		return target{kind: kind, id: r.ID, threadID: r.ID, author: &a, threadAuthor: r.AuthorID, version: r.Version, aiState: r.AiState, hiddenAt: r.HiddenAt, hiddenBy: r.HiddenBy, deleted: r.DeletedAt != nil}, nil
 	default:
 		r, err := q.PostLockMod(ctx, store.PostLockModParams{CourseID: courseID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
@@ -330,6 +331,11 @@ func (s *Service) moderate(ctx context.Context, a Actor, courseID uuid.UUID, kin
 	hidden, err := fn(q, tx, t)
 	if err != nil {
 		return ModResult{}, err
+	}
+	if t.kind == KindThread && t.hiddenAt != nil && !hidden && t.aiState == store.ThreadAiStatePENDING {
+		if err := s.enqueueAnswer(ctx, tx, t.threadAuthor, courseID, t.id); err != nil {
+			return ModResult{}, err
+		}
 	}
 	nv, err := s.versionOf(ctx, q, courseID, t)
 	if err != nil {

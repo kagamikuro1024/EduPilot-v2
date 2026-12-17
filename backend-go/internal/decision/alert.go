@@ -2,12 +2,14 @@ package decision
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 
+	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/notify"
 	appredis "github.com/edupilot/backend-go/internal/platform/redis"
 	"github.com/edupilot/backend-go/internal/store"
@@ -21,9 +23,13 @@ const (
 	alertLink        = "/observability"
 	defaultAlertEach = 5 * time.Minute
 	defaultDedupe    = 6 * time.Hour
+	quotaWarnPct     = 80 // US-TH-08 §2.4: «sắp hết» khi dùng ≥ 80 % trần riêng
 )
 
-// Alerter tính cảnh báo `DECISION_FAIL_CLOSED` cho mọi ADMIN (chạy ở worker, một bản nhờ khoá leader Redis). Idempotent: chạy lại trong khoảng khử trùng không thêm thông báo.
+// ictZone: giờ Việt Nam (không có giờ mùa hè) cho chữ «từ 10:20» trong thông báo.
+var ictZone = time.FixedZone("ICT", 7*3600) //nolint:gochecknoglobals // hằng
+
+// Alerter tính cảnh báo `DECISION_FAIL_CLOSED` và `DECISION_QUOTA_WARN/OUT` (US-TH-08 §2.4) cho mọi ADMIN (chạy ở worker, một bản nhờ khoá leader Redis). Idempotent: chạy lại trong khoảng khử trùng không thêm thông báo.
 // Hàng provider «Tạm dừng» (AC5) KHÔNG đi qua đây: nó tính lúc đọc (Service.provider), không thông báo riêng.
 type Alerter struct {
 	Pool   *pgxpool.Pool
@@ -34,6 +40,8 @@ type Alerter struct {
 	Dedupe time.Duration // khử trùng theo cổng (mặc định 6 giờ)
 	Log    *slog.Logger
 	Now    func() time.Time
+	// Quota đọc trần riêng của decision (llm.Gateway.DecisionQuota). nil, hoặc Limit = 0 (mô hình giả / không đọc được) → không báo hạn mức.
+	Quota func(ctx context.Context, now time.Time) (llm.DecisionQuota, error)
 }
 
 func (a *Alerter) now() time.Time {
@@ -43,11 +51,18 @@ func (a *Alerter) now() time.Time {
 	return time.Now()
 }
 
-// Tick tính một lần; trả số cổng vừa báo.
+// Tick tính một lần; trả số cảnh báo vừa phát (cổng + hạn mức). Hai nguồn độc lập: nguồn này lỗi không chặn nguồn kia.
 func (a *Alerter) Tick(ctx context.Context) (int, error) {
 	now := a.now()
 	q := store.New(a.Pool)
-	rows, err := q.DecisionObservability(ctx, now.Add(-alertWindow))
+	sent, err := a.failClosed(ctx, q, now)
+	n, qerr := a.quota(ctx, q, now)
+	return sent + n, errors.Join(err, qerr)
+}
+
+// failClosed: ≥ 20 lời gọi và FAIL_CLOSED > 5 % trong 1 giờ, KHÔNG tính lượt hết lượt đã xác nhận (QUOTA).
+func (a *Alerter) failClosed(ctx context.Context, q *store.Queries, now time.Time) (int, error) {
+	rows, err := q.DecisionFailClosedRate(ctx, now.Add(-alertWindow))
 	if err != nil {
 		return 0, fmt.Errorf("decision: cửa sổ cảnh báo: %w", err)
 	}
@@ -84,6 +99,64 @@ func (a *Alerter) Tick(ctx context.Context) (int, error) {
 		}
 	}
 	return sent, nil
+}
+
+// quota báo 80 % / hết trần riêng: mỗi loại tối đa một lần mỗi ngày VN (khoá `dec:<loại>:<yyyymmdd>`); đã báo «hết» thì không báo «sắp hết» nữa dù hôm đó hồi phục hay đổi trần.
+func (a *Alerter) quota(ctx context.Context, q *store.Queries, now time.Time) (int, error) {
+	if a.Quota == nil {
+		return 0, nil
+	}
+	dq, err := a.Quota(ctx, now)
+	if err != nil {
+		return 0, fmt.Errorf("decision: đọc hạn mức: %w", err) // không suy ra cảnh báo từ nguồn lỗi
+	}
+	if dq.Limit <= 0 || dq.Day == "" {
+		return 0, nil
+	}
+	used := max(min(dq.Used, dq.Limit), 0) // bộ đếm vẫn tăng sau khi hết
+	var typ, title, body string
+	switch {
+	case used >= dq.Limit:
+		typ, title, body = notify.TypeDecisionQuotaOut, "Quyết định nhanh: hết lượt hôm nay", fmt.Sprintf("%s / %s lượt.", groupDots(used), groupDots(dq.Limit))
+	case !dq.RateLimitedSince.IsZero():
+		typ, title, body = notify.TypeDecisionQuotaOut, "Quyết định nhanh: hết lượt hôm nay", "Nhà cung cấp từ chối từ "+dq.RateLimitedSince.In(ictZone).Format("15:04")+"."
+	case used*100 >= dq.Limit*quotaWarnPct:
+		typ, title, body = notify.TypeDecisionQuotaWarn, fmt.Sprintf("Quyết định nhanh: đã dùng %d %% lượt hôm nay", quotaWarnPct), fmt.Sprintf("%s / %s lượt.", groupDots(used), groupDots(dq.Limit))
+	default:
+		return 0, nil
+	}
+	since := now.Add(-48 * time.Hour)
+	for _, t := range []string{typ, notify.TypeDecisionQuotaOut} { // đã báo loại này, hoặc (với «sắp hết») đã báo «hết» trong ngày
+		done, err := q.DecisionAlertRecent(ctx, store.DecisionAlertRecentParams{Type: t, Prefix: "dec:" + t + ":" + dq.Day, CreatedAt: since})
+		if err != nil {
+			return 0, fmt.Errorf("decision: kiểm trùng cảnh báo hạn mức: %w", err)
+		}
+		if done {
+			return 0, nil
+		}
+	}
+	admins, err := q.DecisionActiveAdmins(ctx)
+	if err != nil {
+		return 0, fmt.Errorf("decision: danh sách ADMIN: %w", err)
+	}
+	link := alertLink
+	n, err := a.Notify.SendMany(ctx, admins, notify.Spec{Type: typ, Title: title, Body: &body, Link: &link, DedupeKey: "dec:" + typ + ":" + dq.Day})
+	if err != nil {
+		return 0, fmt.Errorf("decision: gửi cảnh báo hạn mức: %w", err)
+	}
+	if n > 0 {
+		return 1, nil
+	}
+	return 0, nil
+}
+
+// groupDots: 2410 → «2.410» (cách viết số của tiếng Việt).
+func groupDots(n int64) string {
+	s := fmt.Sprint(n)
+	for i := len(s) - 3; i > 0; i -= 3 {
+		s = s[:i] + "." + s[i:]
+	}
+	return s
 }
 
 // GateLabel là tên cổng bằng chữ cho người dùng (SRS FEAT-decision-model 7.1).

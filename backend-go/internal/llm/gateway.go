@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	goredis "github.com/redis/go-redis/v9"
 	"github.com/shopspring/decimal"
 
 	"github.com/edupilot/backend-go/internal/llm/cost"
@@ -50,6 +51,7 @@ type Options struct {
 	DecisionTimeout time.Duration
 	RealDailyCap    int
 	RealCounter     CapCounter
+	DecisionRedis   *goredis.Client // giữ chỗ và chuỗi 429 của nhà thật; mất xác nhận Redis không kết luận hết lượt
 }
 
 // Gateway cài Client.
@@ -111,20 +113,29 @@ func sleepCtx(ctx context.Context, d time.Duration) error {
 	}
 }
 
+type singleDispatchKey struct{}
+
+// WithSingleDispatch cho phép bỏ qua nhà hở mạch, nhưng sau lần gửi đầu không thử lại hay chuyển nhà.
+func WithSingleDispatch(ctx context.Context) context.Context {
+	return context.WithValue(ctx, singleDispatchKey{}, true)
+}
+
 // call giữ trạng thái của MỘT lời gọi logic (một dòng llm_audit).
 type call struct {
-	g      *Gateway
-	ctx    context.Context
-	cancel context.CancelFunc
-	task   Task
-	lane   Lane
-	start  time.Time
-	route  Route
-	row    AuditRow
-	maxRet int // số lần thử lại tối đa cùng nhà (làn + params.retries)
-	logged bool
+	g              *Gateway
+	ctx            context.Context
+	cancel         context.CancelFunc
+	task           Task
+	lane           Lane
+	start          time.Time
+	route          Route
+	row            AuditRow
+	maxRet         int // số lần thử lại tối đa cùng nhà (làn + params.retries)
+	singleDispatch bool
+	logged         bool
 	// noWait: hết giấy phép thì từ chối ngay, không xếp hàng (Decide ở làn INTERACTIVE).
-	noWait bool
+	noWait     bool
+	beforeSend func(context.Context) error // admission riêng của Decide thật, sau permit và trước đếm/gửi HTTP
 }
 
 // begin giải làn, tuyến, hạn chót, danh tính; mọi lỗi sớm vẫn ghi MỘT dòng audit.
@@ -160,6 +171,9 @@ func (g *Gateway) begin(ctx context.Context, task Task, want *Lane, pii int) (*c
 	}
 	if v, ok := paramInt(rt.Params, "retries"); ok && v < c.maxRet { // chỉ thu hẹp
 		c.maxRet = v
+	}
+	if c.singleDispatch, _ = ctx.Value(singleDispatchKey{}).(bool); c.singleDispatch {
+		c.maxRet = 0
 	}
 	// Hạn chót: ctx gốc nếu có, không thì mặc định theo làn; timeout_s của tuyến chỉ THU HẸP.
 	deadline, has := ctx.Deadline()
@@ -355,6 +369,12 @@ func runChain[T any](c *call, est func(Target) int, op func(ctx context.Context,
 			return zero, c.admitErr(err)
 		}
 		c.row.QueueWaitMS += int(permit.Wait() / time.Millisecond)
+		if c.beforeSend != nil {
+			if err := c.beforeSend(c.ctx); err != nil {
+				permit.Done(-1)
+				return zero, err
+			}
+		}
 		ar := withRetry(c, func(ctx context.Context) (T, int, error) { return op(ctx, t) })
 		c.row.Attempts += ar.attempts
 		if ar.kind == "" {
@@ -380,6 +400,9 @@ func runChain[T any](c *call, est func(Target) int, op func(ctx context.Context,
 			return zero, &ErrDimsMismatch{Expected: EmbedDims, Actual: dimsOf(ar.perr)}
 		case !ar.kind.NextProvider():
 			return zero, ErrBadRequest
+		}
+		if c.singleDispatch {
+			break
 		}
 		c.warnFallback(targets, idx, string(ar.kind))
 	}
@@ -486,7 +509,7 @@ func statusOf(err error, kind string) string {
 		return "budget_blocked"
 	}
 	switch provider.Kind(kind) {
-	case provider.KindRateLimit:
+	case provider.KindRateLimit, provider.Kind(decisionRateLimitSustained):
 		return "rate_limited"
 	case provider.KindTimeout:
 		return "timeout"

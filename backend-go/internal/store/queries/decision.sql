@@ -79,6 +79,16 @@ select cascade_gate::text as gate,
  where task = 'DECIDE' and cascade_gate is not null and created_at >= $1
  group by cascade_gate;
 
+-- name: DecisionFailClosedRate :many
+-- Tử/mẫu của cảnh báo FAIL_CLOSED: bỏ lượt hết lượt đã xác nhận (QUOTA: trần riêng, ngân sách, 429 kéo dài), không phải lỗi của cổng. Không đổi số hiển thị ở Quan sát.
+select cascade_gate::text as gate,
+       count(*)::int as calls,
+       (count(*) filter (where cascade_path = 'FAIL_CLOSED'))::int as fail_closed
+  from llm_audit
+ where task = 'DECIDE' and cascade_gate is not null and created_at >= $1
+   and coalesce(error_kind, '') not in ('REAL_DAILY_CAP', 'BUDGET', 'RATE_LIMIT_SUSTAINED')
+ group by cascade_gate;
+
 -- name: DecisionBudgetBlockedSince :one
 select count(*)::int from llm_audit where task = 'DECIDE' and status = 'budget_blocked' and created_at >= $1;
 

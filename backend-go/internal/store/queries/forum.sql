@@ -107,11 +107,18 @@ limit sqlc.arg(lim);
 -- name: ThreadAnswerLoad :one
 -- hidden-ok: việc nền AI (nội bộ).
 -- Việc AI trả lời: nạp thread (không lọc lớp: id đến từ hàng đợi nội bộ), kèm vectơ đã có.
-select id, course_id, author_id, title, body, ai_state, embedding from forum_threads where id = sqlc.arg(id) and deleted_at is null;
+select id, course_id, author_id, title, body, ai_state, embedding, version, hidden_at
+from forum_threads where id = sqlc.arg(id) and deleted_at is null;
+
+-- name: ThreadAnswerStatus :one
+-- hidden-ok: chỉ đọc lại trạng thái sau khi bản đã nạp không ghi được.
+select ai_state, version, hidden_at from forum_threads where id = sqlc.arg(id) and deleted_at is null;
 
 -- name: ThreadSetEmbedding :exec
 -- hidden-ok: việc nền AI (nội bộ).
-update forum_threads set embedding = sqlc.arg(embedding) where id = sqlc.arg(id) and embedding is null;
+update forum_threads set embedding = sqlc.arg(embedding)
+where id = sqlc.arg(id) and version = sqlc.arg(version) and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null and embedding is null;
 
 -- name: ThreadSetSimilarOf :exec
 update forum_threads t set similar_of = (
@@ -119,12 +126,20 @@ update forum_threads t set similar_of = (
   where o.course_id = t.course_id and o.id <> t.id and o.deleted_at is null and o.hidden_at is null and o.embedding is not null and t.embedding is not null
     and 1 - (o.embedding <=> t.embedding) >= sqlc.arg(min_cosine)::float8
   order by o.embedding <=> t.embedding limit 1)
-where t.id = sqlc.arg(id) and t.similar_of is null;
+where t.id = sqlc.arg(id) and t.version = sqlc.arg(version) and t.ai_state = 'PENDING'
+  and t.deleted_at is null and t.hidden_at is null and t.similar_of is null;
 
 -- name: ThreadMarkAnswered :execrows
 -- hidden-ok: ghi nội bộ (đường ghi), không trả nội dung.
 update forum_threads set ai_state = 'ANSWERED', reply_count = reply_count + 1, last_activity_at = now()
-where id = sqlc.arg(id) and ai_state = 'PENDING';
+where id = sqlc.arg(id) and version = sqlc.arg(version) and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null;
+
+-- name: ThreadAnswerSkip :execrows
+-- hidden-ok: worker chỉ chốt đúng bản đã xử lý.
+update forum_threads set ai_state = 'SKIPPED', ai_skip_reason = sqlc.arg(reason)
+where id = sqlc.arg(id) and version = sqlc.arg(version) and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null;
 
 -- name: ThreadMarkSkipped :execrows
 -- hidden-ok: ghi nội bộ.

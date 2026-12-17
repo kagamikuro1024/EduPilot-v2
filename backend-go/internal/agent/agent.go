@@ -67,6 +67,7 @@ type Input struct {
 	// OnStage (tuỳ chọn) được gọi khi bắt đầu một giai đoạn người dùng thấy được: "searching" trước truy xuất.
 	OnStage func(stage string)
 	whatIf  *WhatIfArgs
+	lesson  string // vế học đã tách; không dùng để thay toàn văn lúc kiểm riêng tư
 }
 
 type PreviousTurn struct {
@@ -114,6 +115,13 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	if err != nil {
 		return Outcome{}, err
 	}
+	in.lesson = cl.lesson
+	if in.lesson != "" {
+		prev = ""
+		if cl.Intent == IntentCourseQA || cl.Intent == IntentLibrary {
+			in.Text = in.lesson
+		}
+	}
 	if cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" {
 		if p, text := scoreFollowUp(prev, in.Text); p != "" { // «Còn cuối kỳ?», «Thế nếu được 9 thì sao?»
 			cl.Intent, in.Text = p, text
@@ -122,7 +130,7 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	out := Outcome{Class: cl, Plan: cl.Intent, Sim: a.Sim}
 	if cl.routing.intent != "" {
 		if cl.Intent == IntentCourseQA {
-			if followShape(in.Text) && in.Previous.Text != "" && !personalPrevious(in.Previous) && (prev != "" || cl.Vec == nil) {
+			if in.lesson == "" && followShape(in.Text) && in.Previous.Text != "" && !personalPrevious(in.Previous) && (prev != "" || cl.Vec == nil) {
 				prev = in.Previous.Text
 			} else {
 				prev = ""
@@ -251,8 +259,7 @@ func (a *Agent) tool(ctx context.Context, tc TrustedContext, in Input, out Outco
 	}
 	out.Sources = res.Sources
 	// search_library không PII có thể cache (khoá theo lớp + phiên bản tri thức); mọi tool còn lại là dữ liệu cá nhân hoặc theo người.
-	if cl := out.Class; !cl.Intent.Personal() && !cl.HasPII && a.Cache != nil {
-		key := a.Cache.Key(ctx, tc.CourseID, in)
+	if key := a.answerCacheKey(ctx, tc, in, out.Class); key != "" {
 		if c, ok := a.replay(ctx, tc.CourseID, key); ok && slices.Equal(c.Sources, out.Sources) { // tool vừa tìm lại: danh sách đã khác thì câu cũ không còn đúng
 			out.Canned, out.Cached, out.Replay = c.Text, true, c
 			return out, nil
@@ -386,7 +393,11 @@ func (a *Agent) whatIf(ctx context.Context, tc TrustedContext, in Input, out Out
 
 // withKnowledge: text là phần đã trả lời xong. Câu ghép có thêm phần hỏi kiến thức thì truy xuất và sinh chữ cho riêng phần đó; model không nhận text.
 func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, out Outcome, text string) (Outcome, error) {
-	rest := knowledgePart(in.Text)
+	query := in.Text
+	if in.lesson != "" {
+		query = in.lesson
+	}
+	rest := knowledgePart(query)
 	if rest == "" || a.Rag == nil {
 		out.Canned = text
 		return out, nil
@@ -411,12 +422,13 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
 	r := out.Class.routing
-	cacheable := a.Cache != nil && r.intent == "" && !out.Class.HasPII && !out.Class.Intent.Personal() && prev == ""
-	if cacheable {
-		out.CacheKey = a.Cache.Key(ctx, tc.CourseID, in)
-		if c, ok := a.replay(ctx, tc.CourseID, out.CacheKey); ok {
-			out.Canned, out.Cached, out.Replay, out.CacheKey = c.Text, true, c, ""
-			return out, nil
+	if r.intent == "" && prev == "" {
+		out.CacheKey = a.answerCacheKey(ctx, tc, in, out.Class)
+		if out.CacheKey != "" {
+			if c, ok := a.replay(ctx, tc.CourseID, out.CacheKey); ok {
+				out.Canned, out.Cached, out.Replay, out.CacheKey = c.Text, true, c, ""
+				return out, nil
+			}
 		}
 	}
 	if in.OnStage != nil {
@@ -498,6 +510,14 @@ type CachedAnswer struct {
 // sourceChecker là rag.Service; Retriever khác không có = không kiểm được, coi như không có cache.
 type sourceChecker interface {
 	VisibleToStudents(ctx context.Context, course uuid.UUID, docs []uuid.UUID) (bool, error)
+}
+
+// Câu ghép không có khoá đọc hay ghi, kể cả khi in.Text đã được thay bằng vế học.
+func (a *Agent) answerCacheKey(ctx context.Context, tc TrustedContext, in Input, cl Classification) string {
+	if a.Cache == nil || cl.lesson != "" || cl.HasPII || cl.Intent.Personal() {
+		return ""
+	}
+	return a.Cache.Key(ctx, tc.CourseID, in)
 }
 
 // replay đọc cache rồi kiểm lại quyền xem nguồn ngay lúc phát: khoá đã đổi theo phiên bản tri thức, nhưng sự kiện đổi tài liệu tới trễ vài giây.

@@ -70,6 +70,9 @@ func Enqueue(ctx context.Context, rdb *appredis.Client, jobID, owner uuid.UUID, 
 	return nil
 }
 
+// ErrBusy giữ cùng tin để XAUTOCLAIM, không báo lỗi hạ tầng hay ACK.
+var ErrBusy = errors.New("ingest: việc cần giao lại")
+
 // Queue là consumer của hàng ep:ingest: Workers goroutine; tin chưa nhận được tài liệu (lớp đang bận) KHÔNG được ACK và được giao lại sau Reclaim.
 type Queue struct {
 	P        *Processor
@@ -192,6 +195,8 @@ func (q *Queue) handle(ctx context.Context, m goredis.XMessage) {
 		}
 	}
 	switch {
+	case errors.Is(perr, ErrBusy):
+		// Bản nguồn đổi trong khi xử lý. Giao lại cùng tin, không đóng job.
 	case perr != nil:
 		// lỗi hạ tầng (DB, Redis): giữ tin để giao lại; việc idempotent
 		q.Log.ErrorContext(ctx, "ingest: lỗi hạ tầng, sẽ giao lại", "job_id", jobID.String(), "error", perr.Error())

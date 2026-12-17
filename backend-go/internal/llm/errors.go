@@ -13,6 +13,7 @@ var (
 	ErrBadRequest         = errors.New("llm: yêu cầu không hợp lệ")
 	ErrAllProvidersFailed = errors.New("llm: mọi nhà cung cấp đều lỗi")
 	ErrBadLane            = errors.New("llm: làn không hợp lệ cho tác vụ này")
+	ErrDailyCap           = errors.New("llm: hệ thống hết lượt trong ngày") // trước khi gửi; cưỡng chế trần ở đợt 0b
 	ErrStream             = errors.New("llm: luồng bị ngắt giữa chừng")
 )
 

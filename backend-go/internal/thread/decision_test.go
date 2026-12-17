@@ -10,11 +10,13 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/shopspring/decimal"
 	"github.com/stretchr/testify/require"
 
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/llm/fake"
+	"github.com/edupilot/backend-go/internal/llm/provider"
 	"github.com/edupilot/backend-go/internal/thread"
 )
 
@@ -32,7 +34,7 @@ func (d *testDecider) Structured(ctx context.Context, _ llm.Request, _ json.RawM
 	return d.answer(ctx)
 }
 
-func (d *testDecider) Cascade(ctx context.Context, g llm.DecideGate, req llm.DecideRequest, p llm.Policy, fb llm.Fallback, fc llm.Verdict) (llm.Verdict, llm.Path) {
+func (d *testDecider) Cascade(ctx context.Context, g llm.DecideGate, req llm.DecideRequest, p llm.Policy, fb llm.Fallback, fc llm.Verdict) (llm.Verdict, llm.Path, llm.Cause) {
 	return d.gw.Cascade(ctx, g, req, p, fb, fc)
 }
 
@@ -46,7 +48,7 @@ func yes(v bool) func(context.Context) (json.RawMessage, error) {
 }
 
 // withDecision gắn cổng THREADS_PRECHECK vào tường lửa của rig (bật cho lớp của rig nếu `on`).
-func (r *rig) withDecision(on bool, st fake.Settings) *testDecider {
+func (r *rig) withDecision(on bool, st fake.Settings, opts ...func(*llm.Options)) *testDecider {
 	r.t.Helper()
 	ctl := fake.NewController(st)
 	reg := llm.NewStaticRegistry(map[llm.Task]llm.Route{})
@@ -58,7 +60,11 @@ func (r *rig) withDecision(on bool, st fake.Settings) *testDecider {
 		cfg.Courses[llm.GateThreads][r.course] = struct{}{}
 	}
 	snap.Set(cfg)
-	d := &testDecider{gw: llm.New(llm.Options{NoMask: true, Registry: reg, Decision: snap}), ctl: ctl, answer: yes(false)}
+	cfgLLM := llm.Options{NoMask: true, Registry: reg, Decision: snap}
+	for _, opt := range opts {
+		opt(&cfgLLM)
+	}
+	d := &testDecider{gw: llm.New(cfgLLM), ctl: ctl, answer: yes(false)}
 	r.svc.FW.Decider = d
 	r.svc.FW.StructuredTimeout = 300 * time.Millisecond
 	return d
@@ -115,6 +121,117 @@ func TestThreadsDecisionFlow(t *testing.T) {
 			}
 			require.Equal(t, tc.wantDec, d.ctl.Decisions())
 			require.Equal(t, tc.wantStruct, d.structured.Load())
+		})
+	}
+}
+
+// Trần Jev đã hết: đường ghi bài và bình luận vẫn nhận nội dung qua luật mà không gọi mô hình dự phòng.
+func TestPostGateFallbackMatrix(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	d := r.withDecision(true, fake.Settings{DecisionMode: "always_no"}, func(o *llm.Options) {
+		target, _ := o.Registry.DecideTarget()
+		target.Model = "real-jev-fixture"
+		target.DailyCap = 1
+		o.Registry.SetDecide(&target)
+	})
+	d.answer = func(context.Context) (json.RawMessage, error) {
+		return nil, errors.New("mô hình dự phòng không dùng được")
+	}
+	parent, err := r.create(r.sv, "Hỏi", clean, false)
+	require.NoError(t, err, "lời gọi Jev đầu còn trần")
+	_, err = r.create(r.sv, "Hỏi thêm", askBody, false)
+	require.NoError(t, err, "trần đã hết nhưng luật cho đăng")
+	_, err = r.svc.Comment(t.Context(), r.other, r.course, parent.Thread.ID, thread.CommentIn{Body: askBody})
+	require.NoError(t, err, "bình luận cùng dùng kết quả luật")
+	require.EqualValues(t, 1, d.ctl.Decisions())
+	require.Zero(t, d.structured.Load())
+}
+
+func TestThreadsFallbackBudget(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	d := r.withDecision(true, fake.Settings{DecisionMode: "error"})
+	r.svc.FW.StructuredTimeout = 30 * time.Second
+	d.answer = func(ctx context.Context) (json.RawMessage, error) {
+		deadline, ok := ctx.Deadline()
+		require.True(t, ok)
+		require.LessOrEqual(t, time.Until(deadline), 6*time.Second)
+		require.Greater(t, time.Until(deadline), 5*time.Second)
+		return yes(false)(ctx)
+	}
+	_, err := r.create(r.sv, "Hỏi", askBody, false)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, d.structured.Load())
+}
+
+type publishGate struct {
+	denial error
+	asked  int
+}
+
+type publishPermit struct{}
+
+func (publishPermit) Wait() time.Duration { return 0 }
+func (publishPermit) Done(int)            {}
+
+func (g *publishGate) Admit(_ context.Context, w llm.Work) (llm.Permit, error) {
+	if w.Task == llm.TaskClassify {
+		g.asked++
+		return nil, g.denial
+	}
+	return publishPermit{}, nil
+}
+func (*publishGate) BreakerAllow(context.Context, string) bool            { return true }
+func (*publishGate) BreakerReport(context.Context, string, provider.Kind) {}
+func (*publishGate) BudgetState(context.Context, *uuid.UUID) llm.BudgetState {
+	return llm.BudgetOK
+}
+func (*publishGate) BudgetCharge(context.Context, *uuid.UUID, decimal.Decimal) {}
+
+// T0A-07: trần hệ thống được tiêm tại điểm xin dispatch thật của Gateway, không giả HTTP 429.
+func TestPostGateFallbackDispatchCap(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		denial error
+	}{
+		{"daily_cap", llm.ErrDailyCap},
+		{"admission_error", errors.New("scheduler không khả dụng")},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t)
+			ctx := t.Context()
+			id := r.mustCreate(r.sv, "Hỏi", clean)
+			post, err := r.svc.Comment(ctx, r.sv, r.course, id, thread.CommentIn{Body: clean})
+			require.NoError(t, err)
+			gate := &publishGate{denial: tc.denial}
+			fallback := fake.NewController(fake.Settings{})
+			d := r.withDecision(true, fake.Settings{DecisionMode: "error"}, func(o *llm.Options) {
+				target, _ := o.Registry.DecideTarget()
+				o.Registry = llm.NewStaticRegistry(map[llm.Task]llm.Route{
+					llm.TaskClassify: {Targets: []llm.Target{{ProviderID: "fallback", Model: "fake", P: fake.NewNamed(fallback, "fallback", "")}}},
+				})
+				o.Registry.SetDecide(&target)
+				o.Gate = gate
+			})
+			r.svc.FW.Decider = d.gw // dùng Structured thật, không dùng trường answer của testDecider
+			_, createErr := r.create(r.sv, "Hỏi thêm", askBody, false)
+			_, commentErr := r.svc.Comment(ctx, r.sv, r.course, id, thread.CommentIn{Body: askBody})
+			_, editThreadErr := r.svc.EditThread(ctx, r.sv, r.course, id, thread.EditThreadIn{Title: "Hỏi", Body: askBody, Version: 1})
+			_, editPostErr := r.svc.EditPost(ctx, r.sv, r.course, post.ID, thread.EditPostIn{Body: askBody, Version: 1})
+			for _, err := range []error{createErr, commentErr, editThreadErr, editPostErr} {
+				if tc.denial == llm.ErrDailyCap {
+					require.NoError(t, err)
+				} else {
+					require.Equal(t, apierr.PostCheckUnavailable, code(err))
+				}
+			}
+			_, denied := r.create(r.sv, "Riêng tư", "Điểm của em là "+svName+" MSSV "+svCode, false)
+			require.Equal(t, apierr.PIIDetected, code(denied))
+			require.EqualValues(t, 4, d.ctl.Decisions())
+			require.Equal(t, 4, gate.asked, "xin 1 dispatch cho mỗi lượt; luật đã chặn không xin")
+			require.Zero(t, fallback.Calls(), "không gửi tới provider fallback nếu chưa có permit")
 		})
 	}
 }

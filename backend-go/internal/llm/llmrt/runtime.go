@@ -4,7 +4,6 @@ package llmrt
 import (
 	"context"
 	"log/slog"
-	"time"
 
 	"github.com/jackc/pgx/v5/pgxpool"
 	goredis "github.com/redis/go-redis/v9"
@@ -110,10 +109,7 @@ func NewWithMasker(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, r
 		log.ErrorContext(ctx, "nạp cấu hình decision lần đầu thất bại, coi mọi cổng là tắt", "error", err.Error())
 	}
 	opts := llm.Options{Registry: rt.Registry, Gate: rt.Scheduler, Auditor: rt.Auditor, Log: log, RequestTimeout: cfg.LLMRequestTimeout, Masker: masker,
-		Decision: rt.Decision, DecisionTimeout: cfg.LLMDecisionTimeout, RealDailyCap: cfg.LLMDecisionRealCap}
-	if rdb != nil {
-		opts.RealCounter = redisCounter{rdb}
-	}
+		Decision: rt.Decision, DecisionTimeout: cfg.LLMDecisionTimeout, RealDailyCap: cfg.LLMDecisionRealCap, DecisionRedis: rdb}
 	rt.Gateway = llm.New(opts)
 	wctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	rt.cancel = cancel
@@ -153,17 +149,4 @@ func (r *Runtime) Stats(ctx context.Context, lanes bool) map[string]any {
 		out["inflight_batch"] = st.InflightBatch
 	}
 	return out
-}
-
-// redisCounter đếm lời gọi decision thật theo ngày, dùng chung giữa các gateway.
-type redisCounter struct{ rdb *goredis.Client }
-
-func (c redisCounter) Incr(ctx context.Context, key string, ttl time.Duration) (int64, error) {
-	pipe := c.rdb.Pipeline()
-	n := pipe.Incr(ctx, key)
-	pipe.Expire(ctx, key, ttl)
-	if _, err := pipe.Exec(ctx); err != nil {
-		return 0, err
-	}
-	return n.Val(), nil
 }

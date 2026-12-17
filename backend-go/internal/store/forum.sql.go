@@ -198,7 +198,8 @@ func (q *Queries) PostGet(ctx context.Context, arg PostGetParams) (PostGetRow, e
 }
 
 const threadAnswerLoad = `-- name: ThreadAnswerLoad :one
-select id, course_id, author_id, title, body, ai_state, embedding from forum_threads where id = $1 and deleted_at is null
+select id, course_id, author_id, title, body, ai_state, embedding, version, hidden_at
+from forum_threads where id = $1 and deleted_at is null
 `
 
 type ThreadAnswerLoadRow struct {
@@ -209,6 +210,8 @@ type ThreadAnswerLoadRow struct {
 	Body      string
 	AiState   ThreadAiState
 	Embedding *pgvector.Vector
+	Version   int32
+	HiddenAt  *time.Time
 }
 
 // hidden-ok: việc nền AI (nội bộ).
@@ -224,7 +227,48 @@ func (q *Queries) ThreadAnswerLoad(ctx context.Context, id uuid.UUID) (ThreadAns
 		&i.Body,
 		&i.AiState,
 		&i.Embedding,
+		&i.Version,
+		&i.HiddenAt,
 	)
+	return i, err
+}
+
+const threadAnswerSkip = `-- name: ThreadAnswerSkip :execrows
+update forum_threads set ai_state = 'SKIPPED', ai_skip_reason = $1
+where id = $2 and version = $3 and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null
+`
+
+type ThreadAnswerSkipParams struct {
+	Reason  *string
+	ID      uuid.UUID
+	Version int32
+}
+
+// hidden-ok: worker chỉ chốt đúng bản đã xử lý.
+func (q *Queries) ThreadAnswerSkip(ctx context.Context, arg ThreadAnswerSkipParams) (int64, error) {
+	result, err := q.db.Exec(ctx, threadAnswerSkip, arg.Reason, arg.ID, arg.Version)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
+}
+
+const threadAnswerStatus = `-- name: ThreadAnswerStatus :one
+select ai_state, version, hidden_at from forum_threads where id = $1 and deleted_at is null
+`
+
+type ThreadAnswerStatusRow struct {
+	AiState  ThreadAiState
+	Version  int32
+	HiddenAt *time.Time
+}
+
+// hidden-ok: chỉ đọc lại trạng thái sau khi bản đã nạp không ghi được.
+func (q *Queries) ThreadAnswerStatus(ctx context.Context, id uuid.UUID) (ThreadAnswerStatusRow, error) {
+	row := q.db.QueryRow(ctx, threadAnswerStatus, id)
+	var i ThreadAnswerStatusRow
+	err := row.Scan(&i.AiState, &i.Version, &i.HiddenAt)
 	return i, err
 }
 
@@ -496,12 +540,18 @@ func (q *Queries) ThreadMailInfo(ctx context.Context, id uuid.UUID) (ThreadMailI
 
 const threadMarkAnswered = `-- name: ThreadMarkAnswered :execrows
 update forum_threads set ai_state = 'ANSWERED', reply_count = reply_count + 1, last_activity_at = now()
-where id = $1 and ai_state = 'PENDING'
+where id = $1 and version = $2 and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null
 `
 
+type ThreadMarkAnsweredParams struct {
+	ID      uuid.UUID
+	Version int32
+}
+
 // hidden-ok: ghi nội bộ (đường ghi), không trả nội dung.
-func (q *Queries) ThreadMarkAnswered(ctx context.Context, id uuid.UUID) (int64, error) {
-	result, err := q.db.Exec(ctx, threadMarkAnswered, id)
+func (q *Queries) ThreadMarkAnswered(ctx context.Context, arg ThreadMarkAnsweredParams) (int64, error) {
+	result, err := q.db.Exec(ctx, threadMarkAnswered, arg.ID, arg.Version)
 	if err != nil {
 		return 0, err
 	}
@@ -623,17 +673,20 @@ func (q *Queries) ThreadPosts(ctx context.Context, arg ThreadPostsParams) ([]Thr
 }
 
 const threadSetEmbedding = `-- name: ThreadSetEmbedding :exec
-update forum_threads set embedding = $1 where id = $2 and embedding is null
+update forum_threads set embedding = $1
+where id = $2 and version = $3 and ai_state = 'PENDING'
+  and deleted_at is null and hidden_at is null and embedding is null
 `
 
 type ThreadSetEmbeddingParams struct {
 	Embedding *pgvector.Vector
 	ID        uuid.UUID
+	Version   int32
 }
 
 // hidden-ok: việc nền AI (nội bộ).
 func (q *Queries) ThreadSetEmbedding(ctx context.Context, arg ThreadSetEmbeddingParams) error {
-	_, err := q.db.Exec(ctx, threadSetEmbedding, arg.Embedding, arg.ID)
+	_, err := q.db.Exec(ctx, threadSetEmbedding, arg.Embedding, arg.ID, arg.Version)
 	return err
 }
 
@@ -643,16 +696,18 @@ update forum_threads t set similar_of = (
   where o.course_id = t.course_id and o.id <> t.id and o.deleted_at is null and o.hidden_at is null and o.embedding is not null and t.embedding is not null
     and 1 - (o.embedding <=> t.embedding) >= $1::float8
   order by o.embedding <=> t.embedding limit 1)
-where t.id = $2 and t.similar_of is null
+where t.id = $2 and t.version = $3 and t.ai_state = 'PENDING'
+  and t.deleted_at is null and t.hidden_at is null and t.similar_of is null
 `
 
 type ThreadSetSimilarOfParams struct {
 	MinCosine float64
 	ID        uuid.UUID
+	Version   int32
 }
 
 func (q *Queries) ThreadSetSimilarOf(ctx context.Context, arg ThreadSetSimilarOfParams) error {
-	_, err := q.db.Exec(ctx, threadSetSimilarOf, arg.MinCosine, arg.ID)
+	_, err := q.db.Exec(ctx, threadSetSimilarOf, arg.MinCosine, arg.ID, arg.Version)
 	return err
 }
 

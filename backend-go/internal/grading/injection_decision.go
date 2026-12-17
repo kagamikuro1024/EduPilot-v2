@@ -8,7 +8,7 @@ import (
 
 // Decider là phần của cổng LLM mà tầng decision của cờ chèn lệnh dùng (D60).
 type Decider interface {
-	Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, pol llm.Policy, fb llm.Fallback, failClosed llm.Verdict) (llm.Verdict, llm.Path)
+	Cascade(ctx context.Context, gate llm.DecideGate, req llm.DecideRequest, pol llm.Policy, fb llm.Fallback, failClosed llm.Verdict) (llm.Verdict, llm.Path, llm.Cause)
 	GateEffective(ctx context.Context, gate llm.DecideGate) bool
 }
 
@@ -24,7 +24,7 @@ const (
 // Chỉ ra cờ: kết quả không đi vào điểm, mức rubric, tổng hay làm tròn. Decision lỗi / lưỡng lự → false (tầng vắng; fallback là hai tầng còn lại).
 func (g *Grader) flagInjectionDecision(ctx context.Context, cleaned string) bool {
 	req := llm.DecideRequest{Lane: llm.LaneBatch, Input: cleaned, Questions: []llm.Question{llm.NoulQ{ID: injectionQID, Text: injectionQuestion}}}
-	v, path := g.Decide.Cascade(ctx, llm.GateInjection, req, llm.OrFlag{QID: injectionQID},
-		func(context.Context) (llm.Verdict, error) { return llm.Verdict{}, nil }, llm.Verdict{})
+	v, path, _ := g.Decide.Cascade(ctx, llm.GateInjection, req, llm.OrFlag{QID: injectionQID},
+		func(context.Context, llm.Cause) (llm.Verdict, error) { return llm.Verdict{}, nil }, llm.Verdict{})
 	return path != llm.PathNotUsed && v.Yes
 }

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -58,7 +59,7 @@ func (s *Service) AnswerHandler(ctx context.Context, jobID, owner, threadID uuid
 }
 
 // Answer: AI trả lời MỘT lần mỗi thread, trong việc nền. Idempotent (ai_state != PENDING → bỏ). Không đủ tin cậy → không tự trả lời, ghi SKIPPED + lý do.
-// Lỗi tạm thời (LLM / nhúng / truy xuất) trả error để hàng giao lại; tới lần thử thứ 3 tự ghi SKIPPED LLM_UNAVAILABLE (thread không kẹt PENDING).
+// Lỗi tạm thời (LLM / nhúng / truy xuất) trả error để hàng giao lại; ghi nhận 3 lỗi trong cùng vòng đời khóa Redis thì SKIPPED LLM_UNAVAILABLE.
 func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) error {
 	q := store.New(s.Pool)
 	t, err := q.ThreadAnswerLoad(ctx, threadID)
@@ -68,64 +69,92 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	if err != nil {
 		return fmt.Errorf("thread: nạp thread: %w", err)
 	}
-	if t.AiState != store.ThreadAiStatePENDING {
-		return s.finish(ctx, jobID, map[string]any{"thread_id": threadID, "ai_state": t.AiState})
+	if t.HiddenAt != nil || t.AiState != store.ThreadAiStatePENDING {
+		return s.finishAnswerState(ctx, jobID, threadID, t.AiState, t.HiddenAt != nil)
+	}
+	text := t.Title + "\n" + t.Body
+	intent := agent.DetectIntent(text)
+	if intent == agent.IntentCrisis {
+		return s.skip(ctx, jobID, t, SkipLowScore) // D60: không gửi nội dung khủng hoảng ra ngoài
+	}
+	// L33: nhờ làm hộ / sáng tác (kể cả «đóng vai») bị chặn bằng luật của chat TRƯỚC mọi lời gọi: 0 nhúng, 0 decision, 0 sinh chữ, kể cả khi cổng tắt hoặc lỗi.
+	lesson := agent.LessonPart(text)
+	if lesson == "" {
+		return s.skip(ctx, jobID, t, SkipLowScore)
 	}
 	ctx = llm.WithIdentity(ctx, llm.Identity{CourseID: &t.CourseID}) // việc nền không có Principal (TLR-8)
-	text := t.Title + "\n" + t.Body
+	scope := s.startScope(ctx, t.CourseID, text, lesson)
+	if scope != nil {
+		defer scope.Stop()
+	}
 
 	var vec []float32
-	if t.Embedding != nil {
+	mixed := lesson != text
+	if t.Embedding != nil && !mixed {
 		vec = t.Embedding.Slice()
 	} else if s.Embed != nil {
-		if vec, err = s.Embed(ctx, text); err != nil {
-			return s.unavailable(ctx, jobID, threadID, fmt.Errorf("nhúng: %w", err))
+		if vec, err = s.Embed(llm.WithSingleDispatch(ctx), lesson); err != nil {
+			return s.unavailable(ctx, jobID, t, fmt.Errorf("nhúng: %w", err))
 		}
-		v := pgvector.NewVector(vec)
-		_ = q.ThreadSetEmbedding(ctx, store.ThreadSetEmbeddingParams{ID: threadID, Embedding: &v})
-	}
-	if len(vec) > 0 {
-		_ = q.ThreadSetSimilarOf(ctx, store.ThreadSetSimilarOfParams{ID: threadID, MinCosine: SimilarOfMin})
-	}
-	hits, err := s.libraryHits(ctx, t.CourseID, t.AuthorID, text)
-	if err != nil {
-		return s.unavailable(ctx, jobID, threadID, fmt.Errorf("tìm thư viện: %w", err))
-	}
-	if hits == nil {
-		if hits, err = s.Rag.SearchStudent(ctx, rag.Query{CourseID: t.CourseID, Vec: vec, Text: text}); err != nil {
-			return s.unavailable(ctx, jobID, threadID, fmt.Errorf("truy xuất: %w", err))
+		if !mixed {
+			v := pgvector.NewVector(vec)
+			_ = q.ThreadSetEmbedding(ctx, store.ThreadSetEmbeddingParams{ID: threadID, Version: t.Version, Embedding: &v})
 		}
+	}
+	if t.Embedding != nil || !mixed && len(vec) > 0 {
+		_ = q.ThreadSetSimilarOf(ctx, store.ThreadSetSimilarOfParams{ID: threadID, Version: t.Version, MinCosine: SimilarOfMin})
+	}
+	var hits []rag.Hit
+	if mixed {
+		intent = agent.DetectIntent(lesson)
+	}
+	if intent == agent.IntentLibrary {
+		if hits, err = s.libraryHits(ctx, t.CourseID, t.AuthorID, lesson); err != nil {
+			return s.unavailable(ctx, jobID, t, fmt.Errorf("tìm thư viện: %w", err))
+		}
+	}
+	semantic := hits == nil
+	if semantic {
+		if hits, err = s.Rag.SearchStudent(ctx, rag.Query{CourseID: t.CourseID, Vec: vec, Text: lesson}); err != nil {
+			return s.unavailable(ctx, jobID, t, fmt.Errorf("truy xuất: %w", err))
+		}
+	}
+	if v, ok := scopeOutcome(scope); ok {
+		if agent.ScopeBelow(hits, v) {
+			return s.skip(ctx, jobID, t, SkipLowScore)
+		}
+	} else if semantic { // không có kết quả decision dùng được: giữ nguyên đường cũ
 		switch {
 		case len(hits) == 0:
-			return s.skip(ctx, jobID, threadID, SkipNoContext)
-		case s.Sim.Below(hits): // max(cosine) như chat (SRS 4.8), không phải cosine của đoạn đứng đầu RRF
-			return s.skip(ctx, jobID, threadID, SkipLowScore)
+			return s.skip(ctx, jobID, t, SkipNoContext)
+		case s.Sim.Below(hits):
+			return s.skip(ctx, jobID, t, SkipLowScore)
 		}
 	}
 	lane := llm.LaneNearRealtime // không chạm làn INTERACTIVE của chat riêng
-	resp, err := s.LLM.Chat(ctx, llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: agent.BuildMessages(nil, agent.ContextFromHits(hits), text)})
+	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: agent.BuildMessages(nil, agent.ContextFromHits(hits), lesson)})
 	if err != nil || resp.Degraded {
 		if err == nil {
 			err = errors.New("mọi nhà cung cấp lỗi")
 		}
-		return s.unavailable(ctx, jobID, threadID, err)
+		return s.unavailable(ctx, jobID, t, err)
 	}
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	emit := func(s string) { filtered.WriteString(s) }
 	filter.Push(resp.Text, emit)
 	if _, err := filter.Finish(filtered.String()); err != nil {
-		return s.unavailable(ctx, jobID, threadID, err)
+		return s.unavailable(ctx, jobID, t, err)
 	}
 	if filter.SawMarker() || agent.HasRefusalSignal(filtered.String()) {
-		return s.skip(ctx, jobID, threadID, SkipNoContext)
+		return s.skip(ctx, jobID, t, SkipNoContext)
 	}
 	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)
 	if agent.StripReplyMarkers(body) != body {
-		return s.skip(ctx, jobID, threadID, SkipNoContext)
+		return s.skip(ctx, jobID, t, SkipNoContext)
 	}
 	if body == "" {
-		return s.unavailable(ctx, jobID, threadID, errors.New("câu trả lời rỗng"))
+		return s.unavailable(ctx, jobID, t, errors.New("câu trả lời rỗng"))
 	}
 	if len(cites) == 0 { // luôn kèm nguồn: câu trả lời dựa trên đoạn đầu tiên
 		cites = []agent.Citation{agent.CitationOf(1, hits[0])}
@@ -139,10 +168,13 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 	tq := store.New(tx)
-	if n, err := tq.ThreadMarkAnswered(ctx, threadID); err != nil {
+	if n, err := tq.ThreadMarkAnswered(ctx, store.ThreadMarkAnsweredParams{ID: threadID, Version: t.Version}); err != nil {
 		return fmt.Errorf("thread: cập nhật thread: %w", err)
 	} else if n == 0 {
-		return s.finish(ctx, jobID, map[string]any{"thread_id": threadID, "already": true})
+		if err := tx.Rollback(ctx); err != nil {
+			return fmt.Errorf("thread: đóng giao dịch: %w", err)
+		}
+		return s.settleAnswer(ctx, jobID, threadID)
 	}
 	if _, err := tq.InsertForumPost(ctx, store.InsertForumPostParams{CourseID: t.CourseID, ThreadID: threadID, Kind: store.PostKindAI, Body: body,
 		VerificationState: store.PostVerificationPENDING, Citations: craw, Confidence: decimal.NullDecimal{Decimal: conf, Valid: true}}); err != nil {
@@ -168,7 +200,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 // libraryHits: câu hỏi hỏi tài liệu («có tài liệu nào về X») chạy tool search_library của kênh công khai (cùng bộ lọc với chat riêng: chỉ tài liệu sinh viên được thấy, không đáp án)
 // và dùng kết quả làm nguồn thay cho truy xuất ngữ nghĩa. nil = không áp dụng / tool không có kết quả → đi đường truy xuất thường.
 func (s *Service) libraryHits(ctx context.Context, course, author uuid.UUID, text string) ([]rag.Hit, error) {
-	if s.Public == nil || agent.DetectIntent(text) != agent.IntentLibrary {
+	if s.Public == nil {
 		return nil, nil
 	}
 	args, _ := json.Marshal(agent.LibraryArgs{Query: text})
@@ -195,11 +227,21 @@ func (s *Service) libraryHits(ctx context.Context, course, author uuid.UUID, tex
 	return hits, nil
 }
 
-// unavailable: lỗi tạm thời — thử lại (trả error) cho tới lần thứ maxAnswerTries rồi SKIPPED LLM_UNAVAILABLE.
-func (s *Service) unavailable(ctx context.Context, jobID, threadID uuid.UUID, cause error) error {
+// unavailable: thử lại cho đến khi Redis ghi nhận đủ lỗi tạm trong vòng đời khóa, không đếm số HTTP xuyên crash hoặc hết TTL.
+func (s *Service) unavailable(ctx context.Context, jobID uuid.UUID, t store.ThreadAnswerLoadRow, cause error) error {
+	st, err := store.New(s.Pool).ThreadAnswerStatus(ctx, t.ID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.finish(ctx, jobID, map[string]any{"thread_id": t.ID, "gone": true})
+	}
+	if err != nil {
+		return fmt.Errorf("thread: kiểm lại nguồn AI: %w", err)
+	}
+	if st.Version != t.Version || st.HiddenAt != nil || st.AiState != store.ThreadAiStatePENDING {
+		return s.finishAnswerState(ctx, jobID, t.ID, st.AiState, st.HiddenAt != nil)
+	}
 	n := 1
 	if s.Redis != nil {
-		k := appredis.Key("thread", "ans", threadID.String())
+		k := appredis.Key("thread", "ans", t.ID.String(), strconv.FormatInt(int64(t.Version), 10))
 		if v, err := s.Redis.Incr(ctx, k).Result(); err == nil {
 			n = int(v)
 			_ = s.Redis.Expire(ctx, k, time.Hour).Err()
@@ -207,18 +249,44 @@ func (s *Service) unavailable(ctx context.Context, jobID, threadID uuid.UUID, ca
 	}
 	if n >= maxAnswerTries {
 		if s.Log != nil {
-			s.Log.WarnContext(ctx, "thread: AI không trả lời được, bỏ qua", "thread_id", threadID.String(), "error", cause.Error())
+			s.Log.WarnContext(ctx, "thread: AI không trả lời được, bỏ qua", "thread_id", t.ID.String(), "error", cause.Error())
 		}
-		return s.skip(ctx, jobID, threadID, SkipLLMUnavailable)
+		return s.skip(ctx, jobID, t, SkipLLMUnavailable)
 	}
 	return fmt.Errorf("thread: AI trả lời lần %d: %w", n, cause)
 }
 
-func (s *Service) skip(ctx context.Context, jobID, threadID uuid.UUID, reason string) error {
-	if _, err := store.New(s.Pool).ThreadMarkSkipped(ctx, store.ThreadMarkSkippedParams{ID: threadID, Reason: &reason}); err != nil {
+func (s *Service) skip(ctx context.Context, jobID uuid.UUID, t store.ThreadAnswerLoadRow, reason string) error {
+	n, err := store.New(s.Pool).ThreadAnswerSkip(ctx, store.ThreadAnswerSkipParams{ID: t.ID, Version: t.Version, Reason: &reason})
+	if err != nil {
 		return fmt.Errorf("thread: ghi SKIPPED: %w", err)
 	}
-	return s.finish(ctx, jobID, map[string]any{"thread_id": threadID, "ai_state": "SKIPPED", "reason": reason})
+	if n == 0 {
+		return s.settleAnswer(ctx, jobID, t.ID)
+	}
+	return s.finish(ctx, jobID, map[string]any{"thread_id": t.ID, "ai_state": "SKIPPED", "reason": reason})
+}
+
+// settleAnswer chạy ngoài tx khi CAS thua. PENDING còn hiện thì giữ cùng tin Redis cho bản mới.
+func (s *Service) settleAnswer(ctx context.Context, jobID, threadID uuid.UUID) error {
+	st, err := store.New(s.Pool).ThreadAnswerStatus(ctx, threadID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return s.finish(ctx, jobID, map[string]any{"thread_id": threadID, "gone": true})
+	}
+	if err != nil {
+		return fmt.Errorf("thread: kiểm lại nguồn AI: %w", err)
+	}
+	return s.finishAnswerState(ctx, jobID, threadID, st.AiState, st.HiddenAt != nil)
+}
+
+func (s *Service) finishAnswerState(ctx context.Context, jobID, threadID uuid.UUID, state store.ThreadAiState, hidden bool) error {
+	if hidden {
+		return s.finish(ctx, jobID, map[string]any{"thread_id": threadID, "hidden": true})
+	}
+	if state == store.ThreadAiStatePENDING {
+		return ingest.ErrBusy
+	}
+	return s.finish(ctx, jobID, map[string]any{"thread_id": threadID, "ai_state": state})
 }
 
 func (s *Service) finish(ctx context.Context, jobID uuid.UUID, result any) error {

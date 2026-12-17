@@ -57,8 +57,7 @@ func followShape(text string) bool {
 	if f == "" || strings.Count(f, " ") >= followMaxWords || !reLead.MatchString(f) && !reRefer.MatchString(f) {
 		return false
 	}
-	k := keyText(text)
-	return !asksChore(k) && !asksHomeworkSolution(text)
+	return LessonPart(text) != "" && !asksHomeworkSolution(text)
 }
 
 func foldWords(s string) []string {

@@ -2,12 +2,15 @@ package llm
 
 import (
 	"context"
+	"errors"
 	"regexp"
 	"strings"
 	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/google/uuid"
 
 	"github.com/edupilot/backend-go/internal/llm/provider"
 )
@@ -187,7 +190,7 @@ func (g *Gateway) Decide(ctx context.Context, r DecideRequest) (DecideResponse, 
 // decide là lõi của Decide; trả `pending` (luôn khác nil) để người gọi gắn đường đi. timeout = 0 → thời hạn mặc định (LLM_DECISION_TIMEOUT).
 func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Duration) (DecideResponse, *pending, error) {
 	lane := r.Lane
-	if lane != LaneBatch {
+	if lane != LaneBatch && lane != LaneNearRealtime {
 		lane = LaneInteractive
 	}
 	if timeout <= 0 {
@@ -215,23 +218,24 @@ func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Dura
 	if !ok {
 		return fail(ErrNotConfigured, "")
 	}
+	d, ok := target.P.(provider.Decider)
+	if !ok {
+		return fail(ErrBadRequest, string(provider.KindBadRequest))
+	}
 	c.route = Route{Targets: []Target{target}}
 	if g.gate.BudgetState(ctx, id.CourseID) == BudgetExhausted { // hết ngân sách: không đổi sang mô hình chat (Decide không sinh chữ) → fallback
 		return fail(&ErrUnavailable{Reason: ReasonBudgetExhausted}, "BUDGET")
 	}
-	if target.Model != FakeDecisionModel { // trần lời gọi thật mỗi ngày UTC+7 (US-DM-01 AC7); trần đặt trên web thắng env
-		limit := g.o.RealDailyCap
-		if target.DailyCap > 0 {
-			limit = target.DailyCap
-		}
-		n, err := g.o.RealCounter.Incr(ctx, "ep:decision:real:"+vnDay(now), 36*time.Hour)
-		if err == nil && n > int64(limit) {
+	real := target.Model != FakeDecisionModel
+	rdb := g.o.DecisionRedis
+	if real && rdb == nil { // giữ đường chạy không Redis (dev); runtime gateway/worker có Redis dùng begin nguyên tử bên dưới.
+		n, err := g.o.RealCounter.Incr(ctx, decisionCountKey(now), 36*time.Hour)
+		if err == nil && n > g.decisionLimit(target) {
 			return fail(&ErrUnavailable{Reason: ReasonBudgetExhausted}, "REAL_DAILY_CAP")
 		}
 	}
-	var cancel context.CancelFunc
-	c.ctx, cancel = context.WithTimeout(ctx, timeout) // không vượt phần hạn còn lại của request gốc: WithTimeout lấy hạn sớm hơn
-	c.cancel = cancel
+	callCtx, cancel := context.WithTimeout(ctx, timeout) // không vượt phần hạn còn lại của request gốc
+	c.ctx, c.cancel = callCtx, cancel
 	texts := []string{r.Input}
 	history := r.Gate == GateRouting && r.Previous != ""
 	if history {
@@ -267,17 +271,57 @@ func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Dura
 	type decVal struct {
 		res provider.DecideResult
 	}
+	finish := func(string) {}
+	if real && rdb != nil {
+		ticket := uuid.NewString()
+		deadline, _ := callCtx.Deadline()
+		keys := []string{decisionRateKey(target), decisionPendingKey(target)}
+		var began bool
+		c.beforeSend = func(ctx context.Context) error {
+			if err := ctx.Err(); err != nil {
+				return c.ctxErr(err)
+			}
+			now := g.o.Now()
+			n, err := rdb.Eval(ctx, beginDecision, []string{keys[0], keys[1], decisionCountKey(now), decisionIssuedKey(target)},
+				ticket, now.UnixMilli(), deadline.UnixMilli(), g.decisionLimit(target)).Int()
+			if err != nil || n < 0 {
+				c.row.ErrorKind = "DECISION_BEGIN_UNCONFIRMED"
+				return ErrAllProvidersFailed
+			}
+			if n == 0 {
+				c.row.ErrorKind = "REAL_DAILY_CAP"
+				return &ErrUnavailable{Reason: ReasonBudgetExhausted}
+			}
+			began = true
+			if err := ctx.Err(); err != nil {
+				return c.ctxErr(err)
+			}
+			return nil
+		}
+		finish = func(outcome string) {
+			if !began {
+				return
+			}
+			if n, err := rdb.Eval(callCtx, finishDecision, keys, ticket, g.o.Now().UnixMilli(), outcome, decisionQuotaGap.Milliseconds(), deadline.UnixMilli()).Int(); err == nil && n == 1 {
+				c.row.ErrorKind = decisionRateLimitSustained
+			}
+		}
+	}
+	var hit429 bool
 	ch, err := runChain(c,
 		func(Target) int { return (len(input)+3)/4 + 64*len(r.Questions) },
 		func(ctx context.Context, t Target) (decVal, int, error) {
-			d, ok := t.P.(provider.Decider)
-			if !ok {
-				return decVal{}, 0, &provider.Error{Kind: provider.KindBadRequest}
-			}
 			res, err := d.Decide(ctx, toOpts(t.Model, input, r.Questions, instructions))
+			var pe *provider.Error
+			hit429 = errors.As(err, &pe) && pe.Kind == provider.KindRateLimit && pe.Status == 429
 			return decVal{res}, res.TokensIn, err
 		})
 	if err != nil {
+		if hit429 {
+			finish("429")
+		} else {
+			finish("error")
+		}
 		c.seal(nil, err)
 		return DecideResponse{}, p, err
 	}
@@ -285,9 +329,11 @@ func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Dura
 	if aerr != nil { // thiếu câu trả lời: coi như lỗi của nhà cung cấp
 		c.row.ErrorKind = string(provider.KindBadResponse)
 		ch.permit.Done(-1)
+		finish("error")
 		c.seal(nil, aerr)
 		return DecideResponse{}, p, aerr
 	}
+	finish("success")
 	base := c.response(ch.target, ch.idx, "", ch.val.res.TokensIn, 0, ch.permit) // chi phí chỉ tính token vào; price_out của decision là 0
 	c.seal(&base, nil)
 	return DecideResponse{Answers: answers, Usage: Usage{TokensIn: ch.val.res.TokensIn}, Provider: base.Provider, Model: base.Model, CostEst: base.CostEst}, p, nil

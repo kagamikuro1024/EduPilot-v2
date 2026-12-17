@@ -79,6 +79,8 @@ type Service struct {
 	Suggest SuggestConfig
 	// Public: registry tool của kênh công khai (chỉ search_library, SRS FEAT-docs-calendar 213 / US-P8-02 AC12); nil = tắt. Câu hỏi «có tài liệu nào về X» được trả lời từ kết quả tool.
 	Public *agent.PublicRegistry
+	// Scope: cổng phạm vi cho câu AI đầu (worker); nil = tắt, giữ luật và sàn cũ.
+	Scope *ScopeGate
 	// Regress: cờ REGRESSION_CAPTURE theo lớp (ca hồi quy khi bài đăng bị sửa / loại); nil = tắt.
 	Regress SuggestGate
 }
@@ -503,8 +505,12 @@ func (s *Service) queueAnswer(ctx context.Context, tx pgx.Tx, a Actor, courseID,
 			return "", nil
 		}
 	}
-	_, err := s.Jobs.EnqueueTx(ctx, tx, a.UserID, KindAnswer, map[string]any{"thread_id": threadID, "course_id": courseID})
-	return t, err
+	return t, s.enqueueAnswer(ctx, tx, a.UserID, courseID, threadID)
+}
+
+func (s *Service) enqueueAnswer(ctx context.Context, tx pgx.Tx, owner, courseID, threadID uuid.UUID) error {
+	_, err := s.Jobs.EnqueueTx(ctx, tx, owner, KindAnswer, map[string]any{"thread_id": threadID, "course_id": courseID})
+	return err
 }
 
 func (s *Service) refundDay(ctx context.Context, t quota.Ticket) {

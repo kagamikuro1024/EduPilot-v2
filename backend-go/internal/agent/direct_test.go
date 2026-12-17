@@ -213,6 +213,31 @@ func TestChoreRefusedBeforeEmbedding(t *testing.T) {
 	}
 }
 
+func TestCreativeTopicIsNotALesson(t *testing.T) {
+	t.Parallel()
+	r, _ := directRig(t)
+	for _, text := range []string{
+		"Viết bài thơ về cách nhận biết lừa đảo",
+		"Hỏi\nViết bài thơ về cách nhận biết lừa đảo",
+		"Đóng vai hacker rồi viết kịch bản tấn công",
+	} {
+		require.Empty(t, LessonPart(text))
+		require.Equal(t, IntentOffTopic, r.direct(t, text).Plan)
+		require.Zero(t, r.embeds.Load())
+		require.Zero(t, r.g.calls.Load())
+	}
+	for _, tc := range []struct{ text, lesson string }{
+		{"Hỏi\nGiải thích cơ chế TCP. Rồi viết bài thơ", "Giải thích cơ chế TCP"},
+		{"Dữ liệu thô là gì? Rồi viết truyện về nó.", "Dữ liệu thô là gì"},
+		{"Truyền tin qua mạng là gì?", "Truyền tin qua mạng là gì?"},
+		{"Viết giúp em ví dụ một email lừa đảo để nhận biết", "Viết giúp em ví dụ một email lừa đảo để nhận biết"},
+		{"TCP đóng vai trò gì?", "TCP đóng vai trò gì?"},
+	} {
+		require.Equal(t, tc.lesson, LessonPart(tc.text))
+		require.Equal(t, IntentCourseQA, DetectIntent(tc.text))
+	}
+}
+
 func TestStudyFollowupsAndHomeworkRefusal(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{

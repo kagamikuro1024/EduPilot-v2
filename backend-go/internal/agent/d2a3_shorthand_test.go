@@ -20,11 +20,11 @@ type recorder struct {
 	reqs []llm.DecideRequest
 }
 
-func (r *recorder) Cascade(_ context.Context, _ llm.DecideGate, req llm.DecideRequest, _ llm.Policy, _ llm.Fallback, _ llm.Verdict) (llm.Verdict, llm.Path) {
+func (r *recorder) Cascade(_ context.Context, _ llm.DecideGate, req llm.DecideRequest, _ llm.Policy, _ llm.Fallback, _ llm.Verdict) (llm.Verdict, llm.Path, llm.Cause) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.reqs = append(r.reqs, req)
-	return llm.Verdict{}, llm.PathNotUsed
+	return llm.Verdict{}, llm.PathNotUsed, llm.CauseNone
 }
 
 func (*recorder) GateEffective(context.Context, llm.DecideGate) bool { return true }
