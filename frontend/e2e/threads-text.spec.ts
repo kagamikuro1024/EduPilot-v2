@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import {
-  activeQuery, fromBody, askStatus, bodyToMarkdown, branchItems, branchPendingLeft, canAddMember, decodeDraft, editDraft, emptyDraft, encodeDraft, insertTag, isEmptyDraft, mergeTop, plainText, pollPending, replyLine,
+  activeQuery, canReplyTo, fromBody, askStatus, bodyToMarkdown, branchItems, branchPendingLeft, canAddMember, decodeDraft, editDraft, emptyDraft, encodeDraft, insertTag, isEmptyDraft, markAsk, mergeTop, plainText, pollPending, replyFound, replyLine, replyLost,
   roleLabel, rowBadge, serialize, threadErrorText, type Draft, type ReadMention,
 } from "../src/features/threads/threadsText";
 
@@ -199,6 +199,54 @@ test("pollPending: tải lại khi bài của mình đang PENDING dưới 2 phú
   expect(pollPending([page([P("o", { ask: { state: "PENDING", notice: null, can_retry: false } })])], now)).toBe(false);
   expect(pollPending([page([G("g")])], now)).toBe(false);
   expect(pollPending([page([mine({})], { focus: { root_id: "r", branch: P("r", { replies: [mine({})] }) } })], now)).toBe(true);
+});
+
+// ---------- lớp đã lưu trữ (N6): máy chủ chặn mọi thao tác ghi, giao diện không mời bấm ----------
+test("askStatus: lớp đã lưu trữ thì không có nút Thử lại dù máy chủ cho; dòng chữ giữ nguyên", () => {
+  const ask = { state: "SKIPPED", notice: "UNAVAILABLE", can_retry: true } as const;
+  expect(askStatus(ask, true)).toEqual({ text: "Trợ lý AI chưa trả lời được", retry: false });
+  expect(askStatus(ask, false)).toEqual({ text: "Trợ lý AI chưa trả lời được", retry: true });
+});
+
+test("canReplyTo: không có nút Trả lời ở bài ẩn, lúc thi, hay khi lớp đã lưu trữ", () => {
+  expect(canReplyTo(false, { examLocked: false, archived: false })).toBe(true);
+  expect(canReplyTo(true, { examLocked: false, archived: false })).toBe(false);
+  expect(canReplyTo(false, { examLocked: true, archived: false })).toBe(false);
+  expect(canReplyTo(false, { examLocked: false, archived: true })).toBe(false);
+});
+
+// ---------- ô trả lời khi bài đích mất (C2, US-TH-01 AC8, SRS E1) ----------
+test("ô trả lời: bài đích mất khi ô còn mở thì đánh dấu mất; ô đã đóng hoặc đã chuyển bài thì bỏ qua; bài trở lại thì gỡ dấu", () => {
+  const to = { id: "p1", who: "An", rootId: "r" };
+  const open = { to, lost: false };
+  expect(replyLost(open, "p1")).toEqual({ to, lost: true });
+  expect(replyLost(null, "p1")).toBeNull(); // đã Huỷ / đăng xong rồi mới gỡ ô
+  expect(replyLost(open, "p2")).toBe(open); // đã mở ô ở bài khác
+  expect(replyFound({ to, lost: true }, "p1")).toEqual({ to, lost: false });
+  expect(replyFound(open, "p1")).toBe(open);
+  expect(replyFound(null, "p1")).toBeNull();
+});
+
+// ---------- tải lại sau Thử lại (N5, SRS §7.5) ----------
+test("pollPending: Thử lại đo 2 phút từ lúc bấm, không từ lúc đăng bài; quá hạn thì dừng", () => {
+  const posted = Date.parse("2026-12-15T00:00:00Z"); // bài đăng từ lâu
+  const click = Date.parse("2026-12-15T01:00:00Z");
+  const mine = P("rt", { created_at: "2026-12-15T00:00:00Z", author: { full_name: "T", role: "STUDENT", is_me: true }, ask: { state: "PENDING", notice: null, can_retry: false } });
+  expect(pollPending([page([mine])], click)).toBe(false); // chưa bấm: bài quá cũ
+  markAsk("u1", "rt", click);
+  expect(pollPending([page([mine])], click + 90_000)).toBe(true);
+  expect(pollPending([page([mine])], click + 120_000)).toBe(false);
+  expect(posted).toBeLessThan(click);
+});
+
+test("pollPending: mốc Thử lại không sang người dùng khác và không kéo dài cho bài khác", () => {
+  const t = Date.parse("2026-12-15T01:00:00Z");
+  const mine = (id: string) => P(id, { created_at: "2026-12-15T00:00:00Z", author: { full_name: "T", role: "STUDENT", is_me: true }, ask: { state: "PENDING", notice: null, can_retry: false } });
+  markAsk("u1", "a", t);
+  expect(pollPending([page([mine("b")])], t + 1_000)).toBe(false);
+  markAsk("u2", "c", t); // phiên khác: mốc của u1 bị bỏ
+  expect(pollPending([page([mine("a")])], t + 1_000)).toBe(false);
+  expect(pollPending([page([mine("c")])], t + 1_000)).toBe(true);
 });
 
 // ---------- nhãn, lỗi, vai ----------

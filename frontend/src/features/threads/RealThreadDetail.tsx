@@ -11,9 +11,9 @@ import { formatWhen } from "@/shared/lib/datetime";
 import { useSession } from "@/shared/session/session";
 import { Button, InlineNotice, Page, PageHeader, PageState, Panel, PanelSection, Skeleton, StatusText } from "@/shared/ui";
 import { SKIP_LABEL, threadKey, useSimilar, useThread, isGone } from "./threadsApi";
-import { mergeTop, personName, roleLabel, threadErrorText } from "./threadsText";
+import { mergeTop, personName, replyFound, replyLost, roleLabel, threadErrorText, type ReplyState, type ReplyTarget } from "./threadsText";
 import { EditForm, HiddenNotice, PostMenu } from "./ThreadModeration";
-import { BranchItem, CommentBox, DetailProvider, citationItems, type DetailCtx } from "./ThreadPosts";
+import { BranchItem, CommentBox, DetailProvider, LostReply, citationItems, type DetailCtx } from "./ThreadPosts";
 import { ThreadBody } from "./ThreadBody";
 import r from "./RealThreads.module.css";
 
@@ -23,7 +23,7 @@ import r from "./RealThreads.module.css";
  * `?post=` (từ chuông) → `focus`: mở nhánh chứa bài đó, cuộn tới và tô vạch mực.
  */
 export function RealThreadDetail({ courseId, id }: { courseId: string; id: string }) {
-  const { role } = useSession();
+  const { role, realCourses } = useSession();
   const search = useSearchParams();
   const post = search.get("post") ?? undefined;
   const [jump, setJump] = useState<{ from?: string; value?: string }>({ from: post, value: post });
@@ -36,7 +36,10 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
   const staff = role === "teacher" || role === "ta";
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [reply, setReplyState] = useState<ReplyState>(null);
+  const setReply = useCallback((to: ReplyTarget | null) => setReplyState(to && { to, lost: false }), []);
+  const loseReply = useCallback((id: string) => setReplyState((s) => replyLost(s, id)), []);
+  const findReply = useCallback((id: string) => setReplyState((s) => replyFound(s, id)), []);
   const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
   const [follow, setFollow] = useState(false);
   const pages = q.data?.pages;
@@ -45,9 +48,10 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
   const best = first?.best_answer ?? null;
   const top = useMemo(() => mergeTop(pages ?? []), [pages]);
   const examLocked = lock.data?.locked === true;
+  const archived = realCourses?.find((c) => c.id === courseId)?.status === "ARCHIVED"; // lớp lưu trữ: máy chủ chặn mọi thao tác ghi
   // chỉ câu AI ĐẦU (ở đầu câu hỏi) đã xác nhận mới khoá sửa câu hỏi; câu AI trong nhánh không khoá (US-TH-06 AC4)
   const locked = top.some((b) => !isGone(b) && b.kind === "AI" && !b.root_id && (b.verification_state === "VERIFIED" || b.verification_state === "CORRECTED"));
-  const canEditThread = !locked && !examLocked && !th?.best_post_id;
+  const canEditThread = !locked && !examLocked && !archived && !th?.best_post_id;
 
   const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
   useEffect(() => {
@@ -72,10 +76,13 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
     staff,
     canChat: role === "student",
     examLocked,
+    archived,
     bestId: th?.best_post_id ?? null,
     threadVersion: th?.version ?? 1,
-    replyTo,
-    setReplyTo,
+    reply,
+    setReply,
+    loseReply,
+    findReply,
     focusId,
     revealed,
     afterReply: (rootId) => {
@@ -125,6 +132,7 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
                       mine={th.author.is_me}
                       staff={staff}
                       hidden={th.hidden}
+                      archived={archived}
                       pinned={th.pinned}
                       canEdit={canEditThread}
                       replyCount={th.reply_count}
@@ -169,6 +177,7 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
                   ) : hasNextPage && <Button onClick={() => void fetchNextPage()} loading={isFetchingNextPage}>Tải thêm</Button>}
                 </PanelSection>
               )}
+              <LostReply />
               <PanelSection><CommentBox /></PanelSection>
               {similar.data && similar.data.length > 0 && (
                 <PanelSection title="Câu hỏi tương tự">

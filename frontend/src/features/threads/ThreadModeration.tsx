@@ -36,6 +36,7 @@ export function PostMenu({
   mine,
   staff,
   hidden,
+  archived = false,
   pinned,
   canEdit,
   replyCount = 0,
@@ -48,6 +49,8 @@ export function PostMenu({
   mine: boolean;
   staff: boolean;
   hidden?: Hidden | null;
+  /** lớp đã lưu trữ: mọi mục của menu là thao tác ghi mà máy chủ chặn (`COURSE_ARCHIVED`), nên không có menu */
+  archived?: boolean;
   pinned?: boolean;
   canEdit: boolean;
   replyCount?: number;
@@ -144,7 +147,7 @@ export function PostMenu({
     if (hidden?.auto) items.push({ label: "Giữ bài", onSelect: () => void run(() => apiClient.post(`${base}/dismiss-reports`, { version: target.version }), undefined, { reload: true }) });
     if (target.kind === "thread") items.push({ label: pinned ? "Bỏ ghim" : "Ghim", onSelect: () => void run(() => apiClient.post(`/courses/${courseId}/threads/${target.id}/${pinned ? "unpin" : "pin"}`)) });
   }
-  if (items.length === 0) return null;
+  if (archived || items.length === 0) return null;
 
   return (
     <>

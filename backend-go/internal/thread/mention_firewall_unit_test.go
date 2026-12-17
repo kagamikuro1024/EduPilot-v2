@@ -1,17 +1,32 @@
 package thread
 
 import (
+	"context"
 	"testing"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
+	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/privacy"
 )
 
 func ruleOnlyFirewall() *Firewall {
 	d := &privacy.Detector{}
 	return &Firewall{Detector: d, Classifier: &privacy.Classifier{Detector: d}}
+}
+
+func TestSwitchedDraftChargesStudent(t *testing.T) {
+	fw := ruleOnlyFirewall()
+	fw.Classifier.SetPrototypes(&privacy.Prototypes{})
+	var group llm.CallGroup
+	fw.Embed = func(ctx context.Context, _ string) ([]float32, error) {
+		group = llm.CallGroupFrom(ctx)
+		return nil, context.DeadlineExceeded
+	}
+	s := Service{FW: fw}
+	s.RecordSwitched(t.Context(), uuid.New(), uuid.New(), "Mạng", "Giải thích sự khác nhau giữa giao thức TCP và UDP trong mô hình mạng.")
+	require.Equal(t, llm.GroupStudent, group)
 }
 
 func reasonTypes(v Verdict) []string {

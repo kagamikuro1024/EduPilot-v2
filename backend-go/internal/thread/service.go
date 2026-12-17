@@ -580,7 +580,8 @@ func (s *Service) piiEvents(ctx context.Context, a Actor, courseID uuid.UUID, rs
 
 // RecordSwitched ghi SWITCHED cho `from-draft` (số Finding tính lại phía máy chủ).
 func (s *Service) RecordSwitched(ctx context.Context, userID, courseID uuid.UUID, title, body string) {
-	v, err := s.FW.CheckPost(ctx, courseID, title, body)
+	// FromDraft chỉ cho sinh viên của lớp chuyển sang chat riêng.
+	v, err := s.FW.CheckPost(llm.WithCallGroup(ctx, llm.GroupStudent), courseID, title, body)
 	if err != nil {
 		return
 	}
@@ -599,6 +600,11 @@ type CreateIn struct {
 
 func validField(field, msg string) *apierr.Error {
 	return apierr.Validation(apierr.FieldError{Field: field, Code: "invalid", Message: msg})
+}
+
+// Khi đã gửi COMMIT, ngắt kết nối không được khiến request hoàn vé đã giao cho worker.
+func commitReserved(ctx context.Context, tx pgx.Tx) error {
+	return tx.Commit(context.WithoutCancel(ctx))
 }
 
 // Create đăng câu hỏi, tag và việc AI đầu cùng giao dịch.
@@ -653,7 +659,7 @@ func (s *Service) Create(ctx context.Context, a Actor, courseID uuid.UUID, in Cr
 	if _, err := outbox.Write(ctx, tx, TopicCreated, map[string]any{"thread_id": row.ID, "course_id": courseID}); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: outbox: %w", err)
 	}
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitReserved(ctx, tx); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: commit: %w", err)
 	}
 	saved = true
@@ -781,7 +787,7 @@ func (s *Service) Comment(ctx context.Context, a Actor, courseID, threadID uuid.
 	}
 	pending := s.NotifyMentioned(ctx, tx, a, courseID, threadID, &id, pub.mentions)
 	pending = append(pending, s.replyNotifications(ctx, tx, a, courseID, threadID, id, t.author, recipient, in.ReplyToID == nil)...)
-	if err = tx.Commit(ctx); err != nil {
+	if err = commitReserved(ctx, tx); err != nil {
 		return PostOut{}, fmt.Errorf("thread: commit: %w", err)
 	}
 	if queued {

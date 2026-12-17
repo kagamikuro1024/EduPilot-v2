@@ -39,6 +39,7 @@ func TestOpenAPIDailyCapStatusesDeclared(t *testing.T) {
 		"createLLMProvider": {429, 503},
 		"updateLLMProvider": {429, 503},
 		"editDocumentChunk": {429, 503},
+		"retryThreadAskAI":  {503},
 	}
 	seen := map[string]bool{}
 	for _, o := range prod.Operations() {

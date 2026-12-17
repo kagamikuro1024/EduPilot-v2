@@ -30,12 +30,12 @@ export function rowBadge(t: ThreadRow, staff: boolean): { tone: "amber" | "green
   return (t.awaiting_staff ?? t.ai_state === "SKIPPED") ? { tone: "amber", text: "Đang chờ giảng viên" } : null;
 }
 
-/** Dòng trạng thái của một bài đã gọi `@AI` (SRS §5.5, §7.4); `ANSWERED` không có dòng. `Thử lại` chỉ khi máy chủ cho (công tắc bật, đủ điều kiện). */
-export function askStatus(ask: Ask | null | undefined): { text: string; retry: boolean } | null {
+/** Dòng trạng thái của một bài đã gọi `@AI` (SRS §5.5, §7.4); `ANSWERED` không có dòng. `Thử lại` chỉ khi máy chủ cho (công tắc bật, đủ điều kiện) và lớp chưa lưu trữ. */
+export function askStatus(ask: Ask | null | undefined, archived = false): { text: string; retry: boolean } | null {
   if (!ask || ask.state === "ANSWERED") return null;
   if (ask.state === "PENDING") return { text: "Trợ lý AI đang trả lời", retry: false };
   const text = ask.notice === "OUT_OF_TURNS" ? "Hết lượt AI hôm nay" : ask.notice === "NOT_FOUND" ? "Không có trong tài liệu" : "Trợ lý AI chưa trả lời được";
-  return { text, retry: ask.can_retry === true };
+  return { text, retry: ask.can_retry === true && !archived };
 }
 
 /** Câu lỗi riêng của Sprint 12 theo mã (SRS §6.7); mã khác dùng câu chung của `ApiError`. */
@@ -59,6 +59,17 @@ export function replyLine(p: ThreadPost): string | null {
   if (!to || to.gone || !p.root_id || (to.id === p.root_id && p.kind !== "AI")) return null;
   return `Trả lời ${to.kind === "AI" ? "Trợ lý AI" : personName(to)}`;
 }
+
+/** Nút `Trả lời` có mặt dưới bài: không ở bài đang ẩn, lúc thi, hay khi lớp đã lưu trữ (máy chủ trả `COURSE_ARCHIVED`). */
+export const canReplyTo = (hidden: boolean, o: { examLocked: boolean; archived: boolean }) => !hidden && !o.examLocked && !o.archived;
+
+/** Ô trả lời đang mở (SRS §7.2). `lost`: bài đích không còn trong trang (xoá, ẩn, loại) nên ô được vẽ riêng ở cuối, chữ giữ nguyên (US-TH-01 AC8, SRS E1). */
+export type ReplyTarget = { id: string; who: string; rootId: string };
+export type ReplyState = { to: ReplyTarget; lost: boolean } | null;
+/** Ô dưới bài `id` vừa gỡ ra: chỉ đánh dấu mất khi ô còn mở ở bài đó (đã `Huỷ`, đăng xong hay mở bài khác thì bỏ qua). */
+export const replyLost = (s: ReplyState, id: string): ReplyState => (s && s.to.id === id && !s.lost ? { ...s, lost: true } : s);
+/** Bài đích hiện lại (tải lại sau khi bỏ ẩn): ô về dưới bài. */
+export const replyFound = (s: ReplyState, id: string): ReplyState => (s && s.to.id === id && s.lost ? { ...s, lost: false } : s);
 
 // ---------- nhánh ----------
 /** Trang đã tải → danh sách bài cấp đầu: loại trùng theo ID (giữ chỗ của lần đầu, nội dung mới nhất); nhánh `focus` thay đúng nhánh trùng hoặc đứng đầu (S15). */
@@ -92,8 +103,18 @@ export function branchPendingLeft(b: Branch, extras: readonly ThreadPost[]): num
   return Math.max(0, (b.pending_rest ?? 0) - extras.filter((x) => !seen.has(x.id) && isPendingAi(x)).length);
 }
 
-/** Có bài của MÌNH đang chờ AI dưới 2 phút: trang tải lại mỗi 3 giây (SRS §7.5). */
-export const isAskingMine = (p: ThreadPost | undefined, now: number) => Boolean(p && p.author?.is_me && p.ask?.state === "PENDING" && now - Date.parse(p.created_at) < 120_000);
+const ASK_WINDOW = 120_000;
+// Mốc `Thử lại` do trình duyệt ghi (hợp đồng chưa có thời điểm gọi AI gần nhất). Chỉ của một người dùng: đổi người thì bỏ; bài khác không dùng chung.
+// ponytail: mốc nằm trong bộ nhớ trang, tải lại trang thì mất; cần `ask.asked_at` từ máy chủ nếu muốn bền hơn.
+let askMarks = { owner: undefined as string | undefined, at: new Map<string, number>() };
+/** Ghi lúc người `owner` bấm `Thử lại` ở bài `postId`; mốc cũ quá 2 phút bị bỏ để bảng không phình. */
+export function markAsk(owner: string | undefined, postId: string, at: number) {
+  if (askMarks.owner !== owner) askMarks = { owner, at: new Map() };
+  for (const [id, t] of askMarks.at) if (at - t >= ASK_WINDOW) askMarks.at.delete(id);
+  askMarks.at.set(postId, at);
+}
+/** Có bài của MÌNH đang chờ AI dưới 2 phút, đo từ lần `Thử lại` gần nhất (không có thì từ lúc đăng): trang tải lại mỗi 3 giây (SRS §7.5). */
+export const isAskingMine = (p: ThreadPost | undefined, now: number) => Boolean(p && p.author?.is_me && p.ask?.state === "PENDING" && now - (askMarks.at.get(p.id) ?? Date.parse(p.created_at)) < ASK_WINDOW);
 export function pollPending(pages: readonly ThreadPage[], now: number): boolean {
   const live = (p: ThreadPost | undefined) => isAskingMine(p, now);
   const branch = (b: Branch | null | undefined) => Boolean(b && (("gone" in b && b.gone ? false : live(b as ThreadPost)) || (b.replies ?? []).some(live)));

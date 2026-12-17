@@ -127,7 +127,7 @@ func (s *Service) retryCandidate(ctx context.Context, a Actor, course, id uuid.U
 		if !ok {
 			return uuid.Nil, conflict
 		}
-		if err = tx.Commit(ctx); err != nil {
+		if err = commitReserved(ctx, tx); err != nil {
 			return uuid.Nil, err
 		}
 		s.RefundAsk(context.WithoutCancel(ctx), refund)
@@ -188,7 +188,7 @@ func (s *Service) replaceAsk(ctx context.Context, a Actor, course, id, old uuid.
 	if _, err = s.registerAsk(ctx, tx, a, course, t.threadID, id, r, true); err != nil {
 		return err
 	}
-	if err = tx.Commit(ctx); err != nil {
+	if err = commitReserved(ctx, tx); err != nil {
 		return err
 	}
 	r.ticket = ""

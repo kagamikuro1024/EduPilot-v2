@@ -7,9 +7,9 @@ import { ApiError, apiClient } from "@/shared/data";
 import { CitationList } from "@/shared/domain";
 import { formatWhen } from "@/shared/lib/datetime";
 import { useSession } from "@/shared/session/session";
-import { Button, Field, InlineNotice, OverflowMenu, StatusText, Textarea } from "@/shared/ui";
+import { Button, Field, InlineNotice, OverflowMenu, PanelSection, StatusText, Textarea } from "@/shared/ui";
 import { SKIP_LABEL, answerLabel, confidenceLabel, isGone, threadKey, type Branch, type ThreadPost } from "./threadsApi";
-import { askStatus, replyLine, roleLabel, personName, serialize, isEmptyDraft, plainText, threadErrorText, THREAD_LOCK_TEXT } from "./threadsText";
+import { askStatus, canReplyTo, markAsk, replyLine, roleLabel, personName, serialize, isEmptyDraft, plainText, threadErrorText, THREAD_LOCK_TEXT, type ReplyState, type ReplyTarget } from "./threadsText";
 import { EditForm, HiddenNotice, PostMenu } from "./ThreadModeration";
 import { MentionTextarea } from "./MentionTextarea";
 import { ThreadBody } from "./ThreadBody";
@@ -28,11 +28,16 @@ export type DetailCtx = {
   canChat: boolean;
   /** đang có lượt thi: mọi ô khoá, ẩn nút `Trả lời`, `Sửa` (SRS §7.4) */
   examLocked: boolean;
+  /** lớp đã lưu trữ: máy chủ chặn mọi thao tác ghi (`COURSE_ARCHIVED`), nên không vẽ nút ghi nào */
+  archived: boolean;
   bestId: string | null;
   threadVersion: number;
-  /** bài đang mở ô trả lời; chỉ một ô tại một thời điểm, nháp của ô trước còn (US-TH-01 AC14) */
-  replyTo: string | null;
-  setReplyTo: (id: string | null) => void;
+  /** ô trả lời đang mở; chỉ một ô tại một thời điểm, nháp của ô trước còn (US-TH-01 AC14). `lost`: bài đích đã mất, ô vẽ riêng ở cuối (`LostReply`) */
+  reply: ReplyState;
+  setReply: (to: ReplyTarget | null) => void;
+  /** ô dưới bài vừa gỡ ra / vừa hiện lại (phải có danh tính ổn định) */
+  loseReply: (id: string) => void;
+  findReply: (id: string) => void;
   /** bài được tô vạch mực (mở từ chuông hoặc `Xem trong thảo luận`) */
   focusId?: string;
   /** nhánh vừa nhận bài mới: đọc nốt tới hết để bài mới hiện ngay */
@@ -89,17 +94,18 @@ function PostItem({ p, root, answered }: { p: ThreadPost; root: Branch; answered
   return p.kind === "AI" ? <AiPost p={p} root={root} /> : <HumanPost p={p} root={root} answered={answered} />;
 }
 
-/** `Trả lời` dưới bài và ô trả lời mở tại chỗ. Không có ở bài đang ẩn, lúc thi hay khi bài đã loại. */
+/** `Trả lời` dưới bài và ô trả lời mở tại chỗ. Không có ở bài đang ẩn, lúc thi, khi bài đã loại hay lớp đã lưu trữ. */
 function ReplyAction({ p, root }: { p: ThreadPost; root: Branch }) {
   const c = useCtx();
-  if (c.examLocked || p.hidden) return null;
-  const mine = c.replyTo === p.id;
+  if (!canReplyTo(Boolean(p.hidden), c)) return null;
+  const mine = c.reply?.to.id === p.id;
+  const to: ReplyTarget = { id: p.id, who: p.kind === "AI" ? "Trợ lý AI" : personName(p.author ?? {}), rootId: root.id };
   return (
     <>
       <div className={r.actions}>
-        <Button variant="text" size="sm" aria-expanded={mine} onClick={() => c.setReplyTo(mine ? null : p.id)}>Trả lời</Button>
+        <Button variant="text" size="sm" aria-expanded={mine} onClick={() => c.setReply(mine ? null : to)}>Trả lời</Button>
       </div>
-      {mine && <ReplyBox p={p} root={root} />}
+      {mine && <ReplyBox to={to} />}
     </>
   );
 }
@@ -136,6 +142,7 @@ function HumanPost({ p, root, answered }: { p: ThreadPost; root: Branch; answere
           mine={mine}
           staff={c.staff}
           hidden={p.hidden}
+          archived={c.archived}
           canEdit={!c.examLocked && !isBest && !answered}
           best={{ threadId: c.threadId, threadVersion: c.threadVersion, isBest, pendingAi: false }}
           onEdit={() => setEditing(true)}
@@ -158,15 +165,17 @@ function HumanPost({ p, root, answered }: { p: ThreadPost; root: Branch; answere
 function AskLine({ p }: { p: ThreadPost }) {
   const c = useCtx();
   const qc = useQueryClient();
+  const { identity } = useSession();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<ApiError | null>(null);
-  const s = askStatus(p.ask);
+  const s = askStatus(p.ask, c.archived);
   if (!s) return null;
   async function retry() {
     setBusy(true);
     setError(null);
     try {
       await apiClient.post(`/courses/${c.courseId}/posts/${p.id}/ask-ai/retry`);
+      markAsk(identity?.sub, p.id, Date.now()); // bài đã quá 2 phút: tải lại câu AI tính từ lúc bấm, không từ lúc đăng
     } catch (e) {
       setError(e instanceof ApiError ? e : new ApiError({ status: 0, code: "NETWORK" }));
     } finally {
@@ -230,6 +239,7 @@ function AiPost({ p, root }: { p: ThreadPost; root: Branch }) {
           mine={false}
           staff={c.staff}
           hidden={p.hidden}
+          archived={c.archived}
           canEdit={false}
           best={{ threadId: c.threadId, threadVersion: c.threadVersion, isBest, pendingAi: state === "PENDING" }}
           onEdit={() => undefined}
@@ -262,11 +272,20 @@ function AiPost({ p, root }: { p: ThreadPost; root: Branch }) {
   );
 }
 
-/** Ô trả lời mở tại chỗ dưới bài được bấm (SRS §7.2): nháp theo từng bài, `Huỷ` đóng ô và giữ nháp, bài đích mất thì giữ nguyên chữ và báo. */
-function ReplyBox({ p, root }: { p: ThreadPost; root: Branch }) {
+/**
+ * Ô trả lời mở tại chỗ dưới bài được bấm (SRS §7.2): nháp theo từng bài, `Huỷ` đóng ô và giữ nháp, bài đích mất thì giữ nguyên chữ và báo.
+ * `lost`: bài đích đã mất, ô vẽ riêng ở cuối cùng khoá nháp (không đụng nháp của ô `Bình luận`), có câu báo, không đăng được.
+ */
+function ReplyBox({ to, lost = false }: { to: ReplyTarget; lost?: boolean }) {
   const c = useCtx();
   const { identity } = useSession();
-  const d = useMentionDraft(`thread:${c.courseId}:${c.threadId}:reply:${p.id}`, identity?.sub);
+  const d = useMentionDraft(`thread:${c.courseId}:${c.threadId}:reply:${to.id}`, identity?.sub);
+  const { loseReply, findReply } = c;
+  useEffect(() => {
+    if (lost) return;
+    findReply(to.id); // ô dưới bài còn sống (kể cả sau khi tải lại từ đầu): gỡ ô vẽ riêng
+    return () => loseReply(to.id); // bài đích biến khỏi trang trong lúc ô còn mở (lấy lại tiêu điểm, 409): giữ ô lại ở cuối
+  }, [lost, to.id, findReply, loseReply]);
   const [hold, setHold] = useState(false);
   const sent = serialize(d.draft);
   const gate = usePostGate<ThreadPost>({
@@ -276,12 +295,12 @@ function ReplyBox({ p, root }: { p: ThreadPost; root: Branch }) {
     mentions: sent.mentions,
     chatBody: plainText(d.draft),
     hold,
-    payload: { body: sent.body, reply_to_id: p.id, ...(sent.mentions.length > 0 && { mentions: sent.mentions }), ...(sent.askAi && { ask_ai: true }) },
+    payload: { body: sent.body, reply_to_id: to.id, ...(sent.mentions.length > 0 && { mentions: sent.mentions }), ...(sent.askAi && { ask_ai: true }) },
     canChat: c.canChat,
     onPosted: () => {
       d.clear();
-      c.setReplyTo(null);
-      c.afterReply(root.id);
+      c.setReply(null);
+      c.afterReply(to.rootId);
     },
     onSwitched: d.clear,
   });
@@ -291,15 +310,15 @@ function ReplyBox({ p, root }: { p: ThreadPost; root: Branch }) {
   useEffect(() => {
     if (gone) refresh(); // bài đích vừa mất: tải lại để dòng giữ chỗ hiện đúng; chữ đã gõ còn nguyên
   }, [gone, refresh]);
-  const who = p.kind === "AI" ? "Trợ lý AI" : personName(p.author ?? {});
   return (
-    <form className={r.composer} onSubmit={(e) => { e.preventDefault(); if (!isEmptyDraft(d.draft)) void gate.submit(false); }} data-part="reply-box">
-      <Field label={`Trả lời ${who}`}>{(fid) => <MentionTextarea id={fid} value={d.draft} onChange={d.setDraft} courseId={c.courseId} threadId={c.threadId} allowAi autoFocus onOpenChange={setHold} />}</Field>
+    <form className={r.composer} onSubmit={(e) => { e.preventDefault(); if (!lost && !isEmptyDraft(d.draft)) void gate.submit(false); }} data-part={lost ? "reply-box-lost" : "reply-box"}>
+      <Field label={`Trả lời ${to.who}`}>{(fid) => <MentionTextarea id={fid} value={d.draft} onChange={d.setDraft} courseId={c.courseId} threadId={c.threadId} allowAi autoFocus={!lost} onOpenChange={setHold} />}</Field>
+      {lost && <p className={r.noticeLine} role="status" data-part="reply-gone">{threadErrorText({ code: "REPLY_TARGET_GONE", userMessage: "" })}</p>}
       {gate.check && !gate.check.allowed && <p className={r.noticeLine} role="status" data-part="pii-notice">Phát hiện {describeReasons(gate.check.reasons)}</p>}
       {gate.error && <InlineNotice tone="danger" compact action={gate.error.status === 0 || gate.error.status >= 500 ? <Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button> : undefined}>{threadErrorText(gate.error)}</InlineNotice>}
       <div className={r.actions}>
-        <Button type="submit" variant="primary" disabled={isEmptyDraft(d.draft) || gate.pending}>Đăng</Button>
-        <Button variant="ghost" onClick={() => c.setReplyTo(null)}>Huỷ</Button>
+        <Button type="submit" variant="primary" disabled={lost || isEmptyDraft(d.draft) || gate.pending}>Đăng</Button>
+        <Button variant="ghost" onClick={() => c.setReply(null)}>Huỷ</Button>
         {slow && <StatusText tone="neutral">Đang kiểm tra</StatusText>}
         {d.status === "saved" && <StatusText>Đã lưu nháp</StatusText>}
       </div>
@@ -308,7 +327,14 @@ function ReplyBox({ p, root }: { p: ThreadPost; root: Branch }) {
   );
 }
 
-/** Ô `Bình luận` cấp đầu, luôn mở ở cuối danh sách. Có ô trả lời đang mở thì `Đăng` ở đây về dạng phụ (một nút đỏ mỗi màn, SRS §7.8). */
+/** Ô trả lời của bài đích đã mất (xoá, ẩn, loại), vẽ ngay trên ô `Bình luận`; không có khi lúc thi hay lớp đã lưu trữ vì khi ấy mọi ô đều đóng. */
+export function LostReply() {
+  const c = useCtx();
+  if (!c.reply?.lost || c.examLocked || c.archived) return null;
+  return <PanelSection><ReplyBox to={c.reply.to} lost /></PanelSection>;
+}
+
+/** Ô `Bình luận` cấp đầu, luôn mở ở cuối danh sách. Có ô trả lời đang mở thì `Đăng` ở đây về dạng phụ (một nút đỏ mỗi màn, SRS §7.8). Lớp đã lưu trữ: chỉ còn một dòng báo. */
 export function CommentBox() {
   const c = useCtx();
   const { identity } = useSession();
@@ -332,6 +358,7 @@ export function CommentBox() {
   });
   const slow = useSlow(gate.pending, 800);
   const empty = isEmptyDraft(d.draft);
+  if (c.archived) return <p className={r.noticeLine} role="status" data-part="archived-notice">Lớp này đã được lưu trữ.</p>;
   return (
     <form className={r.composer} onSubmit={(e) => { e.preventDefault(); if (!empty && !c.examLocked) void gate.submit(false); }} data-part="reply-form">
       <Field label="Bình luận">{(fid) => <MentionTextarea id={fid} value={d.draft} onChange={d.setDraft} courseId={c.courseId} threadId={c.threadId} allowAi disabled={c.examLocked} onOpenChange={setHold} />}</Field>
@@ -339,7 +366,7 @@ export function CommentBox() {
       {gate.check && !gate.check.allowed && <p className={r.noticeLine} role="status" data-part="pii-notice">Phát hiện {describeReasons(gate.check.reasons)}</p>}
       {gate.error && <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button>}>{threadErrorText(gate.error)}</InlineNotice>}
       <div className={r.actions}>
-        <Button type="submit" variant={c.replyTo === null ? "primary" : "secondary"} disabled={empty || c.examLocked || gate.pending}>Đăng</Button>
+        <Button type="submit" variant={c.reply === null ? "primary" : "secondary"} disabled={empty || c.examLocked || gate.pending}>Đăng</Button>
         {slow && <StatusText tone="neutral">Đang kiểm tra</StatusText>}
         {d.status === "saved" && <StatusText>Đã lưu nháp</StatusText>}
       </div>

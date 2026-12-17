@@ -11,8 +11,10 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/edupilot/backend-go/internal/auth"
+	"github.com/edupilot/backend-go/internal/exam"
 	"github.com/edupilot/backend-go/internal/httpapi"
 	"github.com/edupilot/backend-go/internal/platform/clock"
+	"github.com/edupilot/backend-go/internal/thread"
 )
 
 // threadScenarios: thao tác 12–20 + from-draft (#11) của SRS FEAT-private-chat-pii 6 (Threads — US-P3-06) với mọi status đã khai báo.
@@ -193,6 +195,12 @@ func (r *runner) threadScenarios(x examRig) {
 	r.must(call{method: "POST", path: F, token: tsv, headers: idem(), body: `{"course_id":"` + x.cid + `","body":"   "}`}, 422)
 }
 
+type unavailableExamLock struct{ thread.Locker }
+
+func (unavailableExamLock) IsLocked(context.Context, uuid.UUID) (exam.Lock, bool, error) {
+	return exam.Lock{}, false, context.DeadlineExceeded
+}
+
 // S26: đường mới của SRS §6.1 #3–7 và các status bổ sung của đường cũ.
 func (r *runner) discussionScenarios(x examRig, sv uuid.UUID, student, other string) {
 	ctx := r.t.Context()
@@ -239,6 +247,25 @@ func (r *runner) discussionScenarios(x examRig, sv uuid.UUID, student, other str
 	check("POST", "/posts/"+missing+"/ask-ai/retry", student, "", 404)
 	check("POST", "/posts/"+child+"/ask-ai/retry", student, "", 409)
 	check("POST", retry, student, "", 202)
+	// S28: lỗi tra khoá thi, sau đó lỗi đọc lượt ngày tại Redis.
+	failed := d
+	failed.Thread = &thread.Service{Pool: d.DB, Lock: unavailableExamLock{}, AskAIEnabled: true}
+	h = httpapi.NewRouter(failed)
+	check("POST", retry, student, "", 503)
+	if _, err := d.DB.Exec(ctx, `update forum_posts set ask_state='SKIPPED', ask_skip_reason='LLM_UNAVAILABLE' where id=$1`, pid); err != nil {
+		r.t.Fatal(err)
+	}
+	day := now.UTC().Add(7 * time.Hour).Format("20060102")
+	key := "ep:quota:thread_ai:" + day + ":" + sv.String()
+	if err := d.Redis.Set(ctx, key, "invalid", time.Minute).Err(); err != nil {
+		r.t.Fatal(err)
+	}
+	d.Cfg.ThreadAIDailyPerUser = 5
+	h = httpapi.NewRouter(d)
+	check("POST", retry, student, "", 503)
+	if err := d.Redis.Del(ctx, key).Err(); err != nil {
+		r.t.Fatal(err)
+	}
 	best := t + "/best-answer"
 	choose := `{"post_id":"` + child + `","post_version":1,"version":1}`
 	check("PUT", best, "", choose, 401)
