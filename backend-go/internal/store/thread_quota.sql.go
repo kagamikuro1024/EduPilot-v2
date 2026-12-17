@@ -26,6 +26,7 @@ type ReserveThreadAnswerParams struct {
 
 // 0b chưa đổi schema. Giữ nhóm và ngày đã thu cùng giao dịch tạo việc;
 // bản hiện lại vẫn dùng lượt gốc, không phụ thuộc lịch sử hàng đã được dọn.
+// hidden-ok: ghi nhận nội bộ lượt đã thu, không trả nội dung.
 func (q *Queries) ReserveThreadAnswer(ctx context.Context, arg ReserveThreadAnswerParams) error {
 	_, err := q.db.Exec(ctx, reserveThreadAnswer, arg.CallGroup, arg.QuotaDay, arg.ID)
 	return err
