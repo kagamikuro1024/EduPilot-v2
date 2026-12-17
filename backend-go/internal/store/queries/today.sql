@@ -93,20 +93,24 @@ left join (
     group by e.course_id
 ) w on w.course_id = c.course_id
 left join (
-    -- US-P3-08 AI_CONFIRM: bài AI PENDING chưa ẩn / chưa xoá (đếm bài) + thread ai_state=SKIPPED chưa có bình luận nào của Staff (đếm thread); `oldest` = thread cũ nhất của hai nhóm.
+    -- US-P3-08 AI_CONFIRM (US-TH-06 AC7, AC8): MỖI bài AI PENDING chưa ẩn / chưa xoá là một việc (kể cả câu AI trong nhánh) + thread ai_state=SKIPPED chưa có bình luận nào của Staff (đếm thread).
+    -- Câu hỏi ngoài phạm vi lớp (OUT_OF_SCOPE) không phải việc của Staff (T-8). `oldest` = mốc cũ nhất của chính các việc được đếm: câu AI chờ lâu nhất, hoặc ngày đăng của câu hỏi chưa trả lời được; không lấy ngày đăng câu hỏi của câu AI chờ.
     select t.course_id,
            coalesce(sum(ap.n), 0)::int as ai_pending,
-           count(*) filter (where t.ai_state = 'SKIPPED' and not exists (
-               select 1 from forum_posts hp join enrollments se on se.course_id = hp.course_id and se.user_id = hp.author_id and se.status = 'ACTIVE' and se.role_in_course in ('TEACHER', 'TA')
-               where hp.course_id = t.course_id and hp.thread_id = t.id and hp.kind = 'HUMAN' and hp.deleted_at is null and hp.hidden_at is null))::int as ai_skipped,
-           min(t.created_at) as oldest
+           count(*) filter (where sk.counted)::int as ai_skipped,
+           min(least(ap.oldest, case when sk.counted then t.created_at end)) as oldest
     from forum_threads t
     left join lateral (
-        select count(*) as n from forum_posts p
+        select count(*) as n, min(p.created_at) as oldest from forum_posts p
         where p.course_id = t.course_id and p.thread_id = t.id and p.kind = 'AI' and p.verification_state = 'PENDING' and p.deleted_at is null and p.hidden_at is null
     ) ap on true
+    cross join lateral (
+        select (t.ai_state = 'SKIPPED' and t.ai_skip_reason is distinct from 'OUT_OF_SCOPE' and not exists (
+               select 1 from forum_posts hp join enrollments se on se.course_id = hp.course_id and se.user_id = hp.author_id and se.status = 'ACTIVE' and se.role_in_course in ('TEACHER', 'TA')
+               where hp.course_id = t.course_id and hp.thread_id = t.id and hp.kind = 'HUMAN' and hp.deleted_at is null and hp.hidden_at is null)) as counted
+    ) sk
     where t.course_id = any(sqlc.arg(course_ids)::text[]::uuid[]) and t.deleted_at is null and t.hidden_at is null
-      and (ap.n > 0 or t.ai_state = 'SKIPPED')
+      and (ap.n > 0 or sk.counted)
     group by t.course_id
 ) f on f.course_id = c.course_id
 left join (

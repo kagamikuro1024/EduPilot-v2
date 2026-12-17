@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/edupilot/backend-go/internal/activity"
-	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/attendance"
 	"github.com/edupilot/backend-go/internal/calendar"
 	"github.com/edupilot/backend-go/internal/chat"
@@ -20,14 +19,11 @@ import (
 	"github.com/edupilot/backend-go/internal/ingest"
 	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/judge"
-	"github.com/edupilot/backend-go/internal/library"
 	"github.com/edupilot/backend-go/internal/notify"
 	"github.com/edupilot/backend-go/internal/observability"
 	"github.com/edupilot/backend-go/internal/platform/clock"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	"github.com/edupilot/backend-go/internal/practice"
-	"github.com/edupilot/backend-go/internal/privacy"
-	"github.com/edupilot/backend-go/internal/rag"
 	"github.com/edupilot/backend-go/internal/submission"
 	"github.com/edupilot/backend-go/internal/thread"
 	"github.com/google/uuid"
@@ -99,17 +95,14 @@ func newTasks(d Deps) []Task {
 	if d.JudgeConsumer {
 		tasks = append(tasks, judgeTask{d.Judge})
 	}
+	pub := sse.NewPublisher(d.Redis, d.Cfg.SSEBufferMaxLen, d.Cfg.SSEBufferTTL)
+	run := jobs.NewRunner(d.DB, pub, clock.Real{}, d.Log)
+	ts := newThreadService(d, nt, run)
+	tasks = append(tasks, threadAITasks(d, ts, name)...) // hàng ep:thread_ai riêng (TLR-14): một PDF lớn ở ep:ingest không làm `@AI` đứng chờ
 	if d.LLM != nil && d.Blob != nil {
 		set := ingest.LoadSettings(os.Getenv)
-		pub := sse.NewPublisher(d.Redis, d.Cfg.SSEBufferMaxLen, d.Cfg.SSEBufferTTL)
-		proc := &ingest.Processor{Pool: d.DB, Blob: d.Blob, Docling: &ingest.Docling{BaseURL: set.DoclingURL, Poll: set.PollInterval}, LLM: d.LLM,
-			Jobs: jobs.NewRunner(d.DB, pub, clock.Real{}, d.Log), Log: d.Log, Set: set}
-		lib := &library.Service{Pool: d.DB, Log: d.Log, ScopeCache: agent.NewRedisKV(d.Redis)}
-		ts := &thread.Service{Pool: d.DB, Redis: d.Redis, Rag: &rag.Service{DB: d.DB}, LLM: d.LLM, Embed: agent.NewEmbedder(d.LLM, d.Redis), Run: proc.Jobs, Sim: agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil}, Clock: clock.Real{}, Log: d.Log, Notify: nt, Public: agent.NewPublicRegistry(agent.NewLibraryTool(lib))}
-		if d.llmRT != nil && d.llmRT.Gateway != nil {
-			det := &privacy.Detector{Roster: &privacy.Roster{Src: privacy.StoreRoster{Pool: d.DB}, Redis: d.Redis, Log: d.Log}}
-			ts.Scope = &thread.ScopeGate{Decider: d.llmRT.Gateway, Detector: det, Meta: lib.RoutingScope}
-		}
+		proc := &ingest.Processor{Pool: d.DB, Blob: d.Blob, Docling: &ingest.Docling{BaseURL: set.DoclingURL, Poll: set.PollInterval}, LLM: d.LLM, Jobs: run, Log: d.Log, Set: set}
+		// ep:ingest vẫn xử lý `thread.answer` còn sót (tin đặt trước khi chuyển hàng, hoặc nguồn đang lùi, SRS 5.12 / 5.14).
 		tasks = append(tasks, ingestTask{&ingest.Queue{P: proc, Redis: d.Redis, Consumer: d.Cfg.InstanceID, Log: d.Log, Extra: map[string]func(context.Context, uuid.UUID, uuid.UUID, uuid.UUID) error{thread.KindAnswer: ts.AnswerHandler}}})
 	}
 	return tasks

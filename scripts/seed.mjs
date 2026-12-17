@@ -1440,6 +1440,44 @@ async function stepCheckinDemo() {
   if (!/seed-checkin-demo: 0 /.test(out)) ctx.changed = true;
 }
 
+// ---- Threads mẫu (FEAT-thread-discussion SRS 9.3, US-TH-07 AC1) -------------------------------------------------------------
+// Lớp thứ ba 761989 riêng cho demo nhánh trả lời: giữ nguyên hai lớp 761987 / 761988, tên và quyền sinh viên, thông báo và các checker (check-chat-seed khoá số thread hai lớp đó).
+// Lớp, hai tài khoản giả trùng họ tên (sv.trung1 / sv.trung2) và việc vào lớp đi qua API thật; nội dung ghi thẳng DB bằng `gateway admin seed-thread-demo` (dev | test): nhánh 8 trả lời, câu hay nhất của sinh viên / AI,
+// bài có tag, `@AI` đã trả lời / chưa trả lời được, bình luận cha đã xoá còn trả lời. KHÔNG gọi route Threads nào và không tạo việc nền, nên THREAD_ASK_AI_ENABLED (mặc định tắt) không liên quan.
+// Mã 761989 đã có nhưng không đúng lớp demo (tên, giảng viên) thì dừng, kể cả sau 409, và không đổi giảng viên lớp có sẵn; `seed-thread-demo` kiểm thêm mã tham gia. Idempotent: id sinh theo khoá, vào lớp lần hai trả 409.
+const THREAD_DEMO = {
+  code: "761989", join: "TH5D2RN", name: "An ninh mạng (demo Threads)",
+  students: ["sv04", "sv05", "sv06", "sv07", "sv08"],
+  pair: ["sv.trung1", "sv.trung2"], pairName: "Lê Minh Anh", // giữ khớp seedtool.ThreadDemoPair / ThreadDemoSameName
+};
+
+async function stepThreadDemo() {
+  console.log(`[+] Threads mẫu: lớp ${THREAD_DEMO.code}, ${THREAD_DEMO.students.length + THREAD_DEMO.pair.length} sinh viên (2 tài khoản giả trùng họ tên) vào bằng mã, nhánh trả lời / câu hay nhất / tag / @AI…`);
+  let row = await findCourse(call, ctx.tokens.admin, THREAD_DEMO.code);
+  if (!row) {
+    const body = { subject_code: "INT1006", class_code: THREAD_DEMO.code, name: THREAD_DEMO.name, semester: SEMESTER, join_code: THREAD_DEMO.join, teacher_id: ctx.ids.teacher };
+    const r = await call("POST", "/admin/courses", { token: ctx.tokens.admin, key: `seed-course-${THREAD_DEMO.code}`, json: body, ok: [201, 409] });
+    if (r.status === 201) ctx.changed = true;
+    row = await findCourse(call, ctx.tokens.admin, THREAD_DEMO.code);
+  }
+  if (!row || row.name !== THREAD_DEMO.name || row.teacher?.id !== ctx.ids.teacher) {
+    throw new Error("Seed dừng: không xác minh được lớp demo Threads và giảng viên.");
+  }
+  const { body: info } = await call("GET", `/courses/${row.id}/join-code`, { token: ctx.tokens.teacher });
+  if (info.join_code !== THREAD_DEMO.join || !info.enabled || info.require_approval) {
+    throw new Error("Seed dừng: mã hoặc chính sách tham gia lớp demo Threads không khớp.");
+  }
+  let code = 20229100; // MSSV giả; usedCodes tránh trùng mã `genCode`
+  for (const k of THREAD_DEMO.pair) {
+    do code++; while (usedCodes.has(String(code)));
+    usedCodes.add(String(code));
+    accounts.set(k, { email: k + DOMAIN, name: THREAD_DEMO.pairName, code: String(code) });
+    ctx.tokens[k] = (await registerVerified(k)).access_token;
+  }
+  for (const k of [...THREAD_DEMO.students, ...THREAD_DEMO.pair]) await join(k, THREAD_DEMO.join);
+  if (!/seed-thread-demo: 0 /.test(gatewayAdmin("seed-thread-demo", ["--course", THREAD_DEMO.code]))) ctx.changed = true;
+}
+
 // ---- chạy ------------------------------------------------------------------------------------------------------------
 /** Chạy `fn` nền; lỗi của nó chỉ nổ ở lúc `await` kết quả (không làm sập tiến trình giữa chừng). */
 function inBackground(fn) {
@@ -1502,10 +1540,11 @@ async function main() {
   await stepDecisionDemo();
   await stepGuidanceDemo();
   await stepCheckinDemo();
+  await stepThreadDemo();
   console.log(`Seed xong trong ${Math.round((Date.now() - started) / 1000)} s.`);
   if (!ctx.changed) console.log("Seed xong (không đổi)");
-  console.log("  2 lớp: 761987 (mã AN7K2MQ, 30 sinh viên + 1 chờ duyệt EMAIL_MISMATCH), 761988 (mã BX4P9TW, 24 sinh viên + 3 chờ duyệt, tối đa 30)");
-  console.log("  60 tài khoản (1 Admin, 1 giảng viên, 1 TA, 57 sinh viên); mật khẩu = SEED_DEFAULT_PASSWORD");
+  console.log(`  3 lớp: 761987 (mã AN7K2MQ, 30 sinh viên + 1 chờ duyệt EMAIL_MISMATCH), 761988 (mã BX4P9TW, 24 sinh viên + 3 chờ duyệt, tối đa 30), 761989 (mã ${THREAD_DEMO.join}, demo Threads: ${THREAD_DEMO.students.length + THREAD_DEMO.pair.length} sinh viên)`);
+  console.log(`  ${3 + accounts.size} tài khoản (1 Admin, 1 giảng viên, 1 TA, ${accounts.size} sinh viên, gồm 2 tài khoản giả trùng họ tên của lớp demo Threads); mật khẩu = SEED_DEFAULT_PASSWORD`);
   console.log("  Lớp 761987: 20 câu trắc nghiệm APPROVED + 5 câu AI_DRAFT + 2 bài code; hai bài thi mẫu (24 lượt trắc nghiệm + 6 lượt code) tự đóng và công bố ≤ 3 phút — `node scripts/check-exam-seed.mjs bank|scores|demo`");
   console.log("  Lớp 761987: 6 tài liệu READY (quy chế trường scan = OTHER, quy chế học phần = COURSE_POLICY, 2 bài giảng, 1 đề tham khảo, 1 đáp án canary) + 2 sự kiện thi; lớp 761988: bài giảng dùng chung + 1 sự kiện — `node scripts/check-docs-seed.mjs`");
   console.log("  ≈ 150 câu hỏi chat riêng (sinh viên lớp 761987), 12 thread lớp 761987 + 3 thread lớp 761988 — `node scripts/check-chat-seed.mjs [threads]`");
@@ -1516,6 +1555,7 @@ async function main() {
   console.log(`  Decision model: provider \`decision-fake\` + 3 cổng ${setting("SEED_DECISION_DEMO", "") === "1" ? "BẬT cho lớp 761987 (SEED_DECISION_DEMO=1)" : "tắt (SEED_DECISION_DEMO=1 bật cả ba cho lớp 761987)"} — \`node scripts/check-decision-seed.mjs\``);
   console.log(`  Học từ lần sửa: ${setting("SEED_GUIDANCE_DEMO", "") === "1" ? "BẬT cho lớp 761987 + 8 kết quả BT03 đã duyệt, tiêu chí đầu giảng viên thấp hơn AI 1,0 (SEED_GUIDANCE_DEMO=1)" : "tắt (SEED_GUIDANCE_DEMO=1 bật cờ + dữ liệu demo cho BT03)"} — \`node scripts/check-guidance-seed.mjs\``);
   console.log("  Điểm danh bằng mã: lớp 761988 bật; buổi 1 có 2 cửa sổ đã đóng (22 lượt vòng 1 đủ ca cờ, vòng 2 + RECHECK_MISS, over_headcount); sv.gioi chưa có lượt — `node scripts/check-checkin-seed.mjs`");
+  console.log("  Threads mẫu (lớp 761989): nhánh 8 trả lời, câu hay nhất (sinh viên và AI), bài có tag, @AI đã trả lời / chưa trả lời được, bình luận cha đã xoá còn trả lời, hai tài khoản giả trùng họ tên (sv.trung1, sv.trung2)");
   console.log("  Tài khoản mẫu: admin@ teacher@ ta@ sv.gioi@ sv.kha@ sv.nguyco@ sv.moi@ (@edupilot.local)");
 }
 

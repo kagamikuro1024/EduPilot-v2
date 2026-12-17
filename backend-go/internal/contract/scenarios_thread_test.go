@@ -4,11 +4,15 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 
 	"github.com/edupilot/backend-go/internal/auth"
+	"github.com/edupilot/backend-go/internal/httpapi"
+	"github.com/edupilot/backend-go/internal/platform/clock"
 )
 
 // threadScenarios: thao tác 12–20 + from-draft (#11) của SRS FEAT-private-chat-pii 6 (Threads — US-P3-06) với mọi status đã khai báo.
@@ -177,6 +181,7 @@ func (r *runner) threadScenarios(x examRig) {
 	r.must(call{method: "POST", path: base + "/posts/" + humanID + "/verify", token: x.ta}, 409)
 
 	r.moderationScenarios(x, tsv, tother, sv, other)
+	r.discussionScenarios(x, sv, tsv, tother)
 
 	// 11: from-draft.
 	F := "/api/v1/chat/sessions/from-draft"
@@ -186,6 +191,80 @@ func (r *runner) threadScenarios(x examRig) {
 	r.must(call{method: "POST", path: F, token: x.ta, headers: idem(), body: fd}, 403)
 	r.must(call{method: "POST", path: F, token: tsv, headers: idem(), body: `{"course_id":"` + x.arch + `","body":"x"}`}, 409)
 	r.must(call{method: "POST", path: F, token: tsv, headers: idem(), body: `{"course_id":"` + x.cid + `","body":"   "}`}, 422)
+}
+
+// S26: đường mới của SRS §6.1 #3–7 và các status bổ sung của đường cũ.
+func (r *runner) discussionScenarios(x examRig, sv uuid.UUID, student, other string) {
+	ctx := r.t.Context()
+	d := r.rig.deps
+	d.Cfg.ThreadAskAIEnabled = true
+	d.Cfg.ThreadPostPerMin, d.Cfg.ThreadCommentPerMin = 100, 100
+	now := time.Now()
+	d.Clock = clock.NewFake(now)
+	h := httpapi.NewRouter(d)
+	var tid, pid, child string
+	if err := d.DB.QueryRow(ctx, `INSERT INTO forum_threads(course_id,author_id,title,body) VALUES($1,$2,'Mạng','Câu hỏi') RETURNING id`, x.cid, sv).Scan(&tid); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := d.DB.QueryRow(ctx, `INSERT INTO forum_posts(course_id,thread_id,author_id,kind,body,ask_state,ask_at,ask_attempt_id) VALUES($1,$2,$3,'HUMAN','@{ai} Hỏi thêm','PENDING',now(),gen_random_uuid()) RETURNING id`, x.cid, tid, sv).Scan(&pid); err != nil {
+		r.t.Fatal(err)
+	}
+	if err := d.DB.QueryRow(ctx, `INSERT INTO forum_posts(course_id,thread_id,author_id,kind,body,parent_id,reply_to_id) VALUES($1,$2,$3,'HUMAN','Trả lời',$4,$4) RETURNING id`, x.cid, tid, sv, pid).Scan(&child); err != nil {
+		r.t.Fatal(err)
+	}
+	check := func(method, path, token, body string, want int) {
+		r.t.Helper()
+		if got := r.doHandler(h, call{method: method, path: "/api/v1/courses/" + x.cid + path, token: token, body: body, headers: x.idem()}); got != want {
+			r.t.Fatalf("%s %s: %d, cần %d", method, path, got, want)
+		}
+	}
+	p := "/posts/" + pid
+	t := "/threads/" + tid
+	missing := uuid.NewString()
+	check("GET", t+"?focus=invalid", student, "", 422)
+	check("GET", p+"/replies", student, "", 200)
+	check("GET", p+"/replies", "", "", 401)
+	check("GET", p+"/replies", x.admin, "", 403)
+	check("GET", "/posts/"+child+"/replies", student, "", 404)
+	check("GET", p+"/replies?cursor=bad", student, "", 422)
+	const mention = "/threads/mentionable"
+	check("POST", mention, student, `{"q":""}`, 200)
+	check("POST", mention, "", `{}`, 401)
+	check("POST", mention, x.admin, `{}`, 403)
+	check("POST", mention, student, `{"thread_id":"`+missing+`"}`, 404)
+	check("POST", mention, student, `{"q":"`+strings.Repeat("a", 61)+`"}`, 422)
+	retry := p + "/ask-ai/retry"
+	check("POST", retry, "", "", 401)
+	check("POST", retry, other, "", 403)
+	check("POST", "/posts/"+missing+"/ask-ai/retry", student, "", 404)
+	check("POST", "/posts/"+child+"/ask-ai/retry", student, "", 409)
+	check("POST", retry, student, "", 202)
+	best := t + "/best-answer"
+	choose := `{"post_id":"` + child + `","post_version":1,"version":1}`
+	check("PUT", best, "", choose, 401)
+	check("PUT", best, student, choose, 403)
+	check("PUT", "/threads/"+missing+"/best-answer", x.gv, choose, 404)
+	check("PUT", best, x.gv, strings.Replace(choose, `"version":1`, `"version":9`, 1), 409)
+	check("PUT", best, x.gv, `{"post_id":"bad"}`, 422)
+	check("PUT", best, x.gv, choose, 200)
+	check("DELETE", best+"?version=2", "", "", 401)
+	check("DELETE", best+"?version=2", student, "", 403)
+	check("DELETE", "/threads/"+missing+"/best-answer?version=2", x.gv, "", 404)
+	check("DELETE", best+"?version=1", x.gv, "", 409)
+	check("DELETE", best+"?version=0", x.gv, "", 422)
+	check("DELETE", best+"?version=2", x.gv, "", 204)
+	for _, name := range []string{"thread", "comment", "mention"} {
+		key := "ep:rl:" + name + ":" + sv.String() + ":" + strconv.FormatInt(now.Unix()/60, 10)
+		if err := d.Redis.Set(ctx, key, 100, time.Minute).Err(); err != nil {
+			r.t.Fatal(err)
+		}
+	}
+	check("POST", mention, student, `{}`, 429)
+	check("POST", retry, student, "", 429)
+	check("POST", "/threads", student, `{"title":"Mạng","body":"Câu hỏi"}`, 429)
+	check("PUT", t, student, `{"title":"Mạng","body":"Câu hỏi mới","version":3}`, 429)
+	check("POST", t+"/posts", student, `{"body":"Bình luận"}`, 429)
+	check("PUT", "/posts/"+child, student, `{"body":"Trả lời khác","version":1}`, 429)
 }
 
 // moderationScenarios: 17 thao tác kiểm duyệt Threads (US-P4-06) với mọi status đã khai báo, cho cả thread lẫn bình luận. Hàng chèn thẳng vào DB.

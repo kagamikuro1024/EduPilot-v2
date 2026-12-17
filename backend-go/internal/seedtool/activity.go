@@ -35,7 +35,7 @@ func ParseActivityPlan(raw []byte) ([]ActivityWant, error) {
 }
 
 // PlaceActivity đặt hoạt động đúng yêu cầu ở tuần 9 / tuần 8 bằng cách DỜI `created_at` của tin chat USER / thread / bình luận đã có (không thêm nội dung). Chạy sau `AgeActivity`,
-// trước `crm-risk-run`. "0": dời mọi hoạt động của tuần đó về 4 tuần trước; ">=1" mà tuần trống: dời một tin chat USER nằm ngoài hai tuần đó vào giữa tuần. Chạy lại không đổi gì thêm.
+// trước `crm-risk-run`. "0": dời mọi hoạt động của tuần đó về 4 tuần trước (thread có bài của họ trong tuần thì dời cả thread); ">=1" mà tuần trống: dời một tin chat USER nằm ngoài hai tuần đó vào giữa tuần. Chạy lại không đổi gì thêm.
 func PlaceActivity(ctx context.Context, pool *pgxpool.Pool, courseID uuid.UUID, plan []ActivityWant, now time.Time) (int64, error) {
 	cur := monday(now)
 	cw := time.Date(cur.Year(), cur.Month(), cur.Day(), 0, 0, 0, 0, ict)
@@ -78,12 +78,41 @@ func PlaceActivity(ctx context.Context, pool *pgxpool.Pool, courseID uuid.UUID, 
 		}
 	}
 	for _, j := range zeros {
+		tag, err := tx.Exec(ctx, `update chat_messages set created_at = created_at - interval '28 days' where course_id = $1 and user_id = $2 and role = 'USER' and created_at >= $3 and created_at < $4`, courseID, j.uid, j.from, j.to)
+		if err != nil {
+			return 0, fmt.Errorf("dời hoạt động của %s: %w", j.code, err)
+		}
+		moved += tag.RowsAffected()
+		// Thread hoặc bình luận của người đó trong tuần: dời cả thread cùng MỌI bài của nó một khoảng (TLR-25), để trả lời không có trước bài cha.
+		// Chọn trước rồi mới dời: sau khi dời bài thì điều kiện chọn không còn đúng.
+		var tids []uuid.UUID
+		rows, err := tx.Query(ctx, `select t.id from forum_threads t where t.course_id = $1 and (
+				(t.author_id = $2 and t.created_at >= $3 and t.created_at < $4)
+				or exists (select 1 from forum_posts p where p.course_id = t.course_id and p.thread_id = t.id and p.author_id = $2 and p.kind = 'HUMAN' and p.created_at >= $3 and p.created_at < $4))`,
+			courseID, j.uid, j.from, j.to)
+		if err != nil {
+			return 0, fmt.Errorf("dời hoạt động của %s: %w", j.code, err)
+		}
+		for rows.Next() {
+			var id uuid.UUID
+			if err := rows.Scan(&id); err != nil {
+				rows.Close()
+				return 0, err
+			}
+			tids = append(tids, id)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return 0, err
+		}
+		if len(tids) == 0 {
+			continue
+		}
 		for _, q := range []string{
-			`update chat_messages set created_at = created_at - interval '28 days' where course_id = $1 and user_id = $2 and role = 'USER' and created_at >= $3 and created_at < $4`,
-			`update forum_threads set created_at = created_at - interval '28 days' where course_id = $1 and author_id = $2 and created_at >= $3 and created_at < $4`,
-			`update forum_posts set created_at = created_at - interval '28 days' where course_id = $1 and author_id = $2 and kind = 'HUMAN' and created_at >= $3 and created_at < $4`,
+			`update forum_posts set created_at = created_at - interval '28 days' where course_id = $1 and thread_id = any($2::uuid[])`,
+			`update forum_threads set created_at = created_at - interval '28 days' where course_id = $1 and id = any($2::uuid[])`,
 		} {
-			tag, err := tx.Exec(ctx, q, courseID, j.uid, j.from, j.to)
+			tag, err := tx.Exec(ctx, q, courseID, tids)
 			if err != nil {
 				return 0, fmt.Errorf("dời hoạt động của %s: %w", j.code, err)
 			}

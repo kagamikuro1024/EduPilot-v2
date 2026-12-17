@@ -9,6 +9,7 @@ import (
 	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/privacy"
+	"github.com/edupilot/backend-go/internal/rag"
 )
 
 // ScopeTimeout là hạn của lời gọi pham_vi tính từ lúc phóng, gồm cả đọc mục lục lớp và kiểm tên chưa che (SRS-DOT-0 §2.5).
@@ -26,42 +27,76 @@ type ScopeGate struct {
 type scopeResult struct {
 	scope float64
 	ok    bool // false: không dùng được (nghi tên, lỗi, quá giờ, phân vân, hết lượt) → đường cũ
+	// hint: P(người dùng xin lời giải) từ câu hỏi thứ hai của CÙNG lời gọi decision (US-TH-05 AC15/24); hintOK=false khi không hỏi hoặc không có câu trả lời.
+	hint   float64
+	hintOK bool
 }
 
-// startScope phóng MỘT câu pham_vi chạy song song với nhúng / truy xuất; nil khi không có cổng hoặc cổng tắt cho lớp (không gọi gì).
-// Lượt giao lại (việc lỗi tạm) phóng lại: trần là một decision mỗi lần chạy Answer, tối đa maxAnswerTries lần.
-func (s *Service) startScope(ctx context.Context, course uuid.UUID, original, lesson string) *agent.Within[scopeResult] {
+// startAskScope hỏi phạm vi và kiểu trả lời trong cùng một decision, song song với truy xuất.
+func (s *Service) startAskScope(ctx context.Context, course uuid.UUID, original, lesson string) *agent.Within[scopeResult] {
 	g := s.Scope
 	if g == nil || g.Decider == nil || g.Detector == nil || !g.Decider.GateEffective(ctx, llm.GateRouting) {
 		return nil
 	}
 	tc := agent.TrustedContext{CourseID: course, Role: "STUDENT"} // kênh công khai: quyền xem tài liệu như sinh viên, không mang ID người đăng
 	return agent.StartWithin(ctx, ScopeTimeout, func(c context.Context) scopeResult {
-		scope, ok := s.decideScope(c, tc, original, lesson)
-		return scopeResult{scope, ok}
+		return s.decideScope(c, tc, original, lesson)
 	})
 }
 
 // decideScope là nơi DUY NHẤT của Threads gọi Cascade cho cổng phạm vi (D60; TestDecideCallersAllowlist).
-func (s *Service) decideScope(ctx context.Context, tc agent.TrustedContext, original, lesson string) (float64, bool) {
+func (s *Service) decideScope(ctx context.Context, tc agent.TrustedContext, original, lesson string) scopeResult {
 	g := s.Scope
 	req, ok := agent.ScopeRequest(ctx, g.Detector, g.Meta, tc, original)
 	if !ok {
-		return 0, false
+		return scopeResult{}
 	}
 	if lesson != original {
 		req.Input = "Câu này: " + lesson
 	}
-	var scope float64
-	_, path, _ := g.Decider.Cascade(ctx, llm.GateRouting, req, agent.ScopePolicy(&scope), agent.ScopeNoFallback, llm.Verdict{})
-	return scope, path == llm.PathFast
+	var out scopeResult
+	pol := agent.ScopePolicy(&out.scope)
+	req.Questions = append(req.Questions, llm.NoulQ{ID: hintQID, Text: hintQuestion})
+	base := pol.(llm.DecidePolicy) // ScopePolicy luôn trả DecidePolicy
+	pol = llm.DecidePolicy(func(r llm.DecideResponse, th float64) (llm.Verdict, bool) {
+		if a, ok := r.Noul(hintQID); ok {
+			out.hint, out.hintOK = a.Noul, true
+		}
+		return base(r, th)
+	})
+	_, path, _ := g.Decider.Cascade(ctx, llm.GateRouting, req, pol, agent.ScopeNoFallback, llm.Verdict{})
+	out.ok = path == llm.PathFast
+	return out
 }
 
-// scopeOutcome chờ kết quả tới hết hạn của lần phóng; kết quả đã đến đúng hạn thì dùng dù nhúng chậm. nil = không có cổng.
-func scopeOutcome(w *agent.Within[scopeResult]) (float64, bool) {
-	if w == nil {
-		return 0, false
+const (
+	hintQID = "xin_loi_giai"
+	// Chữ cố định trong mã: người dùng không sửa được.
+	hintQuestion = "Người viết có đang xin lời giải hoặc đáp án cho một bài tập, bài kiểm tra cụ thể (ví dụ «giải giúp câu 3», «đáp án bài tập tuần 5») không? Câu hỏi khái niệm, giải thích, so sánh, xin ví dụ thì không."
+	// hintFullMax: P(xin lời giải) tối đa để Jev được coi là CHẮC CHẮN «không» và trả lời đầy đủ. ponytail: một ngưỡng cố định, chỉnh theo bộ đo G9 nếu cần.
+	hintFullMax = 0.2
+)
+
+// answerHint: true = trả lời kiểu gợi mở (không lời giải). Chỉ trả lời đầy đủ khi Jev kết luận được VÀ chắc chắn không phải xin lời giải;
+// không chắc, cổng tắt, lỗi, quá giờ hoặc hết lượt đều gợi mở (SRS §3.3, bảng «Phương án kiểu trả lời»).
+func answerHint(r scopeResult, got bool) bool {
+	return !(got && r.ok && r.hintOK && r.hint <= hintFullMax)
+}
+
+// scopeSkip phân biệt thiếu tài liệu, dưới sàn và quyết định ngoài phạm vi (S24).
+func (s *Service) scopeSkip(hits []rag.Hit, r scopeResult, got, semantic bool) string {
+	if len(hits) == 0 {
+		return SkipNoContext
 	}
-	r, ok := w.Wait()
-	return r.scope, ok && r.ok
+	if got && r.ok {
+		if agent.ScopeBelow(hits, r.scope) {
+			if agent.ScopeBelow(hits, 1) {
+				return SkipLowScore
+			}
+			return SkipOutOfScope
+		}
+	} else if semantic && s.Sim.Below(hits) {
+		return SkipLowScore
+	}
+	return ""
 }

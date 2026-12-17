@@ -316,7 +316,10 @@ func TestThreadsCheckUnavailable(t *testing.T) {
 		return err
 	}
 	for range 4 { // nhiều hơn hạn mức phút: lượt hỏng không được tính
-		for name, do := range map[string]func() error{"đăng": create, "bình luận": comment, "sửa câu hỏi": editThread, "sửa bình luận": editPost} {
+		for name, do := range map[string]func() error{"đăng": create, "bình luận": comment, "sửa câu hỏi": editThread, "sửa bình luận": editPost, "trả lời": func() error {
+			_, err := r.svc.Comment(t.Context(), r.sv, r.course, id, thread.CommentIn{Body: askBody, ReplyToID: &post.ID})
+			return err
+		}} {
 			err := do()
 			require.Equal(t, apierr.PostCheckUnavailable, code(err), name)
 			var ae *apierr.Error
@@ -336,4 +339,21 @@ func TestThreadsCheckUnavailable(t *testing.T) {
 	require.NoError(t, comment())
 	require.Equal(t, 2, r.count(`select count(*) from forum_threads`))
 	require.Equal(t, 2, r.count(`select count(*) from forum_posts`))
+}
+
+func TestPostCheckUnavailable(t *testing.T) {
+	t.Parallel()
+	r := newRig(t)
+	id := r.mustCreate(r.sv, "Hỏi", clean)
+	post, err := r.svc.Comment(t.Context(), r.other, r.course, id, thread.CommentIn{Body: clean})
+	require.NoError(t, err)
+	d := r.withDecision(true, fake.Settings{DecisionMode: "error"})
+	d.answer = func(context.Context) (json.RawMessage, error) { return nil, errors.New("hết hạn mức") }
+	jobs := r.count(`select count(*) from jobs`)
+	notices := r.count(`select count(*) from notifications`)
+	_, err = r.svc.Comment(t.Context(), r.sv, r.course, id, thread.CommentIn{Body: askBody, ReplyToID: &post.ID})
+	require.Equal(t, apierr.PostCheckUnavailable, code(err))
+	require.Equal(t, 1, r.count(`select count(*) from forum_posts`))
+	require.Equal(t, jobs, r.count(`select count(*) from jobs`))
+	require.Equal(t, notices, r.count(`select count(*) from notifications`))
 }

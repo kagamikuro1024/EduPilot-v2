@@ -19,8 +19,8 @@ limit sqlc.arg(max_rows);
 
 -- name: InsightThreadQuestions :many
 -- Hỏi đáp công khai (đã qua tường lửa PII khi lưu): chủ thread của sinh viên, chưa ẩn / xoá.
-select t.id, t.author_id as user_id, t.title, t.body, t.created_at,
-       coalesce(t.ai_state = 'SKIPPED', false)::bool as ai_skipped
+select t.id, t.author_id as user_id, t.title, t.body, t.body_escaped, t.created_at,
+       coalesce(t.ai_state = 'SKIPPED' and t.ai_skip_reason is distinct from 'OUT_OF_SCOPE', false)::bool as ai_skipped
 from forum_threads t
 join enrollments e on e.course_id = t.course_id and e.user_id = t.author_id and e.role_in_course = 'STUDENT' and e.status = 'ACTIVE'
 where t.course_id = sqlc.arg(course_id) and t.deleted_at is null and t.hidden_at is null

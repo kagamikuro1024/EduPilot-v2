@@ -184,6 +184,11 @@ type Config struct {
 	ChatDailyPerUser, ThreadAIDailyPerUser int
 	ThreadPostPerMin, ThreadCommentPerMin  int
 	ChatStreamMax                          time.Duration
+	// `@AI` trong nhánh Threads (SRS FEAT-thread-discussion 6.8): THREAD_ASK_AI_ENABLED (mặc định tắt), THREAD_ASK_AI_PER_THREAD_DAILY (trần câu `@AI` / câu hỏi / ngày, 0 = không trần).
+	// THREAD_ANSWER_QUEUE: hàng nhận việc `thread.answer` mới (`thread_ai` mặc định; `ingest` khi lùi, SRS 5.14 bước 2), chỉ worker đọc.
+	ThreadAskAIEnabled        bool
+	ThreadAskAIPerThreadDaily int
+	ThreadAnswerQueue         string
 	// Điểm danh / tham gia (SRS FEAT-crm-360 4.1): ATTENDANCE_MAX_ROWS (số dòng tối đa mỗi lần lưu lưới), PARTICIPATION_DEFAULT_POINTS (điểm một lần phát biểu, decimal).
 	AttendanceMaxRows int
 	// Kiểm duyệt Threads (SRS FEAT-escalation-notify 4.10): REPORT_RATE_PER_HOUR (báo cáo / giờ / người), REPORT_AUTOHIDE_THRESHOLD (số người khác nhau để tự ẩn), THREAD_PIN_MAX (ghim / lớp).
@@ -445,6 +450,9 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 	c.ChatRatePerMin = l.num("CHAT_RATE_PER_MIN", 20, 1, 600)
 	c.ChatDailyPerUser = l.num("CHAT_DAILY_PER_USER", 0, 0, 100_000)
 	c.ThreadAIDailyPerUser = l.num("THREAD_AI_DAILY_PER_USER", 0, 0, 100_000)
+	c.ThreadAskAIEnabled = l.boolean("THREAD_ASK_AI_ENABLED", false)
+	c.ThreadAskAIPerThreadDaily = l.num("THREAD_ASK_AI_PER_THREAD_DAILY", 10, 0, 100_000)
+	c.ThreadAnswerQueue = l.enum("THREAD_ANSWER_QUEUE", "thread_ai", "thread_ai", "ingest")
 	c.ThreadPostPerMin = l.num("THREAD_POST_PER_MIN", 0, 0, 600)
 	c.ThreadCommentPerMin = l.num("THREAD_COMMENT_PER_MIN", 0, 0, 600)
 	c.ChatStreamMax = time.Duration(l.num("CHAT_STREAM_MAX_SECONDS", 120, 5, 600)) * time.Second

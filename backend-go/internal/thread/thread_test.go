@@ -354,7 +354,7 @@ func TestThreadCreatedHandlerOnlyEnqueues(t *testing.T) {
 	r := newRig(t)
 	id := r.mustCreate(r.sv, "Hỏi", clean)
 	run := jobs.NewRunner(r.pool, nil, clock.Real{}, slog.New(slog.NewTextHandler(io.Discard, nil)))
-	thread.RegisterKind(run, r.rdb)
+	thread.RegisterKind(run, r.rdb, ingest.StreamName) // nguồn lùi (THREAD_ANSWER_QUEUE=ingest)
 	var msg outbox.Message
 	require.NoError(t, r.pool.QueryRow(t.Context(), `select id, topic, payload from outbox where topic='job.enqueue' and payload::text like '%'||$1||'%'`, id.String()).Scan(&msg.ID, &msg.Topic, &msg.Payload))
 	before, err := r.rdb.XLen(t.Context(), ingest.StreamName).Result()
@@ -433,7 +433,11 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 				require.Equal(t, viewer.UserID == r.sv.UserID, got.Thread.AIUnanswered)
 				if viewer.UserID == r.ta.UserID {
 					require.Equal(t, "SKIPPED", *got.Thread.AIState)
-					require.Equal(t, thread.SkipNoContext, *got.Thread.AISkipReason)
+					reason := thread.SkipNoContext
+					if strings.Contains(c.answer, "[OUTSIDE]") {
+						reason = thread.SkipOutOfScope
+					}
+					require.Equal(t, reason, *got.Thread.AISkipReason)
 				} else {
 					require.Nil(t, got.Thread.AISkipReason)
 				}

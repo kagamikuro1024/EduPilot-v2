@@ -39,8 +39,22 @@ func (f *Firewall) CheckPublish(ctx context.Context, courseID uuid.UUID, title, 
 	if err != nil || !v.Allowed || f.Decider == nil {
 		return v, err
 	}
+	return f.publishGate(ctx, courseID, title+"\n"+body, v, title, body)
+}
+
+// CheckPublishBody như CheckPublish cho nội dung ở dạng lưu có tag (SRS §5.7): luật chạy trên cách đọc «nhận diện», cổng riêng tư nhận cách đọc «trung tính».
+// `RedactedBody` trả về ở dạng lưu, giữ nguyên tag.
+func (f *Firewall) CheckPublishBody(ctx context.Context, courseID uuid.UUID, title, stored string) (Verdict, error) {
+	v, err := f.CheckPostBody(ctx, courseID, title, stored)
+	if err != nil || !v.Allowed || f.Decider == nil {
+		return v, err
+	}
+	return f.publishGate(ctx, courseID, title+"\n"+NeutralText(stored, new(true)), v, title, stored)
+}
+
+// publishGate là cổng decision (THREADS_PRECHECK) sau khi luật đã cho qua. `input` là chữ đem hỏi mô hình; `title`, `body` là bản trả lại người gọi khi bị chặn.
+func (f *Firewall) publishGate(ctx context.Context, courseID uuid.UUID, input string, v Verdict, title, body string) (Verdict, error) {
 	ctx = llm.WithIdentity(ctx, llm.Identity{CourseID: &courseID})
-	input := title + "\n" + body
 	req := llm.DecideRequest{Lane: llm.LaneInteractive, Input: input, Questions: []llm.Question{llm.NoulQ{ID: privateQID, Text: privateQuestion}}}
 	timeout := min(f.StructuredTimeout, DefaultStructuredTimeout)
 	if timeout <= 0 {

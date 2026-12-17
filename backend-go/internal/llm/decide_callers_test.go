@@ -14,7 +14,7 @@ import (
 // decideCallers là DANH SÁCH TRẮNG các hàm được gọi Decide / Cascade ngoài gói llm (D60, US-DM-04 AC9, US-DM-09): chỉ ba cổng đã định nghĩa.
 // Khủng hoảng, tính điểm, mức rubric, tổng, làm tròn, escalate, `internal/grade` không bao giờ nằm đây; thêm một dòng ở đây = đổi ranh giới → cần proposal.
 var decideCallers = map[string]bool{
-	"thread.CheckPublish":           true, // THREADS_PRECHECK
+	"thread.publishGate":            true, // THREADS_PRECHECK
 	"grading.flagInjectionDecision": true, // INJECTION_FLAG
 	"agent.routeDecision":           true, // CHAT_ROUTING
 	"thread.decideScope":            true, // CHAT_ROUTING, S17

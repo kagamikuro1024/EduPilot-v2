@@ -12,10 +12,10 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgtype"
 
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/httpapi/httpx"
-	"github.com/edupilot/backend-go/internal/knowledge"
 	"github.com/edupilot/backend-go/internal/platform/outbox"
 	"github.com/edupilot/backend-go/internal/store"
 )
@@ -58,7 +58,8 @@ func orDefault(v, d int) int {
 	return v
 }
 
-// target là một thread hoặc bình luận đã khoá hàng.
+// target là một thread hoặc bình luận đã khoá hàng (câu hỏi trước, bài sau: §5.15).
+// Thread: `askState` / `askSkipReason` là `ai_state` / `ai_skip_reason` của câu AI đầu (cùng giá trị `aiState`); `askAttemptID`, `askAt` rỗng. Bài: `aiState` không dùng, đọc `askState`.
 type target struct {
 	kind         string
 	id, threadID uuid.UUID
@@ -68,39 +69,86 @@ type target struct {
 	aiState      store.ThreadAiState
 	hiddenAt     *time.Time
 	hiddenBy     *uuid.UUID
-	deleted      bool
+	deleted      bool // bài: chính bài hoặc câu hỏi đã xoá
 	isAI         bool
+	rejected     bool // câu AI đã loại: chỉ Staff thấy
+	threadHidden bool // câu hỏi đang ẩn: bài trong đó chỉ Staff và chủ câu hỏi thấy
+	pinnedAt     *time.Time
+
+	bestPostID    *uuid.UUID // câu đang được chọn của CÂU HỎI (cả khi đích là bài)
+	parentID      *uuid.UUID // đầu nhánh; rỗng = bài cấp đầu hoặc thread
+	replyToID     *uuid.UUID
+	parentHidden  bool // đầu nhánh đã ẩn, xoá hoặc là câu AI đã loại (E3): bản chụp dưới khoá của chính đầu nhánh
+	body          string
+	escaped       *bool
+	askState      *store.ThreadAiState
+	askAttemptID  *uuid.UUID
+	askSkipReason *string
+	askAt         *time.Time
+	aiStartedAt   *time.Time
+	aiQuotaDay    pgtype.Date
 }
 
 func (t target) owner(a Actor) bool { return t.author != nil && *t.author == a.UserID }
 
-// visibleTo: thread / bài ẩn chỉ Staff và chủ bài thấy; đã xoá không ai (404).
+// visibleTo: thread / bài ẩn chỉ Staff và chủ bài thấy; câu AI đã loại và bài trong câu hỏi ẩn chỉ Staff (bài trong câu hỏi ẩn: cả chủ câu hỏi); đã xoá không ai (404).
 func (t target) visibleTo(a Actor) bool {
-	return !t.deleted && (t.hiddenAt == nil || a.Staff() || t.owner(a))
+	if t.deleted || (t.rejected && !a.Staff()) {
+		return false
+	}
+	if t.threadHidden && !a.Staff() && t.threadAuthor != a.UserID {
+		return false
+	}
+	return t.hiddenAt == nil || a.Staff() || t.owner(a)
 }
 
+// lockTarget khoá theo thứ tự §5.15: hàng forum_threads trước, rồi forum_posts theo id tăng dần (bài và đầu nhánh). Đường chỉ có post_id đọc thread_id không khoá trước.
 func (s *Service) lockTarget(ctx context.Context, q *store.Queries, courseID uuid.UUID, kind string, id uuid.UUID) (target, error) {
-	switch kind {
-	case KindThread:
-		r, err := q.ThreadLock(ctx, store.ThreadLockParams{CourseID: courseID, ID: id})
+	threadID := id
+	if kind != KindThread {
+		tid, err := q.PostThreadID(ctx, store.PostThreadIDParams{CourseID: courseID, ID: id})
 		if errors.Is(err, pgx.ErrNoRows) {
 			return target{}, notFound()
 		}
 		if err != nil {
-			return target{}, fmt.Errorf("thread: khoá thread: %w", err)
+			return target{}, fmt.Errorf("thread: tìm câu hỏi của bài: %w", err)
 		}
-		a := r.AuthorID
-		return target{kind: kind, id: r.ID, threadID: r.ID, author: &a, threadAuthor: r.AuthorID, version: r.Version, aiState: r.AiState, hiddenAt: r.HiddenAt, hiddenBy: r.HiddenBy, deleted: r.DeletedAt != nil}, nil
-	default:
-		r, err := q.PostLockMod(ctx, store.PostLockModParams{CourseID: courseID, ID: id})
-		if errors.Is(err, pgx.ErrNoRows) {
-			return target{}, notFound()
-		}
-		if err != nil {
-			return target{}, fmt.Errorf("thread: khoá bài: %w", err)
-		}
-		return target{kind: kind, id: r.ID, threadID: r.ThreadID, author: r.AuthorID, threadAuthor: r.ThreadAuthorID, version: r.Version, hiddenAt: r.HiddenAt, hiddenBy: r.HiddenBy, deleted: r.DeletedAt != nil || r.ThreadDeletedAt != nil, isAI: r.Kind == store.PostKindAI}, nil
+		threadID = tid
 	}
+	th, err := q.ThreadLock(ctx, store.ThreadLockParams{CourseID: courseID, ID: threadID})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return target{}, notFound()
+	}
+	if err != nil {
+		return target{}, fmt.Errorf("thread: khoá thread: %w", err)
+	}
+	if kind == KindThread {
+		a, st := th.AuthorID, th.AiState
+		return target{kind: kind, id: th.ID, threadID: th.ID, author: &a, threadAuthor: th.AuthorID, version: th.Version, aiState: th.AiState, hiddenAt: th.HiddenAt, hiddenBy: th.HiddenBy,
+			deleted: th.DeletedAt != nil, pinnedAt: th.PinnedAt, bestPostID: th.BestPostID, body: th.Body, escaped: th.BodyEscaped, askState: &st, askSkipReason: th.AiSkipReason,
+			aiStartedAt: th.AiStartedAt, aiQuotaDay: th.AiQuotaDay}, nil
+	}
+	rows, err := q.PostLockMod(ctx, store.PostLockModParams{CourseID: courseID, ThreadID: threadID, ID: id})
+	if err != nil {
+		return target{}, fmt.Errorf("thread: khoá bài: %w", err)
+	}
+	var r *store.PostLockModRow
+	headGone := false
+	for i := range rows {
+		switch {
+		case !rows[i].IsHead:
+			r = &rows[i]
+		default:
+			headGone = rows[i].HiddenAt != nil || rows[i].DeletedAt != nil || rows[i].VerificationState == store.PostVerificationREJECTED
+		}
+	}
+	if r == nil {
+		return target{}, notFound()
+	}
+	return target{kind: kind, id: r.ID, threadID: r.ThreadID, author: r.AuthorID, threadAuthor: th.AuthorID, version: r.Version, hiddenAt: r.HiddenAt, hiddenBy: r.HiddenBy,
+		deleted: r.DeletedAt != nil || th.DeletedAt != nil, isAI: r.Kind == store.PostKindAI, rejected: r.VerificationState == store.PostVerificationREJECTED, threadHidden: th.HiddenAt != nil,
+		bestPostID: th.BestPostID, parentID: r.ParentID, replyToID: r.ReplyToID, parentHidden: headGone, body: r.Body, escaped: r.BodyEscaped,
+		askState: r.AskState, askAttemptID: r.AskAttemptID, askSkipReason: r.AskSkipReason, askAt: r.AskAt, aiStartedAt: r.AiStartedAt, aiQuotaDay: r.AiQuotaDay}, nil
 }
 
 func (s *Service) writable(ctx context.Context, courseID uuid.UUID) error {
@@ -139,25 +187,6 @@ func (t target) payload(courseID uuid.UUID, extra map[string]any) map[string]any
 		m[k] = v
 	}
 	return m
-}
-
-// syncKnowledge đưa tri thức của thread về đúng trạng thái hiện tại (DB thuần, cùng giao dịch của người gọi): bài AI VERIFIED / CORRECTED, chưa ẩn, chưa xoá → Upsert
-// (embedding NULL + outbox `knowledge.sync`); còn lại → Remove (+ `document.changed`). Câu hỏi đã qua tường lửa PII lúc đăng nên không còn định danh để che.
-func (s *Service) syncKnowledge(ctx context.Context, tx pgx.Tx, courseID, threadID uuid.UUID, by *uuid.UUID) error {
-	src, err := store.New(tx).ThreadKnowledgeSource(ctx, store.ThreadKnowledgeSourceParams{CourseID: courseID, ThreadID: threadID})
-	if errors.Is(err, pgx.ErrNoRows) {
-		return nil
-	}
-	if err != nil {
-		return fmt.Errorf("thread: nguồn tri thức: %w", err)
-	}
-	ks := knowledge.Source{CourseID: courseID, Type: knowledge.SourcePost, ID: src.PostID, By: by}
-	if !src.Unavailable && (src.State == string(store.PostVerificationVERIFIED) || src.State == string(store.PostVerificationCORRECTED)) {
-		_, err = knowledge.Upsert(ctx, tx, ks, src.Title+"\n"+src.Question, src.Answer)
-		return err
-	}
-	_, err = knowledge.Remove(ctx, tx, courseID, knowledge.SourcePost, src.PostID)
-	return err
 }
 
 // ---- báo cáo ---------------------------------------------------------------------------------------------------------------------------
@@ -240,7 +269,7 @@ func (s *Service) Report(ctx context.Context, a Actor, courseID uuid.UUID, kind 
 		if err := s.audit(ctx, q, courseID, nil, a.TraceID, entityOf(kind), t.id, kind+".auto_hide", map[string]any{"hidden": false}, map[string]any{"hidden": true, "reports": open}); err != nil {
 			return err
 		}
-		if err := s.syncKnowledge(ctx, tx, courseID, t.threadID, nil); err != nil {
+		if err := s.visibilityChanged(ctx, tx, courseID, t, false, nil, a.TraceID); err != nil {
 			return err
 		}
 		if _, err := outbox.Write(ctx, tx, TopicHidden, t.payload(courseID, map[string]any{"auto": true})); err != nil {
@@ -333,6 +362,9 @@ func (s *Service) moderate(ctx context.Context, a Actor, courseID uuid.UUID, kin
 		return ModResult{}, err
 	}
 	if t.kind == KindThread && t.hiddenAt != nil && !hidden && t.aiState == store.ThreadAiStatePENDING {
+		if err := s.audit(ctx, q, courseID, nil, a.TraceID, "forum_thread", t.id, "thread.answer_reopened", nil, map[string]any{"version": t.version + 1}); err != nil {
+			return ModResult{}, err
+		}
 		if err := s.enqueueAnswer(ctx, tx, t.threadAuthor, courseID, t.id); err != nil {
 			return ModResult{}, err
 		}
@@ -380,7 +412,7 @@ func (s *Service) Hide(ctx context.Context, a Actor, courseID uuid.UUID, kind st
 		if err := s.audit(ctx, q, courseID, &a.UserID, a.TraceID, entityOf(kind), t.id, kind+".hide", map[string]any{"hidden": t.hiddenAt != nil}, map[string]any{"hidden": true, "reason": reason}); err != nil {
 			return false, err
 		}
-		if err := s.syncKnowledge(ctx, tx, courseID, t.threadID, &a.UserID); err != nil {
+		if err := s.visibilityChanged(ctx, tx, courseID, t, false, &a.UserID, a.TraceID); err != nil {
 			return false, err
 		}
 		_, err := outbox.Write(ctx, tx, TopicHidden, t.payload(courseID, map[string]any{"auto": false, "reason": reason}))
@@ -400,7 +432,7 @@ func (s *Service) Unhide(ctx context.Context, a Actor, courseID uuid.UUID, kind 
 		if err := s.audit(ctx, q, courseID, &a.UserID, a.TraceID, entityOf(kind), t.id, kind+".unhide", map[string]any{"hidden": true}, map[string]any{"hidden": false}); err != nil {
 			return false, err
 		}
-		if err := s.syncKnowledge(ctx, tx, courseID, t.threadID, &a.UserID); err != nil {
+		if err := s.visibilityChanged(ctx, tx, courseID, t, !t.rejected, &a.UserID, a.TraceID); err != nil {
 			return false, err
 		}
 		_, err := outbox.Write(ctx, tx, TopicUnhidden, t.payload(courseID, map[string]any{"auto": false}))
@@ -420,7 +452,7 @@ func (s *Service) DismissReports(ctx context.Context, a Actor, courseID uuid.UUI
 				return false, err
 			}
 			hidden = false
-			if err := s.syncKnowledge(ctx, tx, courseID, t.threadID, &a.UserID); err != nil {
+			if err := s.visibilityChanged(ctx, tx, courseID, t, !t.rejected, &a.UserID, a.TraceID); err != nil {
 				return false, err
 			}
 			if _, err := outbox.Write(ctx, tx, TopicUnhidden, t.payload(courseID, map[string]any{"auto": true})); err != nil {
@@ -505,8 +537,15 @@ func (s *Service) Queue(ctx context.Context, courseID uuid.UUID, status string, 
 		r.Total += int(st.N)
 		r.ByReason[st.Reason] = int(st.N)
 	}
+	excerpts, err := s.queueExcerpts(ctx, q, courseID, rows)
+	if err != nil {
+		return QueuePage{}, err
+	}
 	for _, r := range rows {
 		it := QueueItem{Kind: r.Kind, ThreadID: r.ThreadID, PostID: r.PostID, Title: r.TitleOrExcerpt, HiddenAt: r.HiddenAt, HiddenByAuto: r.HiddenByAuto, CreatedAt: r.CreatedAt, Reports: Reports{ByReason: map[string]int{}}}
+		if ex, ok := excerpts[r.ID]; ok {
+			it.Title = ex
+		}
 		if x := by[r.ID]; x != nil {
 			it.Reports = *x
 		}
@@ -538,10 +577,7 @@ func (s *Service) Pin(ctx context.Context, a Actor, courseID, id uuid.UUID, pin 
 	if t.deleted {
 		return notFound()
 	}
-	pinned := false
-	if r, err := q.ThreadLock(ctx, store.ThreadLockParams{CourseID: courseID, ID: id}); err == nil {
-		pinned = r.PinnedAt != nil
-	}
+	pinned := t.pinnedAt != nil
 	if pin && !pinned {
 		n, err := q.ThreadPinCount(ctx, courseID)
 		if err != nil {

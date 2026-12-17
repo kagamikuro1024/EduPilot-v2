@@ -115,6 +115,8 @@ const (
 	AlreadyReported       = "ALREADY_REPORTED"
 	CannotReportOwn       = "CANNOT_REPORT_OWN"
 	EditLockedVerified    = "EDIT_LOCKED_VERIFIED"
+	EditLockedBest        = "EDIT_LOCKED_BEST"
+	ReplyTargetGone       = "REPLY_TARGET_GONE"
 	PinLimit              = "PIN_LIMIT"
 	CrisisSupport         = "CRISIS_SUPPORT"
 	CourseHasStudents     = "COURSE_HAS_STUDENTS"
@@ -399,6 +401,10 @@ func DefaultMessage(code string) string {
 		return "Bạn đã báo cáo bài này."
 	case CannotReportOwn:
 		return "Không báo cáo được bài của chính mình."
+	case EditLockedBest:
+		return "Câu trả lời đang được chọn nên không sửa được."
+	case ReplyTargetGone:
+		return "Bình luận này không còn nữa."
 	case EditLockedVerified:
 		return "Bài đã được xác nhận nên không sửa được."
 	case PinLimit:

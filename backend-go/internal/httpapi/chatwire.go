@@ -70,6 +70,7 @@ func threadService(d Deps, a *aiStack) *thread.Service {
 	}
 	return &thread.Service{Pool: d.DB, Redis: d.Redis, FW: &thread.Firewall{Detector: a.det, Classifier: a.cl, Embed: a.embed, Decider: a.gw, StructuredTimeout: d.Cfg.ThreadsStructuredTimeout}, Lock: a.locker(d), Jobs: d.Jobs,
 		Rag: &rag.Service{DB: d.DB}, LLM: a.gw, Embed: a.raw, Clock: d.Clock, Log: d.Log, Notify: notify.New(d.DB, d.Publisher, d.Log),
+		AskAIEnabled: d.Cfg.ThreadAskAIEnabled, AskAIPerThreadDaily: int32(d.Cfg.ThreadAskAIPerThreadDaily), //nolint:gosec // config.Load giới hạn 0–100000
 		Support: d.Cfg.SupportResourcesVI, Suggest: suggestConfig(d), Regress: regressGate(d), Limits: thread.Limits{ReportPerHour: d.Cfg.ReportRatePerHour, AutoHideAt: d.Cfg.ReportAutoHideThreshold, PinMax: d.Cfg.ThreadPinMax, PostPerMin: d.Cfg.ThreadPostPerMin, CommentPerMin: d.Cfg.ThreadCommentPerMin, AIDaily: d.Cfg.ThreadAIDailyPerUser}}
 }
 

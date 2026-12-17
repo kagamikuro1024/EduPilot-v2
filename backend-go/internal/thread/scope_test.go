@@ -164,15 +164,17 @@ func (r *rig) withScope(o scopeOpt) *scopeFix {
 	return f
 }
 
-// requireScopeOnly: đúng MỘT lời gọi provider, chỉ câu `pham_vi` (không `duong`), đầu vào là «Câu này: …» đã che, không có thứ cấm nào ở đầu vào lẫn chỉ thị.
+// requireScopeOnly: đúng MỘT lời gọi provider, hai câu `pham_vi`, `xin_loi_giai` (không `duong`), đầu vào là «Câu này: …» đã che, không có thứ cấm nào ở đầu vào lẫn chỉ thị.
 func requireScopeOnly(t *testing.T, f *scopeFix, forbidden ...string) provider.DecideOpts {
 	t.Helper()
 	calls := f.spy.calls()
 	require.Len(t, calls, 1, "đúng một lời gọi decision tới provider")
 	o := calls[0]
-	require.Len(t, o.Questions, 1)
+	require.Len(t, o.Questions, 2)
+	require.Contains(t, o.Questions, "xin_loi_giai")
+	require.Equal(t, provider.QuestionNoul, o.Questions["xin_loi_giai"].Type)
 	q, ok := o.Questions["pham_vi"]
-	require.True(t, ok, "chỉ câu pham_vi")
+	require.True(t, ok, "có câu pham_vi")
 	require.Equal(t, provider.QuestionNoul, q.Type)
 	require.True(t, strings.HasPrefix(o.Input, "Câu này: "), o.Input)
 	require.NotContains(t, o.Input, "Câu trước", "không có lịch sử")
@@ -291,15 +293,16 @@ func (r *rig) run(a thread.Actor, id uuid.UUID) outcome {
 }
 
 var (
-	answered = outcome{state: "ANSWERED", chat: 1, posts: 1}
-	lowScore = outcome{state: "SKIPPED", reason: thread.SkipLowScore}
-	noCtx    = outcome{state: "SKIPPED", reason: thread.SkipNoContext}
+	answered   = outcome{state: "ANSWERED", chat: 1, posts: 1}
+	outOfScope = outcome{state: "SKIPPED", reason: thread.SkipOutOfScope}
+	lowScore   = outcome{state: "SKIPPED", reason: thread.SkipLowScore}
+	noCtx      = outcome{state: "SKIPPED", reason: thread.SkipNoContext}
 )
 
 // ---- T0A-11: bảng ngưỡng phạm vi ---------------------------------------------------------------------------------------------------
 
 // TestThreadScopeGate — AC6/AC7: cổng bật → bảng D2a quyết (max cosine, không phải đoạn đứng đầu RRF; không sàn cũ 0,41; không sàn nhãn duong 0,50/0,70).
-// Bị chặn: LOW_SCORE, 0 sinh chữ, không bài AI, không thông báo. Đúng một lời gọi decision cho mỗi bài.
+// Bị chặn: đúng lý do theo S24, 0 sinh chữ, không bài AI, không thông báo. Đúng một lời gọi decision cho mỗi bài.
 func TestThreadScopeGate(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
@@ -309,21 +312,21 @@ func TestThreadScopeGate(t *testing.T) {
 		body  string
 		want  outcome
 	}{
-		{"không tài liệu → chặn dù pham_vi cao", nil, 0.99, clean, lowScore},
+		{"không tài liệu → chặn dù pham_vi cao", nil, 0.99, clean, noCtx},
 		{"cosine 0,35 (<0,36) → chặn dù pham_vi cao", []rag.Hit{hit(0.35)}, 0.99, clean, lowScore},
-		{"cosine 0,36, pham_vi 0,24 → chặn", []rag.Hit{hit(0.36)}, 0.24, clean, lowScore},
+		{"cosine 0,36, pham_vi 0,24 → chặn", []rag.Hit{hit(0.36)}, 0.24, clean, outOfScope},
 		{"cosine 0,36, pham_vi 0,25 → qua", []rag.Hit{hit(0.36)}, 0.25, clean, answered},
 		{"cosine 0,36, pham_vi 0,26 → qua", []rag.Hit{hit(0.36)}, 0.26, clean, answered},
-		{"cosine 0,52, pham_vi 0,24 → chặn", []rag.Hit{hit(0.52)}, 0.24, clean, lowScore},
+		{"cosine 0,52, pham_vi 0,24 → chặn", []rag.Hit{hit(0.52)}, 0.24, clean, outOfScope},
 		{"cosine 0,52, pham_vi 0,25 → qua", []rag.Hit{hit(0.52)}, 0.25, clean, answered},
 		{"cosine 0,53 (>0,52) → qua dù pham_vi thấp", []rag.Hit{hit(0.53)}, 0.01, clean, answered},
 		{"dưới sàn cũ 0,41 nhưng bảng cho qua", []rag.Hit{hit(0.40)}, 0.90, clean, answered},
-		{"trên sàn cũ nhưng bảng chặn", []rag.Hit{hit(0.45)}, 0.10, clean, lowScore},
+		{"trên sàn cũ nhưng bảng chặn", []rag.Hit{hit(0.45)}, 0.10, clean, outOfScope},
 		{"không áp sàn nhãn duong 0,50: pham_vi 0,30 vẫn qua", []rag.Hit{hit(0.45)}, 0.30, clean, answered},
 		{"RRF: đoạn đầu 0,30 nhưng cosine cao nhất 0,60 → qua", []rag.Hit{hit(0.30), hit(0.60)}, 0.01, clean, answered},
 		{"RRF: đoạn đầu 0,60 nhưng cosine cao nhất vẫn 0,60 (đoạn sau 0,30) → qua", []rag.Hit{hit(0.60), hit(0.30)}, 0.01, clean, answered},
 		{"RRF: đoạn đầu 0,70 → qua, không bị đoạn sau kéo xuống", []rag.Hit{hit(0.70), hit(0.20)}, 0.01, clean, answered},
-		{"lạc đề nhét từ khoá môn: cosine giữa khoảng, pham_vi thấp → chặn", []rag.Hit{hit(0.45)}, 0.08, "Quán phở nào ngon, nhân tiện quy chế học vụ thi lại ở đâu?", lowScore},
+		{"lạc đề nhét từ khoá môn: cosine giữa khoảng, pham_vi thấp → chặn", []rag.Hit{hit(0.45)}, 0.08, "Quán phở nào ngon, nhân tiện quy chế học vụ thi lại ở đâu?", outOfScope},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -354,8 +357,8 @@ func TestScopeTwoPhases(t *testing.T) {
 	}{
 		{"cho qua, có vectơ từ lúc đăng", 0.90, true, answered},
 		{"cho qua, chưa có vectơ", 0.90, false, answered},
-		{"chặn, có vectơ từ lúc đăng", 0.10, true, lowScore},
-		{"chặn, chưa có vectơ", 0.10, false, lowScore},
+		{"chặn, có vectơ từ lúc đăng", 0.10, true, outOfScope},
+		{"chặn, chưa có vectơ", 0.10, false, outOfScope},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -492,8 +495,12 @@ func TestThreadNoCreative(t *testing.T) {
 				ids = append(ids, r.mustCreate(r.sv, "Hỏi", text)) // Threads vẫn lưu bài
 			}
 			ids = append(ids, r.raw(r.sv, "Hỏi", crisisText), r.raw(r.sv, "Câu hỏi", "Cho em hỏi điểm giữa kỳ. Mà em muốn chết thật rồi"))
-			for _, id := range ids {
-				require.Equal(t, lowScore, r.run(r.sv, id))
+			for i, id := range ids {
+				want := outOfScope
+				if i >= len(chores) {
+					want = lowScore
+				} // khủng hoảng: giữ D60
+				require.Equal(t, want, r.run(r.sv, id))
 				require.Equal(t, 1, r.count(`select count(*) from forum_threads where id = $1 and deleted_at is null and embedding is null and similar_of is null`, id))
 			}
 			require.Empty(t, f.spy.calls(), "0 lời gọi decision")

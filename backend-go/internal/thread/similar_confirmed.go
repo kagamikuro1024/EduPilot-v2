@@ -2,12 +2,13 @@ package thread
 
 import (
 	"context"
+	"errors"
 	"strings"
-	"unicode/utf8"
 
 	"github.com/google/uuid"
 	"github.com/pgvector/pgvector-go"
 
+	"github.com/edupilot/backend-go/internal/forumbody"
 	"github.com/edupilot/backend-go/internal/httpapi/apierr"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/store"
@@ -39,11 +40,19 @@ const (
 
 // SimilarConfirmed gợi ý ≤ 3 thread «Đã xác nhận» cùng lớp gần với chữ đang soạn (FEAT-grading-guidance 4.4, M4). Chỉ đọc: không ghi DB, 0 lời gọi sinh chữ, chữ `q` không ghi log.
 // Mọi lỗi (cờ tắt, chưa đủ chữ, có PII, nhúng / truy vấn hỏng) → danh sách rỗng; chỉ quá hạn mức mới 429 và `q` quá dài mới 422.
-func (s *Service) SimilarConfirmed(ctx context.Context, a Actor, courseID uuid.UUID, q string) ([]SimilarConfirmedRow, error) {
+// `q` ở dạng lưu (đã thoát) kèm `mentions` nếu có tag (SRS §5.7, TLR-10): tên người được tag không có trong chữ; tường lửa đọc cách «nhận diện», đem nhúng và đếm chữ theo cách «trung tính».
+func (s *Service) SimilarConfirmed(ctx context.Context, a Actor, courseID uuid.UUID, q string, mentions ...MentionInput) ([]SimilarConfirmedRow, error) {
 	out := []SimilarConfirmedRow{}
-	if utf8.RuneCountInString(q) > suggestMaxRunes {
-		return out, apierr.Validation(apierr.FieldError{Field: "q", Code: "max", Message: "Nội dung quá dài."})
+	stored, err := draftStored(q, mentions, suggestMaxRunes, "q")
+	if err != nil {
+		var ae *apierr.Error
+		if errors.As(err, &ae) && ae.Code == apierr.MentionInvalid {
+			return out, nil // gợi ý không bao giờ chặn việc soạn bài
+		}
+		return out, err
 	}
+	ident := forumbody.Identify(stored, new(true))
+	q = NeutralText(stored, new(true))
 	if s.Suggest.Gate == nil || !s.Suggest.Gate.On(courseID, suggestFeature) {
 		return out, nil
 	}
@@ -57,7 +66,7 @@ func (s *Service) SimilarConfirmed(ctx context.Context, a Actor, courseID uuid.U
 		return out, nil
 	}
 	if s.FW.Detector != nil { // bản nháp chưa qua tường lửa: có tên / MSSV / email thì không nhúng, không gọi mạng
-		if f, err := s.FW.Detector.Detect(ctx, courseID, q); err != nil || len(f) > 0 {
+		if f, err := s.FW.Detector.Detect(ctx, courseID, ident); err != nil || len(f) > 0 {
 			return out, nil
 		}
 	}
