@@ -5,13 +5,17 @@ import { useQueryClient } from "@tanstack/react-query";
 import { Pin, SlidersHorizontal } from "lucide-react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { useEffect, useId, useRef, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { useExamLock } from "@/features/chat/chatApi";
 import { cursorPagination, useAutosaveDraft } from "@/shared/data";
 import { useSession } from "@/shared/session/session";
-import { Button, DataTable, Drawer, EmptyState, Field, Input, InlineNotice, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Tabs, Textarea } from "@/shared/ui";
+import { Button, DataTable, Drawer, EmptyState, Field, Input, InlineNotice, Page, PageHeader, PageState, Panel, Select, Skeleton, StatusText, Tabs } from "@/shared/ui";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { answerLabel, REASON_NAME, THREAD_LOCK_TEXT, cleanExcerpt, describeReasons, pinnedOf, threadsKey, useModerationQueue, useThreadList, type ThreadRow, type ThreadView } from "./threadsApi";
+import { isEmptyDraft, personName, plainText, roleLabel, rowBadge, serialize, threadErrorText } from "./threadsText";
+import { MentionTextarea } from "./MentionTextarea";
+import { useMentionDraft } from "./useMentionDraft";
+import { useSlow } from "./useSlow";
 import { usePostGate } from "./usePostGate";
 import r from "./RealThreads.module.css";
 import { formatTime, formatWhen } from "@/shared/lib/datetime";
@@ -39,7 +43,7 @@ export function RealThreads({ courseId }: { courseId: string }) {
   const activeFilters = [filter.q, tag, filter.week, filter.state].filter(Boolean).length;
   // một trạng thái chiếm ≥ 80 % thì nêu một lần ở đầu danh sách, chỉ hàng khác trạng thái mới mang nhãn (US-UX91-19 AC2); chỉ áp cho "Chờ xác nhận"
   const rows = [...pinned, ...list.items];
-  const pendingCount = rows.filter((t) => t.answer_state === "PENDING").length;
+  const pendingCount = rows.filter((t) => t.answer_state === "PENDING" && !t.has_best_answer).length;
   const pendingMajor = rows.length > 0 && pendingCount >= rows.length * 0.8;
   const pendingLabel = answerLabel("PENDING", staff).text;
   const topics = [...new Set(rows.flatMap((t) => t.tags))].sort((a, b) => a.localeCompare(b, "vi"));
@@ -145,8 +149,10 @@ export function RealThreads({ courseId }: { courseId: string }) {
 }
 
 function Row({ t, staff, hideLabel }: { t: ThreadRow; staff: boolean; hideLabel: boolean }) {
-  const label = t.answer_state && !(hideLabel && t.answer_state === "PENDING") ? answerLabel(t.answer_state, staff) : null;
+  const badge = rowBadge(t, staff);
+  const label = badge && !(hideLabel && !t.has_best_answer && t.answer_state === "PENDING") ? badge : null;
   const preview = cleanExcerpt(t.preview);
+  const roleText = roleLabel(t.author.role);
   return (
     <div className={r.row}>
       <Link href={`/threads/${t.id}`} prefetch={false} className={r.rowLink}>
@@ -155,11 +161,13 @@ function Row({ t, staff, hideLabel }: { t: ThreadRow; staff: boolean; hideLabel:
       </Link>
       <span className={r.chevron} aria-hidden>›</span>
       <div className={r.meta}>
-        <span>{t.author.full_name}</span>
+        <span>{personName(t.author)}</span>
+        {roleText && <span>{roleText}</span>}
         {t.week_no !== null && <span>Tuần {t.week_no}</span>}
         {t.tags.map((x) => <span key={x}>#{x}</span>)}
         {t.hidden && <StatusText tone="amber">Đã ẩn</StatusText>}
-        {label ? <StatusText tone={label.tone}>{label.text}</StatusText> : t.ai_state === "SKIPPED" && t.answer_state !== "PENDING" ? <StatusText tone="amber">Đang chờ giảng viên</StatusText> : null}
+        {label && <StatusText tone={label.tone}>{label.text}</StatusText>}
+        {staff && (t.ai_pending_count ?? 0) > 0 && <StatusText tone="amber">{t.ai_pending_count} chờ xác nhận</StatusText>}
         <span>{formatWhen(t.last_activity_at)}</span>
       </div>
     </div>
@@ -169,7 +177,9 @@ function Row({ t, staff, hideLabel }: { t: ThreadRow; staff: boolean; hideLabel:
 function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string; canChat: boolean; onCancel: () => void; onPosted: () => void }) {
   const { identity } = useSession();
   const title = useAutosaveDraft(`thread:${courseId}:title`, { userId: identity?.sub });
-  const body = useAutosaveDraft(`thread:${courseId}:body`, { userId: identity?.sub });
+  const body = useMentionDraft(`thread:${courseId}:body`, identity?.sub);
+  const [hold, setHold] = useState(false);
+  const sent = serialize(body.draft);
   const [week, setWeek] = useState("");
   const [tags, setTags] = useState("");
   const lock = useExamLock();
@@ -180,8 +190,11 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
     courseId,
     path: `/courses/${courseId}/threads`,
     title: title.value,
-    body: body.value,
-    payload: { title: title.value, body: body.value, tags: tagList, week_no: week ? Number(week) : null },
+    body: sent.body,
+    mentions: sent.mentions,
+    chatBody: plainText(body.draft),
+    hold,
+    payload: { title: title.value, body: sent.body, tags: tagList, week_no: week ? Number(week) : null, ...(sent.mentions.length > 0 && { mentions: sent.mentions }) },
     canChat,
     suggest: true,
     onPosted: () => {
@@ -194,7 +207,7 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
       body.clear();
     },
   });
-  const empty = !title.value.trim() || !body.value.trim();
+  const empty = !title.value.trim() || isEmptyDraft(body.draft);
   const slow = useSlow(gate.pending, 800);
   return (
     <form className={r.composer} onSubmit={(e) => { e.preventDefault(); if (!empty && !locked) void gate.submit(false); }} data-part="thread-form">
@@ -208,7 +221,7 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
           ))}
         </ul>
       )}
-      <Field label="Nội dung" required>{(id) => <Textarea id={id} rows={5} value={body.value} onChange={(e) => body.setValue(e.target.value)} disabled={locked} />}</Field>
+      <Field label="Nội dung" required>{(id) => <MentionTextarea id={id} rows={5} value={body.draft} onChange={body.setDraft} courseId={courseId} disabled={locked} onOpenChange={setHold} />}</Field>
       <div className={r.composerRow}>
         <Field label="Thẻ">{(id) => <Input id={id} value={tags} onChange={(e) => setTags(e.target.value)} placeholder="Ví dụ: tcp, mã hoá" disabled={locked} />}</Field>
         <Field label="Tuần">
@@ -225,7 +238,7 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
       )}
       {locked && <p className={r.noticeLine} role="status">{THREAD_LOCK_TEXT}{until ? ` Dùng lại được sau ${formatTime(until)}.` : ""}</p>}
       {gate.error && (
-        <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button>}>{gate.error.code === "EXAM_IN_PROGRESS" ? THREAD_LOCK_TEXT : gate.error.userMessage}</InlineNotice>
+        <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button>}>{threadErrorText(gate.error)}</InlineNotice>
       )}
       <div className={r.actions}>
         <Button type="submit" variant="primary" disabled={empty || locked || gate.pending}>Đăng</Button>
@@ -235,20 +248,6 @@ function Composer({ courseId, canChat, onCancel, onPosted }: { courseId: string;
       {gate.dialog}
     </form>
   );
-}
-
-/** true khi `on` kéo dài quá `ms` (chỉ báo chờ chỉ hiện khi kiểm duyệt chậm; US-DM-03 AC6). */
-function useSlow(on: boolean, ms: number) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    if (!on) return;
-    const t = window.setTimeout(() => setSlow(true), ms);
-    return () => {
-      window.clearTimeout(t);
-      setSlow(false);
-    };
-  }, [on, ms]);
-  return on && slow;
 }
 
 export { Composer as ThreadComposer };

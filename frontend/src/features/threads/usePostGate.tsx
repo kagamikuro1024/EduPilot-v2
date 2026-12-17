@@ -6,6 +6,7 @@ import { ApiError, apiClient, newIdempotencyKey, seedDraft } from "@/shared/data
 import { useSession } from "@/shared/session/session";
 import { CrisisSupportDialog, PIIChannelDialog } from "./PIIChannelDialog";
 import { countReasons, type Precheck, type Reason } from "./threadsApi";
+import type { MentionRef } from "./threadsText";
 
 type Blocked = { reasons: Reason[]; personal_question: boolean };
 export type SimilarConfirmed = { thread_id: string; title: string };
@@ -21,7 +22,14 @@ export function usePostGate<T>(o: {
   method?: "POST" | "PUT";
   redactLabel?: string;
   title?: string;
+  /** nội dung ở dạng lưu (đã thoát, kèm dấu tag, SRS §5.7): đi vào kiểm trước và đăng */
   body: string;
+  /** tag trong `body`; không có thì không gửi trường này */
+  mentions?: MentionRef[];
+  /** chữ người dùng thấy («@Họ Tên»): `Chuyển sang chat riêng` đổi tag thành họ tên rồi mới chuyển. Mặc định là `body`. */
+  chatBody?: string;
+  /** gợi ý tag đang mở: tạm dừng kiểm trước để không báo «Phát hiện họ tên» do chữ đang gõ dở (US-TH-04 AC13) */
+  hold?: boolean;
   payload: Record<string, unknown>;
   /** sinh viên có chat riêng; GV / TA không (hộp thoại chỉ còn Quay lại sửa / Ẩn rồi đăng) */
   canChat: boolean;
@@ -42,21 +50,23 @@ export function usePostGate<T>(o: {
   const key = useRef<{ sig: string; key: string } | null>(null);
   const title = o.title ?? "";
   const suggest = o.suggest === true;
+  const tags = o.mentions && o.mentions.length > 0 ? o.mentions : undefined;
+  const tagKey = JSON.stringify(tags ?? null);
 
   useEffect(() => {
-    if (!title.trim() && !o.body.trim()) {
+    if (o.hold || (!title.trim() && !o.body.trim())) {
       setCheck(null); // eslint-disable-line react-hooks/set-state-in-effect -- xoá hết chữ thì dòng báo biến mất
       setSimilar([]);
       return;
     }
     const c = new AbortController();
     const t = setTimeout(() => {
-      apiClient.post<Precheck>(`/courses/${o.courseId}/threads/precheck`, { title, body: o.body }, { signal: c.signal }).then(
+      apiClient.post<Precheck>(`/courses/${o.courseId}/threads/precheck`, { title, body: o.body, ...(tags && { mentions: tags }) }, { signal: c.signal }).then(
         (r) => {
           setCheck(r.data);
           // M4: chữ đang soạn đi trong THÂN (chưa qua tường lửa, không đặt trong URL); lỗi → không hiện gì
           if (!suggest || !r.data.allowed || r.data.personal_question) return setSimilar([]);
-          return apiClient.post<SimilarConfirmed[]>(`/courses/${o.courseId}/threads/similar-confirmed`, { q: `${title}\n${o.body}`.trim() }, { signal: c.signal }).then(
+          return apiClient.post<SimilarConfirmed[]>(`/courses/${o.courseId}/threads/similar-confirmed`, { q: `${title}\n${o.body}`.trim(), ...(tags && { mentions: tags }) }, { signal: c.signal }).then(
             (s) => setSimilar(s.data),
             () => setSimilar([]),
           );
@@ -68,7 +78,8 @@ export function usePostGate<T>(o: {
       clearTimeout(t);
       c.abort();
     };
-  }, [title, o.body, o.courseId, suggest]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `tags` đi theo `tagKey`
+  }, [title, o.body, o.courseId, suggest, o.hold, tagKey]);
 
   async function submit(redact = false) {
     setError(null);
@@ -100,7 +111,7 @@ export function usePostGate<T>(o: {
     setBlocked(null);
     setCrisis(null);
     try {
-      const r = await apiClient.post<{ session_id: string; draft: { title: string; body: string } }>("/chat/sessions/from-draft", { course_id: o.courseId, title, body: o.body });
+      const r = await apiClient.post<{ session_id: string; draft: { title: string; body: string } }>("/chat/sessions/from-draft", { course_id: o.courseId, title, body: o.chatBody ?? o.body });
       seedDraft(`chat:${o.courseId}:${r.data.session_id}`, r.data.draft.body, identity?.sub);
       o.onSwitched();
       router.push(`/chat?session=${r.data.session_id}`);

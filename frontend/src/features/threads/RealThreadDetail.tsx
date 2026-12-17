@@ -2,46 +2,123 @@
 
 import { useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useState } from "react";
-import { ApiError, apiClient, useAutosaveDraft } from "@/shared/data";
-import { CitationList, Markdown } from "@/shared/domain";
-import { useSession } from "@/shared/session/session";
-import { Button, Field, InlineNotice, OverflowMenu, Page, PageHeader, PageState, Panel, PanelSection, Skeleton, StatusText, Textarea } from "@/shared/ui";
-import { answerLabel, SKIP_LABEL, confidenceLabel, describeReasons, threadKey, useSimilar, useThread, type ThreadPost } from "./threadsApi";
-import { EditForm, HiddenNotice, PostMenu } from "./ThreadModeration";
-import { usePostGate } from "./usePostGate";
-import r from "./RealThreads.module.css";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useExamLock } from "@/features/chat/chatApi";
+import { ApiError } from "@/shared/data";
+import { CitationList } from "@/shared/domain";
 import { formatWhen } from "@/shared/lib/datetime";
+import { useSession } from "@/shared/session/session";
+import { Button, InlineNotice, Page, PageHeader, PageState, Panel, PanelSection, Skeleton, StatusText } from "@/shared/ui";
+import { SKIP_LABEL, threadKey, useSimilar, useThread, isGone } from "./threadsApi";
+import { mergeTop, personName, roleLabel, threadErrorText } from "./threadsText";
+import { EditForm, HiddenNotice, PostMenu } from "./ThreadModeration";
+import { BranchItem, CommentBox, DetailProvider, citationItems, type DetailCtx } from "./ThreadPosts";
+import { ThreadBody } from "./ThreadBody";
+import r from "./RealThreads.module.css";
 
-
-/** Chi tiết thread thật (DESIGN §14.4): câu hỏi, bài AI kèm nguồn và nhãn xác nhận, bình luận, thread tương tự; Staff có Xác nhận / Chỉnh sửa / Loại cạnh bản nháp. */
+/**
+ * Chi tiết thread thật (DESIGN §14.4, SRS FEAT-thread-discussion §7.1): câu hỏi, câu trả lời hay nhất, thảo luận theo nhánh (bình luận cấp đầu kèm ba trả lời đầu),
+ * ô Bình luận, thread tương tự. Staff có Xác nhận / Chỉnh sửa / Loại cạnh bản nháp AI và `Chọn câu hay nhất` ở menu của bài.
+ * `?post=` (từ chuông) → `focus`: mở nhánh chứa bài đó, cuộn tới và tô vạch mực.
+ */
 export function RealThreadDetail({ courseId, id }: { courseId: string; id: string }) {
   const { role } = useSession();
-  const q = useThread(courseId, id);
+  const search = useSearchParams();
+  const post = search.get("post") ?? undefined;
+  const [jump, setJump] = useState<{ from?: string; value?: string }>({ from: post, value: post });
+  const focus = jump.from === post ? jump.value : post; // đổi `?post=` (bấm chuông ngay tại trang này) thì bỏ chỗ đã nhảy tới
+  const [lit, setLit] = useState<string>();
+  const q = useThread(courseId, id, focus);
   const similar = useSimilar(courseId, id);
+  const lock = useExamLock();
+  const qc = useQueryClient();
   const staff = role === "teacher" || role === "ta";
   const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const th = q.data?.thread;
-  const locked = q.data?.posts.some((p) => p.kind === "AI" && (p.verification_state === "VERIFIED" || p.verification_state === "CORRECTED")) ?? false;
+  const [replyTo, setReplyTo] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState<ReadonlySet<string>>(new Set());
+  const [follow, setFollow] = useState(false);
+  const pages = q.data?.pages;
+  const first = pages?.[0];
+  const th = first?.thread;
+  const best = first?.best_answer ?? null;
+  const top = useMemo(() => mergeTop(pages ?? []), [pages]);
+  const examLocked = lock.data?.locked === true;
+  // chỉ câu AI ĐẦU (ở đầu câu hỏi) đã xác nhận mới khoá sửa câu hỏi; câu AI trong nhánh không khoá (US-TH-06 AC4)
+  const locked = top.some((b) => !isGone(b) && b.kind === "AI" && !b.root_id && (b.verification_state === "VERIFIED" || b.verification_state === "CORRECTED"));
+  const canEditThread = !locked && !examLocked && !th?.best_post_id;
+
+  const { hasNextPage, isFetchingNextPage, fetchNextPage } = q;
+  useEffect(() => {
+    if (follow && hasNextPage && !isFetchingNextPage) void fetchNextPage(); // vừa đăng bình luận cấp đầu: đọc nốt tới bài mới nhất
+  }, [follow, hasNextPage, isFetchingNextPage, fetchNextPage]);
+
+  const focusId = lit ?? focus;
+  const scrolled = useRef<string>(undefined);
+  useEffect(() => {
+    if (!focusId || scrolled.current === focusId || !first) return;
+    const el = document.getElementById(`post-${focusId}`);
+    if (!el) return; // bài nằm sau vị trí 100 hoặc chưa tải: chỉ mở câu hỏi và nhánh (TLR-7)
+    scrolled.current = focusId;
+    el.scrollIntoView({ block: "center" });
+    el.focus({ preventScroll: true });
+  }, [focusId, first, top]);
+
+  const refresh = useCallback(() => void qc.invalidateQueries({ queryKey: threadKey(courseId, id) }), [qc, courseId, id]);
+  const ctx: DetailCtx = {
+    courseId,
+    threadId: id,
+    staff,
+    canChat: role === "student",
+    examLocked,
+    bestId: th?.best_post_id ?? null,
+    threadVersion: th?.version ?? 1,
+    replyTo,
+    setReplyTo,
+    focusId,
+    revealed,
+    afterReply: (rootId) => {
+      setRevealed((s) => new Set(s).add(rootId));
+      refresh();
+    },
+    afterTop: () => {
+      setFollow(true);
+      refresh();
+    },
+    refresh,
+    goto: (postId) => {
+      const el = document.getElementById(`post-${postId}`);
+      if (!el) return setJump({ from: post, value: postId }); // chưa tải: mở lại câu hỏi với `focus`
+      scrolled.current = postId;
+      setLit(postId);
+      el.scrollIntoView({ block: "center" });
+      el.focus({ preventScroll: true });
+    },
+  };
+
+  if (q.error instanceof ApiError && q.error.code === "NOT_FOUND") {
+    return <Page kind="read"><PageHeader title={threadErrorText(q.error, "thread")} back={{ href: "/threads", label: "Tất cả câu hỏi" }} /></Page>;
+  }
+
   return (
     <Page kind="read">
-      <PageHeader title={q.data?.thread.title ?? "Câu hỏi"} back={{ href: "/threads", label: "Tất cả câu hỏi" }} />
+      <PageHeader title={th?.title ?? "Câu hỏi"} back={{ href: "/threads", label: "Tất cả câu hỏi" }} />
       <PageState query={q} loading={<Panel><Skeleton lines={5} /></Panel>}>
-        {q.data && (
-          <Panel>
-            <PanelSection>
-              <div className={r.question} data-part="thread-question">
-                <div className={r.headRow}>
-                  <div className={r.headMeta}>
-                    <span className={r.who}>{q.data.thread.author.full_name}</span>
-                    <span>{formatWhen(q.data.thread.created_at)}</span>
-                    {q.data.thread.week_no !== null && <span>Tuần {q.data.thread.week_no}</span>}
-                    {q.data.thread.tags.map((t) => <span key={t}>#{t}</span>)}
-                    {q.data.thread.edited && <span>đã sửa</span>}
-                  </div>
-                  {th && (
+        {th && (
+          <DetailProvider value={ctx}>
+            <Panel>
+              <PanelSection>
+                <div className={r.question} data-part="thread-question">
+                  <div className={r.headRow}>
+                    <div className={r.headMeta}>
+                      <span className={r.who}>{personName(th.author)}</span>
+                      {roleLabel(th.author.role) && <span>{roleLabel(th.author.role)}</span>}
+                      <span>{formatWhen(th.created_at)}</span>
+                      {th.week_no !== null && <span>Tuần {th.week_no}</span>}
+                      {th.tags.map((t) => <span key={t}>#{t}</span>)}
+                      {th.edited && <span>đã sửa</span>}
+                    </div>
                     <PostMenu
                       courseId={courseId}
                       target={{ kind: "thread", id, version: th.version ?? 1 }}
@@ -49,153 +126,61 @@ export function RealThreadDetail({ courseId, id }: { courseId: string; id: strin
                       staff={staff}
                       hidden={th.hidden}
                       pinned={th.pinned}
-                      canEdit={!locked}
+                      canEdit={canEditThread}
                       replyCount={th.reply_count}
                       onEdit={() => setEditing(true)}
                       onDeleted={() => router.push("/threads")}
                     />
+                  </div>
+                  {th.hidden && <HiddenNotice hidden={th.hidden} staff={staff} />}
+                  {editing ? (
+                    <EditForm courseId={courseId} threadId={id} target={{ kind: "thread", id, version: th.version ?? 1 }} title={th.title} tags={th.tags} weekNo={th.week_no} body={th.body} mentions={th.mentions} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
+                  ) : (
+                    <ThreadBody body={th.body} mentions={th.mentions} />
                   )}
+                  {staff && th.ai_state === "SKIPPED" && <p className={r.collapsed}>Trợ lý AI chưa trả lời: {SKIP_LABEL[th.ai_skip_reason ?? ""] ?? "không đủ tin cậy"}</p>}
+                  {!staff && th.ai_unanswered && <p className={r.collapsed}>Trợ lý AI chưa trả lời câu hỏi này.</p>}
                 </div>
-                {th?.hidden && <HiddenNotice hidden={th.hidden} staff={staff} />}
-                {editing && th ? (
-                  <EditForm courseId={courseId} target={{ kind: "thread", id, version: th.version ?? 1 }} title={th.title} tags={th.tags} weekNo={th.week_no} body={th.body} canChat={role === "student"} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} />
-                ) : (
-                  <Markdown source={q.data.thread.body} />
-                )}
-                {staff && q.data.thread.ai_state === "SKIPPED" && <p className={r.collapsed}>Trợ lý AI chưa trả lời: {SKIP_LABEL[q.data.thread.ai_skip_reason ?? ""] ?? "không đủ tin cậy"}</p>}
-                {!staff && q.data.thread.ai_unanswered && <p className={r.collapsed}>Trợ lý AI chưa trả lời câu hỏi này.</p>}
-              </div>
-            </PanelSection>
-            {q.data.posts.length > 0 && (
-              <PanelSection>
-                <ul className={r.posts} data-part="thread-posts">
-                  {q.data.posts.map((p) => <li key={p.id}>{p.kind === "AI" ? <AiPost courseId={courseId} threadId={id} p={p} staff={staff} /> : <HumanPost courseId={courseId} p={p} staff={staff} canChat={role === "student"} />}</li>)}
-                </ul>
               </PanelSection>
-            )}
-            <PanelSection><Reply courseId={courseId} threadId={id} canChat={role === "student"} /></PanelSection>
-            {similar.data && similar.data.length > 0 && (
-              <PanelSection title="Câu hỏi tương tự">
-                <ul className={r.similar}>
-                  {similar.data.map((s) => <li key={s.id}><Link href={`/threads/${s.id}`}>{s.title}</Link></li>)}
-                </ul>
-              </PanelSection>
-            )}
-          </Panel>
+              {best && (
+                <PanelSection>
+                  <div className={r.best} data-part="best-answer">
+                    <div className={r.headMeta}>
+                      <StatusText tone="green">Câu trả lời hay nhất</StatusText>
+                      <span className={r.who}>{best.kind === "AI" ? "Trợ lý AI" : best.author ? personName(best.author) : ""}</span>
+                      {best.kind !== "AI" && roleLabel(best.author?.role) && <span>{roleLabel(best.author?.role)}</span>}
+                      <span>{formatWhen(best.created_at)}</span>
+                    </div>
+                    <ThreadBody body={best.body} mentions={best.mentions} plain={best.kind === "AI"} />
+                    {best.kind === "AI" && best.citations.length > 0 && <CitationList items={citationItems(best)} />}
+                    <div className={r.actions}>
+                      <Button variant="text" size="sm" onClick={() => ctx.goto(best.id)}>Xem trong thảo luận</Button>
+                    </div>
+                  </div>
+                </PanelSection>
+              )}
+              {top.length > 0 && (
+                <PanelSection>
+                  <ul className={r.posts} data-part="thread-posts">
+                    {top.map((b) => <BranchItem key={b.id} b={b} />)}
+                  </ul>
+                  {q.isFetchNextPageError ? (
+                    <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void fetchNextPage()}>Thử lại</Button>}>Chưa tải được</InlineNotice>
+                  ) : hasNextPage && <Button onClick={() => void fetchNextPage()} loading={isFetchingNextPage}>Tải thêm</Button>}
+                </PanelSection>
+              )}
+              <PanelSection><CommentBox /></PanelSection>
+              {similar.data && similar.data.length > 0 && (
+                <PanelSection title="Câu hỏi tương tự">
+                  <ul className={r.similar}>
+                    {similar.data.map((s) => <li key={s.id}><Link href={`/threads/${s.id}`}>{s.title}</Link></li>)}
+                  </ul>
+                </PanelSection>
+              )}
+            </Panel>
+          </DetailProvider>
         )}
       </PageState>
     </Page>
-  );
-}
-
-function HumanPost({ courseId, p, staff, canChat }: { courseId: string; p: ThreadPost; staff: boolean; canChat: boolean }) {
-  const [editing, setEditing] = useState(false);
-  const target = { kind: "post" as const, id: p.id, version: p.version };
-  return (
-    <div className={r.post}>
-      <div className={r.headRow}>
-        <div className={r.headMeta}>
-          <span className={r.who}>{p.author?.full_name}</span>
-          {p.author && p.author.role !== "STUDENT" && <span>{p.author.role === "TEACHER" ? "Giảng viên" : p.author.role === "TA" ? "Trợ giảng" : ""}</span>}
-          <span>{formatWhen(p.created_at)}</span>
-          {p.edited && <span>đã sửa</span>}
-        </div>
-        <PostMenu courseId={courseId} target={target} mine={p.author?.is_me ?? false} staff={staff} hidden={p.hidden} canEdit onEdit={() => setEditing(true)} />
-      </div>
-      {p.hidden && <HiddenNotice hidden={p.hidden} staff={staff} />}
-      {editing ? <EditForm courseId={courseId} target={target} body={p.body} canChat={canChat} onDone={() => setEditing(false)} onCancel={() => setEditing(false)} /> : <Markdown source={p.body} />}
-    </div>
-  );
-}
-
-function AiPost({ courseId, threadId, p, staff }: { courseId: string; threadId: string; p: ThreadPost; staff: boolean }) {
-  const qc = useQueryClient();
-  const [editing, setEditing] = useState(false);
-  const [text, setText] = useState(p.body);
-  const [error, setError] = useState<ApiError | null>(null);
-  const [busy, setBusy] = useState(false);
-  const state = p.verification_state ?? "PENDING";
-  const label = answerLabel(state, staff);
-  const ok = state === "VERIFIED" || state === "CORRECTED";
-  const base = `/courses/${courseId}/posts/${p.id}`;
-
-  async function act(fn: () => Promise<unknown>) {
-    setBusy(true);
-    setError(null);
-    try {
-      await fn();
-      setEditing(false);
-      await qc.invalidateQueries({ queryKey: threadKey(courseId, threadId) });
-    } catch (e) {
-      setError(e instanceof ApiError ? e : new ApiError({ status: 0, code: "NETWORK" }));
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (p.rejected) {
-    return <p className={r.collapsed}>Đã loại câu trả lời của Trợ lý AI</p>;
-  }
-  return (
-    <div className={[r.post, r.ai, ok ? r.aiOk : ""].join(" ")} data-part="ai-post">
-      <div className={r.head}>
-        <span className={r.who}>Trợ lý AI</span>
-        <span className={ok ? r.ok : r.muted}>{label.text}</span>
-        {staff && p.confidence !== undefined && <span>Độ tin cậy {confidenceLabel(p.confidence)}</span>}
-        <PostMenu courseId={courseId} target={{ kind: "post", id: p.id, version: p.version }} mine={false} staff={staff} hidden={p.hidden} canEdit={false} onEdit={() => undefined} />
-      </div>
-      {p.hidden && <HiddenNotice hidden={p.hidden} staff={staff} />}
-      {editing ? (
-        <>
-          <Field label="Bản sửa">{(fid) => <Textarea id={fid} rows={6} value={text} onChange={(e) => setText(e.target.value)} />}</Field>
-          <div className={r.actions}>
-            <Button variant="primary" disabled={busy || !text.trim()} onClick={() => void act(() => apiClient.put(`${base}/correct`, { body: text, version: p.version }))}>Lưu bản sửa</Button>
-            <Button variant="ghost" onClick={() => { setEditing(false); setText(p.body); }}>Huỷ</Button>
-          </div>
-        </>
-      ) : (
-        <Markdown source={p.body} />
-      )}
-      {p.citations.length > 0 && (
-        <CitationList items={p.citations.map((c) => ({ id: String(c.n), title: c.title, page: c.page_no ?? undefined, excerpt: <>{c.snippet}{!c.knowledge && <>{" "}<Link href={`/library/${c.document_id}`}>Xem tài liệu</Link></>}{c.knowledge && c.thread_id && <>{" "}<Link href={`/threads/${c.thread_id}`}>Xem hỏi đáp</Link></>}</> }))} />
-      )}
-      {staff && !editing && (
-        <div className={r.actions}>
-          {state !== "VERIFIED" && <Button disabled={busy} onClick={() => void act(() => apiClient.post(`${base}/verify`))}>Xác nhận</Button>}
-          <Button variant="ghost" disabled={busy} onClick={() => { setText(p.body); setEditing(true); }}>Chỉnh sửa</Button>
-          <OverflowMenu items={[{ label: "Loại khỏi tri thức", danger: true, onSelect: () => void act(() => apiClient.post(`${base}/reject`)) }]} />
-        </div>
-      )}
-      {error && <InlineNotice tone="danger" compact>{error.code === "VERSION_CONFLICT" ? "Có người vừa sửa câu trả lời này. Tải lại để xem bản mới." : error.userMessage}</InlineNotice>}
-    </div>
-  );
-}
-
-function Reply({ courseId, threadId, canChat }: { courseId: string; threadId: string; canChat: boolean }) {
-  const qc = useQueryClient();
-  const { identity } = useSession();
-  const draft = useAutosaveDraft(`thread:${courseId}:${threadId}:reply`, { userId: identity?.sub });
-  const gate = usePostGate<ThreadPost>({
-    courseId,
-    path: `/courses/${courseId}/threads/${threadId}/posts`,
-    body: draft.value,
-    payload: { body: draft.value },
-    canChat,
-    onPosted: () => {
-      draft.clear();
-      void qc.invalidateQueries({ queryKey: threadKey(courseId, threadId) });
-    },
-    onSwitched: () => draft.clear() });
-  return (
-    <form className={r.composer} onSubmit={(e) => { e.preventDefault(); if (draft.value.trim()) void gate.submit(false); }} data-part="reply-form">
-      <Field label="Bình luận">{(fid) => <Textarea id={fid} rows={3} value={draft.value} onChange={(e) => draft.setValue(e.target.value)} />}</Field>
-      {gate.check && !gate.check.allowed && <p className={r.noticeLine} role="status" data-part="pii-notice">Phát hiện {describeReasons(gate.check.reasons)}</p>}
-      {gate.error && <InlineNotice tone="danger" compact action={<Button size="sm" onClick={() => void gate.submit(false)}>Đăng lại</Button>}>{gate.error.userMessage}</InlineNotice>}
-      <div className={r.actions}>
-        <Button type="submit" variant="primary" disabled={!draft.value.trim() || gate.pending}>Đăng</Button>
-        {draft.status === "saved" && <StatusText>Đã lưu nháp</StatusText>}
-      </div>
-      {gate.dialog}
-    </form>
   );
 }
