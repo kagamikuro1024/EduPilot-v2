@@ -13,6 +13,28 @@ func TestDemoUnknownQuestionCannotProduceEmptyAnswer(t *testing.T) {
 	require.Error(t, err)
 }
 
+func TestDemoUnsourcedAndScopedAnswers(t *testing.T) {
+	general, err := (ChatTurn{Question: "Ransomware hoạt động như thế nào?"}).reply()
+	require.NoError(t, err)
+	require.Regexp(t, `^Minh hoạ kiến thức chung: .+`, general.text)
+	require.Empty(t, general.sources)
+	missing, err := (ChatTurn{Question: "Điều kiện để được dự thi cuối kỳ là gì?"}).reply()
+	require.NoError(t, err)
+	require.Contains(t, missing.text, "Mình chưa tìm thấy")
+	require.Empty(t, missing.sources)
+	for _, question := range []string{
+		"Sinh viên bị cảnh báo học vụ khi nào?",
+		"Khi nào sinh viên bị buộc thôi học?",
+		"Sinh viên được bảo lưu kết quả học tập trong trường hợp nào?",
+	} {
+		answer, err := (ChatTurn{Question: question}).reply()
+		require.NoError(t, err)
+		require.Contains(t, answer.text, "Trường Quốc tế, ĐHQGHN")
+		require.Len(t, answer.sources, 1)
+		require.Equal(t, rulesPDF, answer.sources[0].sha)
+	}
+}
+
 func TestDemoTurnScope(t *testing.T) {
 	s := ChatSession{Email: "sv.gioi@edupilot.local", Key: "seed-chat-session-sv.gioi-0"}
 	require.True(t, s.demoTurn("761987", "seed-chat-sv.gioi-0-0", 0))

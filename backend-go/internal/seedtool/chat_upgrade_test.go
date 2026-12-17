@@ -56,4 +56,20 @@ func TestSeedChatUpgrade(t *testing.T) {
 	require.Equal(t, 1, count(t, w, `select count(*) from chat_messages where course_id=$1 and role='ASSISTANT' and content like '%mật khẩu%' and jsonb_array_length(citations)=2 and citations->0->>'page_no'='24' and citations->1->>'page_no'='116' and citations->0->>'document_id'=$2 and citations->1->>'document_id'=$2`, w.course, doc.String()))
 	_, err = store.New(w.pool).LibGet(ctx, store.LibGetParams{CourseID: w.course, ID: doc})
 	require.NoError(t, err)
+	require.Equal(t, 1, count(t, w, `select count(*) from chat_messages where course_id=$1 and role='ASSISTANT' and jsonb_array_length(citations)=2 and confidence=0.900 and not low_confidence and not no_context`, w.course))
+
+	cp.Sessions[0].Turns = append(cp.Sessions[0].Turns,
+		seedtool.ChatTurn{Key: "seed-chat-sv.gioi-0-1", Question: "Điều kiện để được dự thi cuối kỳ là gì?"},
+		seedtool.ChatTurn{Key: "seed-chat-sv.gioi-0-2", Question: "Ransomware hoạt động như thế nào?"},
+		seedtool.ChatTurn{Key: "seed-chat-sv.gioi-0-3", Question: "Hôm nay thời tiết ở Hà Nội thế nào?", Answer: "Mình chưa tìm thấy nội dung này trong tài liệu của lớp.", Outside: true},
+	)
+	n, err = apply(w.course)
+	require.NoError(t, err)
+	require.EqualValues(t, 6, n)
+	for _, prefix := range []string{"Mình chưa tìm thấy điều kiện dự thi", "Minh hoạ kiến thức chung:", "Mình chưa tìm thấy nội dung này"} {
+		require.Equal(t, 1, count(t, w, `select count(*) from chat_messages where course_id=$1 and role='ASSISTANT' and content like $2 and citations='[]' and confidence=0.150 and low_confidence and no_context`, w.course, prefix+"%"), prefix)
+	}
+	n, err = apply(w.course)
+	require.NoError(t, err)
+	require.Zero(t, n)
 }

@@ -173,6 +173,7 @@ func SeedChat(ctx context.Context, pool *pgxpool.Pool, courseID uuid.UUID, weeks
 			}
 			at := start.Add(time.Duration(i) * 4 * time.Minute)
 			qid, aid := detID(t.Key+"/q"), detID(t.Key+"/a")
+			noContext := t.Outside || (demo && len(cites) == 0)
 			tag, err := tx.Exec(ctx, `insert into chat_messages (id,course_id,session_id,user_id,role,content,client_msg_id,reply_to,intent,citations,confidence,low_confidence,no_context,completed_at,created_at,updated_at)
 				values ($1,$2,$3,$4,'USER',$5,$1,null,null,'[]',null,false,false,$6,$6,$6),
 				       ($7,$2,$3,$4,'ASSISTANT',$8,null,$1,'COURSE_QA',$9,case when $10 then 0.150 else 0.900 end,$10,$10,$11,$11,$11)
@@ -181,7 +182,7 @@ func SeedChat(ctx context.Context, pool *pgxpool.Pool, courseID uuid.UUID, weeks
 				where $12 and chat_messages.course_id=$2 and chat_messages.session_id=$3 and chat_messages.user_id=$4 and chat_messages.role=excluded.role
 				and (chat_messages.content,chat_messages.citations,chat_messages.confidence,chat_messages.low_confidence,chat_messages.no_context)
 				is distinct from (excluded.content,excluded.citations,excluded.confidence,excluded.low_confidence,excluded.no_context)`,
-				qid, courseID, sid, uid, t.Question, at, aid, answer.text, cites, t.Outside, at.Add(3*time.Second), demo)
+				qid, courseID, sid, uid, t.Question, at, aid, answer.text, cites, noContext, at.Add(3*time.Second), demo)
 			if err != nil {
 				return 0, fmt.Errorf("ghi lượt chat: %w", err)
 			}

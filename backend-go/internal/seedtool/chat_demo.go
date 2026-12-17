@@ -19,7 +19,9 @@ type demoAnswer struct {
 }
 
 func demoReply(question string) (demoAnswer, bool) {
-	general := func(text string) (demoAnswer, bool) { return demoAnswer{text: "Kiến thức chung: " + text}, true }
+	general := func(text string) (demoAnswer, bool) {
+		return demoAnswer{text: "Minh hoạ kiến thức chung: " + text}, true
+	}
 	missing := func(text string) (demoAnswer, bool) { return demoAnswer{text: "Mình chưa tìm thấy " + text}, true }
 	switch question {
 	case "Phishing là gì và làm sao nhận ra một email lừa đảo?":
@@ -68,7 +70,7 @@ func demoReply(question string) (demoAnswer, bool) {
 	case "Điều kiện để được dự thi cuối kỳ là gì?":
 		return missing("điều kiện dự thi cuối kỳ của học phần. Bạn cần xem mục điều kiện dự thi trong đề cương, nhất là yêu cầu chuyên cần và bài bắt buộc.")
 	case "Sinh viên bị cảnh báo học vụ khi nào?":
-		return demoAnswer{"Theo mục 2.2.1.1, sinh viên bị cảnh báo khi vi phạm hai trong ba nhóm điều kiện a, b, c. Không thể kết luận chỉ từ điểm một môn. Bạn cần đối chiếu đúng năm học và khóa tuyển sinh [1].", []passage{{rulesPDF, 3, "Sinh viên bị cảnh báo học vụ nếu vi phạm hai trong ba điều kiện a,b,c dưới đây:"}}}, true
+		return demoAnswer{"Theo mục 2.2.1.1 của Trường Quốc tế, ĐHQGHN, sinh viên bị cảnh báo khi vi phạm hai trong ba nhóm điều kiện a, b, c. Không thể kết luận chỉ từ điểm một môn. Bạn cần đối chiếu đúng năm học và khóa tuyển sinh [1].", []passage{{rulesPDF, 3, "Sinh viên bị cảnh báo học vụ nếu vi phạm hai trong ba điều kiện a,b,c dưới đây:"}}}, true
 	case "Quy định về vắng mặt tối đa trong một học phần?":
 		return missing("số buổi hoặc tỷ lệ vắng tối đa của học phần. Hãy kiểm tra đề cương xem lớp tính theo buổi hay số tiết và có tính nghỉ phép không.")
 	case "Điểm chuyên cần được tính như thế nào?":
@@ -76,7 +78,7 @@ func demoReply(question string) (demoAnswer, bool) {
 	case "Thời hạn phúc khảo điểm thi là bao lâu?":
 		return missing("hạn phúc khảo của đợt thi này. Bạn nên xem ngày bắt đầu nhận đơn và hạn cuối trong thông báo công bố điểm.")
 	case "Khi nào sinh viên bị buộc thôi học?":
-		return demoAnswer{"Một trường hợp ở mục 2.2.1.2 là bị cảnh báo học vụ hai lần liên tiếp hoặc đến lần thứ ba không liên tiếp [1]. Đây không phải trường hợp duy nhất; cần đối chiếu cả thời hạn đào tạo và quy định áp dụng cho khóa của bạn.", []passage{{rulesPDF, 4, "Sinh viên bị cảnh báo học vụ hai lần liên tiếp hoặc bị cảnh báo học vụ đến lần thứ ba không liên tiếp."}}}, true
+		return demoAnswer{"Tại Trường Quốc tế, ĐHQGHN, một trường hợp bị buộc thôi học theo mục 2.2.1.2 là bị cảnh báo học vụ hai lần liên tiếp hoặc đến lần thứ ba không liên tiếp [1]. Đây không phải trường hợp duy nhất; cần đối chiếu cả thời hạn đào tạo và quy định áp dụng cho khóa của bạn.", []passage{{rulesPDF, 4, "Sinh viên bị cảnh báo học vụ hai lần liên tiếp hoặc bị cảnh báo học vụ đến lần thứ ba không liên tiếp."}}}, true
 	case "Quy chế thi quy định gì về mang tài liệu vào phòng thi?":
 		return missing("danh mục tài liệu được phép mang vào phòng thi môn này. Hãy xem thông báo của hội đồng thi hoặc hỏi giảng viên trước khi mang tài liệu.")
 	case "Học lại và cải thiện điểm được quy định ra sao?":
@@ -84,7 +86,7 @@ func demoReply(question string) (demoAnswer, bool) {
 	case "Thang điểm chữ quy đổi sang thang 4 như thế nào?":
 		return missing("bảng quy đổi điểm chữ sang thang 4 của trường. Cần đúng bảng của khóa học, nhất là các mức có dấu cộng hoặc trừ.")
 	case "Sinh viên được bảo lưu kết quả học tập trong trường hợp nào?":
-		return demoAnswer{"Quy chế cho phép xin nghỉ học tạm thời và bảo lưu vì lý do cá nhân [1]. Đây là diện phải đáp ứng điều kiện, không phải cứ nghỉ là tự động được bảo lưu.", []passage{{rulesPDF, 2, "Vì lí do chủ quan của cá nhân, sinh viên được xin nghỉ học tạm thời và bảo lưu kết quả học tập."}}}, true
+		return demoAnswer{"Quy chế của Trường Quốc tế, ĐHQGHN cho phép xin nghỉ học tạm thời và bảo lưu vì lý do cá nhân [1]. Bạn phải đáp ứng điều kiện của trường, không phải cứ nghỉ là tự động được bảo lưu.", []passage{{rulesPDF, 2, "Vì lí do chủ quan của cá nhân, sinh viên được xin nghỉ học tạm thời và bảo lưu kết quả học tập."}}}, true
 	case "Hình thức xử lý khi vi phạm quy chế thi?":
 		return missing("bảng xử lý từng hành vi vi phạm trong kỳ thi. Cần đối chiếu biên bản với quy chế thi đang áp dụng, không thể suy mức xử lý từ điểm bài thi.")
 	case "Điều kiện xét tốt nghiệp gồm những gì?":
