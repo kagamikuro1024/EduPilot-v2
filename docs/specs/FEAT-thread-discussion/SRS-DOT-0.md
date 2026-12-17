@@ -248,7 +248,7 @@ Không màn mới. Ba chỗ đổi:
 | `TestDailyCapDefer` | Bốn hàng ở 3.6; dừng worker giữa hai cập nhật job/outbox và giao lại; chấm bài hoàn attempt đã claim và bỏ lease; hoãn tiếp không đổi mốc đầu; ngày thứ tư chuyển sang lỗi (S04). |
 | `TestDailyCapCrisis` | hết lượt, tin khủng hoảng vẫn được trả lời |
 | `TestDailyCapOff` | Lùi với `MAX=0`, hai biến phụ vẫn dương: khởi động được, không truy cập Redis cho trần; việc đã hoãn không chạy sớm và tiếp tục đúng giờ. Giữ ca sai định dạng hoặc âm khi `MAX=0`, và từng biến phụ vượt `MAX` khi `MAX>0`. |
-| E2E `daily-cap.spec.ts` | sinh viên thấy câu hết lượt, chữ còn; giảng viên vẫn hỏi được; bài Threads vẫn đăng |
+| QC kiểm tay bằng trình duyệt omp ở cả 1440 và 375 px (S27) | sinh viên thấy câu hết lượt, chữ còn; giảng viên vẫn hỏi được; bài Threads vẫn đăng |
 
 ## 5. Lên máy chủ thật
 
@@ -272,5 +272,5 @@ Không màn mới. Ba chỗ đổi:
 | `FEAT-llm-gateway` SRS 4.3, 5.5, 6.1, 8.1 | ngân sách theo tiền | thêm trần theo lượt gọi |
 | `FEAT-private-chat-pii` SRS 4.1, 4.7, 4.9 | – | `AI_DAILY_LIMIT`; câu AI đầu qua cổng phạm vi |
 | `FEAT-decision-model` SRS 3.2, 3.6 | dự phòng không phân biệt nguyên nhân | bảng 2.3, cảnh báo 2.4 |
-| `openapi.yaml` | – | `429 AI_DAILY_LIMIT`; cờ `deferred` |
+| `openapi.yaml` | – | `429 AI_DAILY_LIMIT` cho `createLLMProvider`, `updateLLMProvider`, `editDocumentChunk`; thêm `503` cho cả hai thao tác nhà cung cấp. Kiểm HTTP thật từng mã ở từng thao tác, không miễn kiểm (S28). Giữ cờ `deferred`. |
 | `FLOWS.md` F3, F4 | – | nhánh «hết lượt của hệ thống» |

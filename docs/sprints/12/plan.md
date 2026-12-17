@@ -38,7 +38,7 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 | 2a | US-TH-03 | M | câu hay nhất, tách lõi `Decide` | câu đúng nổi lên |
 | 2b | US-TH-04 | L | tag người, hàm đọc nội dung, ô nhập có tag | gọi đúng người |
 | 3 | US-TH-05, US-TH-06 | L + M | hàng riêng `ep:thread_ai` (TLR-14), `@AI` và duyệt nhiều câu AI, **cùng một lượt lên** | hỏi tiếp tại chỗ |
-| Suốt sprint | US-TH-07 | M | dữ liệu mẫu và E2E theo từng đợt; bộ đo ở đợt 3 | bằng chứng |
+| Suốt sprint | US-TH-07 | M | dữ liệu mẫu theo từng đợt, bộ đo ở đợt 3; QC kiểm tay khi dev bàn giao toàn bộ | bằng chứng |
 
 ```
 0a ─┐
@@ -65,7 +65,7 @@ Trước khi áp đợt 0, CI phải đạt trên chính SHA đã chốt ở §2
 | G2, đợt 3 | thêm `TestAskAI*`, `TestManyAI*` | xanh |
 | G3 | `internal/contract` | khớp `openapi.yaml` |
 | G4 | `Up` trên bản sao lược đồ cũ, thêm hai lý do `QUOTA` và `OUT_OF_SCOPE`, `Down` kiểm ánh xạ, `Up` lại; ca riêng kiểm `Down` từ chối khi có dữ liệu tính năng mới (S07) | dữ liệu còn nguyên ở ca từ chối; ca lùi thành công ánh xạ đúng và ghi thời gian khoá |
-| G5 | `threads.spec.ts`, `threads-moderation.spec.ts`, `threads-crisis.spec.ts`, `threads-discussion.spec.ts` ở 1440 px và 375 px | xanh |
+| G5 | QC kiểm tay bằng trình duyệt omp ở cả 1440 và 375 px: F4, mọi nhánh lỗi US-TH-07 AC2–3, duyệt nhiều câu AI, hết trần đợt 0. Giữ `threads.spec.ts`, `threads-moderation.spec.ts`, `threads-crisis.spec.ts` trong CI hiện có. | Đủ từng ca ở cả hai cỡ và hồi quy cũ xanh. Không viết hay chạy E2E mới; unit/integration test cùng PR (S27). |
 | G6 | `pnpm lint`, `pnpm build`, `ui-antipatterns.sh`, `frame.spec.ts` | sạch |
 | G7 | k6 đọc câu hỏi 200 bài, 40 nhánh | p95 ≤ 300 ms |
 | G8 | Quét bằng họ tên sinh viên, MSSV, email mẫu: các bảng `forum_*`, log, yêu cầu ra nhà cung cấp (TLR-17, TLR-26) | 0 lần lộ |
@@ -84,6 +84,8 @@ Chỉ áp riêng SHA đủ 0a/0b/0c đã qua CI, theo `SRS-DOT-0.md` mục 5. Tr
 | 4 | Bật tag cùng lúc với cổng riêng tư `THREADS_PRECHECK` (US-TH-04 AC12) |
 | 5 | G9 đạt và PM đồng ý thì bật `@AI` |
 | Lùi | Tắt nhận `@AI` và thử lại; chuyển mọi nguồn `thread.answer` mới về `ep:ingest`. Sau khi nguồn phát việc mới đã ngừng vào `ep:thread_ai`, xử lý nốt outbox dành cho hàng đó, tin chờ và việc đang chạy. Chỉ sau lần kiểm rỗng cuối mới hạ worker; giữ migration (S16, SRS §5.14). |
+
+Khi chạy bản cũ trên `00033`, không xác nhận câu AI và không sửa bài cho đến khi trở lại bản tương thích. Đây là hạn chế vận hành, không đổi quyền (SRS §5.14).
 
 ## 5. Ca QC cần có
 
