@@ -31,5 +31,3 @@ update forum_threads set best_post_id = null, best_by = null, best_at = null, ve
 where course_id = sqlc.arg(course_id) and id = sqlc.arg(id) and best_post_id is not null
   and (sqlc.narg(post_id)::uuid is null or best_post_id = sqlc.narg(post_id)::uuid)
 returning version;
-
-

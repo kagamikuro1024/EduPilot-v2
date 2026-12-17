@@ -13,10 +13,12 @@ import (
 
 const mentionActiveUsers = `-- name: MentionActiveUsers :many
 select e.user_id from enrollments e
+where e.course_id = $1 and e.status = 'ACTIVE' and e.user_id = any($2::text[]::uuid[])
 `
 
 type MentionActiveUsersParams struct {
 	CourseID uuid.UUID
+	UserIds  []string
 }
 
 // Trong số người được tag, ai còn ACTIVE (chỉ người còn ở lớp được báo, §7.7).
@@ -59,12 +61,14 @@ func (q *Queries) MentionDelete(ctx context.Context, arg MentionDeleteParams) er
 
 const mentionInsert = `-- name: MentionInsert :exec
 insert into forum_mentions (course_id, thread_id, post_id, user_id, slot)
+select $1, $2, $3::uuid, unnest($4::text[]::uuid[]), unnest($5::smallint[])
 `
 
 type MentionInsertParams struct {
 	CourseID uuid.UUID
 	ThreadID uuid.UUID
 	PostID   *uuid.UUID
+	UserIds  []string
 	Slots    []int16
 }
 
@@ -80,13 +84,17 @@ func (q *Queries) MentionInsert(ctx context.Context, arg MentionInsertParams) er
 }
 
 const mentionLoadPreviews = `-- name: MentionLoadPreviews :many
+select m.thread_id, m.post_id, m.slot, m.user_id
 from forum_mentions m
 where m.course_id = $1
+  and ((m.post_id is null and m.thread_id = any($2::text[]::uuid[])) or m.post_id = any($3::text[]::uuid[]))
 order by m.thread_id, m.post_id nulls first, m.slot
 `
 
 type MentionLoadPreviewsParams struct {
 	CourseID  uuid.UUID
+	ThreadIds []string
+	PostIds   []string
 }
 
 type MentionLoadPreviewsRow struct {
@@ -96,6 +104,7 @@ type MentionLoadPreviewsRow struct {
 	UserID   uuid.UUID
 }
 
+// Tag để dựng đoạn xem trước (tên lấy từ ThreadPeople, không lưu ở đây): của nội dung các câu hỏi `thread_ids` (post_id NULL) và của các bài `post_ids`.
 func (q *Queries) MentionLoadPreviews(ctx context.Context, arg MentionLoadPreviewsParams) ([]MentionLoadPreviewsRow, error) {
 	rows, err := q.db.Query(ctx, mentionLoadPreviews, arg.CourseID, arg.ThreadIds, arg.PostIds)
 	if err != nil {
@@ -125,6 +134,7 @@ const mentionResolve = `-- name: MentionResolve :many
 
 select e.id as member_id, e.user_id
 from enrollments e
+where e.course_id = $1 and e.id = any($2::text[]::uuid[])
   and (e.status = 'ACTIVE'
        or exists (select 1 from forum_mentions m
                   where m.course_id = e.course_id and m.thread_id = $3 and m.post_id is not distinct from $4::uuid and m.user_id = e.user_id))
@@ -132,6 +142,7 @@ from enrollments e
 
 type MentionResolveParams struct {
 	CourseID  uuid.UUID
+	MemberIds []string
 	ThreadID  uuid.UUID
 	PostID    *uuid.UUID
 }
