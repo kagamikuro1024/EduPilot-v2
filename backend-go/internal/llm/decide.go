@@ -302,7 +302,7 @@ func (g *Gateway) decide(ctx context.Context, r DecideRequest, timeout time.Dura
 			if !began {
 				return
 			}
-			if n, err := rdb.Eval(callCtx, finishDecision, keys, ticket, g.o.Now().UnixMilli(), outcome, decisionQuotaGap.Milliseconds(), deadline.UnixMilli()).Int(); err == nil && n == 1 {
+			if n, err := rdb.Eval(callCtx, finishDecision, keys, ticket, outcome, decisionQuotaGap.Milliseconds(), deadline.UnixMilli()).Int(); err == nil && n == 1 {
 				c.row.ErrorKind = decisionRateLimitSustained
 			}
 		}

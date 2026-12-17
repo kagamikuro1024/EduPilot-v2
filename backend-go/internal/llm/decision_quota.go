@@ -82,25 +82,26 @@ return 1
 `
 
 const finishDecision = decisionWallClock + expireDecisionPending + `
-if tonumber(ARGV[5]) <= wallms then
+if tonumber(ARGV[4]) <= wallms then
   return 0
 end
 local deadline = redis.call('ZSCORE', KEYS[2], ARGV[1])
-if not deadline or tonumber(deadline) ~= tonumber(ARGV[5]) then
+if not deadline or tonumber(deadline) ~= tonumber(ARGV[4]) then
   return 0
 end
 redis.call('ZREM', KEYS[2], ARGV[1])
-if ARGV[3] == 'success' then
+if ARGV[2] == 'success' then
   redis.call('HDEL', KEYS[1], 'first', 'last', 'first_wall')
-elseif ARGV[3] == '429' then
+elseif ARGV[2] == '429' then
+  local samplems = wallms
   local first = redis.call('HGET', KEYS[1], 'first')
   if not first then
-    first = ARGV[2]
+    first = samplems
     -- Mẫu nằm sau cleanup của chính tick này, kể cả khi còn ID quá hạn chưa được dọn hết.
     redis.call('HSET', KEYS[1], 'first', first, 'first_wall', wallms)
   end
-  redis.call('HSET', KEYS[1], 'last', ARGV[2])
-  return tonumber(ARGV[2]) - tonumber(first) >= tonumber(ARGV[4]) and 1 or 0
+  redis.call('HSET', KEYS[1], 'last', samplems)
+  return samplems - tonumber(first) >= tonumber(ARGV[3]) and 1 or 0
 end
 return 0
 `

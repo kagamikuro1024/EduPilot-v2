@@ -91,7 +91,7 @@ const insightNearestChunk = `-- name: InsightNearestChunk :one
 select d.title, d.week_no, (1 - (c.embedding <=> $1::vector))::float8 as sim
 from content_chunks c
 join documents d on d.id = c.document_id
-where $2::uuid = any (c.course_ids) and c.embedding is not null and d.category is distinct from 'THREAD_KNOWLEDGE'
+where $2::uuid = any (c.course_ids) and c.embedding is not null and d.status = 'READY' and d.category is distinct from 'THREAD_KNOWLEDGE'
 order by c.embedding <=> $1::vector
 limit 1
 `

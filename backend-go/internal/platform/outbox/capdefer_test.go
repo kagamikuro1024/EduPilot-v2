@@ -23,6 +23,14 @@ func TestDailyCapDeferMarker(t *testing.T) {
 	}
 }
 
+func TestDailyCapSurvivesIntermediateFailures(t *testing.T) {
+	since := time.Date(2026, 12, 17, 10, 30, 0, 0, time.UTC)
+	mark := CapMark(since) + "|timeout"
+	if got := CapSince(&mark); !got.Equal(since) {
+		t.Fatalf("lost first deferral after failure: %v", got)
+	}
+}
+
 func TestDailyCapDeferStaleRedelivery(t *testing.T) {
 	now := time.Date(2026, 12, 18, 0, 10, 0, 0, time.UTC)
 	future, past := now.Add(time.Hour), now.Add(-time.Minute)

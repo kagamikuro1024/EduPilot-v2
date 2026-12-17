@@ -180,6 +180,10 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
   /api/v1/admin/llm/providers/test:
     post:
       operationId: testLLMCandidate
@@ -244,6 +248,10 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
+        "503":
+          $ref: "#/components/responses/Unavailable"
     delete:
       operationId: deleteLLMProvider
       tags: [llm]
@@ -8709,6 +8717,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/courses/{id}/library:
@@ -11639,7 +11649,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     Unavailable:
-      description: "Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`); chưa kiểm được bài công khai nên không lưu (`POST_CHECK_UNAVAILABLE`)"
+      description: "Phụ thuộc hỏng (`SERVICE_UNAVAILABLE`, `NOT_READY`); chưa kiểm được bài công khai nên không lưu (`POST_CHECK_UNAVAILABLE`); nhà cung cấp AI lỗi hoặc không đọc được bộ đếm trần lời gọi trong ngày nên chưa lưu gì (`OVERLOADED`, `LLM_UNAVAILABLE`, `CHAT_UNAVAILABLE`)"
       content:
         application/json:
           schema:

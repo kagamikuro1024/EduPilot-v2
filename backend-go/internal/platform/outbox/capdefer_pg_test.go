@@ -68,6 +68,27 @@ func TestDailyCapDeferOutboxRescheduledIsNotFailure(t *testing.T) {
 	require.True(t, first.Equal(seen[1]), "mốc hoãn đầu đi theo tin: %v ≠ %v", first, seen[1])
 }
 
+func TestDailyCapRetryKeepsFirstDeferral(t *testing.T) {
+	testutil.RequireContainers(t)
+	e := newEnv(t)
+	first := time.Now().UTC().Add(-48 * time.Hour).Truncate(time.Second)
+	id := e.insert("test.interrupted", `{}`)
+	require.NoError(t, outbox.Defer(e.ctx, e.pool, id, time.Now().Add(-time.Minute), first))
+	reg := outbox.NewRegistry()
+	seen := make(chan time.Time, 1)
+	reg.Register("test.interrupted", func(_ context.Context, m outbox.Message) error {
+		if m.Attempts == 0 {
+			return context.DeadlineExceeded
+		}
+		seen <- m.DeferSince
+		return nil
+	})
+	e.start(outbox.NewRelay(e.deps("")), outbox.NewConsumer(e.deps(""), reg))
+	row := e.waitDispatched(id)
+	require.EqualValues(t, 1, row.Attempts)
+	require.True(t, first.Equal(<-seen))
+}
+
 // Tin Stream cũ của dòng đã dời (consumer chết giữa commit và XACK) giao lại TRƯỚC giờ hẹn: không chạy handler, không đánh dấu dispatched, chỉ XACK.
 func TestDailyCapDeferStaleRedeliveryIsSkipped(t *testing.T) {
 	testutil.RequireContainers(t)
