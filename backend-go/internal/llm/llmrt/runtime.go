@@ -54,6 +54,18 @@ func SchedulerFrom(cfg config.Config) scheduler.Config {
 		QueueWaitMax: cfg.LLMQueueWaitMax, BreakerFails: cfg.LLMBreakerFails, BreakerOpen: cfg.LLMBreakerOpen}
 }
 
+// capFrom đổi ba biến LLM_DAILY_CALLS_* thành trần và kho đếm dùng chung (Redis) của gateway và worker. MAX = 0 → trần tắt hoàn toàn: không kho đếm, không Redis.
+func capFrom(cfg config.Config, rdb *goredis.Client) (llm.CapLimits, llm.CallCap) {
+	if cfg.LLMDailyCallsMax <= 0 {
+		return llm.CapLimits{}, nil
+	}
+	l := llm.CapLimits{Max: cfg.LLMDailyCallsMax, StudentMax: cfg.LLMDailyCallsStudentMax, StaffReserve: cfg.LLMDailyCallsStaffReserve}
+	if rdb == nil {
+		return l, nil // dev không Redis: Gateway dùng bộ đếm trong tiến trình
+	}
+	return l, llm.NewRedisCallCap(rdb)
+}
+
 // New dựng và chạy cổng LLM: nạp cấu hình, nghe thông báo nạp lại (pub/sub + thăm dò 60 s), ghi llm_audit bất đồng bộ.
 // Nạp lần đầu lỗi → log error và chạy tiếp với cấu hình rỗng (mọi lời gọi trả ErrNotConfigured tới khi nạp lại thành công).
 func New(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, rdb *goredis.Client, log *slog.Logger) (*Runtime, error) {
@@ -110,6 +122,7 @@ func NewWithMasker(ctx context.Context, cfg config.Config, pool *pgxpool.Pool, r
 	}
 	opts := llm.Options{Registry: rt.Registry, Gate: rt.Scheduler, Auditor: rt.Auditor, Log: log, RequestTimeout: cfg.LLMRequestTimeout, Masker: masker,
 		Decision: rt.Decision, DecisionTimeout: cfg.LLMDecisionTimeout, RealDailyCap: cfg.LLMDecisionRealCap, DecisionRedis: rdb}
+	opts.DailyCap, opts.CallCap = capFrom(cfg, rdb)
 	rt.Gateway = llm.New(opts)
 	wctx, cancel := context.WithCancel(context.WithoutCancel(ctx))
 	rt.cancel = cancel

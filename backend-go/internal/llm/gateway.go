@@ -52,6 +52,10 @@ type Options struct {
 	RealDailyCap    int
 	RealCounter     CapCounter
 	DecisionRedis   *goredis.Client // giữ chỗ và chuỗi 429 của nhà thật; mất xác nhận Redis không kết luận hết lượt
+
+	// Trần lời gọi sinh chữ/nhúng toàn hệ thống mỗi ngày VN (SRS đợt 0 §3). DailyCap.Max = 0: tắt, không đụng CallCap. CallCap nil mà trần bật → bộ đếm trong tiến trình (dev).
+	DailyCap CapLimits
+	CallCap  CallCap
 }
 
 // Gateway cài Client.
@@ -95,6 +99,9 @@ func New(o Options) *Gateway {
 	if o.RealCounter == nil {
 		o.RealCounter = &memCounter{}
 	}
+	if o.DailyCap.on() && o.CallCap == nil {
+		o.CallCap = NewMemCallCap()
+	}
 	g := o.Gate
 	if g == nil {
 		g = nopGate{}
@@ -132,6 +139,7 @@ type call struct {
 	row            AuditRow
 	maxRet         int // số lần thử lại tối đa cùng nhà (làn + params.retries)
 	singleDispatch bool
+	batched        bool // Embed: thu lượt từng lô trong op, không thu ở withRetry
 	logged         bool
 	// noWait: hết giấy phép thì từ chối ngay, không xếp hàng (Decide ở làn INTERACTIVE).
 	noWait     bool
@@ -295,18 +303,26 @@ type attemptResult[T any] struct {
 	attempts int
 	kind     provider.Kind // rỗng = thành công
 	perr     *provider.Error
+	stop     error // lỗi của trần lời gọi (capStop): dừng cả chuỗi
 }
 
 // withRetry gọi op trên một nhà cung cấp, thử lại có jitter (SRS 4.2).
 func withRetry[T any](c *call, op func(ctx context.Context) (T, int, error)) attemptResult[T] {
 	var res attemptResult[T]
 	for n := 0; ; n++ {
+		if !c.batched {
+			if err := c.charge(); err != nil {
+				return stopped(c, res, err)
+			}
+		}
 		res.attempts++
-		CountCall(c.ctx)
 		v, tokens, err := op(c.ctx)
 		if err == nil {
 			res.val, res.tokens, res.kind, res.perr = v, tokens, "", nil
 			return res
+		}
+		if capStop(err) {
+			return stopped(c, res, err)
 		}
 		res.kind, res.perr = c.kindOf(err)
 		if !res.kind.Retryable() || n >= c.maxRet {
@@ -331,6 +347,16 @@ func withRetry[T any](c *call, op func(ctx context.Context) (T, int, error)) att
 			return res
 		}
 	}
+}
+
+// stopped kết thúc withRetry với lỗi err: lỗi của trần dừng cả chuỗi; còn lại (huỷ / hết hạn lúc thu lượt) chuẩn hoá như lỗi nhà cung cấp.
+func stopped[T any](c *call, res attemptResult[T], err error) attemptResult[T] {
+	if capStop(err) {
+		res.stop = err
+	} else {
+		res.kind, res.perr = c.kindOf(err)
+	}
+	return res
 }
 
 // chosen là nhà cung cấp đã trả lời.
@@ -377,6 +403,10 @@ func runChain[T any](c *call, est func(Target) int, op func(ctx context.Context,
 		}
 		ar := withRetry(c, func(ctx context.Context) (T, int, error) { return op(ctx, t) })
 		c.row.Attempts += ar.attempts
+		if ar.stop != nil { // hết lượt trong ngày / không xác nhận được bộ đếm: nhả permit, ngắt chuỗi, không fallback, không báo mạch
+			permit.Done(-1)
+			return zero, c.capErr(ar.stop)
+		}
 		if ar.kind == "" {
 			c.g.gate.BreakerReport(c.ctx, t.ProviderID, "")
 			return chosen[T]{val: ar.val, target: t, idx: idx, permit: permit, tokens: ar.tokens}, nil
@@ -506,6 +536,8 @@ func statusOf(err error, kind string) string {
 	case errors.Is(err, ErrNotConfigured):
 		return "not_configured"
 	case errors.As(err, &un) && un.Reason == ReasonBudgetExhausted:
+		return "budget_blocked"
+	case errors.Is(err, ErrDailyCap):
 		return "budget_blocked"
 	}
 	switch provider.Kind(kind) {
@@ -689,6 +721,7 @@ func (g *Gateway) Embed(ctx context.Context, r EmbedRequest) ([][]float32, error
 		}
 		r.Inputs = inputs
 	}
+	c.batched = true
 	ch, err := runChain(c,
 		func(Target) int {
 			n := 0
@@ -702,6 +735,9 @@ func (g *Gateway) Embed(ctx context.Context, r EmbedRequest) ([][]float32, error
 			total := 0
 			for i := 0; i < len(r.Inputs); i += EmbedBatch {
 				batch := r.Inputs[i:min(i+EmbedBatch, len(r.Inputs))]
+				if err := c.charge(); err != nil {
+					return embVal{}, 0, err
+				}
 				vecs, tok, err := t.P.Embed(ctx, provider.EmbedOpts{Model: t.Model, Inputs: batch, Dims: EmbedDims})
 				if err != nil {
 					return embVal{}, 0, err

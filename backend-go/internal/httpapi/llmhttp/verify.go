@@ -93,6 +93,20 @@ type outcome struct {
 	OK      bool
 	Kind    string
 	Latency time.Duration
+	Err     error // trần lời gọi trong ngày (hết lượt hoặc không đọc được bộ đếm): chưa gửi gì tới nhà cung cấp
+}
+
+// denied trả lỗi API và true nếu probe bị trần lời gọi chặn: 429 AI_DAILY_LIMIT, hoặc 503 khi không đọc được bộ đếm. Không ghi last_test hay audit_log: chưa kiểm gì.
+func denied(w http.ResponseWriter, r *http.Request, out outcome) bool {
+	if out.Err == nil {
+		return false
+	}
+	e, ok := FromLLM(out.Err)
+	if !ok {
+		e = apierr.New(http.StatusServiceUnavailable, apierr.Overloaded).WithRetryAfter(5)
+	}
+	apierr.Write(w, r, e)
+	return true
 }
 
 // kindOf chuẩn hoá lỗi của nhà cung cấp về 7 loại của Test. `gemini` trả 400 nhắc "API key" khi khoá sai → AUTH (CHỈ ở Test; SRS 4.2).
@@ -157,6 +171,10 @@ func (a *Admin) probe(ctx context.Context, typ string, baseURL *string, key stri
 	if err != nil {
 		return done(kNetwork)
 	}
+	// Một lần thực gửi sinh chữ/nhúng: tính vào nhóm giảng viên/quản trị (S01). Decision ở nhánh trên không tính.
+	if err := a.RT.Gateway.ChargeCall(llm.WithCallGroup(ctx, llm.GroupStaff)); err != nil {
+		return outcome{Err: err, Latency: a.Clock.Now().Sub(start)}
+	}
 	if c.kind == "embedding" {
 		vecs, _, err := p.Embed(ctx, provider.EmbedOpts{Model: c.model, Inputs: []string{"ping"}, Dims: llmconfig.EmbedDims})
 		if err != nil {
@@ -187,6 +205,9 @@ func (a *Admin) verifyBeforeSave(w http.ResponseWriter, r *http.Request, typ str
 	out := a.probe(r.Context(), typ, baseURL, key, *c)
 	if out.OK {
 		return true
+	}
+	if denied(w, r, out) {
+		return false
 	}
 	if out.Kind == kNotAllow {
 		apierr.Write(w, r, apierr.New(http.StatusConflict, apierr.DecisionRealDisabled))
@@ -327,6 +348,9 @@ func (a *Admin) testSaved(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out := a.probe(ctx, p.Type, base, key, *c)
+	if denied(w, r, out) {
+		return
+	}
 	if in.APIKey == nil && in.BaseURL == nil && in.Model == "" { // chỉ kết quả của cấu hình ĐÃ LƯU mới vào last_test
 		rctx, cancel := afterProbeCtx(ctx)
 		defer cancel()
@@ -370,5 +394,8 @@ func (a *Admin) testCandidate(w http.ResponseWriter, r *http.Request) {
 		c.kind = in.Kind
 	}
 	out := a.probe(r.Context(), in.Type, in.BaseURL, key, c)
+	if denied(w, r, out) {
+		return
+	}
 	a.finishTest(w, r, nil, in.Type, in.BaseURL, c, out)
 }

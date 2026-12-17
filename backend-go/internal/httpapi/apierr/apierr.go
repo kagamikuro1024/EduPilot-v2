@@ -33,6 +33,7 @@ const (
 	RateLimited          = "RATE_LIMITED"
 	SSELimitReached      = "SSE_LIMIT_REACHED"
 	DailyLimitReached    = "DAILY_LIMIT_REACHED"
+	AIDailyLimit         = "AI_DAILY_LIMIT" // trần lời gọi AI toàn hệ thống đã hết (khác hạn mức riêng của người dùng)
 	Internal             = "INTERNAL"
 	ServiceUnavailable   = "SERVICE_UNAVAILABLE"
 	NotReady             = "NOT_READY"
@@ -99,6 +100,8 @@ const (
 	PostStateConflict   = "POST_STATE_CONFLICT"
 	// PostCheckUnavailable: cổng kiểm bài công khai không kết luận được (decision và model dự phòng đều lỗi). Không lưu, không coi là bài riêng tư.
 	PostCheckUnavailable = "POST_CHECK_UNAVAILABLE"
+	// MentionInvalid: tag người không hợp lệ (SRS FEAT-thread-discussion E10); một câu cho mọi trường hợp để không dò được ai thuộc lớp nào.
+	MentionInvalid = "MENTION_INVALID"
 
 	// Escalation, kiểm duyệt Threads (FEAT-escalation-notify SRS 6.5).
 	TicketAlreadyClaimed  = "TICKET_ALREADY_CLAIMED"
@@ -266,6 +269,8 @@ func DefaultMessage(code string) string {
 		return "Bạn thao tác quá nhanh. Hãy thử lại sau giây lát."
 	case DailyLimitReached:
 		return "Bạn đã dùng hết lượt hôm nay."
+	case AIDailyLimit:
+		return "Trợ lý AI đã dừng trả lời hôm nay. Thử lại vào ngày mai."
 	case SSELimitReached:
 		return "Đã đạt số kết nối thời gian thực tối đa."
 	case ServiceUnavailable:
@@ -368,6 +373,8 @@ func DefaultMessage(code string) string {
 		return "Bài viết có thông tin cá nhân. Chuyển sang chat riêng hoặc ẩn thông tin rồi đăng."
 	case PostCheckUnavailable:
 		return "Chưa đăng được, thử lại sau."
+	case MentionInvalid:
+		return "Không tag được người này."
 	case PostStateConflict:
 		return "Câu trả lời đã được xử lý theo cách khác. Hãy tải lại."
 	case MessageNotRetryable:

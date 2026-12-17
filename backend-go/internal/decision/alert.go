@@ -42,6 +42,8 @@ type Alerter struct {
 	Now    func() time.Time
 	// Quota đọc trần riêng của decision (llm.Gateway.DecisionQuota). nil, hoặc Limit = 0 (mô hình giả / không đọc được) → không báo hạn mức.
 	Quota func(ctx context.Context, now time.Time) (llm.DecisionQuota, error)
+	// SystemCap đọc trần lời gọi toàn hệ thống (llm.Gateway.DailyCapUsage, US-TH-09 AC13). nil, hoặc Limit = 0 (trần tắt) → không báo.
+	SystemCap func(ctx context.Context, now time.Time) (llm.CapUsage, error)
 }
 
 func (a *Alerter) now() time.Time {
@@ -57,7 +59,8 @@ func (a *Alerter) Tick(ctx context.Context) (int, error) {
 	q := store.New(a.Pool)
 	sent, err := a.failClosed(ctx, q, now)
 	n, qerr := a.quota(ctx, q, now)
-	return sent + n, errors.Join(err, qerr)
+	m, cerr := a.systemCap(ctx, q, now)
+	return sent + n + m, errors.Join(err, qerr, cerr)
 }
 
 // failClosed: ≥ 20 lời gọi và FAIL_CLOSED > 5 % trong 1 giờ, KHÔNG tính lượt hết lượt đã xác nhận (QUOTA).
@@ -113,21 +116,54 @@ func (a *Alerter) quota(ctx context.Context, q *store.Queries, now time.Time) (i
 	if dq.Limit <= 0 || dq.Day == "" {
 		return 0, nil
 	}
-	used := max(min(dq.Used, dq.Limit), 0) // bộ đếm vẫn tăng sau khi hết
+	c := quotaAlert{day: dq.Day, used: dq.Used, limit: dq.Limit, label: "Quyết định nhanh", warn: notify.TypeDecisionQuotaWarn, out: notify.TypeDecisionQuotaOut}
+	if !dq.RateLimitedSince.IsZero() {
+		c.outBody = "Nhà cung cấp từ chối từ " + dq.RateLimitedSince.In(ictZone).Format("15:04") + "."
+	}
+	return a.sendQuota(ctx, q, now, c)
+}
+
+// systemCap báo 80 % / hết trần lời gọi toàn hệ thống; cùng cơ chế với quota nhưng loại và khoá khử trùng riêng, nên không lẫn với cảnh báo hạn mức Jev.
+func (a *Alerter) systemCap(ctx context.Context, q *store.Queries, now time.Time) (int, error) {
+	if a.SystemCap == nil {
+		return 0, nil
+	}
+	u, err := a.SystemCap(ctx, now)
+	if err != nil {
+		return 0, fmt.Errorf("decision: đọc trần lời gọi hệ thống: %w", err)
+	}
+	return a.sendQuota(ctx, q, now, quotaAlert{day: u.Day, used: u.Used, limit: u.Limit, label: "Trợ lý AI", warn: notify.TypeLLMCapWarn, out: notify.TypeLLMCapOut})
+}
+
+// quotaAlert mô tả một bộ đếm có trần để báo ADMIN. outBody ≠ "" = hết vì lý do khác bộ đếm (429 kéo dài của Jev).
+type quotaAlert struct {
+	day         string
+	used, limit int64
+	label       string
+	warn, out   string
+	outBody     string
+}
+
+func (a *Alerter) sendQuota(ctx context.Context, q *store.Queries, now time.Time, c quotaAlert) (int, error) {
+	if c.limit <= 0 || c.day == "" {
+		return 0, nil
+	}
+	used := max(min(c.used, c.limit), 0) // bộ đếm vẫn tăng sau khi hết
 	var typ, title, body string
+	counts := fmt.Sprintf("%s / %s lượt.", groupDots(used), groupDots(c.limit))
 	switch {
-	case used >= dq.Limit:
-		typ, title, body = notify.TypeDecisionQuotaOut, "Quyết định nhanh: hết lượt hôm nay", fmt.Sprintf("%s / %s lượt.", groupDots(used), groupDots(dq.Limit))
-	case !dq.RateLimitedSince.IsZero():
-		typ, title, body = notify.TypeDecisionQuotaOut, "Quyết định nhanh: hết lượt hôm nay", "Nhà cung cấp từ chối từ "+dq.RateLimitedSince.In(ictZone).Format("15:04")+"."
-	case used*100 >= dq.Limit*quotaWarnPct:
-		typ, title, body = notify.TypeDecisionQuotaWarn, fmt.Sprintf("Quyết định nhanh: đã dùng %d %% lượt hôm nay", quotaWarnPct), fmt.Sprintf("%s / %s lượt.", groupDots(used), groupDots(dq.Limit))
+	case used >= c.limit:
+		typ, title, body = c.out, c.label+": hết lượt hôm nay", counts
+	case c.outBody != "":
+		typ, title, body = c.out, c.label+": hết lượt hôm nay", c.outBody
+	case used*100 >= c.limit*quotaWarnPct:
+		typ, title, body = c.warn, fmt.Sprintf("%s: đã dùng %d %% lượt hôm nay", c.label, quotaWarnPct), counts
 	default:
 		return 0, nil
 	}
 	since := now.Add(-48 * time.Hour)
-	for _, t := range []string{typ, notify.TypeDecisionQuotaOut} { // đã báo loại này, hoặc (với «sắp hết») đã báo «hết» trong ngày
-		done, err := q.DecisionAlertRecent(ctx, store.DecisionAlertRecentParams{Type: t, Prefix: "dec:" + t + ":" + dq.Day, CreatedAt: since})
+	for _, t := range []string{typ, c.out} { // đã báo loại này, hoặc (với «sắp hết») đã báo «hết» trong ngày
+		done, err := q.DecisionAlertRecent(ctx, store.DecisionAlertRecentParams{Type: t, Prefix: "dec:" + t + ":" + c.day, CreatedAt: since})
 		if err != nil {
 			return 0, fmt.Errorf("decision: kiểm trùng cảnh báo hạn mức: %w", err)
 		}
@@ -140,7 +176,7 @@ func (a *Alerter) quota(ctx context.Context, q *store.Queries, now time.Time) (i
 		return 0, fmt.Errorf("decision: danh sách ADMIN: %w", err)
 	}
 	link := alertLink
-	n, err := a.Notify.SendMany(ctx, admins, notify.Spec{Type: typ, Title: title, Body: &body, Link: &link, DedupeKey: "dec:" + typ + ":" + dq.Day})
+	n, err := a.Notify.SendMany(ctx, admins, notify.Spec{Type: typ, Title: title, Body: &body, Link: &link, DedupeKey: "dec:" + typ + ":" + c.day})
 	if err != nil {
 		return 0, fmt.Errorf("decision: gửi cảnh báo hạn mức: %w", err)
 	}

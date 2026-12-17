@@ -117,3 +117,69 @@ func TestDecisionFailClosedExcludesQuota(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, 1, n)
 }
+
+// TestSystemCapAlert (US-TH-09 AC13, §3.7): trần lời gọi toàn hệ thống: 79 % im, 80 % WARN, 100 % OUT (đếm vượt vẫn in = trần), mỗi mức một chuông mỗi ADMIN mỗi ngày VN,
+// nhảy thẳng lên hết chỉ có «hết», sang ngày báo lại, nguồn lỗi hoặc trần tắt (Limit = 0) thì im; không khử trùng nhầm với cảnh báo hạn mức Jev (loại khác).
+func TestSystemCapAlert(t *testing.T) {
+	e := newEnv(t)
+	ctx := t.Context()
+	var a1, a2 uuid.UUID
+	for i, id := range []*uuid.UUID{&a1, &a2} {
+		require.NoError(t, e.pool.QueryRow(ctx, `insert into users (email, full_name, role, status, password_hash, email_verified_at) values ($1, 'Ad', 'ADMIN', 'ACTIVE', 'x', now()) returning id`, []string{"c1@x.vn", "c2@x.vn"}[i]).Scan(id))
+	}
+	u := llm.CapUsage{Day: "20261214", Limit: 1500}
+	var uerr error
+	dq := llm.DecisionQuota{Day: "20261214", Limit: 3000, Used: 3000} // Jev đã hết: không được che cảnh báo hệ thống
+	a := &decision.Alerter{Pool: e.pool, Notify: notify.New(e.pool, nil, nil), Now: time.Now,
+		Quota:     func(context.Context, time.Time) (llm.DecisionQuota, error) { return dq, nil },
+		SystemCap: func(context.Context, time.Time) (llm.CapUsage, error) { return u, uerr }}
+	tick := func() int {
+		t.Helper()
+		n, err := a.Tick(ctx)
+		require.NoError(t, err)
+		return n
+	}
+	count := func(typ string) (n int) {
+		t.Helper()
+		require.NoError(t, e.pool.QueryRow(ctx, `select count(*) from notifications where type = $1`, typ).Scan(&n))
+		return n
+	}
+	require.Equal(t, 1, tick()) // chuông Jev của ngày
+	var title, body, link string
+
+	u.Used = 1185 // 79 %
+	require.Zero(t, tick())
+	u.Used = 1200 // đúng 80 %
+	require.Equal(t, 1, tick())
+	require.Equal(t, 2, count(notify.TypeLLMCapWarn), "mỗi ADMIN một chuông")
+	require.NoError(t, e.pool.QueryRow(ctx, `select title, body, link from notifications where type = 'LLM_CAP_WARN' and user_id = $1`, a1).Scan(&title, &body, &link))
+	require.Equal(t, "Trợ lý AI: đã dùng 80 % lượt hôm nay", title)
+	require.Equal(t, "1.200 / 1.500 lượt.", body)
+	require.Equal(t, "/observability", link)
+	u.Used = 1400
+	require.Zero(t, tick(), "chạy lại không thêm")
+
+	u.Used = 1500
+	require.Equal(t, 1, tick())
+	require.NoError(t, e.pool.QueryRow(ctx, `select title, body from notifications where type = 'LLM_CAP_OUT' and user_id = $1`, a1).Scan(&title, &body))
+	require.Equal(t, "Trợ lý AI: hết lượt hôm nay", title)
+	require.Equal(t, "1.500 / 1.500 lượt.", body)
+	require.Zero(t, tick())
+	require.Equal(t, 2, count(notify.TypeLLMCapWarn))
+	require.Equal(t, 2, count(notify.TypeLLMCapOut))
+
+	u = llm.CapUsage{Day: "20261215", Limit: 1500, Used: 1500} // sang ngày, nhảy thẳng lên hết
+	dq.Day = "20261215"
+	require.Equal(t, 1+1, tick(), "chuông Jev của ngày mới và «hết» của hệ thống")
+	require.Equal(t, 2, count(notify.TypeLLMCapWarn), "nhảy thẳng thì chỉ «hết»")
+	require.Equal(t, 4, count(notify.TypeLLMCapOut))
+
+	u, uerr = llm.CapUsage{Day: "20261216", Limit: 1500, Used: 1500}, errors.New("redis down")
+	dq.Day = "20261216"
+	n, err := a.Tick(ctx)
+	require.Error(t, err)
+	require.Equal(t, 1, n, "chuông Jev vẫn chạy khi nguồn hệ thống lỗi")
+	require.Equal(t, 4, count(notify.TypeLLMCapOut), "nguồn lỗi không sinh cảnh báo")
+	uerr, u = nil, llm.CapUsage{} // trần tắt
+	require.Zero(t, tick())
+}

@@ -36,6 +36,9 @@ const (
 	// Hạn mức riêng của decision (US-TH-08 §2.4): dùng ≥ 80 % / hết hoặc «429 kéo dài»; chỉ ADMIN.
 	TypeDecisionQuotaWarn = "DECISION_QUOTA_WARN"
 	TypeDecisionQuotaOut  = "DECISION_QUOTA_OUT"
+	// Trần lời gọi AI toàn hệ thống trong ngày (US-TH-09 AC13, Q-TH-22): dùng ≥ 80 % / hết; chỉ ADMIN, chỉ số lượt. Khoá khử trùng riêng, không lẫn với Jev.
+	TypeLLMCapWarn = "LLM_CAP_WARN"
+	TypeLLMCapOut  = "LLM_CAP_OUT"
 	// Cảnh báo quan sát AI (US-P10-03): chỉ ADMIN nhận.
 	TypeLLMErrorRate     = "LLM_ERROR_RATE"
 	TypeLLMBudgetReached = "LLM_BUDGET_REACHED"
