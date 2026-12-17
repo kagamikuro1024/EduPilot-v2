@@ -1,6 +1,6 @@
 # Sprint 12: Threads, trao đổi thật của lớp
 
-BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **APPROVED (PM 14/12/2026). Chủ dự án cho bắt đầu code lúc 20:14 ngày 14/12/2026 (UTC+7).** Các điều kiện theo từng đợt vẫn giữ nguyên.
+BA soạn 2026-12-13, sửa 2026-12-14 (thêm đợt 0, khớp với 11.5). **APPROVED (PM 14/12/2026). Chủ dự án cho bắt đầu code lúc 20:14 ngày 14/12/2026 (UTC+7).** Ngày 17/12, PO và TL chốt [S23](proposals.md#s23--thứ-tự-phát-triển-và-áp-sprint-12): một PR, áp đợt 0 riêng.
 Nguồn: `docs/specs/FEAT-thread-discussion/` (`US.md`, `SRS.md`, `SRS-DOT-0.md`, `QUESTIONS.md`).
 Mã đối chiếu: đợt 0 theo `main` @ `4ea50e8a`, riêng S06 theo D2a `378ea6df`; phần còn lại theo `2b3287e9`, `660c6e4c`. Soát lại `git diff <mã đối chiếu>..origin/main` trước mỗi đợt.
 
@@ -19,12 +19,12 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
 | K5 | **Xong:** sau bàn giao 0a, xác minh `main` tại #137 (`6e78e40d`) có migration cuối `00032`. Chốt `00033` cho cả Sprint 12 ở đợt 1a; phase PR dùng số chưa dùng trên `main`, không sớm hơn `00034`. Đã ghi vào [PROGRESS](../../PROGRESS.md#cập-nhật-14122026). | – |
 | K6 | **Xong:** PO đã đối chiếu SRS §10.2; #121 (`8ec8c6f8`) và #122 (`bb411fe4`) đã vào `main` ngày 14/12. | – |
 | K7 | Jev chạy trên máy chủ thật có trần riêng (#43, đã vào `main`); cảnh báo 80 % và hết lượt (**đợt 0**); cổng riêng tư đạt số đo D1 | bật cổng riêng tư; bật tag trên máy chủ thật |
-| K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | đợt 3 |
+| K8 | A3 đã lên `main`; **đợt 0** đã lên máy chủ thật và đạt số đo | áp đợt 3 trên máy chủ thật, không chặn viết mã hay kiểm thử cách ly |
 | K9 | **Xong:** D2a #70 (`378ea6df`), #47 (`ffd2b16b`) và Jev #43 (`4ea50e8a`, migration `00032`) đều đã vào `main`. Đây là nền cho 0a, không thay điều kiện bật D2a trên web. | – |
 | K10 | Sprint 11.5 PR-04 đã lên `main` | phần giao diện của đợt 1a trở đi |
 | K11 | PM trả lời Q-TH-18…23: **xong** 14/12 | – |
 
-Đợt 1 và 2 không chờ K7, K8. Đợt 0 không có màn mới nên **không chờ Sprint 11.5**; PR 0b, 0c có vài dòng chữ ở Chat, Tài liệu, Chấm bài: trùng lúc với PR-10, PR-13 của 11.5 thì PR sau gộp lại. **Đợt 3 vẫn thuộc Sprint 12.** Nếu K8 chưa xong, hoàn tất K8 rồi mới bắt đầu đợt 3. Quyết định này thay phương án dời đợt 3 trong TLR-27; giữ nguyên các cổng nghiệm thu và điều kiện bật.
+**S23 thay quy định phải xong K8 mới bắt đầu viết đợt 3.** Dev làm đủ các đợt trong một PR, viết unit/integration test theo TDD trong repo và kiểm thử cách ly. Khi dev bàn giao toàn bộ, QC kiểm tay theo AC, trả lỗi cho dev; TL rà toàn bộ diff trước merge. Không dùng kết quả cách ly thay số đo trên máy chủ thật.
 
 ## 2. Thứ tự
 
@@ -47,14 +47,14 @@ Review 14/12: đã cập nhật S01–S16, gồm vòng hai của S11/S14/S16. S0
                  04 → 05 + 06 → đo → bật @AI
 ```
 
-- **Đợt 0 làm đầu tiên** và không cắt. 0b, 0c không chờ K9. Nếu K9 đã đạt và chỉ có một dev, làm 0a trước vì chung tệp `llm/decide.go`, `thread/decision.go` với 0b. 0b lên với trần bằng 0. Chỉ bật trần lúc 00:00 giờ Việt Nam khi cả gateway và worker có 0c (S05).
+- **Làm 0a → 0b → 0c trước.** Giữ một commit đánh dấu đủ cả ba phần, chưa có migration `00033`. Giữ SHA này trong lịch sử để kiểm CI và áp đợt 0 riêng. Không phải chờ áp đợt 0 mới viết tiếp.
 - Đợt 1a viết **một migration `00033` cho cả Sprint 12**, để máy chủ thật chỉ đổi lược đồ một lần. Cột chưa dùng thì để rỗng. Chốt số không thay điều kiện áp migration.
 - Đọc câu hỏi đổi hợp đồng, nên giao diện và API của đợt 1a phải cùng một lượt lên. Trang đang mở từ bản cũ phải tải lại.
 - Giữ đủ phạm vi Sprint 11.5 và Sprint 12. Chậm thì đổi thứ tự việc không phụ thuộc, không bỏ story hay cổng.
 
 ## 3. Cổng nghiệm thu
 
-Một script `scripts/gate-s12.sh`, cùng dạng `gate-p4.sh`, chạy trên VPS qua `ep-vps-test`.
+Trước khi áp đợt 0, CI phải đạt trên chính SHA đã chốt ở §2. Kết quả CI của bản cuối PR không thay lượt này. QC kiểm tay khi dev bàn giao toàn bộ; không thêm runner riêng.
 
 | # | Kiểm | Đạt khi |
 | --- | --- | --- |
@@ -74,7 +74,7 @@ Một script `scripts/gate-s12.sh`, cùng dạng `gate-p4.sh`, chạy trên VPS 
 
 ## 4. Lên máy chủ thật
 
-Đợt 0 lên riêng, theo `SRS-DOT-0.md` mục 5. Từ đợt 1:
+Chỉ áp riêng SHA đủ 0a/0b/0c đã qua CI, theo `SRS-DOT-0.md` mục 5. Trần ban đầu bằng 0; chỉ bật lúc 00:00 giờ Việt Nam khi cả gateway và worker có 0c (S05). Đo G0 trên đợt 0. **Trước khi áp phần phụ thuộc, phải đạt các cổng tương ứng K7, K8 và G0.** Nếu gói chứa phần chưa đủ điều kiện, chưa áp gói đó, kể cả khi `@AI` đang tắt. Từ đợt 1:
 
 | Bước | Việc |
 | --- | --- |
@@ -128,7 +128,7 @@ QC viết TC từ `US.md` và `SRS.md`, không đọc mã. Bảng này chỉ nê
 | Hai đường ghi khoá ngược chiều, người dùng nhận lỗi 500 | một thứ tự khoá cho mọi đường ghi, làm ngay ở đợt 1a (TLR-1) |
 | Tag mở lối hỏi chuyện riêng của người khác | luật riêng cho tag, cộng cổng riêng tư bật cùng lúc |
 | Lúc Jev hết lượt, bài riêng tư nói vòng có thể lên công khai: khi đó chỉ còn luật, mà luật để lọt 15/15 bài loại này (L12) | trần riêng đủ rộng theo số đo D1; cảnh báo ADMIN ở 80 % và khi hết (đợt 0); Staff ẩn bài như hiện nay |
-| Còn thiếu K9 hoặc K8 | Nếu thiếu K9, làm 0b, 0c và phần đợt 1 đã đủ điều kiện. Nếu thiếu K8, xử lý điều kiện còn thiếu trước đợt 3. Giữ `@AI` tắt mặc định; chỉ bật khi đủ cổng và PM đồng ý. |
+| Chưa đạt K8 | Tiếp tục phát triển và kiểm thử cách ly; chưa áp đợt 3. Giữ `@AI` tắt mặc định; chỉ bật khi G9 đạt và PM đồng ý. |
 | Việc nền dùng hết lượt buổi sáng (nạp nhiều PDF một lúc) làm sinh viên hết lượt | theo dõi bộ đếm tuần đầu; nếu xảy ra thì thêm trần riêng cho việc nền |
 | Trần hệ thống chặn nhầm khi Redis chậm | hạn 2 giây; lỗi thì báo lỗi tạm thời, không báo hết lượt |
 | Bộ câu đo do agent gán nhãn, chưa có người soát | ghi đúng như vậy ở báo cáo và đồ án |
