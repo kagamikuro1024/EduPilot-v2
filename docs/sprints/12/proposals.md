@@ -128,6 +128,15 @@ Giữ mọi cột cũ, các bảng khác và phép so bằng toàn bộ danh sá
 
 **Áp dụng S24 cho ca worker ngoài phạm vi:** chỉ đổi lý do kỳ vọng từ `LOW_SCORE` ở đợt 0 sang `OUT_OF_SCOPE` sau `00033` khi cổng kết luận ngoài phạm vi. Giữ nguyên vectơ đầu vào và số lần gọi từng loại, kể cả 0 lần sinh chữ. Không đổi ca thiếu tài liệu (`NO_CONTEXT`) hay dưới sàn (`LOW_SCORE`).
 
+## S30 — Bình luận trong giờ thi và đích của chuông trả lời
+
+**CHẤP NHẬN** 17/12/2026, PO. Chỉ sau `00033` mới cập nhật hai ca trong `backend-go/internal/thread/thread_test.go`. Đợt 0 giữ nguyên kỳ vọng cũ.
+
+| Ca | Thay đổi | Giữ nguyên |
+| --- | --- | --- |
+| `TestThreadReadAllowedWhileLocked` | Khi sinh viên đang thi, `Comment` phải trả `409 EXAM_IN_PROGRESS`. So số bài của câu hỏi trước và sau lần gọi để xác nhận không thêm bài ([US-TH-01 AC11](../../specs/FEAT-thread-discussion/US.md)). | `List`, `Get` và `Precheck` vẫn thành công trong cùng thời gian khoá. |
+| `TestPosterNotified` | Chỉ `THREAD_REPLY` đổi đích thành `/threads/{id}?post={post}`. So khớp toàn bộ liên kết với ID câu hỏi và ID bình luận vừa được `Comment` trả về ([SRS §7.7](../../specs/FEAT-thread-discussion/SRS.md)). | Chủ câu hỏi nhận đúng một chuông mỗi loại. `THREAD_ANSWERED` và `THREAD_VERIFIED` vẫn trỏ tới `/threads/{id}`. |
+
 ## S20 — Quyết định phạm vi và giao lại việc Answer 0a
 
 | # | Chốt bổ sung | Ca kiểm bắt buộc | Quyết định |
