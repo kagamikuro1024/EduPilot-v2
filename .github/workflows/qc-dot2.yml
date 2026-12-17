@@ -1,0 +1,192 @@
+name: QC Đợt 2 riêng 11.5
+
+# Offline review only. Install this as .github/workflows/qc-dot2.yml only after PO approval.
+'on':
+  push:
+    tags: [qc-dot2-11.5-r2]
+
+permissions:
+  actions: read
+  contents: read
+
+env:
+  GIT_NO_REPLACE_OBJECTS: '1'
+  GATEWAY_SHA: 28d8b5d5aec708668002d114253e6cb75a09eb4a
+  WORKER_SHA: 5da4f50ac997a00e9b71bfd609305b38ec200186
+  FE_PRODUCER_SHA: ad946c7fd3e44f2b08369b3133e9241bf16df6ee
+  DOT2_BASE_SHA: 63e7c4c1dcff14f3ebbc3f47b083001d9f8845fa
+  DOT2_PREP_SHA: UNAPPROVED
+  DOT2_FIXTURE_SHA256: UNAPPROVED
+  R3_TUPLE_SHA256: 719e72403eb65dd18a5768d12eb43f3fd093be6242ea1dd06ba2ec3d38328147
+  FE_SHA: 1316396521834e3ac8e1ec3de437eae7318d0557
+  FE_TARGET_SHA: 21581de814ebfbd8bb9df28a80d0e6d862f46b6c
+  QC_FE_PAIR_SHA256: sha256:c95a2aaafb81670f0d0e2aa687026f39b94b3b5b9a4b0a098a506f1c6f096237
+
+jobs:
+  dot2:
+    if: >-
+      github.repository == 'kagamikuro1024/EduPilot-v2' && toJSON(github.event.repository.private) == 'false'
+      && github.ref == 'refs/tags/qc-dot2-11.5-r2' && github.event_name == 'push'
+      && toJSON(github.event.created) == 'true' && toJSON(github.event.deleted) == 'false'
+      && toJSON(github.event.forced) == 'false' && github.sha == github.event.after && github.run_attempt == '1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        width: [375, 1440]
+        row: [1, 2, 3, 4, 5, 6, 7, 8]
+    name: Đợt 2 ${{ matrix.width }}px · ô ${{ matrix.row }}
+    steps:
+      - name: Require both approved literals before checkout
+        shell: bash
+        env:
+          EVENT_AFTER: ${{ github.event.after }}
+        run: |
+          set -euo pipefail
+          [[ "$DOT2_PREP_SHA" =~ ^[a-f0-9]{40}$ && "$DOT2_FIXTURE_SHA256" =~ ^[a-f0-9]{64}$ &&
+             "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ && "$GITHUB_SHA" == "$EVENT_AFTER" ]] || exit 1
+          [[ "$RUNNER_ENVIRONMENT" == github-hosted && "$RUNNER_ARCH" == X64 && "$GITHUB_RUN_ATTEMPT" == 1 ]] || exit 1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: overlay
+          ref: ${{ github.sha }}
+          fetch-depth: 3
+          persist-credentials: false
+      - name: Verify scoped overlay and exact R3 tuple
+        id: pins
+        shell: bash
+        run: |
+          set -euo pipefail
+          export LC_ALL=C
+          [[ $(git -C overlay rev-list --parents -n1 HEAD) == "$GITHUB_SHA $DOT2_PREP_SHA" &&
+             $(git -C overlay rev-list --parents -n1 HEAD^) == "$DOT2_PREP_SHA $DOT2_BASE_SHA" ]] || exit 1
+          root=tests/fixture-ghep
+          workflow=.github/workflows/qc-dot2.yml
+          tuple=.github/r3-fe-app-ro-accept-pins.json
+          approval=$(git -C overlay diff --no-renames --raw "$DOT2_PREP_SHA" HEAD) || exit 1
+          approval_shape='^:100644 100644 [0-9a-f]+ [0-9a-f]+ M'$'\t''\.github/workflows/qc-dot2\.yml$'
+          [[ "$approval" =~ $approval_shape ]] || exit 1
+          git -C overlay show "$DOT2_PREP_SHA:$workflow" |
+            sed -e "s/^  DOT2_PREP_SHA: UNAPPROVED$/  DOT2_PREP_SHA: $DOT2_PREP_SHA/" \
+                -e "s/^  DOT2_FIXTURE_SHA256: UNAPPROVED$/  DOT2_FIXTURE_SHA256: $DOT2_FIXTURE_SHA256/" |
+            cmp -s - "overlay/$workflow" || exit 1
+          files=(./dot2/att-audit.sql ./dot2/browser/dot2-report.ts ./dot2/browser/dot2.config.ts ./dot2/browser/dot2.spec.ts
+            ./dot2/browser/rig.ts ./dot2/compose.dot2.yml ./dot2/evidence.py ./dot2/matrix.tsv ./dot2/seed.sh ./dot2/seed.sql
+            ./lan/inspect.py ./run-dot2.sh ./stack.sh)
+          relative=("${files[@]#./}")
+          expected=$(printf '%s\n' "$workflow" "${relative[@]/#/${root}/}" | sort)
+          changed=$(git -C overlay diff --no-renames --name-only "$DOT2_BASE_SHA" HEAD | sort) || exit 1
+          [[ "$changed" == "$expected" ]] || exit 1
+          for path in "$workflow" "$tuple" "${relative[@]/#/${root}/}"; do
+            [[ -f overlay/$path && ! -L overlay/$path ]] || exit 1
+            got=$(git -C overlay ls-tree --format='%(objectmode) %(objecttype) %(objectname)' HEAD -- "$path") || exit 1
+            obj=$(git -C overlay hash-object --no-filters -- "$path") || exit 1
+            [[ $got == "100644 blob $obj" || $got == "100755 blob $obj" ]] || exit 1
+          done
+          # Use the same paths, labels and C sort as the separately reviewed local manifest.
+          digest=$(cd "overlay/$root" && printf '%s\n' "${files[@]}" | sort | xargs sha256sum | sha256sum) || exit 1
+          [[ ${digest%% *} == "$DOT2_FIXTURE_SHA256" ]] || exit 1
+          printf '%s  %s\n' "$R3_TUPLE_SHA256" "overlay/$tuple" \
+            '9d505947e1310a108ff6291b4fb10f3ac0a7a7d3628221b05fb570cd5d5096f6' "overlay/$root/r2/receive.py" | sha256sum -c --status || exit 1
+          printf 'overlay_sha=%s\n' "$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: fe-producer
+          ref: ${{ env.FE_PRODUCER_SHA }}
+          persist-credentials: false
+      - name: Check verifier bytes before artifact access
+        shell: bash
+        run: |
+          set -euo pipefail
+          [[ $(git -C fe-producer rev-parse HEAD) == "$FE_PRODUCER_SHA" ]] || exit 1
+          cd fe-producer/.github/scripts || exit 1
+          sha256sum -c --status <<'SHA256'
+          fd6c8819288a7917fa72a631c4a5964278d20d11f5b20f4cb55ed596f1994d9c  r2_fe_app_ro_accept.py
+          a8b1aab91d6b9e10c74ed53edb50b2fc2d2dc87afccfacfd41dc680548844d2c  r2_fe_app_ro.py
+          53ad70cdc46966b2316e1789ce6b70064bfa1cecbc171a8f073181e87f82dd80  r2_fe_manifest.py
+          SHA256
+      - name: Receive only exact R3 pair for this cell
+        id: pair
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set +x
+          python3 -IB overlay/tests/fixture-ghep/r2/receive.py "$GITHUB_WORKSPACE"
+      - name: Check received source metadata against independent pins
+        shell: bash
+        env:
+          RECEIVED_ROLLBACK: ${{ steps.pair.outputs.rollback_sha }}
+          RECEIVED_TARGET: ${{ steps.pair.outputs.target_sha }}
+          RECEIVED_PAIR: ${{ steps.pair.outputs.pair_sha256 }}
+        run: |
+          set -euo pipefail
+          [[ "$RECEIVED_ROLLBACK" == "$FE_SHA" && "$RECEIVED_TARGET" == "$FE_TARGET_SHA" && "$RECEIVED_PAIR" == "$QC_FE_PAIR_SHA256" ]]
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: fe
+          ref: ${{ env.FE_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: gateway
+          ref: ${{ env.GATEWAY_SHA }}
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          path: worker
+          ref: ${{ env.WORKER_SHA }}
+          persist-credentials: false
+      - name: Run exactly one Đợt 2 case on a fresh isolated cell
+        shell: bash
+        env:
+          QC_DOT2_OVERLAY_SHA: ${{ steps.pins.outputs.overlay_sha }}
+          QC_DOT2_PO_APPROVAL: isolated-dot2-actions
+          QC_DOT2_ROW: ${{ matrix.row }}
+          QC_NO_PDF_WIDTH: ${{ matrix.width }}
+        run: bash overlay/tests/fixture-ghep/run-dot2.sh
+      - name: Seal only a completed cell
+        shell: bash
+        env:
+          QC_DOT2_ROW: ${{ matrix.row }}
+          QC_NO_PDF_WIDTH: ${{ matrix.width }}
+        run: |
+          set -euo pipefail
+          out="$RUNNER_TEMP/fixture-ghep-r2-evidence-dot2"
+          IFS=$'\t' read -r profile cell boundary title < <(sed -n "${QC_DOT2_ROW}p" overlay/tests/fixture-ghep/dot2/matrix.tsv) || exit 1
+          [[ -n $title && $profile =~ ^(ATT|SET|DUE)$ && $(awk 'END {print NR}' "$out/target-network.txt") == 11 ]] || exit 1
+          status=$(jq -er --arg cell "$cell" --arg boundary "$boundary" --argjson width "$QC_NO_PDF_WIDTH" '
+            select(.cell == $cell and .boundary == $boundary and .width == $width) |
+            select(if $cell == "DUE-clock" then .status == "UI_ONLY" and .visibility == "OBSERVED" else .status == "PASS" end) | .status
+          ' "$out/dot2.json") || exit 1
+          # Browser JSON alone can look green before the PG audit or cleanup. The entry must also have exited 0.
+          awk -v profile="$profile" -v status="$status" '
+            /^OK lan_marker_target$/ { marker=NR }
+            /^OK lan_full_after$/ { final_check=NR }
+            /^OK dot2_remove_browser$/ { browser=NR }
+            /^OK dot2_attendance_pg$/ { audit=NR }
+            /^OK dot2_teardown$/ { cleanup=NR }
+            $0=="DOT2_"status { verdict=NR }
+            END {
+              exit !(marker && marker<final_check && final_check<browser && browser<cleanup && cleanup<verdict &&
+                (profile=="ATT" ? browser<audit && audit<cleanup : !audit))
+            }
+          ' "$out/preflight.txt" || exit 1
+          jq -n --arg overlay "$GITHUB_SHA" --arg fe "$FE_TARGET_SHA" --arg pair "$QC_FE_PAIR_SHA256" \
+            --arg gateway "$GATEWAY_SHA" --arg worker "$WORKER_SHA" --arg run "$GITHUB_RUN_ID" \
+            --arg attempt "$GITHUB_RUN_ATTEMPT" --argjson row "$QC_DOT2_ROW" --slurpfile observed "$out/dot2.json" \
+            '{workflow:".github/workflows/qc-dot2.yml",overlay:$overlay,fe:$fe,pair:$pair,gateway:$gateway,worker:$worker,run:$run,attempt:$attempt,row:$row,observed:$observed[0]}' \
+            > "$out/cell-seal.json"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        if: always()
+        with:
+          name: fixture-dot2-${{ matrix.width }}-${{ matrix.row }}
+          path: |
+            ${{ runner.temp }}/fixture-ghep-r2-evidence-dot2/preflight.txt
+            ${{ runner.temp }}/fixture-ghep-r2-evidence-dot2/target-network.txt
+            ${{ runner.temp }}/fixture-ghep-r2-evidence-dot2/dot2.json
+            ${{ runner.temp }}/fixture-ghep-r2-evidence-dot2/cell-seal.json
+          if-no-files-found: ignore
+          retention-days: 7
