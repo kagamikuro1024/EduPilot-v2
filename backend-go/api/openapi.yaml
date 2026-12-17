@@ -3278,7 +3278,7 @@ paths:
     post:
       operationId: suggestAssignmentRubric
       tags: [assignments]
-      summary: "Gợi ý rubric từ đáp án chuẩn (TA, TEACHER; Idempotency-Key bắt buộc): một lời gọi LLM, KHÔNG ghi DB. Thiếu đáp án 422 REFERENCE_ANSWER_REQUIRED; đầu ra sai 422 RUBRIC_SUGGEST_INVALID; LLM không sẵn sàng 503 LLM_UNAVAILABLE"
+      summary: "Gợi ý rubric từ đáp án chuẩn (TA, TEACHER; Idempotency-Key bắt buộc): một lời gọi LLM, KHÔNG ghi DB. Thiếu đáp án 422 REFERENCE_ANSWER_REQUIRED; đầu ra sai 422 RUBRIC_SUGGEST_INVALID; hệ thống hết lượt AI 429 AI_DAILY_LIMIT; LLM không sẵn sàng 503 LLM_UNAVAILABLE"
       parameters:
         - $ref: "#/components/parameters/CourseId"
         - name: aid
@@ -3307,6 +3307,8 @@ paths:
           $ref: "#/components/responses/NotFound"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
         "503":
           $ref: "#/components/responses/Unavailable"
   /api/v1/courses/{id}/assignments/{aid}/mine:
@@ -9094,7 +9096,7 @@ paths:
     post:
       operationId: retryChatMessage
       tags: [chat]
-      summary: "Sinh lại CÙNG hàng ASSISTANT đã FAILED / CANCELLED; trả SSE như gửi tin"
+      summary: "Sinh lại CÙNG hàng ASSISTANT đã FAILED / CANCELLED; trả SSE như gửi tin. Hệ thống hết lượt AI: 429 AI_DAILY_LIMIT trước khi mở luồng"
       parameters:
         - name: mid
           in: path
@@ -9119,6 +9121,8 @@ paths:
           $ref: "#/components/responses/Conflict"
         "422":
           $ref: "#/components/responses/ValidationFailed"
+        "429":
+          $ref: "#/components/responses/RateLimited"
   /api/v1/chat/messages/{mid}/feedback:
     put:
       operationId: setChatFeedback
@@ -11623,7 +11627,7 @@ components:
           schema:
             $ref: "#/components/schemas/Error"
     RateLimited:
-      description: Quá hạn mức (`RATE_LIMITED`, `SSE_LIMIT_REACHED`, `DAILY_LIMIT_REACHED` = hết lượt của ngày, `details.limit`); kèm `Retry-After`
+      description: Quá hạn mức (`RATE_LIMITED`, `SSE_LIMIT_REACHED`, `DAILY_LIMIT_REACHED` = hết lượt riêng của người dùng trong ngày, `details.limit`; `AI_DAILY_LIMIT` = trần lời gọi AI toàn hệ thống đã hết, dừng hết ngày, thử lại sau 00:00 giờ Việt Nam, chữ người dùng giữ nguyên); kèm `Retry-After`
       headers:
         Retry-After:
           required: true
@@ -13730,6 +13734,9 @@ components:
           minimum: 0
           maximum: 100
         result: {description: "Theo kind; grading.reflect → GuidanceReflectResult"}
+        deferred:
+          type: boolean
+          description: "Chỉ Staff thấy: việc đã dời sang ngày mai vì hệ thống hết lượt AI (`status` vẫn QUEUED). Vắng mặt = false"
         error:
           type: object
           required: [code, message]
@@ -14340,6 +14347,7 @@ components:
             - RATE_LIMITED
             - SSE_LIMIT_REACHED
             - DAILY_LIMIT_REACHED
+            - AI_DAILY_LIMIT
             - INTERNAL
             - SERVICE_UNAVAILABLE
             - NOT_READY
@@ -14632,6 +14640,9 @@ components:
         preview_url:
           type: string
           description: URL ký sẵn (xem trực tiếp, 5 phút) của tệp PDF; chỉ có ở một tài liệu (`GET …/documents/{docId}`)
+        deferred:
+          type: boolean
+          description: "Chỉ Staff thấy: tài liệu chờ xử lý đã dời sang ngày mai vì hệ thống hết lượt AI (`status` vẫn QUEUED hoặc PROCESSING). Vắng mặt = false"
     DocumentPage:
       type: object
       required: [items, next_cursor]
@@ -15133,6 +15144,7 @@ components:
                   error_code: {type: string}
                   version: {type: integer}
                   stale_review: {type: string, enum: [EDITED, ACCEPTED_AS_IS], description: "Chỉ khi bài đã duyệt chấm theo bản lưu ý cũ: có tiêu chí sửa tay (EDITED) hay duyệt nguyên nháp (ACCEPTED_AS_IS)"}
+                  deferred: {type: boolean, description: "Chỉ Staff thấy: bài chờ chấm đã dời sang ngày mai vì hệ thống hết lượt AI (`run_state` vẫn QUEUED). Vắng mặt = false"}
         next_cursor: {type: [string, "null"]}
     GradingResultEdit:
       type: object
@@ -15192,6 +15204,7 @@ components:
             overall_edited: {type: boolean}
             reviewed_at: {type: string, format: date-time}
             version: {type: integer}
+            deferred: {type: boolean, description: "Chỉ Staff thấy: bài chờ chấm đã dời sang ngày mai vì hệ thống hết lượt AI (`run_state` vẫn QUEUED). Vắng mặt = false"}
         submission:
           type: object
           required: [id, version, file_name, received_at, late_days, source, extracted_text, flagged_ranges, superseded]
@@ -15576,6 +15589,7 @@ components:
                   needs_review: {type: boolean}
                   error_code: {type: string}
                   version: {type: integer}
+                  deferred: {type: boolean, description: "Chỉ Staff thấy: bài chờ chấm đã dời sang ngày mai vì hệ thống hết lượt AI (`run_state` vẫn QUEUED). Vắng mặt = false"}
     SubmissionFileURL:
       type: object
       required: [url, expires_in]
