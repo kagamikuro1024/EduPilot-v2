@@ -874,10 +874,3 @@ func nilIfEmpty(s string) *string {
 	}
 	return &s
 }
-
-func roleStr(r *store.UserRole) string {
-	if r == nil {
-		return ""
-	}
-	return string(*r)
-}

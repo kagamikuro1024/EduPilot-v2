@@ -153,7 +153,7 @@ func (s *Service) EditThread(ctx context.Context, a Actor, courseID, id uuid.UUI
 		return ThreadView{}, fmt.Errorf("thread: outbox: %w", err)
 	}
 	rows := s.NotifyMentioned(ctx, tx, a, courseID, id, nil, pub.mentions)
-	if err := tx.Commit(ctx); err != nil {
+	if err := commitReserved(ctx, tx); err != nil {
 		return ThreadView{}, fmt.Errorf("thread: commit: %w", err)
 	}
 	saved = true

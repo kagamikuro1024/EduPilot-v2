@@ -11,6 +11,8 @@ import (
 	"github.com/edupilot/backend-go/internal/platform/clock"
 	"github.com/edupilot/backend-go/internal/thread"
 	"github.com/google/uuid"
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/stretchr/testify/require"
 )
 
@@ -46,6 +48,39 @@ func TestDailyCapThreadFrozenRole(t *testing.T) {
 		require.NoError(t, r.svc.Answer(ctx, uuid.Nil, tc.owner, tc.id))
 		require.Equal(t, tc.want, got)
 	}
+}
+
+type disconnectOnCommit struct{ cancel context.CancelFunc }
+
+func (d disconnectOnCommit) TraceQueryStart(ctx context.Context, _ *pgx.Conn, q pgx.TraceQueryStartData) context.Context {
+	if q.SQL == "commit" {
+		d.cancel()
+	}
+	return ctx
+}
+
+func (disconnectOnCommit) TraceQueryEnd(context.Context, *pgx.Conn, pgx.TraceQueryEndData) {}
+
+func TestEditPendingDisconnectKeepsReservedTurn(t *testing.T) {
+	r := newRig(t)
+	r.svc.Limits.AIDaily = 2
+	id := r.answered()
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	cfg := r.pool.Config()
+	cfg.ConnConfig.Tracer = disconnectOnCommit{cancel}
+	pool, err := pgxpool.NewWithConfig(t.Context(), cfg)
+	require.NoError(t, err)
+	defer pool.Close()
+	r.svc.Pool = pool
+	// Sau commit, đọc lại kết quả có thể thất bại do người sửa đã ngắt kết nối.
+	_, _ = r.svc.EditThread(ctx, r.sv, r.course, id, thread.EditThreadIn{Title: "Hỏi lại", Body: "Điều 6 quy chế nói gì?", Version: 1})
+	require.ErrorIs(t, ctx.Err(), context.Canceled)
+	require.Equal(t, 1, r.count(`select count(*) from forum_threads where id=$1 and version=2 and ai_state='PENDING'`, id))
+	require.Equal(t, 2, r.count(`select count(*) from jobs where kind='thread.answer'`))
+	r.svc.Pool = r.pool
+	next := r.mustCreate(r.sv, "Vượt hạn mức", clean)
+	require.Equal(t, 1, r.count(`select count(*) from forum_threads where id=$1 and ai_skip_reason='QUOTA'`, next))
 }
 
 func TestDailyCapThreadRefund(t *testing.T) {
