@@ -127,9 +127,9 @@ func (f *FullContext) result(e fullEntry) ([]rag.Hit, string, bool, error) {
 // key: phiên bản + dấu băm của tập tài liệu (id, tên) theo đúng thứ tự dựng + ngưỡng ký tự.
 func (f *FullContext) key(course uuid.UUID, ver int64, docs []FullDoc) string {
 	h := sha256.New()
-	fmt.Fprintf(h, "%s|%d|", fullRev, f.limit())
+	_, _ = fmt.Fprintf(h, "%s|%d|", fullRev, f.limit())
 	for _, d := range docs {
-		fmt.Fprintf(h, "%s|%s|", d.ID, d.Title)
+		_, _ = fmt.Fprintf(h, "%s|%s|", d.ID, d.Title)
 	}
 	return fmt.Sprintf("ep:fullctx:%s:%d:%s", course, ver, hex.EncodeToString(h.Sum(nil)))
 }
