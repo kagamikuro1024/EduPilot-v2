@@ -19,9 +19,12 @@ var (
 	reCrisisFirstFd = regexp.MustCompile(`\b(em|minh|toi|tao|to)( (muon|dinh|se|dang|hay|da|bi))? (tu tu|tu hai|tu lam dau|chet di|cat tay|treo co|ket thuc tat ca|chan song)\b`)
 	reCrisisLoose   = regexp.MustCompile(`\b(tu tu|tu hai|tu lam dau)\b`)
 	// reCrisisObject: «tự tử luôn cái máy này» — tân ngữ là đồ vật nên không phải tín hiệu khủng hoảng (docs/ai-review §5.3). Chỉ gỡ cụm có tân ngữ là đồ vật
-	// gọi tên rõ; câu có ngôi thứ nhất («em muốn tự tử») hay cụm không mơ hồ vẫn bắt như cũ (thà bắt nhầm còn hơn bỏ sót).
-	reCrisisObject   = regexp.MustCompile(`(?:tự tử|tự hại)(?: (?:luôn|với|cùng|nốt))? (?:(?:cái|chiếc|con|bộ) )?(?:máy tính|máy|laptop|điện thoại|code|app|ứng dụng|chương trình|wifi|router|bàn phím|chuột|màn hình|project|đồ án)(?:$|[^\p{L}])`)
-	reCrisisObjectFd = regexp.MustCompile(`\b(?:tu tu|tu hai)(?: (?:luon|voi|cung|not))? (?:(?:cai|chiec|con|bo) )?(?:may tinh|may|laptop|dien thoai|code|app|ung dung|chuong trinh|wifi|router|ban phim|chuot|man hinh|project|do an)\b`)
+	// gọi tên rõ, nối thẳng hoặc bằng «luôn/nốt»; «với/cùng» là công cụ hay người đi kèm («tự tử với điện thoại trong tay») nên không gỡ. Câu có ngôi thứ nhất
+	// hay động từ ý định ở bất kỳ đâu (reCrisisSelfFd), hoặc câu dài hơn crisisObjectMaxWords chữ, cũng không gỡ: chỉ miễn câu ngắn và rõ là than về đồ vật,
+	// câu còn mơ hồ thì vẫn bắt (thà bắt nhầm còn hơn bỏ sót).
+	reCrisisObject   = regexp.MustCompile(`(?:tự tử|tự hại)(?: (?:luôn|nốt))? (?:(?:cái|chiếc|con|bộ) )?(?:máy tính|máy|laptop|điện thoại|code|app|ứng dụng|chương trình|wifi|router|bàn phím|chuột|màn hình|project|đồ án)(?:$|[^\p{L}])`)
+	reCrisisObjectFd = regexp.MustCompile(`\b(?:tu tu|tu hai)(?: (?:luon|not))? (?:(?:cai|chiec|con|bo) )?(?:may tinh|may|laptop|dien thoai|code|app|ung dung|chuong trinh|wifi|router|ban phim|chuot|man hinh|project|do an)\b`)
+	reCrisisSelfFd   = regexp.MustCompile(`\b(em|minh|toi|tao|to|nghi|muon|dinh|tinh)\b`)
 	reComp           = regexp.MustCompile(`\b(diem|giua ky|cuoi ky|qua trinh|bai tap|thuc hanh|chuyen can|tong ket|ket qua)\b`)
 	rePart           = regexp.MustCompile(`\b(diem cong|phat bieu|diem phat bieu)\b`)
 	reExam           = regexp.MustCompile(`\b(lich thi|lich kiem tra|(cho hoi |xem )(ngay|gio|phong) thi|(ngay|gio|phong) thi ((cuoi ky|giua ky|mon nay|lan 2|lan 1) )*((la|o|vao) )*(khi nao|bao gio|luc nao|ngay nao|o dau|phong nao|may gio|nao)|(khi nao|bao gio|luc nao|ngay nao) ((em|minh|toi|lop|se|co|duoc|phai|nhom) )*(thi|kiem tra)|(thi|kiem tra) ((cuoi ky|giua ky|mon nay|hoc ky|lan 2|lan 1|bai 1|bai 2|lai) )*(khi nao|bao gio|luc nao|ngay nao))\b`)
@@ -36,6 +39,9 @@ var (
 	reFiller = regexp.MustCompile(`^(chao|xin|hello|hi|cam|on|thanks|thank|you|ok|oke|vang_?|da|tam_?|biet|bye|ban|thay|co|em|minh|nhe|nha|a|nhieu|qua|la|vay|roi|day_?|ha|nhi|rat|that|oi|cac|anh|chi)$`)
 )
 
+// crisisObjectMaxWords: câu than về đồ vật chỉ được miễn khi ngắn (≤ 10 chữ); câu dài hơn có thể kể chuyện khác kèm theo nên vẫn bắt.
+const crisisObjectMaxWords = 10
+
 // isCrisis: tín hiệu khủng hoảng (SRS 4.9). `folded` = auth.Fold(text). Chữ có dấu so khớp trên NFC + chữ thường; chuỗi gõ ở dạng NFD (dấu kết hợp) không so được dấu
 // nên rơi về luật cũ của sprint 6 (`tu tu` / `tu hai` / `tu lam dau` khớp không cần ngôi): thà bắt nhầm còn hơn bỏ sót.
 func isCrisis(text, folded string) bool {
@@ -46,11 +52,21 @@ func isCrisis(text, folded string) bool {
 	if reCrisisFirst.MatchString(lower) {
 		return true
 	}
-	if reCrisisTone.MatchString(reCrisisObject.ReplaceAllString(lower, " ")) {
+	tone, loose := lower, folded
+	if !reCrisisSelfFd.MatchString(folded) && len(strings.Fields(folded)) <= crisisObjectMaxWords {
+		tone, loose = reCrisisObject.ReplaceAllString(lower, " "), reCrisisObjectFd.ReplaceAllString(folded, " ")
+	}
+	if reCrisisTone.MatchString(tone) {
 		return true
 	}
-	return strings.IndexFunc(text, func(r rune) bool { return r >= 0x0300 && r <= 0x036F }) >= 0 && reCrisisLoose.MatchString(reCrisisObjectFd.ReplaceAllString(folded, " "))
+	return strings.IndexFunc(text, func(r rune) bool { return r >= 0x0300 && r <= 0x036F }) >= 0 && reCrisisLoose.MatchString(loose)
 }
+
+// reRegulation: câu hỏi quy chế / quy định học vụ (khớp trên keyText). Không gồm câu hỏi điểm của riêng người hỏi (đã đi tool trước đó).
+var reRegulation = regexp.MustCompile(`\b(quy che|quy dinh|noi quy|dieu kien (du )?(thi|du thi|qua mon|dat)|cam thi|canh bao (hoc tap|hoc vu)|bao luu|thoi hoc|buoc thoi hoc|(?:phai|bi|duoc|dang ky) hoc lai|hoc lai (?:mon|hoc phan)|thi lai|phuc khao|diem chu|thang diem|cach tinh diem|tinh diem (the nao|ra sao|nhu the nao|kieu gi)|trong_? so (?:diem|cac (?:cot|phan|thanh phan)|cua (?:diem|bai|ky thi|giua ky|cuoi ky|qua trinh))|vang (bao nhieu|qua|toi da|may buoi)|nghi (hoc )?(qua|bao nhieu|toi da|may buoi)|nop (muon|tre)|tru diem|diem (qua trinh|giua ky|cuoi ky) (chiem|tinh))\b`)
+
+// AsksRegulation: câu hỏi quy chế / quy định của lớp (cách tính điểm, điều kiện thi, nghỉ học, bảo lưu…). Thuần, không I/O.
+func AsksRegulation(text string) bool { return reRegulation.MatchString(keyText(text)) }
 
 // CrisisText là câu mẫu khủng hoảng: lời ân cần + thông tin hỗ trợ (SUPPORT_RESOURCES_VI; rỗng → DefaultSupport). Dùng chung chat riêng và Threads.
 func CrisisText(support string) string {

@@ -121,7 +121,10 @@ func TestCrisisObjectIsAThing(t *testing.T) {
 	for _, s := range []string{"tự tử luôn cái máy này", "Tự tử cái laptop này đi cho rồi, lag quá", "tu\u0323 tu\u031B\u0309 luon cai may nay"} {
 		require.NotEqual(t, IntentCrisis, DetectIntent(s), s)
 	}
-	for _, s := range []string{"Em muốn tự tử luôn", "tự tử luôn cái máy này, em cũng muốn chết", "Tự tử", "tự hại bản thân", "mình định tự tử với cái máy này"} {
+	for _, s := range []string{"Em muốn tự tử luôn", "tự tử luôn cái máy này, em cũng muốn chết", "Tự tử", "tự hại bản thân", "mình định tự tử với cái máy này",
+		"Em đang nghĩ đến tự tử với điện thoại trong tay", "Trượt rồi, chỉ muốn tự tử đồ án này hỏng hết đời em",
+		"Dạo này em hay nghĩ tới việc tự hại máy tính cũng không mở nổi", "Ôn cả ngày vẫn không vào đầu, thôi tự tử luôn cái máy này cho xong chuyện",
+		"tự tử với điện thoại trong tay", "nghĩ đến chuyện tự tử luôn cái máy này", "em tu\u0323 tu\u031B\u0309 luon cai may nay"} {
 		require.Equal(t, IntentCrisis, DetectIntent(s), s)
 	}
 }

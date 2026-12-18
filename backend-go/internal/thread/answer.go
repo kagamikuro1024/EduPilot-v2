@@ -160,9 +160,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	if body, err = s.askRedact(ctx, t.CourseID, body); err != nil {
 		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
-	if len(cites) == 0 { // luôn kèm nguồn: câu trả lời dựa trên đoạn đầu tiên
-		cites = []agent.Citation{agent.CitationOf(1, hits[0])}
-	}
+	// Không tự gắn nguồn đầu tiên khi câu trả lời không dẫn [n] nào: nguồn hiển thị phải khớp với chữ (review #209).
 	craw, _ := json.Marshal(cites)
 	conf := agent.Score(s.Sim.Retrieval(agent.BestCosine(hits)), agent.Groundedness(body, hits)) // cùng công thức với chat (SRS 4.8), không LLM
 
@@ -238,11 +236,20 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 // tu_choi = ngoài phạm vi (như [OUTSIDE]), chung = có liên quan môn nhưng tài liệu không có (như [NO_EVIDENCE]) → để giảng viên trả lời.
 func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
 	text, src := agent.CutSourceTag(text)
+	if strings.TrimSpace(text) == "" {
+		return "", nil, SkipLLMUnavailable
+	}
 	switch src {
 	case agent.SourceRefused:
 		return "", nil, SkipOutOfScope
-	case agent.SourceGeneral:
+	case agent.SourceGeneral: // gồm cả câu thiếu thẻ mà mở đầu bằng GeneralKnowledgeLead (CutSourceTag nhận nhãn này)
 		return "", nil, SkipNoContext
+	case agent.SourceMixed: // kênh công khai chỉ đăng phần theo tài liệu; phần giải thích thêm ngoài tài liệu bị bỏ
+		d, _, ok := agent.SplitMixed(text)
+		if !ok {
+			return "", nil, SkipNoContext
+		}
+		text = d
 	}
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
@@ -257,6 +264,10 @@ func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, stri
 		return "", nil, SkipNoContext
 	}
 	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)
+	if src == "" && len(cites) == 0 {
+		// Thiếu thẻ nguồn và không dẫn đoạn nào = không biết câu trả lời có dựa vào tài liệu không. Kênh công khai không đăng câu chưa chắc có nguồn (review #209).
+		return "", nil, SkipNoContext
+	}
 	if strings.Contains(body, "[OUTSIDE]") {
 		return "", nil, SkipOutOfScope
 	}
