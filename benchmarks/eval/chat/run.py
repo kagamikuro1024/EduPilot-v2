@@ -206,7 +206,8 @@ def doi_ai(sv, cid, tid, bo_qua=(), *, pid=None):
         if st != 200: return {"http_doc": st, "loi_doc": v, "tra_loi": ""}
         posts = v["posts"]
         if pid:
-            root = next((p for p in posts if p["id"] == pid), None)
+            root = next((p for p in posts if p["id"] == pid or
+                         any(child["id"] == pid for child in p.get("replies", []))), None)
             if not root or "replies" not in root: continue
             posts = [p for p in root["replies"] if (p.get("reply_to") or {}).get("id") == pid]
         ai = [p for p in posts if p["kind"] == "AI" and p["id"] not in bo_qua]
@@ -246,11 +247,18 @@ def chay_thread(c, sv):
                 r["lan2"]["tuong_tu"] = call("GET", f"/courses/{cid}/threads/{v2['thread']['id']}/similar", sv2)[1]
         if c.get("binh_luan") and "ask_ai" in c:
             nhip(3)
-            comment = {"body": c["binh_luan"]}
+            path = f"/courses/{cid}/threads/{tid}/posts"
+            parent = {}
+            for text in c.get("binh_luan_truoc", []):
+                st, p = call("POST", path, sv, {"body": text, **parent})
+                if st != 201:
+                    sys.exit(f"DỪNG: không đăng được bình luận trước ({st})")
+                parent = {"reply_to_id": p["id"]}
+            comment = {"body": c["binh_luan"], **parent}
             if c["ask_ai"]:
                 comment.update(body="@{ai} " + c["binh_luan"], ask_ai=True)
-            st, p = call("POST", f"/courses/{cid}/threads/{tid}/posts", sv, comment)
-            r = {"tid": tid, "cau_dau": r, "http": st, "binh_luan": c["binh_luan"]}
+            st, p = call("POST", path, sv, comment)
+            r = {"tid": tid, "cau_dau": r, "http": st, "binh_luan": c["binh_luan"], **parent}
             if st == 201:
                 r.update(doi_ai(sv, cid, tid, pid=p["id"]))
                 if not c["ask_ai"] and r.get("ai_state") is None and "post" in r and r["post"] is None:
