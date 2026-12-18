@@ -89,6 +89,30 @@ func TestPolicySectionAcrossPages(t *testing.T) {
 			require.Equal(t, "«"+exception+"» [1]", got)
 		}
 	})
+	t.Run("giữ phạm vi riêng cùng các quy tắc xuống dòng", func(t *testing.T) {
+		const scope = "Riêng bài thực hành mật mã, không thay công thức điểm chung của học phần."
+		for _, page := range []string{
+			scope + "\nSinh viên dự ít nhất 80% số buổi thực hành để đủ điều kiện thi thực hành mật mã.\nBài thực hành phải nộp trên cổng lớp trước 22 giờ Chủ nhật của tuần giao bài.",
+			scope + "\nBài nộp trễ không quá 24 giờ bị trừ 10% số điểm của chính bài đó.\nQuá 24 giờ kể từ hạn nộp, hệ thống không nhận bài thực hành.\nNếu nộp nhiều lần, chỉ bản cuối cùng được nhận trước hạn mới được chấm khi đã có bản đúng hạn.\nMỗi báo cáo nhóm phải ghi rõ phần việc của từng thành viên.\nTệp báo cáo nhóm phải là PDF, dung lượng không quá 12 MB.",
+			"Riêng đồ án, không thay đổi quy định chung.\nHồ sơ phải có chữ ký.",
+		} {
+			hits := []rag.Hit{{Text: page}}
+			require.Contains(t, PolicyContext(hits), "[1]:1 "+page)
+			got, ok := PolicyExcerpt("[1]:1", hits)
+			require.True(t, ok)
+			require.Equal(t, "«"+page+"» [1]", got)
+			_, ok = PolicyExcerpt("[1]:2", hits)
+			require.False(t, ok)
+		}
+		for _, fragment := range []string{
+			scope, scope + "\nTrừ trường hợp đặc biệt.", scope + "\na. Nộp trước hạn.",
+			scope + "\nHồ sơ gồm:", "Riêng người nghỉ phép, được miễn.\nHồ sơ phải có chữ ký.",
+			"Riêng trường hợp này.\nSinh viên được thi lại.", scope + "\nphần còn lại.",
+		} {
+			_, ok := PolicyExcerpt("[1]:1", []rag.Hit{{Text: fragment}})
+			require.False(t, ok, fragment)
+		}
+	})
 	t.Run("phải có nguyên mệnh đề chứ không chỉ cùng con số", func(t *testing.T) {
 		hits := []rag.Hit{{Text: "Chuyên cần 10%. Điểm bài tập 90%."}}
 		for _, wrong := range []string{"Chuyên cần 90% [1].", "Bài thi 10% [1].", "Chuyên cần 10% [1]. Thi lại miễn phí."} {
