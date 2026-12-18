@@ -195,7 +195,7 @@ Chuỗi nối tiếp proxy → gateway → Postgres → Redis trên một máy: 
 | Tỷ lệ lỗi 5xx | < 0,5% | k6 |
 
 Bộ sinh dữ liệu `scripts/seed-t1.mjs` tạo 1.000 SV / 20 lớp / một học kỳ dữ liệu để các phép đo trên có nghĩa. Kịch bản k6 nằm ở `benchmarks/load/`. LLM dùng provider giả có độ trễ mô phỏng (phân phối 5–15 s) để test tải không tốn tiền.
-Luật tốc độ D47 (`DECISIONS.md`) là ràng buộc thiết kế để đạt hai dòng đầu bảng này, không phải mục tiêu riêng: một lời gọi LLM sinh câu trả lời mỗi câu hỏi (cộng tối đa một lời gọi viết lại câu hỏi chạy song song với lần tìm, sửa 2026-12-18), truy xuất tất định bằng SQL, phân loại một lần mỗi tin nhắn, không vòng lặp agent mở, cache câu trả lời cuối theo lớp, danh tính từ claim JWT, render token theo frame và dữ liệu đầu render ở server. Mỗi lần đo SLO mà trượt thì kiểm lại bảy luật đó trước khi nghĩ đến thêm hạ tầng.
+Luật tốc độ D47 (`DECISIONS.md`) là ràng buộc thiết kế để đạt hai dòng đầu bảng này, không phải mục tiêu riêng: một lời gọi LLM sinh chữ mỗi câu hỏi, truy xuất tất định bằng SQL, phân loại một lần mỗi tin nhắn, không vòng lặp agent mở, cache câu trả lời cuối theo lớp, danh tính từ claim JWT, render token theo frame và dữ liệu đầu render ở server. Mỗi lần đo SLO mà trượt thì kiểm lại bảy luật đó trước khi nghĩ đến thêm hạ tầng.
 
 ## 6. Ánh xạ sang phase
 

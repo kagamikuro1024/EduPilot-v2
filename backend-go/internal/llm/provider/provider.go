@@ -67,6 +67,8 @@ type Error struct {
 	Status     int
 	RetryAfter time.Duration
 	Detail     string
+	// SchemaOnly: nhà cung cấp trả JSON hợp lệ nhưng sai schema của ta. Nhà vẫn sống (không tính vào mạch ngắt dùng chung với CHAT); vẫn chuyển nhà kế.
+	SchemaOnly bool
 }
 
 func (e *Error) Error() string {

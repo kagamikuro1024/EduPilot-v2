@@ -57,8 +57,9 @@ type Agent struct {
 	Gate float64
 	// Rewrite (đợt 2, RAG_QUERY_REWRITE): viết lại câu hỏi thành query_vi / query_en rồi tìm thêm, gộp RRF. nil = tắt (RAG_QUERY_REWRITE=false).
 	Rewrite        Rewriter
-	AuxEmbed       func(ctx context.Context, text string) ([]float32, error)
-	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms): hạn CHUNG cho viết lại + nhúng + tìm thêm; hết giờ dùng kết quả câu gốc
+	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms): hạn CHUNG cho viết lại + nhúng + tìm thêm; hết giờ / lỗi thì bỏ HẾT kết quả phụ, dùng kết quả câu gốc
+	// AuxEmbed nhúng các câu viết lại: hàm nhúng thô đã che (agent.NewEmbedder), KHÔNG qua bước nạp muộn của An.Embed (chạy ngoài hạn của ctx). nil = không tìm thêm.
+	AuxEmbed func(ctx context.Context, text string) ([]float32, error)
 	// Rerank (đợt 2, RAG_RERANK_URL): xếp lại đoạn sau khi gộp. nil = tắt (mặc định).
 	Rerank        Reranker
 	RerankTimeout time.Duration // 0 = DefaultRerankTimeout (400 ms); hết giờ giữ thứ tự RRF
@@ -571,7 +572,11 @@ func (a *Agent) answerCacheKey(ctx context.Context, tc TrustedContext, in Input,
 	if a.Cache == nil || cl.lesson != "" || cl.HasPII || cl.Intent.Personal() {
 		return ""
 	}
-	return a.Cache.Key(ctx, tc.CourseID, in)
+	key := a.Cache.Key(ctx, tc.CourseID, in)
+	if a.rewriteOn() { // bật / tắt viết lại đổi ngữ cảnh đưa vào model, nên câu cache lúc tắt không được phát lại lúc bật (và ngược lại)
+		key += ":rw"
+	}
+	return key
 }
 
 // replay đọc cache rồi kiểm lại quyền xem nguồn ngay lúc phát: khoá đã đổi theo phiên bản tri thức, nhưng sự kiện đổi tài liệu tới trễ vài giây.
@@ -600,7 +605,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "6" // 6: prompt 3 tầng + thẻ nguồn (đợt 1)
+const answerRev = "8" // 8: viết lại câu hỏi + gộp RRF (đợt 2; tuyến CLASSIFY nằm trong chữ ký tuyến khi bật). 6: prompt 3 tầng + thẻ nguồn (đợt 1)
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {

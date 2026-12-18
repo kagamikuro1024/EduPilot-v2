@@ -46,8 +46,8 @@ const rewriteSchema = `{"type":"object","additionalProperties":false,"required":
 	`"properties":{"query_vi":{"type":"string","maxLength":300},"query_en":{"type":"string","maxLength":300}}}`
 
 // NewRewriter viết lại bằng llm.Structured (TaskClassify, làn mặc định của tác vụ): che dữ liệu, Scheduler, audit đều qua internal/llm.
-// D47(1), sửa 2026-12-18: đây là lời gọi LLM thêm DUY NHẤT được phép trên đường hỏi–đáp (ngoài lần sinh câu trả lời). Không lấy từ lần gọi quyết định Jev
-// được vì Jev (D60) chỉ trả xác suất, 0 token ra. Bật mặc định; RAG_QUERY_REWRITE=false để tắt.
+// Đây là lời gọi LLM phụ DUY NHẤT trên đường hỏi–đáp (ngoài lần sinh câu trả lời), tuỳ chọn và bỏ được: lỗi / quá giờ thì dùng câu gốc. Không lấy từ lần gọi quyết định Jev
+// được vì Jev (D60) chỉ trả xác suất, 0 token ra. Bật mặc định; RAG_QUERY_REWRITE=false để tắt. Luật D47 do #215 sửa trong docs.
 func NewRewriter(gw llm.Client) Rewriter {
 	return func(ctx context.Context, text, prev string) (QueryRewrite, error) {
 		zero := 0.0
@@ -85,64 +85,47 @@ func rewriteQueries(original string, rw QueryRewrite) []string {
 
 func foldKey(s string) string { return strings.Join(strings.Fields(auth.Fold(s)), " ") }
 
-// startRewrite chạy viết lại song song với lần tìm bằng câu gốc; kết quả nhận qua hàm trả về. ctx mang hạn chung của bước viết lại + tìm thêm (retrieve đặt):
-// hết hạn thì dùng câu gốc.
-func (a *Agent) startRewrite(ctx context.Context, text, prev string) func() (QueryRewrite, bool) {
-	if a.Rewrite == nil {
-		return func() (QueryRewrite, bool) { return QueryRewrite{}, false }
-	}
-	type res struct {
-		rw  QueryRewrite
-		err error
-	}
-	ch := make(chan res, 1) // có đệm: goroutine không kẹt khi không ai chờ (lần tìm gốc lỗi)
-	go func() {
-		rw, err := a.Rewrite(ctx, text, prev)
-		ch <- res{rw, err}
-	}()
-	return func() (QueryRewrite, bool) {
-		select {
-		case r := <-ch:
-			if r.err != nil {
-				a.logRetrieval(ctx, "viết lại câu hỏi lỗi, dùng câu gốc", r.err)
-				return QueryRewrite{}, false
-			}
-			return r.rw, true
-		case <-ctx.Done():
-			a.logRetrieval(ctx, "viết lại câu hỏi quá giờ, dùng câu gốc", ctx.Err())
-			return QueryRewrite{}, false
-		}
-	}
-}
-
-// searchMore nhúng và tìm từng câu viết lại song song. Câu nào lỗi thì bỏ câu đó (câu gốc vẫn còn), không làm hỏng lượt hỏi.
+// searchMore nhúng và tìm từng câu viết lại song song. TẤT CẢ HOẶC KHÔNG: câu nào lỗi thì bỏ cả các lần tìm thêm (trả nil) để kết quả đúng bằng lần tìm câu gốc,
+// không bị lệch theo việc bản tiếng Việt hay tiếng Anh vừa lỗi. Nhúng đi qua AuxEmbed (không chạy warm ngoài hạn của ctx).
 func (a *Agent) searchMore(ctx context.Context, base rag.Query, queries []string) [][]rag.Hit {
-	if len(queries) == 0 || a.An == nil || a.An.Embed == nil {
-		return nil
-	}
 	out := make([][]rag.Hit, len(queries))
+	errs := make([]error, len(queries))
 	var wg sync.WaitGroup
 	for i, text := range queries {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			v, err := a.An.Embed(ctx, text)
+			v, err := a.AuxEmbed(ctx, text)
 			if err != nil {
-				a.logRetrieval(ctx, "nhúng câu viết lại lỗi", err)
+				errs[i] = fmt.Errorf("nhúng câu viết lại: %w", err)
 				return
 			}
 			q := base
 			q.Text, q.Vec = text, v
-			hits, err := a.Rag.SearchStudent(ctx, q)
-			if err != nil {
-				a.logRetrieval(ctx, "tìm bằng câu viết lại lỗi", err)
-				return
-			}
-			out[i] = hits
+			out[i], errs[i] = a.Rag.SearchStudent(ctx, q)
 		}()
 	}
 	wg.Wait()
+	if err := errors.Join(errs...); err != nil {
+		a.logRetrieval(ctx, "tìm bằng câu viết lại lỗi, bỏ mọi lần tìm thêm, dùng câu gốc", err)
+		return nil
+	}
 	return out
+}
+
+// extraSearches là phần phụ của truy xuất: viết lại → nhúng → tìm thêm, chạy trọn trong MỘT goroutine để hạn của ctx cắt được cả khi một phụ thuộc không nhìn ctx.
+// Trả nil (bỏ hết) khi bất cứ bước nào lỗi.
+func (a *Agent) extraSearches(ctx context.Context, base rag.Query, text, prev string) [][]rag.Hit {
+	rw, err := a.Rewrite(ctx, text, prev)
+	if err != nil {
+		a.logRetrieval(ctx, "viết lại câu hỏi lỗi, dùng câu gốc", err)
+		return nil
+	}
+	qs := rewriteQueries(base.Text, rw)
+	if len(qs) == 0 {
+		return nil
+	}
+	return a.searchMore(ctx, base, qs)
 }
 
 // rerank xếp lại các đoạn chính theo Reranker; đoạn kề giữ ở cuối. Lỗi / quá giờ / số điểm sai → giữ nguyên thứ tự RRF.
@@ -193,34 +176,45 @@ func (a *Agent) logRetrieval(ctx context.Context, msg string, err error) {
 	}
 }
 
-// retrieve là bước truy xuất của courseQA: tìm bằng câu gốc, song song viết lại câu hỏi (nếu bật); có bản viết lại thì tìm thêm và gộp RRF; rồi rerank (nếu bật).
+// retrieve là bước truy xuất của courseQA: tìm bằng câu gốc, song song viết lại câu hỏi (nếu bật) rồi tìm thêm; có đủ kết quả thì gộp RRF; rồi rerank (nếu bật).
 // prev khác rỗng = câu nối tiếp: q đã là câu trước ghép câu này; bản viết lại nhận riêng câu trước để viết thành câu đứng riêng.
 //
-// Hạn giờ (review #210): RewriteTimeout là MỘT hạn chung cho cả viết lại lẫn nhúng + tìm thêm, tính từ lúc bắt đầu truy xuất; hết hạn thì giữ kết quả của câu gốc.
-// Lần tìm bằng câu gốc lỗi thì huỷ ngay việc viết lại, không chờ.
+// Phần phụ (viết lại, nhúng, tìm thêm) là tuỳ chọn và có MỘT hạn chung RewriteTimeout tính từ lúc bắt đầu truy xuất; hết hạn (kể cả khi phụ thuộc không nhìn ctx) hoặc bất kỳ bước nào lỗi
+// thì bỏ HẾT kết quả phụ và giữ nguyên kết quả của câu gốc. Lần tìm gốc lỗi thì huỷ phần phụ ngay. ctx cha bị huỷ thì trả lỗi như lần tìm gốc.
+// Lời gọi LLM / nhúng của phần phụ dùng llm.WithCallKeep để không giành lượt CHAT cuối cùng của trần ngày.
 func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([]rag.Hit, error) {
+	var done chan [][]rag.Hit
 	extra, cancel := ctx, context.CancelFunc(func() {})
-	if a.Rewrite != nil {
+	if a.rewriteOn() {
 		timeout := a.RewriteTimeout
 		if timeout <= 0 {
 			timeout = DefaultRewriteTimeout
 		}
 		extra, cancel = context.WithTimeout(ctx, timeout)
+		done = make(chan [][]rag.Hit, 1) // có đệm: goroutine không kẹt khi không ai chờ
+		go func() { done <- a.extraSearches(llm.WithCallKeep(extra, auxCallKeep), q, text, prev) }()
 	}
 	defer cancel()
-	wait := a.startRewrite(extra, text, prev)
 	hits, err := a.Rag.SearchStudent(ctx, q)
 	if err != nil {
 		return nil, fmt.Errorf("agent: truy xuất: %w", err)
 	}
-	if rw, ok := wait(); ok {
-		if more := a.searchMore(extra, q, rewriteQueries(q.Text, rw)); len(more) > 0 {
+	if done != nil {
+		var more [][]rag.Hit
+		select {
+		case more = <-done:
+		case <-extra.Done():
+			if err := ctx.Err(); err != nil {
+				return nil, fmt.Errorf("agent: truy xuất: %w", err)
+			}
+			a.logRetrieval(ctx, "viết lại câu hỏi quá giờ, dùng câu gốc", extra.Err())
+		}
+		if len(more) > 0 {
 			k := q.K
 			if k <= 0 {
 				k = rag.DefaultTopK
 			}
-			lists := append([][]rag.Hit{hits}, more...)
-			hits = rag.FuseRRF(k, maxNeighbours, lists...)
+			hits = rag.FuseRRF(k, maxNeighbours, append([][]rag.Hit{hits}, more...)...)
 		}
 	}
 	query := text
@@ -230,5 +224,11 @@ func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([
 	return a.rerank(ctx, query, hits), nil
 }
 
+// rewriteOn: có đủ bộ viết lại và hàm nhúng phụ để tìm thêm.
+func (a *Agent) rewriteOn() bool { return a.Rewrite != nil && a.AuxEmbed != nil }
+
 // maxNeighbours khớp LIMIT 4 đoạn kề của RagSearch.
 const maxNeighbours = 4
+
+// auxCallKeep: số lượt trần ngày phải còn lại sau một lời gọi phụ: đúng MỘT, cho lần sinh câu trả lời CHAT.
+const auxCallKeep = 1

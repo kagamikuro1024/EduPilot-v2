@@ -272,8 +272,8 @@ type Config struct {
 	RagSimFloor             float64         // RAG_SIM_FLOOR (cosine)
 	RagSimCeil              float64         // RAG_SIM_CEIL (cosine)
 	RagGateFloor            float64         // RAG_GATE_FLOOR (cosine): lưới an toàn của chat riêng
-	RagQueryRewrite         bool            // RAG_QUERY_REWRITE (đợt 2, mặc định bật): viết lại câu hỏi vi/en rồi tìm thêm, gộp RRF. Một lời gọi LLM thêm, D47 (1) cho phép từ 2026-12-18
-	RagRewriteTimeout       time.Duration   // RAG_REWRITE_TIMEOUT (mặc định 800ms): quá giờ dùng câu gốc
+	RagQueryRewrite         bool            // RAG_QUERY_REWRITE (đợt 2, mặc định bật): viết lại câu hỏi vi/en rồi tìm thêm, gộp RRF. Một lời gọi LLM phụ tuỳ chọn (luật D47 ghi ở #215)
+	RagRewriteTimeout       time.Duration   // RAG_REWRITE_TIMEOUT (mặc định 800ms): quá giờ hoặc một bước lỗi thì dùng câu gốc
 	RagRerankURL            string          // RAG_RERANK_URL (đợt 2, rỗng = tắt): dịch vụ rerank cross-encoder bên ngoài
 	RagRerankAPIKey         string          // RAG_RERANK_API_KEY (bí mật)
 	RagRerankModel          string          // RAG_RERANK_MODEL

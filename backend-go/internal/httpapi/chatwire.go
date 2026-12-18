@@ -88,14 +88,14 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 		An: an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, cal, lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,
 		Sim:   agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil},
 		Gate:  d.Cfg.RagGateFloor,
-		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }, Route: func() string { return a.gw.RouteSignature(llm.TaskChat, llm.TaskEmbedding) }},
+		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }, Route: func() string { return answerRoute(a.gw, d.Cfg.RagQueryRewrite) }},
 	}
 	if d.Clock != nil {
 		ag.Now = d.Clock.Now
 	}
-	// Đợt 2: viết lại câu hỏi mặc định bật (D47 sửa 2026-12-18); rerank bị chặn. Xem .env.example.
+	// Đợt 2: viết lại câu hỏi mặc định bật; rerank bị chặn. Xem .env.example. Nhúng câu viết lại dùng a.raw (đã che, có hạn theo ctx), không dùng a.embed vì warm của nó chạy WithoutCancel.
 	if d.Cfg.RagQueryRewrite {
-		ag.Rewrite, ag.RewriteTimeout = agent.NewRewriter(a.gw), d.Cfg.RagRewriteTimeout
+		ag.Rewrite, ag.RewriteTimeout, ag.AuxEmbed = agent.NewRewriter(a.gw), d.Cfg.RagRewriteTimeout, a.raw
 	}
 	// Rerank bị chặn trong mã cho tới khi che danh tính, qua Scheduler và có llm_audit (review #210): đặt RAG_RERANK_URL lúc này chỉ ghi cảnh báo, không nối dây.
 	if d.Cfg.RagRerankURL != "" {
@@ -115,6 +115,14 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 		Tickets: &escalation.Service{Pool: d.DB, Members: members, Lock: a.locker(d), Log: d.Log, PII: a.det, Clock: d.Clock, Cfg: escalation.ConfigFrom(d.Cfg)},
 		Cfg:     chat.Config{MaxInput: d.Cfg.ChatMaxInputChars, RatePerMin: d.Cfg.ChatRatePerMin, DailyPerUser: d.Cfg.ChatDailyPerUser, StreamMax: d.Cfg.ChatStreamMax},
 	}
+}
+
+// answerRoute là chữ ký tuyến của khoá cache câu trả lời: CHAT + EMBEDDING, và khi viết lại câu hỏi bật thì thêm tuyến CLASSIFY (model viết lại quyết định các câu tìm thêm, nên đổi tuyến thì khoá cũ không trúng).
+func answerRoute(gw *llm.Gateway, rewrite bool) string {
+	if rewrite {
+		return gw.RouteSignature(llm.TaskChat, llm.TaskEmbedding, llm.TaskClassify) + "+rw"
+	}
+	return gw.RouteSignature(llm.TaskChat, llm.TaskEmbedding)
 }
 
 // suggestConfig: cờ «câu tương tự lúc soạn» dùng ảnh chụp cờ của llmrt (nil → tắt).

@@ -11,6 +11,9 @@ import (
 	"strings"
 )
 
+// errNotJSON: đầu ra không đọc được thành JSON (khác sai schema: đây có thể là thân lỗi của hạ tầng, nên vẫn tính vào mạch).
+var errNotJSON = errors.New("không phải JSON hợp lệ")
+
 // ValidateJSON kiểm `data` theo `schema` (JSON Schema, tập con đủ cho đầu ra cấu trúc của LLM: type, properties, required,
 // additionalProperties, items, enum, const, minimum/maximum, minLength/maxLength, minItems/maxItems, pattern, anyOf).
 // Không thêm thư viện (D52); kin-openapi chỉ dùng trong test của internal/contract.
@@ -23,7 +26,7 @@ func ValidateJSON(schema, data json.RawMessage) error {
 	dec := json.NewDecoder(strings.NewReader(string(data)))
 	dec.UseNumber()
 	if err := dec.Decode(&v); err != nil {
-		return errors.New("không phải JSON hợp lệ") // KHÔNG kèm lỗi của bộ đọc: nó nêu ký tự đầu của đầu ra (log structured_invalid, US-P1-02 AC10)
+		return errNotJSON // KHÔNG kèm lỗi của bộ đọc: nó nêu ký tự đầu của đầu ra (log structured_invalid, US-P1-02 AC10)
 	}
 	return check(s, v, "$")
 }

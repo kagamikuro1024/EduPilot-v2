@@ -37,24 +37,35 @@ func CallGroupFrom(ctx context.Context) CallGroup {
 	return GroupBackground
 }
 
-// WithCallKeep (khung cho test đỏ).
-func WithCallKeep(ctx context.Context, _ int) context.Context { return ctx }
+type callKeepKey struct{}
+
+// WithCallKeep đánh dấu mọi lời gọi dùng ctx này là PHỤ (tuỳ chọn, bỏ được): chỉ thu lượt khi sau lượt đó nhóm còn ít nhất n lượt, để lần sinh câu trả lời CHAT cuối cùng không bị lời gọi phụ giành mất.
+// Kiểm và thu vẫn nguyên tử (cùng một thao tác với việc tăng bộ đếm); lời gọi phụ vẫn bị tính lượt.
+func WithCallKeep(ctx context.Context, n int) context.Context {
+	return context.WithValue(ctx, callKeepKey{}, n)
+}
+
+func callKeepFrom(ctx context.Context) int {
+	n, _ := ctx.Value(callKeepKey{}).(int)
+	return max(n, 0)
+}
 
 // CapLimits là ba biến LLM_DAILY_CALLS_*. Max = 0 tắt cả ba: không gọi Redis cho trần.
-type CapLimits struct{ Max, StudentMax, StaffReserve int }
+// Keep không phải cấu hình: Gateway điền từ WithCallKeep của từng lời gọi (0 = lời gọi thường).
+type CapLimits struct{ Max, StudentMax, StaffReserve, Keep int }
 
 func (l CapLimits) on() bool { return l.Max > 0 }
 
-// allows: còn chỗ cho MỘT lượt của nhóm g với bộ đếm hiện tại? StudentMax = 0 (khi Max > 0) = sinh viên không có trần riêng.
+// allows: còn chỗ cho MỘT lượt của nhóm g với bộ đếm hiện tại, mà sau đó vẫn còn Keep lượt? StudentMax = 0 (khi Max > 0) = sinh viên không có trần riêng.
 func (l CapLimits) allows(g CallGroup, total, student int64) bool {
-	limit := int64(l.Max - l.StaffReserve)
+	limit := int64(l.Max - l.StaffReserve - l.Keep)
 	if g == GroupStaff {
-		limit = int64(l.Max)
+		limit = int64(l.Max - l.Keep)
 	}
 	if total >= limit {
 		return false
 	}
-	return g != GroupStudent || l.StudentMax <= 0 || student < int64(l.StudentMax)
+	return g != GroupStudent || l.StudentMax <= 0 || student < int64(l.StudentMax-l.Keep)
 }
 
 // DailyCapError là ErrDailyCap kèm giờ mở lại (00:00 giờ Việt Nam kế tiếp).
@@ -84,13 +95,13 @@ func capKey(day string) string        { return "ep:llm:calls:" + day }
 func capStudentKey(day string) string { return capKey(day) + ":student" }
 
 const takeCallLua = `
-local max, sm, rv = tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4])
+local max, sm, rv, kp = tonumber(ARGV[2]), tonumber(ARGV[3]), tonumber(ARGV[4]), tonumber(ARGV[7])
 local total = tonumber(redis.call('GET', KEYS[1]) or '0')
-local limit = max - rv
-if ARGV[1] == 'staff' then limit = max end
+local limit = max - rv - kp
+if ARGV[1] == 'staff' then limit = max - kp end
 if total >= limit then return 0 end
 if ARGV[1] == 'student' and sm > 0 then
-  if tonumber(redis.call('GET', KEYS[2]) or '0') >= sm then return 0 end
+  if tonumber(redis.call('GET', KEYS[2]) or '0') >= sm - kp then return 0 end
 end
 if ARGV[6] == '1' then
   if ARGV[1] == 'student' and redis.call('INCR', KEYS[2]) == 1 then redis.call('EXPIRE', KEYS[2], ARGV[5]) end
@@ -111,7 +122,7 @@ func (r redisCallCap) Take(ctx context.Context, day string, g CallGroup, l CapLi
 		c = "1"
 	}
 	n, err := r.rdb.Eval(ctx, takeCallLua, []string{capKey(day), capStudentKey(day)},
-		string(g), l.Max, l.StudentMax, l.StaffReserve, int(capTTL.Seconds()), c).Int()
+		string(g), l.Max, l.StudentMax, l.StaffReserve, int(capTTL.Seconds()), c, l.Keep).Int()
 	return n == 1, err
 }
 
@@ -175,6 +186,7 @@ func (g *Gateway) takeCall(ctx context.Context, consume bool) error {
 		return nil
 	}
 	now := g.o.Now()
+	l.Keep = callKeepFrom(ctx)
 	ok, err := g.o.CallCap.Take(ctx, vnDay(now), CallGroupFrom(ctx), l, consume)
 	switch {
 	case err != nil:
