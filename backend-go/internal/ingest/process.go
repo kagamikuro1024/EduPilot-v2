@@ -134,7 +134,7 @@ func (p *Processor) Ingest(ctx context.Context, jobID, docID uuid.UUID) (outcome
 			vecs, ferr = p.embed(lctx, jobID, doc.CourseID, doc.UploadedBy, doc.Title, chunks, 55, 95)
 			if errors.Is(ferr, llm.ErrDailyCap) {
 				if until, ok := jobs.CapResume(ferr, time.Now(), jobs.DeferSinceFrom(ctx)); ok {
-					return p.keepPartial(ctx, doc, chunks, vecs, until)
+					return p.keepPartial(ctx, doc, chunks, vecs, pages, until)
 				}
 				ferr = &failure{code: CodeEmbedFailed, cause: ferr} // quá 3 ngày từ mốc hoãn đầu: lỗi thường
 			}
@@ -174,8 +174,8 @@ func (p *Processor) failIngest(ctx context.Context, q *store.Queries, jobID, doc
 
 // keepPartial: hết lượt AI giữa lúc nhúng. Ghi đoạn đã trích (vectơ của các lô đã nhúng, phần còn lại NULL) và trả tài liệu về QUEUED trong MỘT giao dịch,
 // rồi báo hoãn tới `until`. Tài liệu chưa READY nên RAG không thấy đoạn dở.
-func (p *Processor) keepPartial(ctx context.Context, doc store.IngestClaimRow, chunks []Chunk, vecs [][]float32, until time.Time) (outcome, error) {
-	ok, err := p.write(ctx, doc, chunks, vecs, 0, false)
+func (p *Processor) keepPartial(ctx context.Context, doc store.IngestClaimRow, chunks []Chunk, vecs [][]float32, pages int, until time.Time) (outcome, error) {
+	ok, err := p.write(ctx, doc, chunks, vecs, pages, false)
 	if err != nil {
 		return outBusy, err
 	}
@@ -190,6 +190,9 @@ func (p *Processor) resume(ctx, lctx context.Context, q *store.Queries, jobID uu
 	var ids []uuid.UUID
 	var inputs []string
 	pages := 0
+	if doc.PageCount != nil { // trang trắng cuối không có đoạn để suy ra số trang
+		pages = int(*doc.PageCount)
+	}
 	all := make([]Chunk, len(rows)) // cả đoạn đã nhúng: đoạn sau gối vào đoạn trước
 	for i, r := range rows {
 		all[i] = Chunk{Text: r.Text}
@@ -282,23 +285,29 @@ func (p *Processor) extract(ctx context.Context, jobID uuid.UUID, doc store.Inge
 		step = min(step+1, 44)
 		p.Jobs.Report(ctx, jobID, step)
 	}
-	md, err := p.convert(ctx, doc, ConvertOptions{DocumentTimeout: p.Set.ExtractTimeout}, progress)
+	options := ConvertOptions{DocumentTimeout: p.Set.ExtractTimeout, physicalPages: isPDF}
+	res, err := p.convert(ctx, doc, options, progress)
 	if err != nil {
 		return nil, 0, err
 	}
-	text := Clean(md)
-	pages := PageCount(md)
+	text := Clean(res.Markdown)
+	pages := PageCount(res.Markdown)
 	if isPDF && utf8.RuneCountInString(text) < scanCharsPerPage*pages {
-		md2, err := p.convert(ctx, doc, ConvertOptions{OCR: true, DocumentTimeout: p.Set.ExtractTimeout}, progress)
+		options.OCR = true
+		ocr, err := p.convert(ctx, doc, options, progress)
 		if err != nil {
 			return nil, 0, err
 		}
-		if t2 := Clean(md2); utf8.RuneCountInString(t2) > utf8.RuneCountInString(text) {
-			text, pages = t2, PageCount(md2)
+		if t2 := Clean(ocr.Markdown); utf8.RuneCountInString(t2) > utf8.RuneCountInString(text) {
+			text, pages, res = t2, PageCount(ocr.Markdown), ocr
 		}
 	}
 	if utf8.RuneCountInString(text) < minTextChars {
 		return nil, 0, &failure{code: CodeNoText, cause: errors.New("không có chữ")}
+	}
+	intervals := pages
+	if isPDF && res.layout != nil {
+		pages = max(pages, len(res.layout.Pages))
 	}
 	if pages > p.Set.MaxPages {
 		return nil, 0, &failure{code: CodeTooManyPages, cause: fmt.Errorf("%d trang", pages)}
@@ -307,6 +316,15 @@ func (p *Processor) extract(ctx context.Context, jobID uuid.UUID, doc store.Inge
 	chunks := ChunkMarkdown(text, p.Set.ChunkChars, MinChunkChars)
 	if len(chunks) == 0 {
 		return nil, 0, &failure{code: CodeNoText, cause: errors.New("không có đoạn")}
+	}
+	if pages > intervals {
+		if physical := res.layout.physicalPages(intervals); physical != nil && PageCount(text) == intervals {
+			for i := range chunks {
+				chunks[i].PageNo = physical[chunks[i].PageNo-1]
+			}
+		} else {
+			pages = intervals
+		}
 	}
 	return chunks, pages, nil
 }
@@ -327,7 +345,7 @@ func retryDelays() [3]time.Duration {
 var errLostClaim = errors.New("ingest: không nhận lại được tài liệu")
 
 // convert đọc object, gửi docling, so băm. Docling tắt / chết: tài liệu QUAY VỀ QUEUED trong lúc chờ rồi thử lại sau 5 s, 30 s, 2 phút; hết 3 lần chờ mới FAILED.
-func (p *Processor) convert(ctx context.Context, doc store.IngestClaimRow, o ConvertOptions, progress func()) (string, error) {
+func (p *Processor) convert(ctx context.Context, doc store.IngestClaimRow, o ConvertOptions, progress func()) (Result, error) {
 	delays := retryDelays()
 	var lastErr error
 	for attempt := 0; ; attempt++ {
@@ -340,41 +358,41 @@ func (p *Processor) convert(ctx context.Context, doc store.IngestClaimRow, o Con
 		var f *failure
 		switch {
 		case errors.As(err, &f):
-			return "", err // HASH_MISMATCH... không thử lại
+			return Result{}, err // HASH_MISMATCH... không thử lại
 		case errors.As(err, &ef):
 			if ef.PageSize {
-				return "", &failure{code: CodeTooManyPages, cause: err}
+				return Result{}, &failure{code: CodeTooManyPages, cause: err}
 			}
-			return "", &failure{code: CodeExtractUnavailable, cause: err}
+			return Result{}, &failure{code: CodeExtractUnavailable, cause: err}
 		case ctx.Err() != nil:
-			return "", errLostClaim // tắt máy giữa chừng: tin còn nguyên trong hàng
+			return Result{}, errLostClaim // tắt máy giữa chừng: tin còn nguyên trong hàng
 		case !errors.Is(err, ErrExtractUnavailable):
-			return "", &failure{code: CodeExtractUnavailable, cause: err}
+			return Result{}, &failure{code: CodeExtractUnavailable, cause: err}
 		}
 		if attempt >= len(delays) {
-			return "", &failure{code: CodeExtractUnavailable, cause: lastErr}
+			return Result{}, &failure{code: CodeExtractUnavailable, cause: lastErr}
 		}
 		q := store.New(p.Pool)
 		if _, err := q.IngestRelease(ctx, doc.ID); err != nil {
-			return "", fmt.Errorf("ingest: trả tài liệu về hàng chờ: %w", err)
+			return Result{}, fmt.Errorf("ingest: trả tài liệu về hàng chờ: %w", err)
 		}
 		p.sleep(ctx, delays[attempt])
 		if ctx.Err() != nil {
-			return "", errLostClaim
+			return Result{}, errLostClaim
 		}
 		if _, err := q.IngestClaim(ctx, store.IngestClaimParams{ID: doc.ID, IdleSecs: p.Set.ClaimIdle.Seconds()}); err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return "", errLostClaim
+				return Result{}, errLostClaim
 			}
-			return "", fmt.Errorf("ingest: nhận lại tài liệu: %w", err)
+			return Result{}, fmt.Errorf("ingest: nhận lại tài liệu: %w", err)
 		}
 	}
 }
 
-func (p *Processor) convertOnce(ctx context.Context, doc store.IngestClaimRow, o ConvertOptions, progress func()) (string, error) {
+func (p *Processor) convertOnce(ctx context.Context, doc store.IngestClaimRow, o ConvertOptions, progress func()) (Result, error) {
 	rc, err := p.Blob.Get(ctx, *doc.BlobKey)
 	if err != nil {
-		return "", &failure{code: CodeExtractUnavailable, cause: fmt.Errorf("đọc tệp: %w", err)}
+		return Result{}, &failure{code: CodeExtractUnavailable, cause: fmt.Errorf("đọc tệp: %w", err)}
 	}
 	defer func() { _ = rc.Close() }()
 	h := sha256.New()
@@ -383,13 +401,13 @@ func (p *Processor) convertOnce(ctx context.Context, doc store.IngestClaimRow, o
 	defer cancel()
 	res, err := p.Docling.Convert(cctx, *doc.Filename, tee, o, progress)
 	if err != nil {
-		return "", err
+		return Result{}, err
 	}
 	_, _ = io.Copy(io.Discard, tee) // băm phải phủ cả tệp kể cả khi docling không đọc hết
 	if doc.Sha256 != nil && hex.EncodeToString(h.Sum(nil)) != *doc.Sha256 {
-		return "", &failure{code: CodeHashMismatch, cause: errors.New("băm không khớp")}
+		return Result{}, &failure{code: CodeHashMismatch, cause: errors.New("băm không khớp")}
 	}
-	return res.Markdown, nil
+	return res, nil
 }
 
 // embed nhúng theo lô ≤ llm.EmbedBatch (làn BATCH, 1536 chiều). Lỗi tạm thời thử lại; sai chiều là lỗi cứng.
@@ -485,7 +503,7 @@ func (p *Processor) write(ctx context.Context, doc store.IngestClaimRow, chunks 
 		}
 	}
 	if !final {
-		n, err := q.IngestRelease(ctx, doc.ID)
+		n, err := q.IngestKeepPartial(ctx, store.IngestKeepPartialParams{ID: doc.ID, PageCount: int32(pages)}) //nolint:gosec // ≤ MaxPages
 		if err != nil {
 			return false, fmt.Errorf("ingest: trả tài liệu về hàng chờ: %w", err)
 		}
