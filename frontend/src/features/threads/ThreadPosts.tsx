@@ -54,7 +54,7 @@ export const DetailProvider = Ctx.Provider;
 const useCtx = () => useContext(Ctx) as DetailCtx;
 
 export const citationItems = (p: ThreadPost) => p.citations.map((c) => ({
-  id: String(c.n), title: c.title, page: c.page_no ?? undefined,
+  id: String(c.n), n: c.n, title: c.title, page: c.page_no ?? undefined,
   excerpt: <>{c.snippet}{!c.knowledge && <>{" "}<Link href={`/library/${c.document_id}`}>Xem tài liệu</Link></>}{c.knowledge && c.thread_id && <>{" "}<Link href={`/threads/${c.thread_id}`}>Xem hỏi đáp</Link></>}</>,
 }));
 

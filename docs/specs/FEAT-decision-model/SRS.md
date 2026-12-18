@@ -21,7 +21,7 @@ Phiên bản 1.3 · 2026-12-14 · Trạng thái: **APPROVED (PM)**
 - Danh tính từ JWT / `trusted_context`; decision không nhận danh tính; mọi nội dung đã che (AGENTS.md nguyên tắc 2, 4).
 - Tính điểm là code thuần; decision không tính, không làm tròn, không chọn mức rubric (nguyên tắc 5).
 - Không SDK nhà cung cấp; một đường gọi `net/http` có tên (D60).
-- Đường hỏi–đáp giữ D47: ≤ 1 sinh chữ + ≤ 1 nhúng + ≤ 1 decision / câu, SSE đầu ≤ 300 ms.
+- D47(1), 18/12/2026: ≤ 1 lần sinh câu trả lời + ≤ 1 nhúng câu gốc + ≤ 1 decision / câu, SSE đầu ≤ 300 ms. Chỉ bật `RAG_QUERY_REWRITE` sau khi #210 được duyệt và triển khai. Khi bật, tính riêng tối đa một lượt viết lại và hai lượt nhúng bản viết lại; không dùng decision để viết lại.
 
 ## 2. Người dùng và quyền
 | Hành động | ADMIN | TEACHER | TA | STUDENT |
@@ -269,7 +269,7 @@ Lời chỉ thị và mô tả nhãn **cố định trong mã** (tiếng Việt,
 | FR-13 | Khối «Quyết định nhanh» ở `/settings/llm` | DM-06 |
 | FR-14 | API + bảng số liệu decision ở `/observability`; cảnh báo `DECISION_FAIL_CLOSED` | DM-07 |
 | FR-15 | Seed, `benchmarks/decision/run.sh`, báo cáo trước / sau + SVG, hướng dẫn vận hành | DM-08 |
-| FR-16 | Giữ D47: ≤ 1 sinh chữ + ≤ 1 nhúng + ≤ 1 decision / câu | DM-05 AC3, DM-09 AC7 |
+| FR-16 | ≤ 1 lần sinh câu trả lời + ≤ 1 nhúng câu gốc + ≤ 1 decision / câu; tính riêng bước viết lại theo D47(1) | DM-05 AC3, DM-09 AC7 |
 
 ## 5. Dữ liệu
 Migration goose kế tiếp sau migration cuối đã merge (dev lấy số từ nhánh gốc; không sửa file cũ).

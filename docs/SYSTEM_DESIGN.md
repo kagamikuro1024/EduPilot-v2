@@ -102,10 +102,10 @@ Quyết định kiến trúc (và cái bị từ chối):
 1. Phát `received` (≤ 300 ms, trước mọi bước phân loại; `chat/gen.go`).
 2. Luật khủng hoảng (regex, **0 lời gọi model**, P-11-11).
 3. Phân loại một lần: luật + embedding, **song song** với tối đa một lời gọi `Decide` (choice ý định). Nếu `confidence ≥ 0,95` dùng nhãn của decision; dưới ngưỡng hoặc lỗi dùng **luật**, không gọi LLM. Kết quả mang xuống dưới.
-4. Truy xuất SQL tất định, dùng lại lần nhúng ở bước 3.
-5. Đúng **một** suất `INTERACTIVE` sinh chữ có stream.
+4. Tìm bằng câu gốc, dùng lại lần nhúng ở bước 3. **D47(1), 18/12/2026:** chỉ bật `RAG_QUERY_REWRITE` sau khi [#210](https://github.com/kagamikuro1024/EduPilot-v2/pull/210) được duyệt và triển khai. Khi bật, có thể gọi `Structured` một lần song song với tìm gốc để viết lại câu hỏi đã che danh tính. Mỗi bản Việt/Anh hợp lệ, không trùng chỉ nhúng và tìm thêm một lần, cùng bộ lọc quyền. Viết lại và tìm thêm dùng chung hạn giờ; lỗi hoặc hết giờ thì dùng kết quả gốc. Không phân loại lại.
+5. Đúng **một** suất `INTERACTIVE` sinh câu trả lời có stream.
 
-Số lời gọi mỗi câu hỏi vẫn là hằng số: 1 sinh chữ + ≤ 1 nhúng + ≤ 1 decision. Nhờ vậy ước lượng hạn mức ở mục 1.2 vẫn đúng. Decision chạy song song nên TTFT chỉ tăng nếu decision chậm hơn lần nhúng; phải đo TTFT trước / sau bằng provider `decision` giả có độ trễ thật (426 / 682 ms). Không vòng lặp agent mở. Truy vấn vector `ORDER BY` chỉ theo khoảng cách để dùng được HNSW, lọc `course_id` trong cùng truy vấn.
+Khi tắt cờ: 1 lần sinh câu trả lời + ≤ 1 nhúng + ≤ 1 decision. Khi bật, tính riêng tối đa 1 lượt viết lại và 2 lượt nhúng thêm, không dùng nguyên ước lượng mục 1.2. Vẫn đo TTFT trước / sau bằng provider `decision` giả có độ trễ thật (426 / 682 ms). Không vòng lặp agent mở. Mỗi truy vấn SQL tất định: `ORDER BY` vectơ chỉ theo khoảng cách để dùng được HNSW, lọc `course_id` trong cùng truy vấn.
 
 **Chi phí và hạn mức của decision ở T1** (D60; số PoC 2026-11-14) `[ƯỚC TÍNH]`:
 - Khoảng 330 token vào / lời gọi × $0,10 / 1 triệu token ⇒ ≈ $0,000033 / tin nhắn.
@@ -195,7 +195,7 @@ Chuỗi nối tiếp proxy → gateway → Postgres → Redis trên một máy: 
 | Tỷ lệ lỗi 5xx | < 0,5% | k6 |
 
 Bộ sinh dữ liệu `scripts/seed-t1.mjs` tạo 1.000 SV / 20 lớp / một học kỳ dữ liệu để các phép đo trên có nghĩa. Kịch bản k6 nằm ở `benchmarks/load/`. LLM dùng provider giả có độ trễ mô phỏng (phân phối 5–15 s) để test tải không tốn tiền.
-Luật tốc độ D47 (`DECISIONS.md`) là ràng buộc thiết kế để đạt hai dòng đầu bảng này, không phải mục tiêu riêng: một lời gọi LLM sinh chữ mỗi câu hỏi, truy xuất tất định bằng SQL, phân loại một lần mỗi tin nhắn, không vòng lặp agent mở, cache câu trả lời cuối theo lớp, danh tính từ claim JWT, render token theo frame và dữ liệu đầu render ở server. Mỗi lần đo SLO mà trượt thì kiểm lại bảy luật đó trước khi nghĩ đến thêm hạ tầng.
+Luật tốc độ D47 (`DECISIONS.md`) ràng buộc hai dòng đầu bảng này: một lần sinh câu trả lời, viết lại câu hỏi theo mục (1), truy xuất tất định bằng SQL, phân loại một lần mỗi tin nhắn, không vòng lặp agent mở, cache câu trả lời cuối theo lớp và vô hiệu khi tài liệu đổi, danh tính từ claim JWT, render token theo frame và dữ liệu đầu render ở server. Khi trượt SLO, kiểm lại các điều kiện này trước khi thêm hạ tầng.
 
 ## 6. Ánh xạ sang phase
 

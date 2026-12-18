@@ -2,11 +2,12 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PanelLeftClose, ShieldCheck, ThumbsDown, ThumbsUp } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiClient, useAutosaveDraft, useUndoableAction } from "@/shared/data";
-import { CitationList, Markdown } from "@/shared/domain";
+import { CitationList } from "@/shared/domain/CitationList";
 import { useSession } from "@/shared/session/session";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { Button, Composer, EmptyState, IconButton, OverflowMenu, Page, PageHeader, PageState, Skeleton, Split } from "@/shared/ui";
@@ -34,6 +35,9 @@ import { formatTime, formatWhen } from "@/shared/lib/datetime";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { TODAY_KEY, type StudentToday } from "@/features/today/todayApi";
 import { newUuid } from "../../shared/lib/compat";
+
+const loadMarkdown = () => import("@/shared/domain/Markdown").then((m) => m.Markdown);
+const Markdown = dynamic(loadMarkdown, { loading: () => <Skeleton lines={1} /> });
 
 type Feedback = "HELPFUL" | "NOT_HELPFUL" | null;
 
@@ -78,6 +82,7 @@ export function RealChat({ courseId }: { courseId: string }) {
   const draft = useAutosaveDraft(`chat:${courseId}:${sid ?? "moi"}`, { userId: identity?.sub });
   const keyRef = useRef<{ text: string; key: string } | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const followEnd = useRef(true);
   const resumed = useRef<string | null>(null);
 
   // điều hướng cùng route tới ?session=… (chuông «GV đã trả lời» lúc đang ở /chat): useState chỉ đọc URL một lần, nên theo URL khi nó đổi
@@ -146,12 +151,49 @@ export function RealChat({ courseId }: { courseId: string }) {
   }, [streamingRow?.id, streamingRow?.attempt, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
-    endRef.current?.scrollIntoView({ block: "end" });
-  }, [list.length, live?.text.length, live?.status]);
+    followEnd.current = true;
+  }, [sid]);
+
+  useEffect(() => {
+    const end = endRef.current;
+    const thread = end?.parentElement;
+    if (!end || !thread || (!list.length && !live?.status)) return;
+    // Điện thoại cuộn cả trang, desktop cuộn riêng danh sách.
+    const scroller = splitScroll ? thread : window;
+    const dock = thread.nextElementSibling;
+    const position = () => splitScroll ? thread.scrollTop : window.scrollY;
+    let previous = position();
+    const track = () => {
+      // Sự kiện cuộn do chính follow có thể đến sau khi nội dung đã cao thêm.
+      const current = position();
+      if (current === previous) return;
+      const bottom = splitScroll || !dock ? thread.getBoundingClientRect().bottom : dock.getBoundingClientRect().top;
+      if (end.getBoundingClientRect().bottom <= bottom + 1) followEnd.current = true;
+      else if (current < previous) followEnd.current = false;
+      previous = current;
+    };
+    // Markdown, công thức và phông chữ có thể đổi chiều cao sau token cuối.
+    const follow = () => {
+      if (!followEnd.current) return;
+      end.scrollIntoView({ block: "end" });
+      previous = position();
+    };
+    const observer = new ResizeObserver(follow);
+    observer.observe(thread);
+    for (const row of thread.children) observer.observe(row);
+    scroller.addEventListener("scroll", track);
+    return () => {
+      observer.disconnect();
+      scroller.removeEventListener("scroll", track);
+    };
+  }, [sid, list.length, live?.status, live?.mid, splitScroll]);
 
   async function submit() {
     const text = draft.value.trim();
     if (!text || busy || locked) return;
+    followEnd.current = true;
+    // Tải song song với lượt gửi, không chờ đến token đầu tiên.
+    void loadMarkdown().catch(() => undefined);
     setSendError(null);
     if (keyRef.current?.text !== text) keyRef.current = { text, key: newKey() }; // gửi lại cùng chữ = cùng khoá (máy chủ chống trùng)
     try {
@@ -172,6 +214,7 @@ export function RealChat({ courseId }: { courseId: string }) {
   }
 
   async function retry(mid: string) {
+    followEnd.current = true;
     setSendError(null);
     try {
       await run.retry(mid);
@@ -360,7 +403,7 @@ function Row({ m, fb, onVote, onRetry, disabled, openTickets, onTicket, userId, 
     <div className={s.fromAi}>
       <p className={s.who}>Trợ lý AI</p>
       <Masked n={m.masked_count} />
-      {m.stream_status === "DONE" ? <Markdown source={m.content} /> : m.content && <p className={r.plain}>{hideRawCites(m.content)}</p>}
+      {m.content && <Markdown math source={m.content} formatText={m.stream_status === "DONE" ? undefined : hideRawCites} />}
       <Blocks blocks={m.blocks} />
       <Citations items={m.citations} />
       {m.low_confidence && m.stream_status === "DONE" && <Unsure />}
@@ -405,7 +448,9 @@ function LiveRow({ live, onRetry }: { live: Live; onRetry?: () => void }) {
         <p className={s.who}>Trợ lý AI</p>
         <Masked n={live.masked} />
         <Blocks blocks={live.blocks} />
-        {live.text ? done ? <Markdown source={live.text} /> : <p className={r.plain}>{hideRawCites(live.text)}{live.status === "streaming" && <span className={s.caret} aria-hidden />}</p> : live.status === "streaming" && <p className={s.who}>{live.stage === "searching" ? "Đang tìm trong tài liệu…" : "Đang trả lời…"}</p>}
+        {live.text ? (
+          <Markdown math source={live.text} formatText={done ? undefined : hideRawCites} className={live.status === "streaming" ? s.streaming : undefined} />
+        ) : live.status === "streaming" && <p className={s.who}>{live.stage === "searching" ? "Đang tìm trong tài liệu…" : "Đang trả lời…"}</p>}
         {done && <Citations items={live.citations} />}
         {done && live.low && <Unsure />}
         {live.status === "cancelled" && <div className={r.actions}><span>Đã dừng.</span></div>}
@@ -491,9 +536,10 @@ function Citations({ items }: { items: ChatCitation[] }) {
     <CitationList
       items={items.map((c) =>
         c.removed
-          ? { id: String(c.n), title: "Nguồn đã gỡ" }
+          ? { id: String(c.n), n: c.n, title: "Nguồn đã gỡ" }
           : {
               id: String(c.n),
+              n: c.n,
               title: c.title,
               page: c.page_no ?? undefined,
               excerpt: (
