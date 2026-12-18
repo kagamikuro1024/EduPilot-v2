@@ -25,6 +25,8 @@ func TestSubmissionRulesBeforeScheduleAndAssignment(t *testing.T) {
 		{"Qua hạn nộp hai ngày thì hệ thống còn nhận bài không?", "Bài nộp sau hạn một ngày không được nhận."},
 		{"Thực hành mật mã: em gửi hai bản lab đều đúng hạn, lấy bản đầu hay bản sau để chấm?", "Nếu nộp nhiều lần, chỉ bản cuối cùng được nhận trước hạn mới được chấm khi đã có bản đúng hạn."},
 		{"Nếu nộp nhiều lần thì bản nào được chấm?", "Giảng viên chấm bản hợp lệ đầu tiên."},
+		{"Thực hành mật mã: report chung cả nhóm có cần kê ai làm phần nào ko ạ?", "Mỗi báo cáo nhóm phải ghi rõ phần việc của từng thành viên."},
+		{"Khi nộp có bắt buộc ghi rõ nguồn tham khảo không?", "Nguồn tham khảo phải ghi ở cuối bài."},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			for _, label := range []string{"", "LICH", "BAI_TAP"} {
