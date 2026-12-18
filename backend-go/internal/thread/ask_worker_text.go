@@ -95,8 +95,15 @@ Người hỏi có thể đang xin lời giải bài tập: chỉ gợi ý hư�
 
 // askMessages ghép: system (quy tắc, không dữ liệu) + MỘT tin user gồm khối <thảo_luận>, khối <ngữ_cảnh> (đoạn tài liệu), rồi câu hỏi của bài đã tag.
 // Không dùng lịch sử hội thoại. hint = trả lời kiểu gợi mở (AC15).
-func askMessages(discussion string, hits []rag.Hit, asked string, hint bool) []llm.Message {
-	msgs := agent.BuildMessages(nil, agent.ContextFromHits(hits), asked)
+func askMessages(discussion string, hits []rag.Hit, asked string, hint, regulation bool) []llm.Message {
+	contextFrom := agent.ContextFromHits
+	if regulation {
+		contextFrom = agent.PolicyContext
+	}
+	msgs := agent.BuildMessages(nil, contextFrom(hits), asked)
+	if regulation {
+		msgs[0].Content += agent.PolicyInstructions
+	}
 	msgs[0].Content += askRules
 	if hint {
 		msgs[0].Content += askHintRules
