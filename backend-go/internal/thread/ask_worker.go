@@ -215,7 +215,12 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if resp.Degraded {
 		return res, errors.New("mọi nhà cung cấp lỗi")
 	}
-	body, cites, reason, _ := generatedReplyWith(resp.Text, hits, s.Shared != nil)
+	// Quy chế ở bất kỳ phần nào của ngữ cảnh (tiêu đề, thân, bài @AI, bài trong nhánh) đóng đường chung: bài @AI chỉ nói «cho ví dụ đi» vẫn đang nói về quy chế.
+	regulation := asksRegulation(p.ThreadTitle, NeutralText(p.ThreadBody, p.ThreadBodyEscaped), asked)
+	for _, l := range branch {
+		regulation = regulation || asksRegulation(l.Text)
+	}
+	body, cites, reason, _ := generatedReplyWith(resp.Text, hits, s.Shared != nil, regulation)
 	if reason != "" {
 		return skip(askSkipSpec{reason: reason})
 	}

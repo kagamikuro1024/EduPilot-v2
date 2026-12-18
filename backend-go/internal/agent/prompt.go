@@ -45,9 +45,13 @@ const (
 )
 
 // quote đưa dữ liệu vào khối rào; chuỗi đóng / mở rào trong dữ liệu bị vô hiệu để không thoát khỏi khối.
+// Bỏ lặp tới khi không còn: «</ngữ_</ngữ_cảnh>cảnh>» sau một lượt bỏ sẽ ghép lại thành rào thật.
 func quote(s string) string {
-	s = strings.ReplaceAll(s, ctxClose, "")
-	return strings.ReplaceAll(s, ctxOpen, "")
+	for strings.Contains(s, ctxClose) || strings.Contains(s, ctxOpen) {
+		s = strings.ReplaceAll(s, ctxClose, "")
+		s = strings.ReplaceAll(s, ctxOpen, "")
+	}
+	return s
 }
 
 // ContextFromHits dựng nội dung khối ngữ cảnh từ các đoạn truy xuất, đánh số [n].

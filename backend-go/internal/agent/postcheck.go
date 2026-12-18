@@ -7,9 +7,11 @@ import (
 	"log/slog"
 	"math/rand/v2"
 	"regexp"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -45,8 +47,10 @@ type PostCheckResult struct {
 	Grounded    float64
 	Unsupported int
 	Flagged     bool // Grounded < ngưỡng hoặc có ý không nguồn: cần giảng viên xem
-	Err         error
-	Duration    time.Duration
+	// Skipped: không chấm vì ngữ cảnh vượt trần mà không đưa đủ đoạn câu trả lời dẫn; chấm trên ngữ cảnh cụt sẽ báo «ý không nguồn» oan.
+	Skipped  bool
+	Err      error
+	Duration time.Duration
 }
 
 // PostCheckSink nhận kết quả (vd ghi bảng cờ cho giảng viên khi có migration). nil = chỉ ghi log.
@@ -62,7 +66,7 @@ const (
 	DefaultPostCheckThreshold = 0.6
 	DefaultPostCheckTimeout   = 20 * time.Second
 	DefaultPostCheckParallel  = 4
-	// postCheckMaxContext: ngữ cảnh dài hơn thế thì cắt (chế độ toàn bộ tài liệu có thể rất dài); đủ cho khối mặc định của CHAT_FULL_CONTEXT_MAX_CHARS.
+	// postCheckMaxContext: ngữ cảnh dài hơn thế chỉ gửi các đoạn câu trả lời dẫn [n] (chế độ toàn bộ tài liệu có thể rất dài); đủ cho khối mặc định của CHAT_FULL_CONTEXT_MAX_CHARS.
 	postCheckMaxContext = 70000
 )
 
@@ -144,14 +148,23 @@ func (p *PostChecker) Run(ctx context.Context, job PostCheckJob) PostCheckResult
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	start := time.Now()
-	v, err := p.Judge(ctx, headRunes(job.Context, postCheckMaxContext), job.Answer)
-	res := PostCheckResult{CourseID: job.CourseID, MessageID: job.MessageID, TraceID: job.TraceID, Source: job.Source, Err: err, Duration: time.Since(start)}
-	if err == nil {
-		res.Grounded, res.Unsupported = min(max(v.Grounded, 0), 1), max(v.Unsupported, 0)
-		res.Flagged = res.Grounded < th || res.Unsupported > 0
+	res := PostCheckResult{CourseID: job.CourseID, MessageID: job.MessageID, TraceID: job.TraceID, Source: job.Source}
+	block, fits := fitContext(job.Context, job.Answer, postCheckMaxContext)
+	var err error
+	if fits {
+		var v PostCheckVerdict
+		v, err = p.Judge(ctx, block, job.Answer)
+		res.Err = err
+		if err == nil {
+			res.Grounded, res.Unsupported = min(max(v.Grounded, 0), 1), max(v.Unsupported, 0)
+			res.Flagged = res.Grounded < th || res.Unsupported > 0
+		}
 	}
+	res.Skipped, res.Duration = !fits, time.Since(start)
 	if p.Log != nil {
-		if err != nil {
+		if res.Skipped {
+			p.Log.InfoContext(ctx, "kiểm sau trả lời: bỏ qua, ngữ cảnh quá dài và không đủ đoạn được dẫn", "course_id", job.CourseID, "message_id", job.MessageID, "trace_id", job.TraceID)
+		} else if err != nil {
 			p.Log.WarnContext(ctx, "kiểm sau trả lời lỗi", "error", err, "course_id", job.CourseID, "message_id", job.MessageID, "trace_id", job.TraceID)
 		} else {
 			p.Log.InfoContext(ctx, "kiểm sau trả lời", "grounded", res.Grounded, "unsupported_claims", res.Unsupported, "flagged", res.Flagged,
@@ -177,7 +190,7 @@ const postCheckSchema = `{"type":"object","additionalProperties":false,"required
 func NewGroundednessJudge(gw llm.Client) PostCheckJudge {
 	return func(ctx context.Context, contextBlock, answer string) (PostCheckVerdict, error) {
 		zero, lane := 0.0, llm.LaneBatch
-		user := ctxOpen + "\n" + quote(contextBlock) + "\n" + ctxClose + "\n\n<tra_loi>\n" + quoteAnswer(answer) + "\n</tra_loi>"
+		user := ctxOpen + "\n" + quoteAnswer(contextBlock) + "\n" + ctxClose + "\n\n<tra_loi>\n" + quoteAnswer(answer) + "\n</tra_loi>"
 		raw, err := gw.Structured(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskUtility, Lane: &lane, Params: llm.Params{Temperature: &zero, MaxTokens: 100},
 			Messages: []llm.Message{{Role: "system", Content: postCheckSystem}, {Role: "user", Content: user}}}, json.RawMessage(postCheckSchema))
 		if err != nil {
@@ -194,17 +207,68 @@ func NewGroundednessJudge(gw llm.Client) PostCheckJudge {
 // reFrameTag: thẻ mở / đóng của khung dữ liệu, kể cả viết hoa hay chèn khoảng trắng («</ TRA_LOI >»).
 var reFrameTag = regexp.MustCompile(`(?i)<\s*/?\s*(?:tra_loi|ngữ_cảnh|ngu_canh)\s*>`)
 
-// quoteAnswer bỏ thẻ khung khỏi câu trả lời: câu chứa «</tra_loi>» không được thoát khỏi khung dữ liệu rồi ra lệnh cho model chấm (review #211).
-func quoteAnswer(s string) string { return reFrameTag.ReplaceAllString(s, "") }
+// quoteAnswer bỏ thẻ khung khỏi chữ đưa vào khung dữ liệu (câu trả lời và ngữ cảnh): chữ chứa «</tra_loi>» không được thoát khỏi khung rồi ra lệnh cho model chấm (review #211).
+// Bỏ lặp tới khi không còn: «</tra_</tra_loi>loi>» sau một lượt bỏ sẽ ghép lại thành thẻ thật. Mỗi lượt ngắn đi nên dừng.
+func quoteAnswer(s string) string {
+	for {
+		t := reFrameTag.ReplaceAllString(s, "")
+		if t == s {
+			return s
+		}
+		s = t
+	}
+}
 
-// headRunes giữ n rune đầu, không gộp khoảng trắng (ngữ cảnh cần giữ dòng để model đọc [n]).
-func headRunes(s string, n int) string {
-	if len(s) <= n {
-		return s
+// fitContext đưa khối ngữ cảnh về ≤ limit ký tự cho model chấm. Dài hơn thì chỉ giữ đoạn câu trả lời dẫn [n] (giữ số và thứ tự gốc), rồi chèn thêm các đoạn khác còn chỗ.
+// fits=false khi không đưa đủ đoạn được dẫn (không dẫn đoạn nào, hoặc riêng các đoạn dẫn đã vượt limit): kết quả chấm sẽ không đáng tin nên không chấm.
+func fitContext(block, answer string, limit int) (string, bool) {
+	if len(block) <= limit || utf8.RuneCountInString(block) <= limit {
+		return block, true
 	}
-	r := []rune(s)
-	if len(r) <= n {
-		return s
+	entries := splitEntries(block)
+	cited := map[int]bool{}
+	for _, g := range markerGroups(answer) {
+		for _, n := range markerNums(g) {
+			cited[n] = true
+		}
 	}
-	return string(r[:n])
+	keep := make([]bool, len(entries))
+	used, n := -2, 0 // used: số ký tự của các đoạn giữ, nối bằng "\n\n"
+	for i, e := range entries {
+		if cited[i+1] {
+			keep[i], used, n = true, used+utf8.RuneCountInString(e)+2, n+1
+		}
+	}
+	if n == 0 || used > limit {
+		return "", false
+	}
+	for i, e := range entries {
+		if c := utf8.RuneCountInString(e) + 2; !keep[i] && used+c <= limit {
+			keep[i], used = true, used+c
+		}
+	}
+	parts := make([]string, 0, n)
+	for i, e := range entries {
+		if keep[i] {
+			parts = append(parts, e)
+		}
+	}
+	return strings.Join(parts, "\n\n"), true
+}
+
+// splitEntries tách khối ContextFromHits thành các đoạn «[1] …», «[2] …» theo thứ tự; khối không bắt đầu bằng «[1] » → nil.
+func splitEntries(block string) []string {
+	if !strings.HasPrefix(block, "[1] ") {
+		return nil
+	}
+	var out []string
+	start := 0
+	for k := 2; ; k++ {
+		i := strings.Index(block[start:], "\n\n["+strconv.Itoa(k)+"] ")
+		if i < 0 {
+			return append(out, block[start:])
+		}
+		out = append(out, block[start:start+i])
+		start += i + 2
+	}
 }

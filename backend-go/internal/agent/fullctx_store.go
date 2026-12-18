@@ -41,13 +41,12 @@ func NewStoreFullContext(db store.DBTX, version func(context.Context, uuid.UUID)
 				p.CursorAt, p.CursorID = &at, &id
 			}
 		},
-		Chunks: func(ctx context.Context, course uuid.UUID, d FullDoc) ([]rag.Hit, error) {
-			var out []rag.Hit
+		Chunks: func(ctx context.Context, course uuid.UUID, d FullDoc, yield func(rag.Hit) bool) error {
 			after := int32(-1)
 			for {
 				rows, err := q.DocChunks(ctx, store.DocChunksParams{DocID: d.ID, CourseID: course, AfterOrd: after, PageLimit: fullPage})
 				if err != nil {
-					return nil, err
+					return err
 				}
 				for _, r := range rows {
 					after = r.Ord
@@ -59,10 +58,12 @@ func NewStoreFullContext(db store.DBTX, version func(context.Context, uuid.UUID)
 						p := int(*r.PageNo)
 						h.PageNo = &p
 					}
-					out = append(out, h)
+					if !yield(h) {
+						return nil
+					}
 				}
 				if len(rows) < fullPage {
-					return out, nil
+					return nil
 				}
 			}
 		},

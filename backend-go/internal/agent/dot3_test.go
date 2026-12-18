@@ -148,7 +148,9 @@ type fullSrc struct {
 	ver    int64
 	verErr error
 	builds atomic.Int32 // số lần đọc đoạn (dựng lại)
-	cache  *lockedKV
+	// yielded: số đoạn đã giao cho bộ dựng (dừng sớm thì ít hơn tổng số đoạn)
+	yielded atomic.Int32
+	cache   *lockedKV
 }
 
 // lockedKV: Redis giả dùng chung giữa các goroutine.
@@ -181,9 +183,15 @@ func (f *fullSrc) ctx() *FullContext {
 	}
 	return &FullContext{
 		Docs: func(context.Context, uuid.UUID) ([]FullDoc, error) { return append([]FullDoc(nil), f.docs...), nil },
-		Chunks: func(_ context.Context, _ uuid.UUID, d FullDoc) ([]rag.Hit, error) {
+		Chunks: func(_ context.Context, _ uuid.UUID, d FullDoc, yield func(rag.Hit) bool) error {
 			f.builds.Add(1)
-			return f.chunks[d.ID], nil
+			for _, h := range f.chunks[d.ID] {
+				f.yielded.Add(1)
+				if !yield(h) {
+					return nil
+				}
+			}
+			return nil
 		},
 		Version: func(context.Context, uuid.UUID) (int64, error) { return f.ver, f.verErr },
 		Cache:   f.cache,
@@ -270,6 +278,26 @@ func TestFullContextCountsRunesNotBytes(t *testing.T) {
 	_, _, ok, err := fc.Load(t.Context(), course)
 	require.NoError(t, err)
 	require.True(t, ok, "31 ký tự ≤ 40 dù 93 byte")
+}
+
+// Vượt ngưỡng thì dừng đọc ngay ở đoạn làm vượt: không đọc nốt tài liệu đang đọc, không đọc tài liệu sau (đỡ truy vấn Postgres cho lớp lớn).
+func TestFullContextStopsReadingAtLimit(t *testing.T) {
+	t.Parallel()
+	a, b := FullDoc{ID: uuid.New(), Title: "A"}, FullDoc{ID: uuid.New(), Title: "B"}
+	var ca []rag.Hit
+	for range 10 {
+		ca = append(ca, chunk(a, strings.Repeat("ệ", 10))) // mỗi đoạn 10 + 1 (tên) = 11 ký tự
+	}
+	src := &fullSrc{docs: []FullDoc{a, b}, chunks: map[uuid.UUID][]rag.Hit{a.ID: ca, b.ID: {chunk(b, "x")}}, ver: 1}
+	fc := src.ctx()
+	fc.MaxChars = 35
+	_, _, ok, err := fc.Load(t.Context(), course)
+	require.NoError(t, err)
+	require.False(t, ok)
+	require.EqualValues(t, 4, src.yielded.Load(), "11, 22, 33 vừa; đoạn thứ 4 (44) vượt: dừng, không giao 6 đoạn còn lại")
+	require.EqualValues(t, 1, src.builds.Load(), "tài liệu sau không được đọc")
+	_, _, _, _ = fc.Load(t.Context(), course)
+	require.EqualValues(t, 1, src.builds.Load(), "kết luận «quá lớn» nằm ở Redis: lần sau không đọc lại")
 }
 
 // Tiêu đề mục (Heading) cũng nằm trong khối gửi model nên cũng tính vào ngưỡng.
@@ -459,6 +487,7 @@ func TestPostCheckKeepsCitedEvidencePastLimit(t *testing.T) {
 		return PostCheckVerdict{Grounded: 1}, nil
 	}}
 	res := p.Run(t.Context(), PostCheckJob{Source: SourceDocs, Context: block, Answer: "Có bằng chứng [3]."})
+	require.False(t, res.Skipped)
 	require.NoError(t, res.Err)
 	require.Contains(t, sent, "[3] T\nBằng chứng nằm ở cuối.")
 	require.LessOrEqual(t, utf8.RuneCountInString(sent), postCheckMaxContext)
@@ -484,8 +513,10 @@ func TestPostCheckSkipsWhenEvidenceCannotFit(t *testing.T) {
 		}}
 		res := p.Run(t.Context(), PostCheckJob{MessageID: uuid.New(), Source: SourceDocs, Context: block, Answer: answer})
 		require.False(t, called, name)
+		require.True(t, res.Skipped, name)
 		require.False(t, res.Flagged, name)
 		require.NoError(t, res.Err, name)
 		require.Len(t, sink.rows, 1, name)
+		require.True(t, sink.rows[0].Skipped, name)
 	}
 }

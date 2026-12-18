@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -74,6 +75,15 @@ func threadService(d Deps, a *aiStack) *thread.Service {
 		Support: d.Cfg.SupportResourcesVI, Suggest: suggestConfig(d), Regress: regressGate(d), Limits: thread.Limits{ReportPerHour: d.Cfg.ReportRatePerHour, AutoHideAt: d.Cfg.ReportAutoHideThreshold, PinMax: d.Cfg.ThreadPinMax, PostPerMin: d.Cfg.ThreadPostPerMin, CommentPerMin: d.Cfg.ThreadCommentPerMin, AIDaily: d.Cfg.ThreadAIDailyPerUser}}
 }
 
+// fullCacheTag đi cùng khoá cache câu trả lời: câu đã cache ở chế độ toàn bộ tài liệu (đợt 3) không phát lại khi tắt cờ và ngược lại,
+// và đổi CHAT_FULL_CONTEXT_MAX_CHARS làm lớp chuyển giữa toàn bộ tài liệu / truy xuất ở chỗ khác nên cũng đổi khoá.
+func fullCacheTag(on bool, maxChars int) string {
+	if !on {
+		return ""
+	}
+	return "|full" + strconv.Itoa(maxChars)
+}
+
 // chatService dựng chat.Service thật từ Deps (nil nếu thiếu DB / Redis / LLM → route chat không được gắn).
 func chatService(d Deps, a *aiStack) *chat.Service {
 	if a == nil {
@@ -84,10 +94,7 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	dir := agent.StoreDirectory{Pool: d.DB, Docs: lib}
 	cal := calendarService(d)
 	version := func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }
-	full := "" // câu đã cache ở chế độ toàn bộ tài liệu (đợt 3) không phát lại khi tắt cờ và ngược lại
-	if d.Cfg.ChatFullContext {
-		full = "|full"
-	}
+	full := fullCacheTag(d.Cfg.ChatFullContext, d.Cfg.ChatFullContextMaxChars)
 	ag := &agent.Agent{
 		Dir: dir, Assignments: dir.Assignments, Brief: dir.Brief, RoutedSchedule: cal.RoutedUpcoming, StudentCount: store.New(d.DB).CountActiveStudents,
 		An: an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, cal, lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,

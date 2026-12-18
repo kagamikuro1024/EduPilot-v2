@@ -34,8 +34,9 @@ type FullDoc struct {
 type FullContext struct {
 	// Docs: tài liệu READY, sinh viên thấy, dùng cho AI, không phải đáp án (library LibList + can_ask_ai).
 	Docs func(ctx context.Context, course uuid.UUID) ([]FullDoc, error)
-	// Chunks: đoạn audience ALL đã nhúng của một tài liệu theo thứ tự ord (DocChunks); Title điền sẵn.
-	Chunks func(ctx context.Context, course uuid.UUID, doc FullDoc) ([]rag.Hit, error)
+	// Chunks: giao từng đoạn audience ALL đã nhúng của một tài liệu theo thứ tự ord (DocChunks) cho yield; Title điền sẵn.
+	// yield trả false (đã vượt ngưỡng ký tự) thì dừng ngay, không đọc thêm trang nào: lớp lớn không bị đọc hết để rồi bỏ.
+	Chunks func(ctx context.Context, course uuid.UUID, doc FullDoc, yield func(rag.Hit) bool) error
 	// Version: phiên bản tri thức của lớp (rag.Version). Lỗi đọc phiên bản → không dùng chế độ này, người gọi quay về truy xuất.
 	// nil = không có phiên bản: dựng lại mỗi lần, không cache.
 	Version  func(ctx context.Context, course uuid.UUID) (int64, error)
@@ -144,19 +145,26 @@ func (f *FullContext) limit() int {
 func (f *FullContext) build(ctx context.Context, course uuid.UUID, docs []FullDoc) (fullEntry, error) {
 	limit := f.limit()
 	var e fullEntry
-	total := 0
+	total, over := 0, false
 	for _, d := range docs {
-		hs, err := f.Chunks(ctx, course, d)
-		if err != nil {
-			return e, fmt.Errorf("agent: toàn bộ tài liệu: %w", err)
-		}
-		for _, h := range hs {
+		err := f.Chunks(ctx, course, d, func(h rag.Hit) bool {
 			total += utf8.RuneCountInString(h.Text) + utf8.RuneCountInString(h.Title) // ký tự, không phải byte: tiếng Việt có dấu 2–3 byte mỗi chữ
+			if h.Heading != nil {
+				total += utf8.RuneCountInString(*h.Heading) // tiêu đề mục cũng nằm trong khối gửi model
+			}
 			if total > limit {
-				return fullEntry{}, nil // quá lớn: nhớ kết luận này đến khi đổi phiên bản / tập tài liệu
+				over = true
+				return false
 			}
 			h.Cosine, h.Score = 0, 0
 			e.Hits = append(e.Hits, h)
+			return true
+		})
+		if err != nil {
+			return e, fmt.Errorf("agent: toàn bộ tài liệu: %w", err)
+		}
+		if over {
+			return fullEntry{}, nil // quá lớn: nhớ kết luận này đến khi đổi phiên bản / tập tài liệu; không đọc tài liệu sau
 		}
 	}
 	e.OK = len(e.Hits) > 0
@@ -165,6 +173,9 @@ func (f *FullContext) build(ctx context.Context, course uuid.UUID, docs []FullDo
 
 // fullDocsIntro đứng trước khối tài liệu: model biết đây là toàn bộ tài liệu, câu hỏi nằm ở tin sau.
 const fullDocsIntro = "Đây là toàn bộ tài liệu của lớp, đánh số [n]. Dùng nó làm <ngữ_cảnh> cho các câu hỏi sau."
+
+// oneDocIntro thay fullDocsIntro khi chỉ có MỘT tài liệu (hỏi theo document_id): không nói «toàn bộ tài liệu của lớp», để model không kết luận lớp không có gì ngoài khối này.
+const oneDocIntro = "Đây là toàn văn một tài liệu lớp mà người hỏi đang mở, đánh số [n]; lớp còn tài liệu khác không có ở đây. Dùng nó làm <ngữ_cảnh> cho các câu hỏi sau."
 
 // fullDocsAck là lượt assistant giữ đúng thứ tự user / assistant sau khối tài liệu; cố định để không phá tiền tố được đệm.
 const fullDocsAck = "Mình đã đọc tài liệu của lớp."
@@ -187,11 +198,15 @@ func mergeFull(full, retrieved []rag.Hit) (extras []rag.Hit) {
 }
 
 // fullMessages: system (quy tắc) + user (toàn bộ tài liệu) + assistant (cố định) + lịch sử + user (đoạn thêm nếu có + câu hỏi).
-func fullMessages(history []llm.Message, fullBlock string, extras []rag.Hit, offset int, question string) []llm.Message {
+func fullMessages(history []llm.Message, fullBlock string, extras []rag.Hit, offset int, question string, oneDoc bool) []llm.Message {
+	intro := fullDocsIntro
+	if oneDoc {
+		intro = oneDocIntro
+	}
 	msgs := make([]llm.Message, 0, len(history)+4)
 	msgs = append(msgs,
 		llm.Message{Role: "system", Content: SystemPrompt},
-		llm.Message{Role: "user", Content: fullDocsIntro + "\n" + ctxOpen + "\n" + quote(fullBlock) + "\n" + ctxClose},
+		llm.Message{Role: "user", Content: intro + "\n" + ctxOpen + "\n" + quote(fullBlock) + "\n" + ctxClose},
 		llm.Message{Role: "assistant", Content: fullDocsAck})
 	msgs = append(msgs, history...)
 	user := "Câu hỏi: " + question
@@ -225,7 +240,7 @@ func (a *Agent) courseFull(ctx context.Context, tc TrustedContext, in Input, out
 	}
 	extras := mergeFull(full, retrieved)
 	out.Hits, out.Retrieved = append(full, extras...), retrieved
-	req := llm.Request{Task: llm.TaskChat, Messages: fullMessages(in.History, block, extras, len(full), in.Text)}
+	req := llm.Request{Task: llm.TaskChat, Messages: fullMessages(in.History, block, extras, len(full), in.Text, in.DocumentID != nil)}
 	for _, b := range out.Blocks {
 		req.Tools = append(req.Tools, b.Kind)
 	}
