@@ -64,7 +64,13 @@ func isCrisis(text, folded string) bool {
 }
 
 // reRegulation: câu hỏi quy chế / quy định học vụ (khớp trên keyText). Không gồm câu hỏi điểm của riêng người hỏi (đã đi tool trước đó).
-var reRegulation = regexp.MustCompile(`\b(quy che|quy dinh|noi quy|dieu kien (du )?(thi|du thi|qua mon|dat)|cam thi|canh bao (hoc tap|hoc vu)|bao luu|thoi hoc|buoc thoi hoc|(?:phai|bi|duoc|dang ky) hoc lai|hoc lai (?:mon|hoc phan)|thi lai|phuc khao|diem chu|thang diem|cach tinh diem|tinh diem (the nao|ra sao|nhu the nao|kieu gi)|trong_? so (?:diem|cac (?:cot|phan|thanh phan)|cua (?:diem|bai|ky thi|giua ky|cuoi ky|qua trinh))|vang (bao nhieu|qua|toi da|may buoi)|nghi (hoc )?(qua|bao nhieu|toi da|may buoi)|nop (muon|tre)|tru diem|diem (qua trinh|giua ky|cuoi ky) (chiem|tinh))\b`)
+var reRegulation = regexp.MustCompile(`\b(quy che|quy dinh|noi quy|dieu kien (du )?(thi|du thi|qua mon|dat)|cam thi|canh bao (hoc tap|hoc vu)|bao luu|thoi hoc|buoc thoi hoc|` +
+	`(?:phai|bi|duoc|dang ky) hoc lai|hoc lai (?:mon|hoc phan)|thi lai|phuc khao|duoc (?:du thi|thi|cham)|` +
+	`diem chu|thang diem|cach tinh diem|tinh diem (the nao|ra sao|nhu the nao|kieu gi)|trong_? so (?:diem|cac (?:cot|phan|thanh phan)|cua (?:diem|bai|ky thi|giua ky|cuoi ky|qua trinh))|` +
+	`(?:vang|nghi(?: hoc)?) (?:bao nhieu|qua|toi da|(?:may|[0-9]+) buoi)|di (?:tre|muon)|` +
+	`nop(?: bai(?: tap(?: lon)?)?)? (?:muon|tre|qua han)|(?:tre|muon|qua) han nop|tru (?:(?:bao nhieu|may) )?diem|` +
+	`(?:bao nhieu|may) diem (?:\w+ ){0,3}(?:qua mon|rot|truot|dat)|` +
+	`diem (?:qua trinh|giua ky|cuoi ky) tinh|(?:chuyen can|qua trinh|giua ky|cuoi ky) (?:chiem|(?:\w+ ){0,3}phan tram))\b`)
 
 // AsksRegulation: câu hỏi quy chế / quy định của lớp (cách tính điểm, điều kiện thi, nghỉ học, bảo lưu…). Thuần, không I/O.
 func AsksRegulation(text string) bool { return reRegulation.MatchString(keyText(text)) }
