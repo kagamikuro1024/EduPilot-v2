@@ -14,6 +14,33 @@ import (
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
+func TestPolicyExceptionNeverReversed(t *testing.T) {
+	t.Parallel()
+	const exception = "Không áp dụng với người học trong hai kỳ đầu thuộc chương trình yêu cầu chứng chỉ nhưng chưa đạt trước đợt 03 hoặc người nghỉ tạm thời và bảo lưu."
+	const reminder = "Có thể nhắc nhở khi vi phạm a hoặc b hoặc c."
+	const wrong = "Miễn cho mọi người trong hai kỳ đầu, trừ trường hợp thuộc chương trình yêu cầu chứng chỉ [1]."
+	for _, tc := range []struct{ model, want string }{
+		{wrong, agent.ReplyNoContext},
+		{"[1]:1\n" + wrong, agent.ReplyNoContext},
+		{"[1]:1", "«" + exception + "» [1]"},
+		{"[1]:2", "«" + reminder + "» [1]"},
+		{"[1]:3", agent.ReplyNoContext},
+	} {
+		r := newRig(t)
+		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+			h := hit("Quy chế", "- "+exception+"\n- "+reminder)
+			h.Cosine = .9
+			return agent.Outcome{Plan: agent.IntentCourseQA, Policy: true, Hits: []rag.Hit{h},
+				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, tc.model, "\n<nguon>tai_lieu</nguon>")}, nil
+		}
+		c, mid, err := r.send(r.student, r.sess, "Quy chế áp dụng thế nào?")
+		require.NoError(t, err)
+		require.Equal(t, tc.want, c.text(), tc.model)
+		_, saved, _, _ := r.row(mid)
+		require.Equal(t, tc.want, saved)
+	}
+}
+
 // TestSourceTagDrivesLabelAndTicket (đợt 1, docs/ai-review §5.1): thẻ nguồn cuối câu trả lời bị cắt khỏi luồng (kể cả khi chẻ qua nhiều token), đi ra sự kiện done
 // và quyết ticket: kiến thức chung không mở ticket; từ chối câu thuộc môn thì mở; từ chối câu lạc đề thì xử lý như câu lạc đề (không nhãn chưa chắc, không ticket).
 func TestSourceTagDrivesLabelAndTicket(t *testing.T) {

@@ -66,6 +66,44 @@ func TestMixedReplyKeepsDocsMarksOnly(t *testing.T) {
 	require.False(t, ok)
 }
 
+func TestPolicySectionAcrossPages(t *testing.T) {
+	t.Parallel()
+	doc := uuid.New()
+	heading := "2.2.1.1. Cảnh báo học vụ"
+	open := "Cảnh báo nếu vi phạm hai trong ba điều kiện:\n- a. Điểm tích luỹ:\n+ <1.20 năm đầu\n4. <1.60 năm ba\n5. <1.80 năm cuối\n- b. Điểm học kỳ\n+"
+	end := "+ <0.80 học kỳ đầu\n+ <1.0 các kỳ sau\n- c. Vi phạm ít nhất một trong hai:\n- Quá 24 tín chỉ;\n- Vượt 50% từ năm 2022."
+	next := rag.Hit{DocumentID: doc, Ord: 10, Heading: &heading, Text: end + "\n2.2.1.2. Buộc thôi học\nÁp dụng trường hợp khác."}
+	first := rag.Hit{DocumentID: doc, Ord: 9, Heading: &heading, Text: open, Cosine: .9}
+	r := newRig(t, false, 3)
+	r.r.hits = []rag.Hit{next, first}
+	out := r.respond(t, "Sinh viên năm nhất điểm tích luỹ dưới bao nhiêu thì rơi vào diện nhắc của quy chế học vụ?")
+	require.True(t, out.Policy)
+	require.NotEmpty(t, out.Request.Messages)
+	require.Contains(t, out.Request.Messages[len(out.Request.Messages)-1].Content, "[2]:1")
+	want := "«" + open + "» [2]\n\n«" + end + "» [1]"
+	for _, selection := range []string{"[2]:1", "[1]:1", "[2]:1 [1]:1"} {
+		got, ok := PolicyExcerpt(selection, out.Hits)
+		require.True(t, ok)
+		require.Equal(t, want, got)
+	}
+	for _, msg := range []string{"Dưới 1.20 là bị cảnh báo [2].", "[2]:1 [7]:1", "[1]:1 vì vậy ai cũng bị cảnh báo."} {
+		_, ok := PolicyExcerpt(msg, out.Hits)
+		require.False(t, ok, msg)
+	}
+	for _, change := range []func(*rag.Hit){
+		func(h *rag.Hit) { h.DocumentID = uuid.New() },
+		func(h *rag.Hit) { h.Ord++ },
+		func(h *rag.Hit) { h.Heading = nil },
+	} {
+		other := next
+		change(&other)
+		_, ok := PolicyExcerpt("[1]:1", []rag.Hit{first, other})
+		require.False(t, ok)
+	}
+	_, ok := PolicyExcerpt("[1]:1", []rag.Hit{next})
+	require.False(t, ok)
+}
+
 // TestPolicyAnswer (review #209 C2): câu quy chế chỉ được trả lời bằng phần theo tài liệu có [n] trỏ đúng đoạn; mọi phần đoán theo thông lệ bị bỏ.
 func TestPolicyAnswer(t *testing.T) {
 	t.Parallel()

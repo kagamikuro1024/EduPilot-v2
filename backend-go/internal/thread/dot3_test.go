@@ -43,6 +43,28 @@ func TestSharedPipelineReplacesOldFloor(t *testing.T) {
 	require.Equal(t, 1, r.count(`select count(*) from forum_threads where id=$1 and ai_state='ANSWERED'`, id))
 }
 
+func TestThreadPolicyException(t *testing.T) {
+	t.Parallel()
+	const clause = "Chỉ được thi lại nếu đã dự thi lần đầu và có đơn, trừ trường hợp được miễn."
+	for _, model := range []string{"[1]:1", "Ai cũng được thi lại [1].", "[1]:8"} {
+		r := newRig(t)
+		h := hit(.9)
+		h.Text = clause
+		r.svc.Shared = &sharedStub{hits: []rag.Hit{h}}
+		r.llm.text = model + "\n<nguon>tai_lieu</nguon>"
+		id := r.mustCreate(r.sv, "Điều kiện thi lại", clean)
+		require.NoError(t, r.answer(id))
+		if model == "[1]:1" {
+			var body string
+			require.NoError(t, r.pool.QueryRow(t.Context(), `select body from forum_posts where thread_id=$1 and kind='AI' and jsonb_array_length(citations)=1`, id).Scan(&body))
+			require.Equal(t, "«"+clause+"» [1]", body)
+		} else {
+			require.Equal(t, 1, r.count(`select count(*) from forum_threads where id=$1 and ai_skip_reason=$2`, id, thread.SkipNoContext))
+			require.Zero(t, r.count(`select count(*) from forum_posts where thread_id=$1 and kind='AI'`, id))
+		}
+	}
+}
+
 func TestSharedPipelineGateSkipsWithoutLLM(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
