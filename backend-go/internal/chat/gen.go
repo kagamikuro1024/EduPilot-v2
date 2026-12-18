@@ -148,8 +148,11 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 			s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": out.Lead})
 		}
 		s.emit(ctx, mid, att, EvStatus, map[string]any{"message_id": mid, "stage": "generating"})
-		res = s.pump(ctx, r, out.Stream, out.Lead)
+		res = s.pump(ctx, r, out.Stream, out.Lead, out.Policy)
 		if res.streamErr != nil || ctx.Err() != nil {
+			if out.Policy { // câu quy chế chưa qua kiểm: Dừng / lỗi không lưu phần đã sinh (review #209 C2)
+				res.text = out.Lead
+			}
 			cause := res.streamErr
 			if c := context.Cause(ctx); c != nil && (cause == nil || errors.Is(c, errCancelled) || errors.Is(c, errDrain)) {
 				cause = c
@@ -174,16 +177,17 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	if out.Cached {
 		out.Source = out.Replay.Source
 	}
-	if out.Policy && !out.Cached && res.refusal == "" {
-		switch out.Source {
-		case agent.SourceGeneral: // quy chế không trả lời theo thông lệ: không có trong tài liệu = chưa tìm thấy, để giảng viên trả lời (review #209)
+	if out.Policy && out.Stream != nil && !res.degraded && res.refusal == "" { // chỉ chữ model vừa sinh; câu dựng từ dữ liệu / cache không bắt buộc [n]
+		// Quy chế chỉ theo tài liệu có dẫn [n] đúng đoạn; kiến thức chung, phần đoán thêm hay câu không dẫn nguồn → chưa tìm thấy, để giảng viên trả lời (review #209 C2).
+		if d, src, ok := agent.PolicyAnswer(modelText, out.Source, len(hits)); !ok {
 			res.refusal = agent.ReplyNoContext
-		case agent.SourceMixed: // giữ phần theo tài liệu, bỏ phần đoán thêm về quy định
-			if d, _, ok := agent.SplitMixed(modelText); ok {
-				text, modelText, out.Source = out.Lead+d, d, agent.SourceDocs
-			} else {
-				res.refusal = agent.ReplyNoContext
-			}
+		} else if src != out.Source {
+			text, modelText, out.Source = out.Lead+d, d, src
+		}
+	}
+	if out.Source == agent.SourceMixed && !out.Cached {
+		if _, _, ok := agent.SplitMixed(modelText); !ok {
+			out.Source = agent.SourceGeneral // không tách được phần theo tài liệu: chữ, nguồn và metadata đều theo kiến thức chung (review #209 C3)
 		}
 	}
 	reply := res.refusal
@@ -235,6 +239,9 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	clean := agent.StripReplyMarkers(text)
 	res.sawMarker = res.sawMarker || clean != text
 	text = clean
+	if out.Policy && out.Stream != nil {
+		res.text = out.Lead // chữ thô của câu quy chế chưa từng phát: finish lỗi → fail không được ghi nó làm partial (review #209 C2)
+	}
 	if out.CacheKey != "" && (res.sawMarker || agent.HasRefusalSignal(modelText)) {
 		out.CacheKey = ""
 	}
@@ -255,6 +262,10 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	if !ok { // bị Dừng / reaper đóng trước: im lặng
 		return
+	}
+	if out.Policy && out.Stream != nil && !res.degraded {
+		// Câu quy chế không phát dần: chỉ phát một lần chữ đã qua kiểm, sau khi lưu (AC-D2a-A3 «không phát phần suy đoán rồi mới đính chính»).
+		s.emit(fctx, mid, att, EvToken, map[string]any{"off": utf8.RuneCountInString(out.Lead), "t": strings.TrimPrefix(text, out.Lead)})
 	}
 	if !res.degraded && !meta.LowConfidence && out.CacheKey != "" { // câu "chưa chắc" không được cache để người sau khỏi nhận lại
 		if st, ok := s.Agent.(interface {
@@ -283,7 +294,8 @@ func (s *Service) release(ctx context.Context, a Actor, r *run) {
 }
 
 // pump đọc luồng sinh chữ: phát `token` (có `off` theo rune), ghi partial_content mỗi FlushEvery khi có thay đổi.
-func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead string) result {
+// hold (câu quy chế): đọc hết luồng nhưng không phát token và chỉ lưu partial là phần mở đầu; người gọi phát chữ sau khi kiểm.
+func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead string, hold bool) result {
 	var b strings.Builder
 	b.WriteString(lead)
 	res := result{runes: utf8.RuneCountInString(lead)}
@@ -293,7 +305,9 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 	var filter agent.ReplyFilter
 	var source agent.SourceFilter
 	send := func(text string) {
-		s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": text})
+		if !hold {
+			s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": text})
+		}
 		b.WriteString(text)
 		res.runes += utf8.RuneCountInString(text)
 		dirty = true
@@ -313,7 +327,11 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 			return true
 		}
 		dirty = false
-		n, err := store.New(s.Pool).SetChatPartial(context.WithoutCancel(ctx), store.SetChatPartialParams{ID: r.asst.ID, Attempt: r.asst.Attempt, PartialContent: ptr(b.String())})
+		shown := b.String()
+		if hold {
+			shown = lead
+		}
+		n, err := store.New(s.Pool).SetChatPartial(context.WithoutCancel(ctx), store.SetChatPartialParams{ID: r.asst.ID, Attempt: r.asst.Attempt, PartialContent: ptr(shown)})
 		return err != nil || n > 0 // 0 hàng = đã bị đóng: dừng
 	}
 	for {

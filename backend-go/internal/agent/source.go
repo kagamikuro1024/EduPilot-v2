@@ -140,8 +140,8 @@ func GeneralReply(s string) string {
 }
 
 // MixedReply chuẩn hoá câu pha trộn (thẻ hon_hop): giữ [n] ở phần theo tài liệu, bỏ [n] ở phần giải thích thêm và bắt buộc có dòng MixedLead giữa hai phần.
-// Model quên dòng MixedLead → tách sau đoạn cuối cùng còn [n]. Không có đoạn nào có [n] → không có phần theo tài liệu, xử lý như kiến thức chung (GeneralReply).
-// Mọi đoạn đều có [n] → không có phần thêm, trả nguyên chữ.
+// Model quên dòng MixedLead → tách sau đoạn cuối cùng còn [n]. Không tách được (không đoạn nào có [n], hoặc mọi đoạn đều có [n] nên phần thêm nằm lẫn
+// trong đoạn có nguồn) → xử lý như kiến thức chung (GeneralReply): không gắn nguồn cho chữ có thể là suy đoán (review #209 C3).
 func MixedReply(s string) string {
 	docs, extra, ok := SplitMixed(s)
 	if !ok {
@@ -169,11 +169,37 @@ func SplitMixed(s string) (docs, extra string, ok bool) {
 			return "", "", false
 		}
 		docs, extra = strings.TrimSpace(strings.Join(paras[:last+1], "\n\n")), strings.Join(paras[last+1:], "\n\n")
+		// Thẻ hon_hop nói có phần ngoài tài liệu; không có đoạn nào sau đoạn có [n] nghĩa là phần đó nằm lẫn trong đoạn có nguồn
+		// («Chuyên cần 10% [1]. Nghỉ quá 2 buổi thường bị cấm thi.») → không tách được, không coi cả đoạn là theo tài liệu (review #209 C3).
+		if strings.TrimSpace(extra) == "" {
+			return "", "", false
+		}
 	}
 	if docs == "" || !hasMarker(docs) {
 		return "", "", false
 	}
 	return docs, strings.TrimSpace(reSpaceBeforePunct.ReplaceAllString(StripCitationMarks(extra), "$1")), true
+}
+
+// PolicyAnswer: câu hỏi quy chế chỉ được trả lời bằng phần theo tài liệu có ít nhất một [n] trỏ đúng đoạn (n ∈ [1, nHits]); không trả lời theo thông lệ
+// hay kiến thức chung ở bất kỳ phần nào (AC-D2a-A3, quy tắc 18/12/2026; review #209 C2). ok=false → người gọi trả ReplyNoContext để giảng viên trả lời.
+// Trả chữ và thẻ sau khi lọc: câu pha trộn chỉ còn phần theo tài liệu (thẻ tai_lieu). Lời từ chối của model (tu_choi) không dùng nguyên văn: câu quy chế
+// thuộc việc của lớp, nên cũng thành câu chuẩn và chuyển giảng viên. Chỉ áp cho chữ model vừa sinh, không cho câu dựng từ dữ liệu (canned).
+func PolicyAnswer(text string, src AnswerSource, nHits int) (string, AnswerSource, bool) {
+	switch src {
+	case SourceMixed:
+		d, _, ok := SplitMixed(text)
+		if !ok || !hasCitation(d, nHits) {
+			return "", src, false
+		}
+		return d, SourceDocs, true
+	case SourceDocs, "":
+		if !hasCitation(text, nHits) {
+			return "", src, false
+		}
+		return text, src, true
+	}
+	return "", src, false // chung hoặc thẻ lạ
 }
 
 // reSpaceBeforePunct: «TCP [1].» bỏ dấu thành «TCP .» — gộp khoảng trắng thừa trước dấu câu.

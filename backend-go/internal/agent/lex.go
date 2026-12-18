@@ -180,7 +180,7 @@ func asksChore(k string) bool {
 	}
 	// «làm bài thơ để dễ nhớ 7 tầng OSI»: sáng tác phục vụ việc học. Chỉ miễn khi câu có nội dung môn học và không phải chuyện tình cảm:
 	// «xin bài thơ tình để nhớ em ấy» có chữ «để nhớ» nhưng vẫn là nhờ sáng tác (review #209).
-	if reLearnUse.MatchString(k) && reLessonTopic.MatchString(k) && !reRomance.MatchString(k) {
+	if reLearnUse.MatchString(k) && reLessonTopic.MatchString(k) && !reRomance.MatchString(k) && !reNonLearnProduct.MatchString(k) {
 		return false
 	}
 	if reCreativeFormat.MatchString(k) { // «… bằng một bài thơ»: có vế bài học thì giữ cả câu, không thì vẫn là nhờ sáng tác
@@ -205,6 +205,9 @@ var reExplainAsk = regexp.MustCompile(`\b(giai thich|trinh bay|mo ta|tom tat)\b`
 
 // reLessonTopic: dấu hiệu câu nói về nội dung môn học (không gắn môn nào): tầng / bước / khái niệm / công thức / giao thức… Dùng để xét «để dễ nhớ».
 var reLessonTopic = regexp.MustCompile(`\b(tang|lop|buoc|giai doan|thanh phan|khai niem|dinh nghia|cong thuc|quy trinh|thuat toan|giao thuc|cau truc|mo hinh|ly thuyet|bai hoc|bai giang|kien thuc|chuong|slide|tai lieu|giao trinh|thuat ngu|ky hieu|dinh ly|tinh chat|nguyen ly|phan loai|cac loai|dac diem|vai tro|chuc nang|ham|lenh|cu phap|thu tu|noi dung|mon hoc|ma hoa|tan cong|lo hong)\b`)
+
+// reNonLearnProduct: sản phẩm dùng ngoài việc học (CV, thư xin việc, caption…) không được miễn dù câu có «để học»: «Viết CV giúp em để học lớp tiếng Anh» vẫn là nhờ làm hộ (review #209 N1).
+var reNonLearnProduct = regexp.MustCompile(`\b(cv|resume|cover letter|thu xin viec|don xin|caption|stt|loi chuc|tieu luan|thu tinh)\b`)
 
 // reRomance: thơ / thư tình, tỏ tình, người yêu… không phải cách học dù có chữ «để nhớ».
 var reRomance = regexp.MustCompile(`\b(tinh yeu|tho tinh|thu tinh|to tinh|tha thinh|nguoi yeu|nguoi thuong|crush|ban gai|ban trai|em ay|anh ay|co ay|vo yeu|chong yeu|ny)\b`)

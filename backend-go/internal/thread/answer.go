@@ -264,8 +264,8 @@ func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, stri
 		return "", nil, SkipNoContext
 	}
 	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)
-	if src == "" && len(cites) == 0 {
-		// Thiếu thẻ nguồn và không dẫn đoạn nào = không biết câu trả lời có dựa vào tài liệu không. Kênh công khai không đăng câu chưa chắc có nguồn (review #209).
+	if len(cites) == 0 {
+		// Không dẫn đoạn nào hợp lệ (thiếu [n], hoặc chỉ [7] khi có 3 đoạn) = không có căn cứ, dù thẻ ghi tai_lieu. Kênh công khai chỉ đăng câu có nguồn (F4, review #209 C5).
 		return "", nil, SkipNoContext
 	}
 	if strings.Contains(body, "[OUTSIDE]") {
