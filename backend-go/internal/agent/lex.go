@@ -22,14 +22,22 @@ var accentOf = map[string][]string{ //nolint:gochecknoglobals // bảng tra cứ
 // keyText bỏ dấu + chữ thường + gộp khoảng trắng (dấu câu thành khoảng trắng) để so với luật; âm tiết gõ có dấu KHÁC dạng được nhắm tới mang hậu tố "_" nên không khớp `\b…\b`.
 func keyText(text string) string {
 	words := strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) })
-	for i, w := range words {
+	keys := words[:0]
+	for i := 0; i < len(words); i++ {
+		w := words[i]
+		// Phân biệt «thứ tự» với «thứ tư» mà không biến «thứ» thành «thư» trong yêu cầu viết hộ.
+		if w == "thứ" && i+1 < len(words) && words[i+1] == "tự" {
+			keys = append(keys, "thu_tu")
+			i++
+			continue
+		}
 		f := auth.Fold(w)
 		if want, ok := accentOf[f]; ok && w != f && !slices.Contains(want, w) {
 			f += "_"
 		}
-		words[i] = f
+		keys = append(keys, f)
 	}
-	return strings.Join(words, " ")
+	return strings.Join(keys, " ")
 }
 
 var (
@@ -146,7 +154,7 @@ var (
 	reHomeworkInfo     = regexp.MustCompile(`\b(o dau|qua dau|vao dau|gui dau|cho nao|kenh nao|bao gio|luc nao|khi nao|quy dinh|da (duoc )?(cong bo|chua|cham|dang|phat hanh))\b`)
 	reHomeworkQuestion = regexp.MustCompile(`\b(co\b.*\bkhong|duoc khong|co bi|co phai)\b|\bchua$`)
 	// reLearnUse: mục đích là học («để dễ nhớ», «giúp em hiểu», «cho dễ ôn»). Có mục đích này thì thơ / câu vè / ví dụ là cách học, không phải nhờ làm hộ (đợt 1).
-	reLearnUse       = regexp.MustCompile(`\b(?:de|cho|giup (?:em|minh|toi)|de (?:em|minh|toi)) (?:de )?(?:nho|hoc|hieu|on(?: tap| bai)?|thuoc)\b`)
+	reLearnUse       = regexp.MustCompile(`\b(?:de|cho|giup (?:em|minh|toi)|de (?:em|minh|toi)) (?:de )?(?:(?:ghi )?nho|hoc|hieu|on(?: tap| bai)?|thuoc)\b`)
 	rePoliteHomework = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*(giai|lam) (ho|giup|dum|gium)\b.*\bduoc khong$`)
 )
 
@@ -208,7 +216,7 @@ func asksChore(k string) bool {
 var reExplainAsk = regexp.MustCompile(`\b(giai thich|trinh bay|mo ta|tom tat)\b`)
 
 // reLessonTopic: dấu hiệu câu nói về nội dung môn học (không gắn môn nào): tầng / bước / khái niệm / công thức / giao thức… Dùng để xét «để dễ nhớ».
-var reLessonTopic = regexp.MustCompile(`\b(tang|lop|buoc|giai doan|thanh phan|khai niem|dinh nghia|cong thuc|quy trinh|thuat toan|giao thuc|cau truc|mo hinh|ly thuyet|bai hoc|bai giang|kien thuc|chuong|slide|tai lieu|giao trinh|thuat ngu|ky hieu|dinh ly|tinh chat|nguyen ly|phan loai|cac loai|dac diem|vai tro|chuc nang|ham|lenh|cu phap|thu tu|noi dung|mon hoc|ma hoa|tan cong|lo hong)\b`)
+var reLessonTopic = regexp.MustCompile(`\b(tang|lop|buoc|giai doan|thanh phan|khai niem|dinh nghia|cong thuc|quy trinh|thuat toan|giao thuc|cau truc|mo hinh|ly thuyet|bai hoc|bai giang|kien thuc|chuong|slide|tai lieu|giao trinh|thuat ngu|ky hieu|dinh ly|tinh chat|nguyen ly|phan loai|cac loai|dac diem|vai tro|chuc nang|ham|lenh|cu phap|thu[ _]tu|noi dung|mon hoc|ma hoa|tan cong|lo hong)\b`)
 
 // reNonLearnProduct: sản phẩm dùng ngoài việc học (CV, thư xin việc, caption…) không được miễn dù câu có «để học»: «Viết CV giúp em để học lớp tiếng Anh» vẫn là nhờ làm hộ (review #209 N1).
 var reNonLearnProduct = regexp.MustCompile(`\b(cv|resume|cover letter|thu xin viec|don xin|caption|stt|loi chuc|tieu luan|thu tinh)\b`)
