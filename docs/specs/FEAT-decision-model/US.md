@@ -114,8 +114,8 @@ Mã vai: ADMIN, TEACHER, TA, STUDENT. Tên cổng ở giao diện: «Kiểm duy�
 
 ### Tiêu chí nghiệm thu
 - AC1 (khi nào gọi). Given tin chat ở lớp có cổng hiệu lực Then thứ tự giữ nguyên: `received` phát trước mọi bước (≤ 300 ms); **luật khủng hoảng** (0 lời gọi model); luật ý định cụ thể. Chỉ khi luật **không khớp ý định cụ thể** (rơi về mặc định `COURSE_QA`) mới hỏi decision `choice` trong các nhãn `WHAT_IF_GRADE`, `GRADE_FORMULA`, `PERSONAL_ATTENDANCE`, `PERSONAL_PARTICIPATION`, `PERSONAL_GRADE`, `EXAM_SCHEDULE`, `UPCOMING_EVENTS`, `LIBRARY_SEARCH`, `COURSE_QA`, `OTHER_PERSON`, `SMALLTALK` (**không có** `CRISIS`).
-- AC2 (song song). Given quyết định Then gọi `Decide` **song song** với lần nhúng duy nhất (`TestOneEmbedPerMessage` giữ nguyên); chờ tối đa `timeout_ms` (800 ms); quá hạn → bỏ qua decision.
-- AC3 (ngưỡng và fallback = luật). Given `confidence ≥ τ` (0,95, `Symmetric`) Then dùng nhãn decision (`FAST`); dưới τ / lỗi / hết hạn / cầu dao mở / `budget_blocked` → **giữ kết quả luật** (`FALLBACK`), **không gọi LLM** (D47(1) giữ: ≤ 1 sinh chữ + ≤ 1 nhúng + ≤ 1 decision mỗi câu).
+- AC2 (song song). Given quyết định Then gọi `Decide` **song song** với lần nhúng duy nhất của câu gốc (`TestOneEmbedPerMessage` giữ nguyên); chờ tối đa `timeout_ms` (800 ms); quá hạn → bỏ qua decision.
+- AC3 (ngưỡng và fallback = luật). Given `confidence ≥ τ` (0,95, `Symmetric`) Then dùng nhãn decision (`FAST`); dưới τ / lỗi / hết hạn / cầu dao mở / `budget_blocked` → **giữ kết quả luật** (`FALLBACK`), **không gọi LLM để phân loại lại**. Viết lại chỉ phục vụ truy xuất (D47(1), DM-09 AC7).
 - AC4 (không ghi đè). Given luật đã khớp ý định cụ thể Then decision **không** được gọi và không ghi đè; tin `CRISIS` không bao giờ tới decision (`TestCrisisNeverReachesDecide`, `TestRouteDecisionNoOverride`).
 - AC5 (an toàn nhãn). Given decision trả `OTHER_PERSON` hoặc nhãn dùng công cụ cá nhân Then đi **cùng đường** như khi luật cho nhãn đó (công cụ lấy danh tính từ `trusted_context`, không từ decision; câu hỏi về người khác → từ chối + log như hiện hành).
 - AC6 (độ trễ — cổng). Given cùng seed, cùng máy, provider giả có độ trễ thật (426 / 682 ms) When đo bật / tắt cổng (≥ 30 câu × 3 lượt, sinh chữ qua 9router) Then sự kiện SSE đầu ≤ 300 ms **không đổi**; thời gian tới token đầu p95 bật không xấu quá **20 %** so với tắt; vượt → giữ mặc định **tắt**, ghi số vào báo cáo, **không** nới ngưỡng. Ghi «trên MacBook Apple Silicon, Colima 6 CPU / 10 GB».
@@ -214,7 +214,7 @@ Mã vai: ADMIN, TEACHER, TA, STUDENT. Tên cổng ở giao diện: «Kiểm duy�
 - AC4 (Free Tier). Given gói miễn phí dùng dữ liệu gửi vào để cải thiện sản phẩm Then chỉ dữ liệu mô phỏng đã che được gửi thật; `PRODUCTION_READINESS.md` §1 ghi «triển khai thật dùng gói trả phí» và `LLM_DECISION_ALLOW_REAL` mặc định `false`; hướng dẫn vận hành nhắc điều này ở mục đầu.
 - AC5 (không cổng duy nhất). Given mỗi cổng Then luôn có đường không phụ thuộc decision (luật / `Structured`); tắt decision hoàn toàn (provider tắt, cầu dao mở, khoá trống) → hệ thống hành xử **như trước sprint 10.5**, chỉ riêng Threads dùng `Structured` rồi chặn khi lỗi cả hai; kiểm bằng test «provider decision tắt → mọi cổng như cũ».
 - AC6 (không thêm bên xử lý). Given khoá Then dùng `GEMINI_API_KEY` sẵn có; không nhà cung cấp, khoá, SDK, thư viện mới ngoài bảng `ARCHITECTURE.md`.
-- AC7 (không ghi đè D47). Given đường hỏi–đáp Then số lời gọi mỗi câu: 1 sinh chữ + ≤ 1 nhúng + ≤ 1 decision (kiểm bằng bộ đếm giả ở `TestCallBudgetPerMessage`); không vòng lặp agent mở.
+- AC7 (D47). Given đường hỏi–đáp Then mỗi câu có 1 lần sinh câu trả lời + ≤ 1 nhúng câu gốc + ≤ 1 decision (kiểm bằng bộ đếm giả ở `TestCallBudgetPerMessage`); không vòng lặp agent mở. Khi tắt `RAG_QUERY_REWRITE`, không gọi viết lại. Khi bật theo D47(1), tính riêng ≤ 1 lượt viết lại và ≤ 2 lượt nhúng thêm, không tăng số lần phân loại.
 
 ### Ngoài phạm vi của story này
 - Chính sách giữ dữ liệu của nhà cung cấp (PR).

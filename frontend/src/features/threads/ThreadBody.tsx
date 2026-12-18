@@ -6,5 +6,5 @@ import { bodyToMarkdown, type ReadMention } from "./threadsText";
  * Câu AI và bản Staff sửa câu AI là chữ thường (`plain`): không bỏ thoát.
  */
 export function ThreadBody({ body, mentions, plain }: { body: string; mentions?: readonly ReadMention[]; plain?: boolean }) {
-  return <Markdown source={plain ? body : bodyToMarkdown(body, mentions ?? [])} />;
+  return <Markdown math={plain} source={plain ? body : bodyToMarkdown(body, mentions ?? [])} />;
 }
