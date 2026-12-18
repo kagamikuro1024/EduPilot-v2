@@ -125,7 +125,7 @@ func (a *Agent) extraSearches(ctx context.Context, base rag.Query, text, prev st
 		return nil
 	}
 	qs := rewriteQueries(base.Text, rw)
-	if len(qs) == 0 {
+	if len(qs) == 0 || ctx.Err() != nil { // hết hạn / bị huỷ trong lúc viết lại: không nhúng, không tìm thêm vô ích
 		return nil
 	}
 	return a.searchMore(ctx, base, qs)
