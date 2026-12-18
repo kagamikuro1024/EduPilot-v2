@@ -84,9 +84,11 @@ func newThreadService(d Deps, nt *notify.Service, run *jobs.Runner) *thread.Serv
 // sharedPipeline (đợt 3, THREAD_AI_SHARED_PIPELINE): phần truy xuất của agent chat riêng, cùng cờ RAG_GATE_FLOOR / RAG_QUERY_REWRITE / RAG_RERANK_*.
 func sharedPipeline(d Deps) *agent.Agent {
 	lane := llm.LaneNearRealtime // Threads không tranh làn INTERACTIVE của chat riêng (luật 11)
-	sp := &agent.Agent{Rag: &rag.Service{DB: d.DB}, Gate: d.Cfg.RagGateFloor, An: &agent.Analyzer{Embed: agent.NewEmbedderLane(d.LLM, d.Redis, lane)}, Log: d.Log}
+	emb := agent.NewEmbedderLane(d.LLM, d.Redis, lane) // một bộ nhúng NEAR_REALTIME cho câu hỏi và các câu viết lại
+	sp := &agent.Agent{Rag: &rag.Service{DB: d.DB}, Gate: d.Cfg.RagGateFloor, An: &agent.Analyzer{Embed: emb}, Log: d.Log}
 	if d.Cfg.RagQueryRewrite {
-		sp.Rewrite, sp.RewriteTimeout = agent.NewRewriterLane(d.LLM, &lane), d.Cfg.RagRewriteTimeout
+		// rewriteOn() đòi cả Rewrite lẫn AuxEmbed: thiếu AuxEmbed thì bản viết lại không bao giờ chạy.
+		sp.Rewrite, sp.RewriteTimeout, sp.AuxEmbed = agent.NewRewriterLane(d.LLM, &lane), d.Cfg.RagRewriteTimeout, emb
 	}
 	// Rerank bị chặn trong mã như chat riêng (review #210): đặt RAG_RERANK_URL lúc này chỉ ghi cảnh báo.
 	if d.Cfg.RagRerankURL != "" {
