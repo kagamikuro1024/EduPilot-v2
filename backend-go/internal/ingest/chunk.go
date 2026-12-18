@@ -249,3 +249,55 @@ func EmbedInput(c Chunk) string {
 	}
 	return c.Heading + "\n" + c.Text
 }
+
+// EmbedOverlap là số rune cuối của đoạn trước được gối vào chuỗi nhúng của đoạn sau khi bật INGEST_EMBED_CONTEXT (đợt 2, báo cáo mục «đoạn văn mang ngữ cảnh»).
+const EmbedOverlap = 120
+
+// ContextEmbedInput là chuỗi nhúng mang ngữ cảnh: tên tài liệu, tiêu đề mục, khoảng EmbedOverlap rune cuối của đoạn liền trước, rồi văn bản.
+// Gối chỉ nằm trong chuỗi nhúng: cột text, trích dẫn [n] và đoạn kề không đổi. Không cần LLM; tài liệu cũ chỉ đổi vectơ khi nhúng lại.
+func ContextEmbedInput(title, prev string, c Chunk) string {
+	var b strings.Builder
+	if t := strings.TrimSpace(title); t != "" {
+		b.WriteString("Tài liệu: " + truncRunes(t, maxHeading) + "\n")
+	}
+	if c.Heading != "" {
+		b.WriteString("Mục: " + c.Heading + "\n")
+	}
+	if tail := overlapTail(prev, EmbedOverlap); tail != "" {
+		b.WriteString("…" + tail + "\n")
+	}
+	b.WriteString(c.Text)
+	return b.String()
+}
+
+// EmbedInputs dựng chuỗi nhúng cho cả dãy đoạn THEO THỨ TỰ ord: contextual=false giữ đúng EmbedInput cũ (vectơ không đổi).
+func EmbedInputs(contextual bool, title string, chunks []Chunk) []string {
+	out := make([]string, len(chunks))
+	for i, c := range chunks {
+		if !contextual {
+			out[i] = EmbedInput(c)
+			continue
+		}
+		prev := ""
+		if i > 0 {
+			prev = chunks[i-1].Text
+		}
+		out[i] = ContextEmbedInput(title, prev, c)
+	}
+	return out
+}
+
+// overlapTail lấy ≤ n rune cuối, bắt đầu ở ranh giới từ để không cắt giữa chữ.
+func overlapTail(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= n {
+		return string(r)
+	}
+	r = r[len(r)-n:]
+	for i, x := range r {
+		if unicode.IsSpace(x) {
+			return strings.TrimSpace(string(r[i:]))
+		}
+	}
+	return string(r)
+}

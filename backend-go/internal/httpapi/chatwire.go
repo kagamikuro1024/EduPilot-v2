@@ -93,6 +93,14 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	if d.Clock != nil {
 		ag.Now = d.Clock.Now
 	}
+	// Đợt 2: hai cờ đều mặc định tắt, xem .env.example.
+	if d.Cfg.RagQueryRewrite {
+		ag.Rewrite, ag.RewriteTimeout = agent.NewRewriter(a.gw), d.Cfg.RagRewriteTimeout
+	}
+	if d.Cfg.RagRerankURL != "" {
+		rc := &llm.RerankClient{URL: d.Cfg.RagRerankURL, APIKey: d.Cfg.RagRerankAPIKey, Model: d.Cfg.RagRerankModel}
+		ag.Rerank, ag.RerankTimeout = rc.Rerank, d.Cfg.RagRerankTimeout
+	}
 	members := course.Resolver{Pool: d.DB}
 	return &chat.Service{
 		Pool: d.DB, Redis: d.Redis, Agent: ag, RoutingEnabled: an.RoutingEnabled, PII: a.det, Clock: d.Clock, Log: d.Log, Drain: drainC(d),

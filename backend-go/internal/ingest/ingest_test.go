@@ -144,6 +144,7 @@ type embedStub struct {
 	batches []int
 	lanes   []*llm.Lane
 	idents  []llm.Identity
+	inputs  []string
 	dims    int
 	fail    atomic.Int32 // số lần đầu trả lỗi tạm thời
 	outage  atomic.Bool  // lỗi giả là mất nhà cung cấp (P-11-23)
@@ -170,6 +171,7 @@ func (e *embedStub) Embed(ctx context.Context, r llm.EmbedRequest) ([][]float32,
 	e.batches = append(e.batches, len(r.Inputs))
 	e.lanes = append(e.lanes, r.Lane)
 	e.idents = append(e.idents, llm.IdentityFrom(ctx))
+	e.inputs = append(e.inputs, r.Inputs...)
 	dims := e.dims
 	e.mu.Unlock()
 	if dims == 0 {
@@ -832,6 +834,33 @@ func TestReindexFromStoredText(t *testing.T) {
 	n2, emb2 := f.chunkCount(t, doc)
 	require.Equal(t, n, n2)
 	require.Equal(t, n, emb2)
+}
+
+// Đợt 2 (INGEST_EMBED_CONTEXT): nạp mới và nhúng lại đều gửi tên tài liệu kèm đoạn; cột text giữ nguyên văn.
+func TestEmbedContextIngestAndReindex(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	f.proc.Set.EmbedContext = true
+	doc, job := f.upload(t, docSpec{visible: true, useRAG: true})
+	f.run(t, doc, job)
+	f.emb.mu.Lock()
+	first := append([]string(nil), f.emb.inputs...)
+	f.emb.inputs = nil
+	f.emb.mu.Unlock()
+	require.NotEmpty(t, first)
+	for _, in := range first {
+		require.True(t, strings.HasPrefix(in, "Tài liệu: Tài liệu\n"), in)
+	}
+	var stored string
+	require.NoError(t, f.pool.QueryRow(t.Context(), `select text from content_chunks where document_id=$1 order by ord limit 1`, doc).Scan(&stored))
+	require.NotContains(t, stored, "Tài liệu: ", "chỉ chuỗi nhúng mang ngữ cảnh")
+
+	rj, err := f.svc.Enqueue(t.Context(), f.teacher, ingest.KindReindex, ingest.KindPayload{DocumentID: doc})
+	require.NoError(t, err)
+	require.NoError(t, f.proc.Reindex(t.Context(), rj.ID, doc))
+	f.emb.mu.Lock()
+	defer f.emb.mu.Unlock()
+	require.Equal(t, first, f.emb.inputs, "nhúng lại cho cùng chuỗi như lúc nạp")
 }
 
 func TestReindexIdempotent(t *testing.T) {

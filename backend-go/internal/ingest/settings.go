@@ -2,6 +2,7 @@ package ingest
 
 import (
 	"strconv"
+	"strings"
 	"time"
 )
 
@@ -18,6 +19,9 @@ type Settings struct {
 	LeaseRenew     time.Duration
 	Reclaim        time.Duration // tin treo (bận / consumer chết) được giao lại sau từng này
 	Retries        int           // lần thử với lỗi tạm thời
+	// EmbedContext (INGEST_EMBED_CONTEXT, mặc định tắt): nhúng đoạn kèm tên tài liệu + gối 120 rune (ContextEmbedInput).
+	// Bật rồi phải nhúng lại các lớp đang dùng (ReindexAll) để vectơ cũ và mới cùng một kiểu.
+	EmbedContext bool
 }
 
 // LoadSettings đọc biến môi trường; thiếu hoặc sai thì dùng mặc định.
@@ -45,10 +49,19 @@ func LoadSettings(getenv func(string) string) Settings {
 		LeaseRenew:     time.Minute,
 		Reclaim:        10 * time.Second,
 		Retries:        3,
+		EmbedContext:   flagOn(getenv("INGEST_EMBED_CONTEXT")),
 	}
 	s.ClaimIdle = d("INGEST_CLAIM_IDLE", s.ExtractTimeout+5*time.Minute)
 	if s.DoclingURL == "" {
 		s.DoclingURL = "http://docling:5001"
 	}
 	return s
+}
+
+func flagOn(v string) bool {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "1", "true", "on", "yes":
+		return true
+	}
+	return false
 }

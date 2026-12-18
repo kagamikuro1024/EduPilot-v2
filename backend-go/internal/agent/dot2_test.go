@@ -1,0 +1,169 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"github.com/stretchr/testify/require"
+
+	"github.com/edupilot/backend-go/internal/rag"
+)
+
+// textRetr trả kết quả theo câu tìm; an toàn khi gọi song song (câu viết lại tìm song song).
+type textRetr struct {
+	mu   sync.Mutex
+	by   map[string][]rag.Hit
+	seen []string
+}
+
+func (r *textRetr) SearchStudent(_ context.Context, q rag.Query) ([]rag.Hit, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.seen = append(r.seen, q.Text)
+	if q.Vec == nil {
+		return nil, errors.New("thiếu vectơ")
+	}
+	return r.by[q.Text], nil
+}
+
+func hit(id uuid.UUID, cos float64) rag.Hit {
+	return rag.Hit{ChunkID: id, Title: "Mạng", Text: "đoạn " + id.String()[:4], Cosine: cos, Score: 1}
+}
+
+func ids(hs []rag.Hit) []uuid.UUID {
+	out := make([]uuid.UUID, len(hs))
+	for i, h := range hs {
+		out[i] = h.ChunkID
+	}
+	return out
+}
+
+// Đợt 2: có bản viết lại thì tìm thêm bằng bản tiếng Việt và tiếng Anh rồi gộp RRF; đoạn mà slide tiếng Anh khớp được kéo vào ngữ cảnh.
+func TestRewriteSearchesTwiceMoreAndFuses(t *testing.T) {
+	t.Parallel()
+	vi, en, both := uuid.New(), uuid.New(), uuid.New()
+	r := newRig(t, false, 3)
+	rt := &textRetr{by: map[string][]rag.Hit{
+		"sau morris ai viet":              {hit(vi, .31), hit(both, .30)},
+		"Sâu Morris do ai viết":           {hit(both, .36)},
+		"Morris worm author release date": {hit(en, .58), hit(both, .50)},
+	}}
+	r.a.Rag = rt
+	var gotPrev string
+	r.a.Rewrite = func(_ context.Context, text, prev string) (QueryRewrite, error) {
+		gotPrev = prev
+		return QueryRewrite{Vi: "Sâu Morris do ai viết", En: "Morris worm author release date"}, nil
+	}
+	out := r.respond(t, "sau morris ai viet")
+	require.Empty(t, gotPrev)
+	require.ElementsMatch(t, []string{"sau morris ai viet", "Sâu Morris do ai viết", "Morris worm author release date"}, rt.seen)
+	require.Equal(t, []uuid.UUID{both, vi, en}, ids(out.Hits), "đoạn có ở cả ba lần tìm lên đầu; hoà điểm thì câu gốc trước")
+	require.InDelta(t, .50, out.Hits[0].Cosine, 1e-9)
+	require.EqualValues(t, 1, r.g.calls.Load(), "vẫn một lần sinh chữ")
+}
+
+func TestRewriteFailureOrTimeoutKeepsOriginal(t *testing.T) {
+	t.Parallel()
+	a := uuid.New()
+	for name, rw := range map[string]Rewriter{
+		"lỗi": func(context.Context, string, string) (QueryRewrite, error) {
+			return QueryRewrite{}, errors.New("hết lượt")
+		},
+		"quá giờ": func(ctx context.Context, _, _ string) (QueryRewrite, error) {
+			<-ctx.Done()
+			return QueryRewrite{Vi: "muộn", En: "late"}, nil
+		},
+		"trùng câu gốc": func(context.Context, string, string) (QueryRewrite, error) {
+			return QueryRewrite{Vi: "  TCP la gi ", En: "tcp là gì"}, nil
+		},
+	} {
+		r := newRig(t, false, 3)
+		rt := &textRetr{by: map[string][]rag.Hit{"tcp là gì": {hit(a, .6)}}}
+		r.a.Rag, r.a.Rewrite, r.a.RewriteTimeout = rt, rw, 30*time.Millisecond
+		start := time.Now()
+		out := r.respond(t, "tcp là gì")
+		require.Less(t, time.Since(start), 2*time.Second, name)
+		require.Equal(t, []string{"tcp là gì"}, rt.seen, name)
+		require.Equal(t, []uuid.UUID{a}, ids(out.Hits), name)
+	}
+}
+
+func TestRewriteQueriesDropsDuplicatesAndJunk(t *testing.T) {
+	t.Parallel()
+	long := string(make([]rune, rewriteMaxRunes+1))
+	require.Equal(t, []string{"Morris worm"}, rewriteQueries("sâu morris", QueryRewrite{Vi: "Sau Morris", En: " Morris   worm "}))
+	require.Empty(t, rewriteQueries("x", QueryRewrite{Vi: long, En: ""}))
+	require.Equal(t, []string{"Sâu Morris là gì"}, rewriteQueries("x", QueryRewrite{Vi: "Sâu Morris là gì", En: "sau morris la gi"}), "hai bản trùng nhau sau khi bỏ dấu chỉ tìm một lần")
+}
+
+// Câu nối tiếp: tìm gốc vẫn bằng câu trước ghép câu này (L6); bộ viết lại nhận câu trước riêng để viết thành câu đứng riêng.
+func TestRewriteFollowUpGetsPrevious(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, false, 3)
+	joined := topicQ + "\nCho ví dụ đi"
+	rt := &textRetr{by: map[string][]rag.Hit{joined: {hit(uuid.New(), .55)}}}
+	r.a.Rag = rt
+	var gotText, gotPrev string
+	r.a.Rewrite = func(_ context.Context, text, prev string) (QueryRewrite, error) {
+		gotText, gotPrev = text, prev
+		return QueryRewrite{}, nil
+	}
+	_, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Cho ví dụ đi", History: talk(topicQ)})
+	require.NoError(t, err)
+	require.Equal(t, "Cho ví dụ đi", gotText)
+	require.Equal(t, topicQ, gotPrev)
+	require.Equal(t, []string{joined}, rt.seen)
+}
+
+func TestRerankReordersMainHitsKeepsNeighbours(t *testing.T) {
+	t.Parallel()
+	a, b, c, n := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	ag := &Agent{}
+	hits := []rag.Hit{hit(a, .6), hit(b, .5), hit(c, .4), {ChunkID: n, Text: "kề"}}
+	var docs []string
+	ag.Rerank = func(_ context.Context, q string, d []string) ([]float64, error) {
+		require.Equal(t, "câu hỏi", q)
+		docs = d
+		return []float64{0.1, 0.9, 0.5}, nil
+	}
+	got := ag.rerank(t.Context(), "câu hỏi", hits)
+	require.Len(t, docs, 3, "đoạn kề không gửi đi chấm")
+	require.Equal(t, []uuid.UUID{b, c, a, n}, ids(got))
+
+	for name, rr := range map[string]Reranker{
+		"lỗi":        func(context.Context, string, []string) ([]float64, error) { return nil, errors.New("503") },
+		"thiếu điểm": func(context.Context, string, []string) ([]float64, error) { return []float64{1}, nil },
+		"quá giờ": func(ctx context.Context, _ string, _ []string) ([]float64, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		},
+	} {
+		ag := &Agent{Rerank: rr, RerankTimeout: 20 * time.Millisecond}
+		require.Equal(t, ids(hits), ids(ag.rerank(t.Context(), "q", hits)), name)
+	}
+}
+
+func TestDefaultsOffKeepOneSearch(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, false, 3)
+	out := r.respond(t, "Cảnh báo học vụ là gì?")
+	require.EqualValues(t, 1, r.r.calls.Load(), "không bật cờ: đúng một lần tìm như trước")
+	require.Len(t, out.Hits, 1)
+}
+
+func TestRoutingOptionsKeepLessonFormatsInCourse(t *testing.T) {
+	t.Parallel()
+	for _, o := range routeOptions {
+		switch o.Key {
+		case "KIEN_THUC":
+			require.Contains(t, o.Text, "viết code minh hoạ")
+			require.Contains(t, o.Text, "dịch thuật ngữ")
+		case "KHAC":
+			require.Contains(t, o.Text, "không dính tới môn")
+		}
+	}
+}
