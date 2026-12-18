@@ -39,9 +39,13 @@ var (
 	reNotSelf = regexp.MustCompile(`\b((tuan|ngay|sap|thang|gio|lan|ky|nam|buoi|chi) (toi|minh)|chung minh)\b`)
 )
 
+func lowerWords(text string) string {
+	return strings.Join(strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+}
+
 // refersSelf: câu có ngôi thứ nhất.
 func refersSelf(text string) bool {
-	lower := strings.Join(strings.FieldsFunc(strings.ToLower(norm.NFC.String(text)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }), " ")
+	lower := lowerWords(text)
 	return reSelfWord.MatchString(lower) || reSelfBare.MatchString(reNotSelf.ReplaceAllString(lower, "_"))
 }
 
