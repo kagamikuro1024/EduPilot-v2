@@ -80,22 +80,25 @@ var (
 	reAcceptance    = regexp.MustCompile(`\b(?:(?:con |duoc )nop|nop (?:bai )?duoc|(?:con |co )nhan bai|chap nhan)\b`)
 	reRevisions     = regexp.MustCompile(`\b(?:nop|gui)(?: [a-z0-9_]+){0,3} (?:nhieu|hai|ba|vai|[0-9]+) (?:lan|ban)\b`)
 	reGradedVersion = regexp.MustCompile(`\b(?:(?:ban|lan) (?:nao|dau|sau|cuoi)|cham (?:lan|ban))\b`)
-	rePresentation  = regexp.MustCompile(`\b(?:co can|bat buoc|co phai|yeu cau) (?:phai )?(?:ghi|ke|liet ke|neu|trinh bay|dinh dang|dinh kem|ghi chu)\b`)
+	rePresentation  = regexp.MustCompile(`\b(?:co can|bat buoc|co phai|yeu cau) (?:phai )?(?:ghi|neu|trinh bay|dinh dang|dinh kem)\b`)
+	// keyText quy «kể» về ke, «kê» về ke_. So trên chữ gốc để không nhận nhầm «kể chuyện».
+	reListRequirement = regexp.MustCompile(`(?:^| )(?:có cần|co can|bắt buộc|bat buoc|có phải|co phai|yêu cầu|yeu cau) (?:(?:phải|phai) )?(?:(?:liệt|liet) )?(?:kê|ke)(?: |$)`)
 )
 
 // Từng tín hiệu riêng («tuần này», «nộp ở đâu», «bản mới nhất») không đủ để
 // chuyển câu hỏi về lịch hay trạng thái bài sang tra quy tắc của lớp.
-func submissionRule(k string) bool {
+func submissionRule(text, k string) bool {
 	return reSubmitChannel.MatchString(k) && reSubmitCutoff.MatchString(k) ||
 		rePastDue.MatchString(k) && reDuration.MatchString(k) && reAcceptance.MatchString(k) ||
 		reRevisions.MatchString(k) && reGradedVersion.MatchString(k) && strings.Contains(k, "cham") ||
-		rePresentation.MatchString(k) && (strings.Contains(k, "nhom") || strings.Contains(k, "nop") || reAssignmentNoun.MatchString(k))
+		(strings.Contains(k, "nhom") || strings.Contains(k, "nop") || reAssignmentNoun.MatchString(k)) &&
+			(rePresentation.MatchString(k) || strings.Contains(k, " ke") && reListRequirement.MatchString(lowerWords(text)))
 }
 
 // AsksRegulation: câu hỏi quy chế / quy định của lớp (cách tính điểm, điều kiện thi, nghỉ học, bảo lưu…). Thuần, không I/O.
 func AsksRegulation(text string) bool {
 	k := keyText(text)
-	return reRegulation.MatchString(k) || submissionRule(k)
+	return reRegulation.MatchString(k) || submissionRule(text, k)
 }
 
 // asksPolicy: câu hỏi quy chế theo nhãn bộ định tuyến, theo luật trên câu này, hoặc là câu nối tiếp của một câu quy chế
@@ -217,7 +220,7 @@ func DetectIntent(text string) Intent {
 		return IntentCourseInfo
 	case asksFormula(k):
 		return IntentGradeFormula
-	case submissionRule(k):
+	case submissionRule(text, k):
 		if asksHomeworkSolution(text) {
 			return IntentOffTopic
 		}

@@ -18,6 +18,7 @@ import (
 )
 
 func TestSubmissionRulesBeforeScheduleAndAssignment(t *testing.T) {
+	require.False(t, AsksRegulation("Nhóm em có cần kể chuyện không?"))
 	for _, tc := range []struct{ text, rule string }{
 		{"Thực hành mật mã: bài lab tuần này nộp qua đâu và chốt mấy giờ thế?", "Bài thực hành phải nộp trên cổng lớp trước 22 giờ Chủ nhật của tuần giao bài."},
 		{"Thực hành mật mã: em tre han lab 25 tieng roi gio nop duoc khong?", "Quá 24 giờ kể từ hạn nộp, hệ thống không nhận bài thực hành."},
@@ -27,6 +28,9 @@ func TestSubmissionRulesBeforeScheduleAndAssignment(t *testing.T) {
 		{"Nếu nộp nhiều lần thì bản nào được chấm?", "Giảng viên chấm bản hợp lệ đầu tiên."},
 		{"Thực hành mật mã: report chung cả nhóm có cần kê ai làm phần nào ko ạ?", "Mỗi báo cáo nhóm phải ghi rõ phần việc của từng thành viên."},
 		{"Khi nộp có bắt buộc ghi rõ nguồn tham khảo không?", "Nguồn tham khảo phải ghi ở cuối bài."},
+		{"Báo cáo nhóm có cần liệt kê phần việc không?", "Cần ghi tên từng thành viên."},
+		{"Nhom em co can ke phan viec khong?", "Cần ghi tên từng thành viên."},
+		{"Nhom em co can liet ke phan viec khong?", "Cần ghi tên từng thành viên."},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			for _, label := range []string{"", "LICH", "BAI_TAP"} {
@@ -75,7 +79,9 @@ func TestSubmissionRulesBeforeScheduleAndAssignment(t *testing.T) {
 	} {
 		r, _ := directRig(t)
 		useRoute(t, r, "Câu này: "+tc.text, tc.label)
-		require.Equal(t, tc.want, r.respond(t, tc.text).Plan, tc.text)
+		out := r.respond(t, tc.text)
+		require.Equal(t, tc.want, out.Plan, tc.text)
+		require.False(t, out.Policy, tc.text)
 	}
 	for _, on := range []bool{false, true} {
 		r, _ := directRig(t)

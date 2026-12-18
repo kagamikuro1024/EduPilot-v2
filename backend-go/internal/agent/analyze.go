@@ -98,7 +98,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		}
 	}()
 	k := keyText(text)
-	submission := intent == IntentCourseQA && submissionRule(k)
+	submission := intent == IntentCourseQA && submissionRule(text, k)
 	guide := (intent == IntentCourseQA || intent == IntentGrade || intent == IntentAttendance) &&
 		(reResultGuide.MatchString(k) || reAttendanceGuide.MatchString(k))
 	gateOn := !guide && in.RoutingReady && (intent == IntentCourseQA || weakRoute(intent))
