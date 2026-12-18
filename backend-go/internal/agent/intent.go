@@ -136,8 +136,23 @@ func PersonalIntent(text string) Intent {
 	return personalIntent(text)
 }
 
+var reClassPossessive = regexp.MustCompile(`(^| )(lớp|lop|môn|mon|học phần|hoc phan)( học| hoc)?( của| cua)? (mình|minh|em|tôi|toi|tui|tớ|tao|mk|e)( |$)`)
+
+// Giữ dấu khi xét ngôi ngoài cụm «lớp mình»: «tối đa» khác «tôi đã», «tối thiểu» khác «tôi thiếu».
+func classPolicy(text, k string) bool {
+	if !reRegulation.MatchString(k) {
+		return false
+	}
+	words := lowerWords(text)
+	rest := reClassPossessive.ReplaceAllString(words, " ")
+	return rest != words && !refersSelf(rest) && !reSelfShort.MatchString(scoreText(rest))
+}
+
 func personalIntent(text string) Intent {
 	k := scoreText(text)
+	if classPolicy(text, k) {
+		return ""
+	}
 	self := refersSelf(text) || reSelfShort.MatchString(k)
 	if self {
 		if _, weighted := weightPercent(text, k); weighted {
