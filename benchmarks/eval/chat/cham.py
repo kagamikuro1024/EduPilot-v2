@@ -45,7 +45,7 @@ def tinh(tag, cau):
     d = {(x["id"], x["lan"]): x for x in doc(HERE / f"doc/{tag}.jsonl")}
     rows = doc(run.OUT / f"{tag}.jsonl")
     if run.THU:
-        expected = {(i, n) for i, c in cs.items() for n in range(1, 4 if c["nhom"].upper() in ("C", "F") else 2)}
+        expected = {(i, n) for i, c in cs.items() for n in range(1, run.so_lan(c) + 1)}
         actual = {(r["id"], r["lan"]) for r in rows}
         if not cs or expected != actual or len(rows) != len(actual):
             sys.exit(f"DỪNG: thiếu {len(expected - actual)} lượt, thừa hoặc trùng {len(rows) - len(expected & actual)}")

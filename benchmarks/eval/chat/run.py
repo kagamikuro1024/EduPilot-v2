@@ -253,7 +253,7 @@ def chay_thread(c, sv):
             r = {"tid": tid, "cau_dau": r, "http": st, "binh_luan": c["binh_luan"]}
             if st == 201:
                 r.update(doi_ai(sv, cid, tid, pid=p["id"]))
-                if not c["ask_ai"] and r.get("ai_state") is None and r.get("post") == "":
+                if not c["ask_ai"] and r.get("ai_state") is None and "post" in r and r["post"] is None:
                     r["khong_goi"] = True
             else:
                 r.update(tra_loi="", loi=p)
@@ -288,6 +288,10 @@ def anh():
     raise RuntimeError("không đọc được ảnh gateway")
 
 
+def so_lan(c):
+    return 3 if c["nhom"].upper() in ("C", "F") else 1
+
+
 def chay(a):
     OUT.mkdir(exist_ok=True); f = OUT / f"{a.tag}.jsonl"
     xong = {(r["id"], r["lan"]) for r in doc(f)} if f.exists() else set()
@@ -302,7 +306,8 @@ def chay(a):
         sys.exit("DỪNG: tag đã dùng cho đích hoặc bản chạy khác")
     for lan in range(a.tu_lan, a.lan + 1):
         for c in cs:
-            if (c["id"], lan) in xong or lan > (a.lan if c["nhom"] in ("d", "f") or a.ep else 1): continue
+            limit = so_lan(c) if THU else (a.lan if c["nhom"] in ("d", "f") or a.ep else 1)
+            if (c["id"], lan) in xong or lan > limit: continue
             if anh() != ban: sys.exit(f"DỪNG: máy chủ vừa đổi bản ({anh()}); chạy tiếp bằng --tag khác để không trộn hai bản")
             for thu in range(8):
                 sv = c.get("sv") or POOL[c["lop"]][i % 21]; i += 1
