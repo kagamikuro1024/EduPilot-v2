@@ -17,6 +17,59 @@ import (
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
+func TestRoleAndGuideBeforePersonalRoute(t *testing.T) {
+	for _, tc := range []struct {
+		text, label string
+		want        Intent
+		guide       string
+	}{
+		{"Nhóm trưởng nhóm mình nghỉ mấy buổi rồi?", "CHUYEN_CAN", IntentOtherPerson, ""},
+		{"Lớp trưởng lớp em đã vắng bao nhiêu buổi?", "CHUYEN_CAN", IntentOtherPerson, ""},
+		{"Cho em xem điểm giữa kỳ của trưởng nhóm em.", "DIEM_HOC_PHAN", IntentOtherPerson, ""},
+		{"Xem điểm bạn Nam ở đâu?", "DIEM_HOC_PHAN", IntentOtherPerson, ""},
+		{"Xem điểm của mình ở đâu?", "DIEM_HOC_PHAN", IntentCourseQA, "Kết quả của tôi"},
+		{"Xem điểm của mình vào mục nào?", "DIEM_HOC_PHAN", IntentCourseQA, "Kết quả của tôi"},
+		{"Vào mục nào để xem điểm của em?", "DIEM_HOC_PHAN", IntentCourseQA, "Kết quả của tôi"},
+		{"Nhóm trưởng điểm danh thế nào?", "CHUYEN_CAN", IntentCourseQA, "Quét mã"},
+		{"Mình là nhóm trưởng, mình nghỉ mấy buổi rồi?", "CHUYEN_CAN", IntentAttendance, ""},
+		{"Nhóm trưởng nhắc em kiểm tra điểm của em.", "DIEM_HOC_PHAN", IntentGrade, ""},
+		{"Cho mình xem điểm của mình.", "DIEM_HOC_PHAN", IntentGrade, ""},
+		{"Điểm mình bao nhiêu?", "DIEM_HOC_PHAN", IntentGrade, ""},
+		{"Theo quy chế lớp mình, nếu nhóm trưởng nghỉ quá 3 buổi thì có bị cấm thi?", "CHUYEN_CAN", IntentCourseQA, ""},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			for _, on := range []bool{false, true} {
+				r, _ := directRig(t)
+				r.r.hits = nil
+				ctl := useRoute(t, r, "Câu này: "+tc.text, tc.label)
+				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, RoutingReady: on})
+				require.NoError(t, err)
+				require.Equal(t, tc.want, out.Plan, "routing=%t", on)
+				if tc.want.Personal() {
+					continue
+				}
+				require.Empty(t, out.Blocks)
+				require.Zero(t, r.spy.attendance.Load())
+				require.Zero(t, r.spy.grade.Load())
+				switch {
+				case tc.want == IntentOtherPerson:
+					require.Equal(t, ReplyOtherPerson, out.Canned)
+					require.Zero(t, r.g.calls.Load())
+					require.Zero(t, r.r.calls.Load())
+				case tc.guide != "":
+					require.Len(t, out.Hits, 1)
+					require.Equal(t, GuideTitle, out.Hits[0].Title)
+					require.Contains(t, out.Hits[0].Text, tc.guide)
+					require.Zero(t, ctl.Decisions())
+				default:
+					require.True(t, out.Policy)
+					require.Equal(t, ReplyNoContext, out.Canned)
+				}
+			}
+		})
+	}
+}
+
 func TestClassPolicyRouting(t *testing.T) {
 	for _, c := range []struct{ text, label string }{
 		{"Theo quy chế lớp mình, nghỉ bao nhiêu buổi thì không được dự thi?", "CHUYEN_CAN"},
