@@ -24,7 +24,10 @@ export function TrendChart({
   goal?: { y: number; label: string };
   compact?: boolean;
 }) {
-  const [active, setActive] = useState<number | null>(null);
+  // Rời con trỏ sau khi chạm không được xoá lựa chọn hoặc focus bàn phím.
+  const [hovered, setHovered] = useState<number | null>(null);
+  const [selected, setSelected] = useState<number | null>(null);
+  const active = hovered ?? selected;
   const point = active === null ? undefined : points[active];
   // Nhãn mép căn vào trong: chừa nửa trục cho một nhãn giữa nếu chia đều được.
   const tickGap = Math.ceil((points.length - 1) / 2);
@@ -42,7 +45,29 @@ export function TrendChart({
 
   return (
     <figure className={s.figure}>
-      <svg viewBox={`0 0 ${w} ${height}`} className={[s.svg, s[tone]].join(" ")} role="img" aria-label={label}>
+      <svg
+        viewBox={`0 0 ${w} ${height}`}
+        className={[s.svg, s[tone]].join(" ")}
+        role="img"
+        aria-label={label}
+        onClick={compact ? (event) => {
+          // Tính theo px màn hình: vùng chạm 44 px có thể chứa nhiều điểm.
+          const rect = event.currentTarget.getBoundingClientRect();
+          const scale = rect.width / w;
+          let nearest = null;
+          let best = 22 ** 2;
+          points.forEach((p, i) => {
+            const dx = event.clientX - rect.left - x(i) * scale;
+            const dy = event.clientY - rect.top - y(p.y) * scale;
+            const distance = dx * dx + dy * dy;
+            if (distance <= best) {
+              best = distance;
+              nearest = i;
+            }
+          });
+          setSelected(nearest);
+        } : undefined}
+      >
         <line x1={pad.l} x2={w - pad.r} y1={height - pad.b} y2={height - pad.b} className={s.axis} />
         {[0, Math.round(max / 2), max].map((v) => (
           <text key={v} x={0} y={y(v) + 4} className={s.tick} data-part="chart-axis-label">
@@ -69,11 +94,10 @@ export function TrendChart({
             tabIndex={0}
             role="img"
             aria-label={`${p.full ?? p.x}: ${format(p.y)}`}
-            onMouseEnter={() => setActive(i)}
-            onMouseLeave={() => setActive((cur) => (cur === i ? null : cur))}
-            onFocus={() => setActive(i)}
-            onBlur={() => setActive((cur) => (cur === i ? null : cur))}
-            onClick={compact ? () => setActive(i) : undefined}
+            onPointerEnter={(event) => { if (event.pointerType === "mouse") setHovered(i); }}
+            onPointerLeave={() => setHovered(null)}
+            onFocus={() => { setHovered(null); setSelected(i); }}
+            onBlur={() => setSelected(null)}
           />
         ))}
         {last && (
