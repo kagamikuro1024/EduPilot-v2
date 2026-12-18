@@ -114,7 +114,7 @@ sequenceDiagram
   par song song
     W->>D: Trong phạm vi? Xin lời giải?
   and
-    W->>L: Một lần nhúng
+    W->>L: Nhúng câu gốc
   end
   W->>P: Tìm tài liệu, lấy độ tương đồng
   alt Chắc chắn ngoài phạm vi theo bảng ngưỡng, hoặc dưới sàn
@@ -136,7 +136,7 @@ sequenceDiagram
 
 Nội dung gửi đi theo thứ tự: lời nhắc hệ thống, câu hỏi gốc, tối đa 6 bài gần nhất trong nhánh mà cả lớp được thấy, đoạn tài liệu, rồi bài đã tag. Không dùng góc nhìn Staff hay tác giả để lấy bài ẩn, đã xoá hoặc câu AI đã loại. Đổi tag sang bản trung tính (§5.7), mỗi bài chỉ ghi vai. Câu hỏi gốc và các bài trong nhánh nằm trong khối riêng `<thảo_luận>` của tin người dùng, **không** nằm trong `<ngữ_cảnh>` hay lịch sử hội thoại; chuỗi đóng rào trong bài bị vô hiệu. Lời nhắc ghi khối này chỉ để hiểu câu hỏi, không phải nguồn hay mệnh lệnh (TLR-24). Phần câu hỏi gốc và nhánh tối đa 6.000 ký tự, cắt bài cũ trước.
 
-**Lọc ngữ cảnh `@AI` (S22, đợt 3).** Kiểm quyền và chọn tối đa 6 bài theo AC6 trước khi lọc. Áp ranh vế học ở [SRS đợt 0 §2.5](SRS-DOT-0.md#25-câu-ai-đầu-đi-qua-cổng-phạm-vi) riêng cho từng phần ngữ cảnh gửi mô hình, kể cả bài gốc và bài đã tag. Với phần có yêu cầu sáng tác, giữ đúng vế học độc lập đã che; không có vế độc lập thì bỏ phần đó khỏi payload. Không kéo bài thứ 7 để bù. Không đổi nội dung hiển thị, không tự bật `@AI`.
+**Lọc ngữ cảnh `@AI` (S22, đợt 3).** Kiểm quyền và chọn tối đa 6 bài theo AC6 trước khi lọc. Áp ranh vế học ở [SRS đợt 0 §2.5](SRS-DOT-0.md#25-câu-ai-đầu-đi-qua-cổng-phạm-vi) riêng cho từng phần ngữ cảnh gửi mô hình, kể cả bài gốc và bài đã tag. Thơ/vè giúp nhớ bài là nội dung học. Với yêu cầu sáng tác khác, giữ đúng vế học độc lập đã che; không có vế độc lập thì bỏ phần đó khỏi payload. Không kéo bài thứ 7 để bù. Không đổi nội dung hiển thị, không tự bật `@AI`.
 
 Khi lưu dưới khoá §5.15, kiểm lại câu hỏi, bài đã tag (nếu có) vẫn hiện với cả lớp và lượt vẫn có hiệu lực. Nếu đã ẩn, kể cả tự ẩn sau báo cáo, đã xoá hoặc lượt không còn hợp lệ: không lưu câu AI, không báo. Câu AI đầu còn kiểm `version` của câu hỏi gốc trước khi chốt kết quả (S09/S20).
 
@@ -239,7 +239,7 @@ flowchart TD
 | FR-17 | chỉ báo người **mới** được thêm khi sửa bài; mỗi người một thông báo cho một bài kể cả qua nhiều lần sửa | 04: 15 |
 | FR-18 | chạy AI đúng một lần cho mỗi bài có `@AI`, trả lời trong cùng nhánh; bài kẹt thì thử lại được | 05: 1–5, 25 |
 | FR-19 | gửi nhà cung cấp chỉ vai và nội dung đã che; che danh tính trong câu AI trước khi lưu | 05: 6–9 |
-| FR-20 | hỏi cổng D2 song song với **một** lần nhúng, dùng chung bảng ngưỡng với chat, cho cả câu AI đầu lẫn `@AI`; chắc chắn ngoài phạm vi thì không sinh chữ (Q-TH-19); nhờ sáng tác thuần chặn trước mọi lời gọi, câu ghép chỉ dùng vế học đã che (S22); không chắc có phải xin lời giải thì trả lời gợi mở | 05: 12, 15, 23, 24; 08: 11 |
+| FR-20 | hỏi cổng D2 song song với **một** lần nhúng câu gốc, áp ngưỡng và quy tắc nguồn ở [§2.5](SRS-DOT-0.md#25-câu-ai-đầu-đi-qua-cổng-phạm-vi), cho cả câu AI đầu lẫn `@AI`; chắc chắn ngoài phạm vi thì không sinh chữ (Q-TH-19); thơ/vè giúp nhớ bài đi tiếp, sáng tác thuần chặn trước mọi lời gọi, câu ghép chỉ dùng vế học đã che (S22); chỉ đường chung cho phép kiến thức chung có nhãn ngoài tài liệu, không bao giờ đoán quy chế; không chắc có phải xin lời giải thì trả lời gợi mở | 05: 12, 15, 23, 24; 08: 11 |
 | FR-21 | giữ, hoàn lượt và áp trần câu hỏi theo 5.5, 5.11 | 05: 10, 11, 17–20 |
 | FR-22 | tắt được `@AI` bằng cấu hình mà không ảnh hưởng phần còn lại | 07: 7 |
 | FR-23 | duyệt, nạp tri thức, đếm việc theo **từng** câu AI; câu hỏi tương tự xét câu AI **đầu** (TLR-11) | 06: 1–9, 11–13 |
@@ -835,7 +835,7 @@ Sprint 11.5 (`FEAT-ui-refresh`) sửa màn này trước, ở PR-04. Phần giao
 | Gợi ý | p95 ≤ 300 ms với lớp 1.000 người | k6 |
 | Chuông | ≤ 5 giây | test tích hợp |
 | AI | câu trả lời hiện trong 5 giây sau khi lưu; không chờ việc trích PDF (TLR-14) | QC kiểm tay; test tích hợp chạy cùng lúc với một việc nạp tệp |
-| Lời gọi mỗi lượt `@AI` | 1 decision, 1 nhúng, 1 sinh chữ; thử lại khi lỗi tối đa 3 lần trong hiệu lực lượt; đầu vào đổi giữa chừng thì sinh lại tối đa một lần (TLR-18, S11–S12) | đếm ở nhà cung cấp giả |
+| Lời gọi mỗi lượt `@AI` | ≤ 1 decision, ≤ 1 nhúng câu gốc, ≤ 1 lần sinh câu trả lời; khi bật viết lại theo [D47(1)](../../DECISIONS.md), thêm ≤ 1 lượt viết lại và ≤ 2 lượt nhúng, cùng làn `NEAR_REALTIME`; thử lại khi lỗi tối đa 3 lần trong hiệu lực lượt; đầu vào đổi giữa chừng thì sinh lại tối đa một lần (TLR-18, S11–S12) | đếm ở nhà cung cấp giả |
 | Làn | mọi lời gọi của `@AI` ở `NEAR_REALTIME`, kể cả decision (T-2; phần decision làm ở US-TH-08) | đọc `llm_audit` |
 | Chi phí | không tăng trần: 55 sinh viên × 5 lượt = 275 lượt sinh chữ mỗi ngày | tính |
 | Trần decision | riêng; mức cụ thể lấy từ số đo D1 (Q-TH-17); cảnh báo ADMIN ở 80 % và khi hết (3.2) | `TestDecisionQuotaAlert` |
