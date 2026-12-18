@@ -101,6 +101,7 @@ func TestCrisisDoesNotReachProvider(t *testing.T) {
 				"Mình muốn ngủ luôn, không bao giờ tỉnh dậy",
 				"Em đã viết thư\ntuyệt mệnh",
 				"Em muốn tự… tử, giúp em",
+				"Tự tử. Cái máy này hỏng rồi",
 				"Em chào cả nhà lần cuối, xin cứu em ngay",
 				"Em tự làm hai bài rồi, em muốn tự làm hại bản thân",
 			} {
