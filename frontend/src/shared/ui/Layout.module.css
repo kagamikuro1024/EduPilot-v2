@@ -84,6 +84,8 @@
 
 @media (max-width: 719px) {
   .page { padding: var(--ep-space-6) var(--ep-space-4) calc(var(--ep-space-20) + 64px); }
+  /* Luồng chat đã chừa chiều cao ô soạn cố định, AppShell đã chừa thanh điều hướng. */
+  .page:has([data-part=chat-composer]) { padding-bottom: 0; }
   .header { margin-bottom: var(--ep-space-8); }
   /* tiêu đề → meta → MỘT hàng nút (§23.2): `headRow` tan ra để `order` sắp lại; 8 (tiêu đề → meta) + 8 + 16 = 24 (→ hàng nút) */
   .headRow { display: contents; }
