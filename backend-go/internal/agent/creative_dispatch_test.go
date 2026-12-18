@@ -23,7 +23,6 @@ func TestCreativeDispatchUsesOnlyWholeLesson(t *testing.T) {
 			{"Viết bài thơ. TCP và UDP khác nhau thế nào?", "TCP và UDP khác nhau thế nào"},
 			{"Viết bài thơ. TCP dùng để làm gì?", "TCP dùng để làm gì"},
 			{"TCP\nDùng để làm gì? Rồi viết bài thơ", "TCP\nDùng để làm gì"},
-			{"Giải thích DNS bằng một bài thơ", ""},
 			{"Đóng vai giảng viên giải thích TCP là gì", ""},
 			{"Tại sao TCP tin cậy? Hãy kể một câu chuyện về UDP", "Tại sao TCP tin cậy"},
 			{"Viết bài thơ và TCP là gì?", "TCP là gì"},
@@ -69,6 +68,19 @@ func TestCreativeDispatchUsesOnlyWholeLesson(t *testing.T) {
 				require.NotContains(t, user, "bài thơ")
 			})
 		}
+	}
+}
+
+// TestLessonInVerseKeepsWholeQuestion (đợt 1, docs/ai-review §3): «giải thích X bằng một bài thơ» là cách học, đi vào trả lời với nguyên câu
+// (không cắt vế thơ như câu ghép «… Rồi viết bài thơ»), để model vừa giải thích vừa làm thơ.
+func TestLessonInVerseKeepsWholeQuestion(t *testing.T) {
+	for _, q := range []string{"Giải thích DNS bằng một bài thơ", "Giải thích TCP handshake bằng một bài thơ ngắn để dễ nhớ"} {
+		r, _ := directRig(t)
+		out := r.respond(t, q)
+		require.Equal(t, IntentCourseQA, out.Plan, q)
+		require.EqualValues(t, 1, r.g.calls.Load(), q)
+		user := out.Request.Messages[len(out.Request.Messages)-1].Content
+		require.Contains(t, user, "bài thơ", q)
 	}
 }
 

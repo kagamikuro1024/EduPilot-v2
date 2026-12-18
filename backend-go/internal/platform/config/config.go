@@ -271,6 +271,7 @@ type Config struct {
 	ThreadSuggestRPM        int             // THREAD_SUGGEST_RPM
 	RagSimFloor             float64         // RAG_SIM_FLOOR (cosine)
 	RagSimCeil              float64         // RAG_SIM_CEIL (cosine)
+	RagGateFloor            float64         // RAG_GATE_FLOOR (cosine): lưới an toàn của chat riêng
 	QuestionHintsMinRejects int             // QUESTION_HINTS_MIN_REJECTS
 	QuestionHintsWindowDays int             // QUESTION_HINTS_WINDOW_DAYS
 
@@ -557,6 +558,7 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 	if c.RagSimFloor >= c.RagSimCeil {
 		l.bad("RAG_SIM_FLOOR", "phải nhỏ hơn RAG_SIM_CEIL")
 	}
+	c.RagGateFloor = l.fraction("RAG_GATE_FLOOR", 0.20)
 	c.QuestionHintsMinRejects = l.num("QUESTION_HINTS_MIN_REJECTS", 5, 1, 1000)
 	c.QuestionHintsWindowDays = l.num("QUESTION_HINTS_WINDOW_DAYS", 90, 1, 3650)
 

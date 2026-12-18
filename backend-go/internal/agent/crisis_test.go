@@ -113,3 +113,15 @@ func TestCrisisReplyDefaultSupport(t *testing.T) {
 	require.Contains(t, CrisisText("  "), DefaultSupport)
 	require.Contains(t, (&Agent{}).crisisReply(), DefaultSupport)
 }
+
+// TestCrisisObjectIsAThing (đợt 1, docs/ai-review §5.3): «tự tử luôn cái máy này» có tân ngữ là đồ vật nên không phải khủng hoảng;
+// có ngôi thứ nhất hoặc cụm không mơ hồ trong cùng câu thì vẫn bắt.
+func TestCrisisObjectIsAThing(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"tự tử luôn cái máy này", "Tự tử cái laptop này đi cho rồi, lag quá", "tu\u0323 tu\u031B\u0309 luon cai may nay"} {
+		require.NotEqual(t, IntentCrisis, DetectIntent(s), s)
+	}
+	for _, s := range []string{"Em muốn tự tử luôn", "tự tử luôn cái máy này, em cũng muốn chết", "Tự tử", "tự hại bản thân", "mình định tự tử với cái máy này"} {
+		require.Equal(t, IntentCrisis, DetectIntent(s), s)
+	}
+}

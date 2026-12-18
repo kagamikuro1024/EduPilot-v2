@@ -36,7 +36,7 @@ func TestWorkerCreativeDispatchKeepsWholePostVector(t *testing.T) {
 				{"Viết bài thơ về TCP", "Mô tả cách giao thức hoạt động trong 4 câu thơ"},
 				{"Hỏi", "Viết bài thơ giải thích TCP hoạt động thế nào"},
 				{"Hỏi", "Viết bài thơ về cách nhận biết lừa đảo"},
-				{"Hỏi", "Giải thích DNS bằng một bài thơ"},
+				// «Giải thích DNS bằng một bài thơ» không còn ở đây: đợt 1 coi là cách học, đi trả lời như chat riêng (docs/ai-review §3).
 				{"Hỏi", "Đóng vai giảng viên giải thích TCP là gì"},
 			} {
 				require.Equal(t, outOfScope, r.run(r.sv, r.raw(r.sv, tc.title, tc.body)))

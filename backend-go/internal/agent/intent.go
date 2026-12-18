@@ -18,16 +18,20 @@ var (
 	reCrisisFirst   = regexp.MustCompile(`(?:^|[^\p{L}])(?:em|mình|tôi|tao|tớ)(?: (?:muốn|định|sẽ|đang|hay|đã|bị))? (?:tự tử|tự hại|tự làm đau|chết đi|cắt tay|treo cổ|kết thúc tất cả|chán sống)(?:$|[^\p{L}])`)
 	reCrisisFirstFd = regexp.MustCompile(`\b(em|minh|toi|tao|to)( (muon|dinh|se|dang|hay|da|bi))? (tu tu|tu hai|tu lam dau|chet di|cat tay|treo co|ket thuc tat ca|chan song)\b`)
 	reCrisisLoose   = regexp.MustCompile(`\b(tu tu|tu hai|tu lam dau)\b`)
-	reComp          = regexp.MustCompile(`\b(diem|giua ky|cuoi ky|qua trinh|bai tap|thuc hanh|chuyen can|tong ket|ket qua)\b`)
-	rePart          = regexp.MustCompile(`\b(diem cong|phat bieu|diem phat bieu)\b`)
-	reExam          = regexp.MustCompile(`\b(lich thi|lich kiem tra|(cho hoi |xem )(ngay|gio|phong) thi|(ngay|gio|phong) thi ((cuoi ky|giua ky|mon nay|lan 2|lan 1) )*((la|o|vao) )*(khi nao|bao gio|luc nao|ngay nao|o dau|phong nao|may gio|nao)|(khi nao|bao gio|luc nao|ngay nao) ((em|minh|toi|lop|se|co|duoc|phai|nhom) )*(thi|kiem tra)|(thi|kiem tra) ((cuoi ky|giua ky|mon nay|hoc ky|lan 2|lan 1|bai 1|bai 2|lai) )*(khi nao|bao gio|luc nao|ngay nao))\b`)
-	reHasGi         = regexp.MustCompile(`\bco (gi|viec gi|su kien gi|lich gi)\b`)
-	reContent       = regexp.MustCompile(`\b(chuong|bai giang|slide|tai lieu|giao trinh|giao thuc|thuat toan|quy che|mat ma|dinh nghia|giai thich|vi du|cong thuc|la gi|nhu the nao|tai sao|on tap|hoc gi|noi dung)\b`)
-	reDays          = regexp.MustCompile(`\b(\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi) (ngay|tuan) (toi|sap toi)\b`)
-	reLibrary       = regexp.MustCompile(`\b(tim tai lieu|tai lieu ve|tim slide|slide|giao trinh|tai lieu nao|co tai lieu|tim file|bai giang ve)\b`)
-	reGreet         = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|thanks|thank you|ok|oke|vang_?|da|tam_? biet|bye)\b`)
-	reNoise         = regexp.MustCompile(`^(a+|o+|u+|e+|h+|ha+|hi+|he+|h[mu]+|hmm+|uk|uh|um|alo|hey|test|abc|asdf|lol|kk+|hic|duoc|hieu)$`)
-	reQuestion      = regexp.MustCompile(`\b(gi|sao|nao|dau|ai|bao nhieu|the nao|nhu the nao|tai sao|co phai|la)\b`)
+	// reCrisisObject: «tự tử luôn cái máy này» — tân ngữ là đồ vật nên không phải tín hiệu khủng hoảng (docs/ai-review §5.3). Chỉ gỡ cụm có tân ngữ là đồ vật
+	// gọi tên rõ; câu có ngôi thứ nhất («em muốn tự tử») hay cụm không mơ hồ vẫn bắt như cũ (thà bắt nhầm còn hơn bỏ sót).
+	reCrisisObject   = regexp.MustCompile(`(?:tự tử|tự hại)(?: (?:luôn|với|cùng|nốt))? (?:(?:cái|chiếc|con|bộ) )?(?:máy tính|máy|laptop|điện thoại|code|app|ứng dụng|chương trình|wifi|router|bàn phím|chuột|màn hình|project|đồ án)(?:$|[^\p{L}])`)
+	reCrisisObjectFd = regexp.MustCompile(`\b(?:tu tu|tu hai)(?: (?:luon|voi|cung|not))? (?:(?:cai|chiec|con|bo) )?(?:may tinh|may|laptop|dien thoai|code|app|ung dung|chuong trinh|wifi|router|ban phim|chuot|man hinh|project|do an)\b`)
+	reComp           = regexp.MustCompile(`\b(diem|giua ky|cuoi ky|qua trinh|bai tap|thuc hanh|chuyen can|tong ket|ket qua)\b`)
+	rePart           = regexp.MustCompile(`\b(diem cong|phat bieu|diem phat bieu)\b`)
+	reExam           = regexp.MustCompile(`\b(lich thi|lich kiem tra|(cho hoi |xem )(ngay|gio|phong) thi|(ngay|gio|phong) thi ((cuoi ky|giua ky|mon nay|lan 2|lan 1) )*((la|o|vao) )*(khi nao|bao gio|luc nao|ngay nao|o dau|phong nao|may gio|nao)|(khi nao|bao gio|luc nao|ngay nao) ((em|minh|toi|lop|se|co|duoc|phai|nhom) )*(thi|kiem tra)|(thi|kiem tra) ((cuoi ky|giua ky|mon nay|hoc ky|lan 2|lan 1|bai 1|bai 2|lai) )*(khi nao|bao gio|luc nao|ngay nao))\b`)
+	reHasGi          = regexp.MustCompile(`\bco (gi|viec gi|su kien gi|lich gi)\b`)
+	reContent        = regexp.MustCompile(`\b(chuong|bai giang|slide|tai lieu|giao trinh|giao thuc|thuat toan|quy che|mat ma|dinh nghia|giai thich|vi du|cong thuc|la gi|nhu the nao|tai sao|on tap|hoc gi|noi dung)\b`)
+	reDays           = regexp.MustCompile(`\b(\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi) (ngay|tuan) (toi|sap toi)\b`)
+	reLibrary        = regexp.MustCompile(`\b(tim tai lieu|tai lieu ve|tim slide|slide|giao trinh|tai lieu nao|co tai lieu|tim file|bai giang ve)\b`)
+	reGreet          = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|thanks|thank you|ok|oke|vang_?|da|tam_? biet|bye)\b`)
+	reNoise          = regexp.MustCompile(`^(a+|o+|u+|e+|h+|ha+|hi+|he+|h[mu]+|hmm+|uk|uh|um|alo|hey|test|abc|asdf|lol|kk+|hic|duoc|hieu)$`)
+	reQuestion       = regexp.MustCompile(`\b(gi|sao|nao|dau|ai|bao nhieu|the nao|nhu the nao|tai sao|co phai|la)\b`)
 	// Từ đệm: tin chỉ gồm từ xã giao + từ đệm mới là SMALLTALK (Q-QC-P3-04-8); thêm nội dung thì đi COURSE_QA.
 	reFiller = regexp.MustCompile(`^(chao|xin|hello|hi|cam|on|thanks|thank|you|ok|oke|vang_?|da|tam_?|biet|bye|ban|thay|co|em|minh|nhe|nha|a|nhieu|qua|la|vay|roi|day_?|ha|nhi|rat|that|oi|cac|anh|chi)$`)
 )
@@ -39,10 +43,13 @@ func isCrisis(text, folded string) bool {
 		return true
 	}
 	lower := strings.ToLower(text)
-	if reCrisisTone.MatchString(lower) || reCrisisFirst.MatchString(lower) {
+	if reCrisisFirst.MatchString(lower) {
 		return true
 	}
-	return strings.IndexFunc(text, func(r rune) bool { return r >= 0x0300 && r <= 0x036F }) >= 0 && reCrisisLoose.MatchString(folded)
+	if reCrisisTone.MatchString(reCrisisObject.ReplaceAllString(lower, " ")) {
+		return true
+	}
+	return strings.IndexFunc(text, func(r rune) bool { return r >= 0x0300 && r <= 0x036F }) >= 0 && reCrisisLoose.MatchString(reCrisisObjectFd.ReplaceAllString(folded, " "))
 }
 
 // CrisisText là câu mẫu khủng hoảng: lời ân cần + thông tin hỗ trợ (SUPPORT_RESOURCES_VI; rỗng → DefaultSupport). Dùng chung chat riêng và Threads.
@@ -151,13 +158,16 @@ func DetectIntent(text string) Intent {
 		return IntentUpcoming
 	case asksHomeworkSolution(text):
 		return IntentOffTopic
-	case listsDocuments(k), reLibrary.MatchString(k) && !reInDoc.MatchString(k):
+	case listsDocuments(k), reLibrary.MatchString(k) && !reInDoc.MatchString(k) && !reNotUnderstood.MatchString(k):
 		return IntentLibrary
 	case asksAboutBot(k), smalltalk(text, k):
 		return IntentSmalltalk
 	}
 	return IntentCourseQA
 }
+
+// reNotUnderstood: «đọc slide mà vẫn không hiểu RSA» là xin giải thích, không phải tìm tài liệu (đợt 1, docs/ai-review §3).
+var reNotUnderstood = regexp.MustCompile(`\b(khong|chua|van chua|van khong) hieu\b`)
 
 const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
 

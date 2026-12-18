@@ -108,6 +108,7 @@ type result struct {
 	streamErr error
 	refusal   string
 	sawMarker bool
+	source    agent.AnswerSource
 }
 
 func (s *Service) generate(ctx context.Context, a Actor, r *run) {
@@ -137,7 +138,8 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	res := result{}
 	switch {
 	case out.Canned != "": // câu mẫu / cache: cùng khuôn SSE — một token đủ câu
-		res.text = agent.StripReplyMarkers(out.Canned)
+		canned, _ := agent.CutSourceTag(out.Canned)
+		res.text = agent.StripReplyMarkers(canned)
 		res.sawMarker = res.text != out.Canned
 		res.runes = utf8.RuneCountInString(res.text)
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": res.text})
@@ -165,8 +167,12 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	text, hits := res.text, out.Hits
 	modelText := strings.TrimPrefix(text, out.Lead)
+	out.Source = res.source
+	if out.Cached {
+		out.Source = out.Replay.Source
+	}
 	reply := res.refusal
-	if reply == "" {
+	if reply == "" && out.Source == "" { // có thẻ nguồn thì thẻ quyết, không đoán lời từ chối qua câu chữ (đợt 1)
 		reply = agent.RefusalReply(modelText)
 	}
 	var cites []Citation
@@ -189,6 +195,14 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 			// Câu cũ (p25) không phân biệt ngoài lớp với thiếu tài liệu. Không tự gửi sang giảng viên khi không có mã.
 			out.NoContext = true
 		}
+	} else if out.Source == agent.SourceRefused && !out.InCourse() {
+		// Tầng 3 của prompt: câu không liên quan việc học. Giữ lời model (có gợi ý quay về bài) nhưng xử lý như câu lạc đề: không nhãn "chưa chắc", không ticket, không cache.
+		out.CacheKey = ""
+		if out.Lead == "" {
+			out.Plan, intent = agent.IntentOffTopic, string(agent.IntentOffTopic)
+		}
+		out.Canned, out.NoContext = modelText, false
+		text = agent.StripCitationMarks(text)
 	} else if out.Cached { // dấu [n] trong chữ đã khớp với nguồn lưu kèm
 		cites = out.Replay.Citations
 	} else {
@@ -226,6 +240,12 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		}
 	}
 	d := map[string]any{"message_id": mid, "citations": cites, "low_confidence": meta.LowConfidence, "degraded": res.degraded, "ticket": tk}
+	if meta.Source != "" {
+		d["source"] = string(meta.Source) // tai_lieu | chung | tu_choi: nhãn "ngoài tài liệu" cho câu kiến thức chung
+	}
+	if s.Log != nil && meta.Source != "" {
+		s.Log.InfoContext(fctx, "nguồn câu trả lời", "source", string(meta.Source), "intent", intent, "low_confidence", meta.LowConfidence, "trace_id", r.trace)
+	}
 	if text != res.text {
 		d["content"] = text // đã bỏ [n] không có trong danh sách / thay bằng câu trích
 	}
@@ -247,13 +267,16 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 	defer tick.Stop()
 	dirty := false
 	var filter agent.ReplyFilter
+	var source agent.SourceFilter
 	send := func(text string) {
 		s.emit(ctx, r.asst.ID, r.asst.Attempt, EvToken, map[string]any{"off": res.runes, "t": text})
 		b.WriteString(text)
 		res.runes += utf8.RuneCountInString(text)
 		dirty = true
 	}
+	toFilter := func(text string) { filter.Push(text, send) }
 	end := func() result {
+		res.source = source.Finish(toFilter)
 		res.text = b.String()
 		if !res.degraded && (res.resp == nil || !res.resp.Degraded) {
 			res.refusal, res.streamErr = filter.Finish(res.text[len(lead):])
@@ -284,7 +307,7 @@ func (s *Service) pump(ctx context.Context, r *run, ch <-chan llm.Chunk, lead st
 				res.degraded = true
 				continue
 			}
-			filter.Push(c.Text, send)
+			source.Push(c.Text, toFilter)
 			if c.Done {
 				res.resp = c.Response
 				return end()

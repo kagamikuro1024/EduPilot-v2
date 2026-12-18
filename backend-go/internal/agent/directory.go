@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
@@ -91,6 +92,21 @@ func (s StoreDirectory) Assignments(ctx context.Context, tc TrustedContext) ([]A
 			Score: r.Score, Max: r.MaxScore, Feedback: r.Feedback, PublishedAt: r.ResultAt, ReceivedAt: r.ReceivedAt, AppealDays: int(r.AppealDays)})
 	}
 	return out, nil
+}
+
+// Brief đọc đề bài đã công bố (tiêu đề, mô tả, hạn nộp) của một bài trong lớp; KHÔNG đọc đáp án mẫu hay rubric. ok = false khi bài chưa công bố / không thuộc lớp.
+func (s StoreDirectory) Brief(ctx context.Context, tc TrustedContext, id uuid.UUID) (AssignmentBrief, bool, error) {
+	r, err := store.New(s.Pool).AssignmentGet(ctx, store.AssignmentGetParams{CourseID: tc.CourseID, ID: id})
+	if errors.Is(err, pgx.ErrNoRows) {
+		return AssignmentBrief{}, false, nil
+	}
+	if err != nil {
+		return AssignmentBrief{}, false, fmt.Errorf("agent: đọc đề bài tập: %w", err)
+	}
+	if r.PublishedAt == nil {
+		return AssignmentBrief{}, false, nil
+	}
+	return AssignmentBrief{Title: r.Title, Description: r.Description, DueAt: r.DueAt, AllowLate: r.AllowLate}, true, nil
 }
 
 // Documents cài Directory.

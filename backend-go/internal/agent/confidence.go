@@ -44,6 +44,8 @@ type ResponseMetadata struct {
 	LowConfidence  bool
 	Degraded       bool
 	MaskedCount    int
+	// Source: thẻ nguồn của câu trả lời (tai_lieu | chung | tu_choi; rỗng = không có). Chỉ để ghi chỉ số và nhãn "ngoài tài liệu".
+	Source AnswerSource
 }
 
 // Nguồn gốc ticket tự mở (khớp enum `ticket_origin`).
@@ -266,7 +268,7 @@ func (o Outcome) ToolBacked() bool {
 // Metadata tính siêu dữ liệu của câu trả lời đã sinh xong. Thuần tính toán (không LLM). threshold = courses.escalation_threshold.
 // `no_context` luôn kéo theo low_confidence; câu mẫu / chào hỏi không có độ tin cậy (NULL) và không bị coi là "chưa chắc".
 func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded bool, masked int) ResponseMetadata {
-	m := ResponseMetadata{NoContext: o.NoContext, NoFormula: o.NoFormula, Degraded: degraded, MaskedCount: masked}
+	m := ResponseMetadata{NoContext: o.NoContext, NoFormula: o.NoFormula, Degraded: degraded, MaskedCount: masked, Source: o.Source}
 	one := decimal.NewFromInt(1)
 	switch {
 	case o.NoContext:
@@ -281,7 +283,7 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 	case o.Canned != "":
 		return m
 	case answer == ReplyNoContext || (o.Plan == IntentCourseQA || o.Lead != "") && len(o.Hits) > 0:
-		refused := IsRefusal(answer)
+		refused := IsRefusal(answer) || o.Source == SourceRefused
 		m.RetrievalScore, m.Groundedness = o.Sim.Retrieval(BestCosine(o.Hits)), Groundedness(answer, o.Hits)
 		if refused || !hasCitation(answer, len(o.Hits)) { // không dẫn nguồn nào = không có căn cứ (P-11-18 d); từ chối = chưa trả lời được (b)
 			m.Groundedness = decimal.Zero
@@ -289,6 +291,9 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 		m.Confidence = decimal.NullDecimal{Decimal: Score(m.RetrievalScore, m.Groundedness), Valid: true}
 		if refused { // lời từ chối luôn là "chưa chắc", kể cả khi ngưỡng của lớp thấp
 			m.LowConfidence = true
+			return m
+		}
+		if o.Source == SourceGeneral { // tầng 2: đã nói rõ là kiến thức chung (nhãn ngoài tài liệu), không phải "chưa chắc", không tự mở ticket
 			return m
 		}
 	case o.ToolBacked():

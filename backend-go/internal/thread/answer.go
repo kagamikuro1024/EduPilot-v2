@@ -233,7 +233,17 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 }
 
 // generatedReply giữ riêng mã ngoài phạm vi; từ chối vì thiếu bằng chứng không phải lạc đề.
+//
+// Đợt 1 (docs/ai-review §5.1): prompt chung kết thúc bằng thẻ <nguon>…</nguon>. Kênh công khai giữ cách cũ là chỉ đăng câu có nguồn tài liệu:
+// tu_choi = ngoài phạm vi (như [OUTSIDE]), chung = có liên quan môn nhưng tài liệu không có (như [NO_EVIDENCE]) → để giảng viên trả lời.
 func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
+	text, src := agent.CutSourceTag(text)
+	switch src {
+	case agent.SourceRefused:
+		return "", nil, SkipOutOfScope
+	case agent.SourceGeneral:
+		return "", nil, SkipNoContext
+	}
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	filter.Push(text, func(s string) { filtered.WriteString(s) })
