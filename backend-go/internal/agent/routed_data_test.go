@@ -17,6 +17,79 @@ import (
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
+func TestSubmissionRulesBeforeScheduleAndAssignment(t *testing.T) {
+	for _, tc := range []struct{ text, rule string }{
+		{"Thực hành mật mã: bài lab tuần này nộp qua đâu và chốt mấy giờ thế?", "Bài thực hành phải nộp trên cổng lớp trước 22 giờ Chủ nhật của tuần giao bài."},
+		{"Thực hành mật mã: em tre han lab 25 tieng roi gio nop duoc khong?", "Quá 24 giờ kể từ hạn nộp, hệ thống không nhận bài thực hành."},
+		{"Báo cáo chốt lúc nào và phải nộp ở kênh nào?", "Báo cáo gửi qua thư trước giờ học."},
+		{"Qua hạn nộp hai ngày thì hệ thống còn nhận bài không?", "Bài nộp sau hạn một ngày không được nhận."},
+		{"Thực hành mật mã: em gửi hai bản lab đều đúng hạn, lấy bản đầu hay bản sau để chấm?", "Nếu nộp nhiều lần, chỉ bản cuối cùng được nhận trước hạn mới được chấm khi đã có bản đúng hạn."},
+		{"Nếu nộp nhiều lần thì bản nào được chấm?", "Giảng viên chấm bản hợp lệ đầu tiên."},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			for _, label := range []string{"", "LICH", "BAI_TAP"} {
+				r, _ := directRig(t)
+				r.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
+					t.Fatal("hỏi luật nộp không đọc bài cá nhân")
+					return nil, nil
+				}
+				useRoute(t, r, "Câu này: "+tc.text, label)
+				for _, found := range []bool{false, true} {
+					r.r.hits = nil
+					if found {
+						r.r.hits = []rag.Hit{{Text: tc.rule, Cosine: .9}}
+					}
+					out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, RoutingReady: label != ""})
+					require.NoError(t, err)
+					require.Equal(t, IntentCourseQA, out.Plan, label)
+					require.True(t, out.Policy)
+					require.Zero(t, r.spy.upcoming.Load())
+					require.Empty(t, out.Blocks)
+					if !found {
+						require.True(t, out.NoContext)
+						require.Equal(t, ReplyNoContext, out.Canned)
+						require.Nil(t, out.Stream)
+						continue
+					}
+					require.Len(t, out.Hits, 1)
+					require.Contains(t, out.Request.Messages[len(out.Request.Messages)-1].Content, "[1]:1 "+tc.rule)
+					got, ok := PolicyExcerpt("[1]:1", out.Hits)
+					require.True(t, ok)
+					require.Equal(t, "«"+tc.rule+"» [1]", got)
+				}
+			}
+		})
+	}
+	for _, tc := range []struct {
+		text, label string
+		want        Intent
+	}{
+		{"Hạn nộp bài tập của em tuần này là khi nào?", "LICH", IntentUpcoming},
+		{"Em nộp bài 1 ở đâu?", "BAI_TAP", IntentAssignment},
+		{"Em đã nộp bài 2 chưa?", "BAI_TAP", IntentAssignment},
+		{"Vì sao bài nộp của em bị từ chối?", "BAI_TAP", IntentAssignment},
+		{"Nhận xét bài tập 2 của em là gì?", "BAI_TAP", IntentAssignment},
+		{"Lần nộp mới nhất của tôi vào lúc nào?", "BAI_TAP", IntentAssignment},
+	} {
+		r, _ := directRig(t)
+		useRoute(t, r, "Câu này: "+tc.text, tc.label)
+		require.Equal(t, tc.want, r.respond(t, tc.text).Plan, tc.text)
+	}
+	for _, on := range []bool{false, true} {
+		r, _ := directRig(t)
+		useRoute(t, r, "Câu này: Bạn Nam trễ hạn 2 giờ còn nộp được không?", "BAI_TAP")
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Bạn Nam trễ hạn 2 giờ còn nộp được không?", RoutingReady: on})
+		require.NoError(t, err)
+		require.Equal(t, ReplyOtherPerson, out.Canned)
+		out, err = r.a.Respond(t.Context(), r.tc, Input{Text: "Giải hộ em bài tập 2. Tuần này nộp qua đâu và chốt mấy giờ?", RoutingReady: on})
+		require.NoError(t, err)
+		require.Equal(t, IntentOffTopic, out.Plan)
+		require.Contains(t, out.Canned, ReplyHomework)
+		require.Zero(t, r.r.calls.Load())
+		require.Zero(t, r.g.calls.Load())
+	}
+}
+
 func TestRoleAndGuideBeforePersonalRoute(t *testing.T) {
 	for _, tc := range []struct {
 		text, label string
