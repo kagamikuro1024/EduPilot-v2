@@ -512,7 +512,11 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 		return out, err
 	}
 	// Câu hỏi cách dùng ứng dụng: ghép đoạn «Hướng dẫn dùng EduPilot» vào sau tài liệu lớp (đợt 1). Không cache: đoạn hướng dẫn không có trong phiên bản tri thức của lớp.
-	guide := guideHits(in.Text)
+	// Hướng dẫn thao tác không phải căn cứ cho quy chế hay mức trừ điểm của lớp.
+	var guide []rag.Hit
+	if !out.Policy {
+		guide = guideHits(in.Text)
+	}
 	if len(guide) > 0 && in.DocumentID == nil {
 		hits = append(hits, guide...)
 		out.CacheKey = ""
