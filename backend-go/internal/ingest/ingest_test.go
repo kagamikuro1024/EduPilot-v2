@@ -356,6 +356,13 @@ func TestIngestPhysicalPages(t *testing.T) {
 		count, a, b int
 	}{
 		{"normal", layout(2, 1, 2), 2, 1, 2},
+		{"two blanks", layout(4, 1, 4), 4, 1, 4},
+		{"incomplete pages", json.RawMessage(strings.Replace(string(layout(3, 1, 3)), `"page_no":2`, `"page_no":9`, 1)), 2, 1, 2},
+		{"bad ref", json.RawMessage(strings.Replace(string(layout(3, 1, 3)), `#/tables/0`, `#/tables/999`, 1)), 2, 1, 2},
+		{"picture child", json.RawMessage(`{"pages":{"1":{"page_no":1},"2":{"page_no":2},"3":{"page_no":3}},
+			"body":{"children":[{"$ref":"#/pictures/0"},{"$ref":"#/texts/1"}]},
+			"pictures":[{"prov":[{"page_no":1}],"children":[{"$ref":"#/texts/0"}]}],
+			"texts":[{"prov":[{"page_no":2}]},{"prov":[{"page_no":3}]}]}`), 3, 1, 3},
 		{"blank middle", layout(3, 1, 3), 3, 1, 3},
 		{"blank edges and resume", layout(5, 2, 4), 5, 2, 4},
 		{"OCR", layout(4, 1, 4), 4, 1, 4},
@@ -364,11 +371,13 @@ func TestIngestPhysicalPages(t *testing.T) {
 		{"DOCX", layout(3, 1, 3), 2, 1, 2},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			f.dl.mu.Lock()
 			f.dl.pass1, f.dl.layout = md, tc.data
 			if tc.name == "OCR" {
 				f.dl.pass1, f.dl.layout = "A"+ingest.PageMarker+"B", layout(3, 1, 3)
 				f.dl.pass2, f.dl.ocrLayout = md, tc.data
 			}
+			f.dl.mu.Unlock()
 			spec := docSpec{useRAG: tc.name == "blank edges and resume"}
 			if tc.name == "DOCX" {
 				spec.filename = "ordinary.docx"
