@@ -214,8 +214,13 @@ func DetectIntent(text string) Intent {
 var reNotUnderstood = regexp.MustCompile(`\b(khong|chua|van chua|van khong) hieu\b`)
 
 const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
+const classRole = `(?:nhom truong|truong nhom|lop truong|lop pho|to truong)`
 
 var (
+	reOwnRole     = regexp.MustCompile(`\b(?:em|minh|toi|tui|to|mk|e) (?:la|lam|dang lam) ` + classRole + `\b`)
+	reRoleResult  = regexp.MustCompile(`\b` + classRole + `(?: (?:cua )?(?:(?:nhom|lop|to) )?(?:minh|em|toi|tui|to|mk|e))? (?:da |vua |bi |duoc |co )*(?:nghi|vang|di muon|diem|may diem|bao nhieu diem|nop bai|phat bieu)\b`)
+	reResultOwner = regexp.MustCompile(`\b(?:diem(?: (?:giua ky|cuoi ky|tong ket|cong|danh|qua trinh|bai tap))?|ket qua|so buoi (?:nghi|vang)|chuyen can) (?:cua )?` + classRole + `\b`)
+
 	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|in)(?: ra)?(?: (?:ho )?ten)?|(?:neu|doc) (?:ho )?ten)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
 	reWhoSubject      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao)\b`)
 	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:(?:da|vua|moi) (?:thi )?|thi )?(?:(?:co|duoc|dat|bi) (?:muc |so )?diem|diem (?:cao|thap|nhieu|it)|(?:cao|thap|nhieu|it) diem|(?:truot|rot|qua) mon|truot|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
@@ -243,6 +248,14 @@ func asksOtherResults(text string) bool {
 			// Không dấu thì chỉ bỏ «thi» nếu phần trước thực sự có điều kiện.
 			if reIfWord.MatchString(head) && !reIdentities.MatchString(head) || reWhoSubject.MatchString(head) && reResultTerms.MatchString(head) {
 				lead, k = head, k[at[0]:]
+			}
+		}
+		// «Nhóm mình» là sở hữu, không phải chủ thể của kết quả. Không suy từ một
+		// chức danh đứng riêng («nhóm trưởng nhắc em…») hay lời tự giới thiệu.
+		if strings.Contains(k, "truong") || strings.Contains(k, "lop pho") {
+			role := reOwnRole.ReplaceAllString(k, "")
+			if reResultOwner.MatchString(role) || reRoleResult.MatchString(role) && !rePolicyAnswer.MatchString(role) && !reIfWord.MatchString(role) && !reAttendanceGuide.MatchString(role) {
+				return true
 			}
 		}
 		wantNames := reWantNames.MatchString(k)
