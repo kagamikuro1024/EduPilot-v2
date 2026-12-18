@@ -52,7 +52,7 @@ Worker Go chạy việc nền, gọi container `docling-serve` để trích PDF/
 13. **Danh sách nào cũng phân trang con trỏ** (`cursor`, `limit` ≤ 100). Cấm OFFSET trên bảng lớn, cấm trả danh sách không giới hạn, cấm N+1. Index phức hợp bắt đầu bằng `course_id`.
 14. **Ghi có tác dụng phụ phải idempotent.** POST quan trọng nhận `Idempotency-Key`; thông báo/mail/sự kiện đi qua transactional outbox; sửa đồng thời dùng cột `version` → 409.
 15. **Cache vô hiệu theo sự kiện**, TTL chỉ là lưới an toàn. Dữ liệu điểm/điểm danh không cache phía server.
-16. **Đường hỏi–đáp theo luật tốc độ D47** (`docs/DECISIONS.md`): một lời gọi LLM sinh chữ mỗi câu hỏi, truy xuất tất định bằng SQL, phân loại một lần mỗi tin nhắn, không vòng lặp agent mở, sự kiện SSE đầu tiên ≤ 300 ms.
+16. **Đường hỏi–đáp theo D47** (`docs/DECISIONS.md`, sửa ý 1 ngày 18/12/2026): chỉ bật `RAG_QUERY_REWRITE` sau khi #210 được duyệt và triển khai. Cho phép thêm một lượt viết lại câu hỏi để truy xuất bằng SQL tất định, không sinh câu trả lời lần hai. Khủng hoảng chỉ dùng luật, không gọi model. Phân loại một lần mỗi tin nhắn, không vòng lặp agent mở, SSE đầu ≤ 300 ms. Giữ danh tính từ JWT và cache theo lớp, vô hiệu khi tài liệu đổi.
 
 ## Luật giao diện — hướng "Red Thread / Academic Instrument" (chi tiết ở `docs/design/DESIGN.md`)
 

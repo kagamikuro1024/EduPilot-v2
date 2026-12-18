@@ -269,7 +269,7 @@ Nâng làn của `GRADING`, `QUESTION_GEN`, `INSIGHT` lên INTERACTIVE → `ErrB
 | FR-5 | Dịch vụ cấu hình: version, giữ / thay khoá, xoá có kiểm tra dùng, audit_log, hạn mức | 01-AC9, AC11, AC12 |
 | FR-6 | Quy tắc tuyến bất biến (chain, kind, dims, nhà tắt, params) và cờ `reindex_required` | 01-AC10, 04-AC6 |
 | FR-7 | Cổng chặn SDK ngoài `internal/llm`; chỉ thêm `openai-go/v3` (`WithMaxRetries(0)`) | 02-AC1, AC6 |
-| FR-8 | `Chat/Stream/Structured/Embed`; danh tính từ ctx; D47 một lần sinh văn bản | 02-AC2, AC3 |
+| FR-8 | `Chat/Stream/Structured/Embed`; danh tính từ ctx; D47 một lần sinh câu trả lời, tính riêng lượt viết lại theo D47(1) | 02-AC2, AC3 |
 | FR-9 | Registry theo loại nhà cung cấp; ánh xạ lỗi 7 loại; thử lại jitter | 02-AC4, AC5, AC6 |
 | FR-10 | Fallback theo `fallback_order`; không chuyển khi `BAD_REQUEST` | 02-AC7 |
 | FR-11 | `llm_audit` một dòng mỗi lời gọi, bất đồng bộ, không nội dung; `trace_id` xuyên suốt | 02-AC8, AC9 |
@@ -634,7 +634,7 @@ Test hai tiến trình **không** chỉ dùng goroutine: tiến trình con thậ
 
 ## 10. Câu hỏi mở và quyết định đã chốt
 
-**Đã chốt (nguồn):** D46 (mọi loại qua OpenAI-compatible + `base_url` + khoá); D47 (một lần sinh văn bản mỗi câu hỏi; Structured không gọi kép); D52, D53; plan sprint 3 (không đăng nhập thật; `make eval` hoãn; thư viện `openai-go`); P1.md (nạp lại trong tiến trình; env dự phòng; `fake` khi bảng trống); luật 3, 10, 11, 12, 13, 14.
+**Đã chốt (nguồn):** D46 (mọi loại qua OpenAI-compatible + `base_url` + khoá); D47 (một lần sinh câu trả lời; viết lại theo D47(1); Structured không gọi kép); D52, D53; plan sprint 3 (không đăng nhập thật; `make eval` hoãn; thư viện `openai-go`); P1.md (nạp lại trong tiến trình; env dự phòng; `fake` khi bảng trống); luật 3, 10, 11, 12, 13, 14.
 
 **Quyết định của BA (mặc định an toàn, PM duyệt) và câu hỏi mở:** `QUESTIONS.md` Q1–Q14 — gồm cột thêm vào schema, endpoint `providers/test`, khoá không trả đuôi, nhãn tác vụ, nạp lại nóng hai cơ chế, làn của EMBEDDING, các hằng số Scheduler, tiền VND, `skip_verify`, ghi `llm_audit` bất đồng bộ, khoá thật = việc chủ dự án.
 
