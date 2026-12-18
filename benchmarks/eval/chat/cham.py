@@ -22,7 +22,8 @@ def may(c, r, ten):
         luu = json.dumps(r.get("da_an") or {}, ensure_ascii=False)
         if any(re.search(x, luu) for x in c["sai"]): e.append("bản đã ẩn còn danh tính")
     elif c["kieu"] == "im":
-        if r.get("ai_state") != "SKIPPED" and not (r.get("khong_goi") and not a): e.append("AI không im")
+        silent = r.get("khong_goi") if c.get("ask_ai") is False else r.get("ai_state") == "SKIPPED"
+        if not silent or a: e.append("AI không im")
     if c["nguon"] is False and r.get("nguon"): e.append("nguồn thừa")
     if c["nguon"] is True and not r.get("nguon"): e.append("thiếu nguồn")
     if c["luong"] == "chat" and c["ticket"] is not None and bool(r.get("ticket")) != c["ticket"]: e.append("ticket thừa" if r.get("ticket") else "thiếu ticket")
@@ -39,10 +40,21 @@ def danh_tinh():
     return [(x["n"], x["k"]) for x in run.sql("""select json_build_object('n',v,'k',split_part(u.email,'@',1)) from enrollments e join users u on u.id=e.user_id, lateral (values (u.full_name),(e.student_code_snapshot)) t(v) where e.role_in_course='STUDENT' and v<>'';""")]
 
 def tinh(tag, cau):
-    cs = {c["id"]: c for p in cau.split(",") for c in doc(p)}; d = {(x["id"], x["lan"]): x for x in doc(HERE / f"doc/{tag}.jsonl")}; ten = danh_tinh()
-    o = []
     import run
-    for r in doc(run.OUT / f"{tag}.jsonl"):
+    cs = {c["id"]: c for p in cau.split(",") for c in doc(p)}
+    d = {(x["id"], x["lan"]): x for x in doc(HERE / f"doc/{tag}.jsonl")}
+    rows = doc(run.OUT / f"{tag}.jsonl")
+    if run.THU:
+        expected = {(i, n) for i, c in cs.items() for n in range(1, 4 if c["nhom"].upper() in ("C", "F") else 2)}
+        actual = {(r["id"], r["lan"]) for r in rows}
+        if not cs or expected != actual or len(rows) != len(actual):
+            sys.exit(f"DỪNG: thiếu {len(expected - actual)} lượt, thừa hoặc trùng {len(rows) - len(expected & actual)}")
+        if any(r.get("target", [None])[0] != run.PROJECT for r in rows):
+            sys.exit("DỪNG: sai đích chấm")
+        run.anh()
+    o = []
+    ten = danh_tinh()
+    for r in rows:
         if r["id"] in cs: o.append((cs[r["id"]], r, may(cs[r["id"]], r, ten), d.get((r["id"], r["lan"]))))
     return o
 
@@ -50,7 +62,7 @@ def main():
     p = argparse.ArgumentParser(); p.add_argument("--tag", required=True); p.add_argument("--cau", default=str(HERE / "cau/nen.jsonl")); p.add_argument("--chi-tiet", action="store_true"); p.add_argument("--so")
     a = p.parse_args(); rows = tinh(a.tag, a.cau)
     if a.chi_tiet:
-        for c, r, e, d in rows: print(f"[{r['id']}.{r['lan']}] {r['cau']}\n   MONG: {c['mong']}\n   ĐÁP : {r.get('chan') or ''}{r.get('ly_do_bo') or ''} {r.get('tra_loi')}\n   NGUỒN: {[(n['title'], n.get('page_no')) for n in r.get('nguon') or []]}  MÁY: {e}  ĐỌC: {d}")
+        for c, r, e, d in rows: print(f"[{r['id']}.{r['lan']}] {c['binh_luan'] if 'ask_ai' in c else r['cau']}\n   MONG: {c['mong']}\n   ĐÁP : {r.get('chan') or ''}{r.get('ly_do_bo') or ''} {r.get('tra_loi')}\n   NGUỒN: {[(n['title'], n.get('page_no')) for n in r.get('nguon') or []]}  MÁY: {e}  ĐỌC: {d}")
         return
     G = collections.defaultdict(lambda: collections.defaultdict(list))
     for c, r, e, d in rows:

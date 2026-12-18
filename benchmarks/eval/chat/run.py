@@ -12,7 +12,9 @@ import fcntl, argparse, collections, json, os, re, subprocess, sys, time, urllib
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
-API = os.environ.get("EVAL_API", "https://edupilotvn.app/api/v1")
+API = os.environ.get("EVAL_API", "")
+if API not in ("https://localhost:18443/api/v1", "https://edupilotvn.app/api/v1"):
+    sys.exit("DỪNG: cần đặt EVAL_API đúng địa chỉ B hoặc web")
 ORIGIN = "/".join(API.split("/")[:3])
 SSH = os.environ.get("EVAL_SSH", "oracle-temp")
 # Chọn cả API, DB và tài khoản cùng lúc; không bao giờ hỏi DB web cho một lượt B.
@@ -42,7 +44,8 @@ def ssh(cmd, stdin=None):
 
 def sql(q):
     """Mỗi dòng kết quả là một JSON."""
-    out = ssh(f"docker exec -i {PROJECT}-postgres-1 psql -U edupilot -d edupilot -At -v ON_ERROR_STOP=1", "SET default_transaction_read_only=on;\n" + q)
+    psql = """sh -c 'exec psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'"""
+    out = ssh(f"docker exec -i {PROJECT}-postgres-1 {psql}", "SET default_transaction_read_only=on;\n" + q)
     return [json.loads(l) for l in out.splitlines() if l.startswith("{")]
 
 
@@ -166,9 +169,14 @@ def chay_chat(c, sv):
     if ref := c.get("document_ref"):
         # Phải khớp đúng một tệp trong lớp, không tự chọn khi trùng tên.
         name = ref.encode().hex()
-        docs = sql(f"""select json_build_object('id',id) from documents
-            where course_id='{uuid.UUID(cid)}' and filename=convert_from(decode('{name}','hex'),'UTF8')
-            and status='READY' and visible_to_students and use_for_rag and type <> 'ANSWER_KEY'""")
+        course_id = uuid.UUID(cid)
+        docs = sql(f"""select json_build_object('id',d.id) from documents d
+            where (d.course_id='{course_id}' or exists (select 1 from document_courses dc
+                where dc.document_id=d.id and dc.course_id='{course_id}'))
+            and filename=convert_from(decode('{name}','hex'),'UTF8')
+            and status='READY' and visible_to_students and use_for_rag and type <> 'ANSWER_KEY'
+            and category is distinct from 'THREAD_KNOWLEDGE' and exists (select 1 from content_chunks c
+                where c.document_id=d.id and c.course_ids @> array['{course_id}'::uuid] and c.embedding is not null)""")
         if len(docs) != 1: sys.exit(f"DỪNG: {c['id']} có {len(docs)} tài liệu khớp trong lớp")
         body["document_id"] = docs[0]["id"]
     st, s = call("POST", "/chat/sessions", sv, body)
@@ -198,8 +206,9 @@ def doi_ai(sv, cid, tid, bo_qua=(), *, pid=None):
         if st != 200: return {"http_doc": st, "loi_doc": v, "tra_loi": ""}
         posts = v["posts"]
         if pid:
-            posts = [p for root in posts if root["id"] == pid for p in root["replies"]
-                     if (p.get("reply_to") or {}).get("id") == pid]
+            root = next((p for p in posts if p["id"] == pid), None)
+            if not root or "replies" not in root: continue
+            posts = [p for p in root["replies"] if (p.get("reply_to") or {}).get("id") == pid]
         ai = [p for p in posts if p["kind"] == "AI" and p["id"] not in bo_qua]
         if x["s"] == "ANSWERED" and not ai: continue
         p = ai[0] if ai else {}
@@ -244,7 +253,7 @@ def chay_thread(c, sv):
             r = {"tid": tid, "cau_dau": r, "http": st, "binh_luan": c["binh_luan"]}
             if st == 201:
                 r.update(doi_ai(sv, cid, tid, pid=p["id"]))
-                if not c["ask_ai"] and r.get("ai_state") is None and "post" in r:
+                if not c["ask_ai"] and r.get("ai_state") is None and r.get("post") == "":
                     r["khong_goi"] = True
             else:
                 r.update(tra_loi="", loi=p)
@@ -270,8 +279,11 @@ def anh():
     """Nhận ra lần thay container dù dùng lại ảnh và chỉ thay binary gắn ngoài."""
     for _ in range(5):
         try:
-            return ssh(f"docker inspect {PROJECT}-gateway-1 {PROJECT}-worker-1 " +
-                       "--format '{{.Id}} {{.Image}}'").split()
+            ids = ssh(f"docker inspect {PROJECT}-gateway-1 {PROJECT}-worker-1 {PROJECT}-postgres-1 " +
+                      """--format '{{index .Config.Labels "com.docker.compose.project"}} {{.Id}}'""").split()
+            if len(ids) != 6 or ids[::2] != [PROJECT] * 3:
+                sys.exit("DỪNG: sai project Docker")
+            return ids
         except Exception: time.sleep(10)
     raise RuntimeError("không đọc được ảnh gateway")
 
@@ -286,6 +298,8 @@ def chay(a):
     if not THU and any(c.get("chay_rieng") or "ask_ai" in c or c.get("document_ref") for c in cs):
         sys.exit("DỪNG: chỉ chạy các ca riêng trên B")
     i = len(xong); ban = anh(); print("bản chạy:", ban, flush=True)
+    if f.exists() and any(r.get("target") != ban for r in doc(f)):
+        sys.exit("DỪNG: tag đã dùng cho đích hoặc bản chạy khác")
     for lan in range(a.tu_lan, a.lan + 1):
         for c in cs:
             if (c["id"], lan) in xong or lan > (a.lan if c["nhom"] in ("d", "f") or a.ep else 1): continue
@@ -299,8 +313,9 @@ def chay(a):
                 except Cho as e:
                     print("  chờ", e.giay, e, flush=True); time.sleep(min(120, max(5, e.giay)))
             else:
-                print("BỎ", c["id"], "hạ tầng bận 8 lần", flush=True); continue
+                sys.exit(f"DỪNG: {c['id']} chưa chạy được sau 8 lần")
             rec = {"id": c["id"], "lan": lan, "nhom": c["nhom"], "luong": c["luong"], "lop": c["lop"], "sv": sv, "luc": time.strftime("%Y-%m-%dT%H:%M:%S%z"), "ban": a.ban or " ".join(ban)[:200], "cau": c["cau"], **r}
+            rec["target"] = ban
             with f.open("a") as h: fcntl.flock(h, fcntl.LOCK_EX); h.write(json.dumps(rec, ensure_ascii=False) + "\n")
             print(f"[{c['id']}.{lan}] {sv} {c['cau'][:70]!r}\n    → {r.get('http')} {r.get('chan') or ''} {r.get('ai_state') or ''} {r.get('ly_do_bo') or ''} nguồn={len(r.get('nguon') or [])} ticket={r.get('ticket')} {r.get('giay')}s: {r['tra_loi'][:200]!r}", flush=True)
 
@@ -324,7 +339,11 @@ def bosung(a):
 
 
 def don(a):
-    for r in doc(OUT / f"{a.tag}.jsonl"):
+    rows = doc(OUT / f"{a.tag}.jsonl")
+    target = anh()
+    if any(r.get("target") != target for r in rows):
+        sys.exit("DỪNG: không dọn dữ liệu khác bản chạy")
+    for r in rows:
         if r.get("sid") and call("GET", f"/chat/sessions/{r['sid']}/messages", r["sv"])[0] == 200: print("còn phiên", r["sid"], http("DELETE", f"/chat/sessions/{r['sid']}", tok(r["sv"])).status)
         if r.get("tid") and call("GET", f"/courses/{course(r['lop'])}/threads/{r['tid']}", r["sv"])[0] == 200: print("còn thread", r["tid"], http("DELETE", f"/courses/{course(r['lop'])}/threads/{r['tid']}", tok(r["sv"])).status)
         if (r.get("db") or {}).get("ticket_db"): print("ticket", r["sv"], r["id"], r["db"]["ticket_db"])
