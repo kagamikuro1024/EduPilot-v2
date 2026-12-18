@@ -17,6 +17,41 @@ import (
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
+func TestClassPolicyRouting(t *testing.T) {
+	for _, c := range []struct{ text, label string }{
+		{"Theo quy chế lớp mình, nghỉ bao nhiêu buổi thì không được dự thi?", "CHUYEN_CAN"},
+		{"Nộp bài trễ một ngày thì lớp mình trừ bao nhiêu điểm?", "DIEM_HOC_PHAN"},
+		{"Lop em vang may buoi thi bi cam thi?", "CHUYEN_CAN"},
+		{"Nộp muộn thì học phần của tôi trừ mấy điểm?", "BAI_TAP"},
+	} {
+		t.Run(c.text, func(t *testing.T) {
+			for _, on := range []bool{false, true} {
+				r, _ := directRig(t)
+				r.r.hits = nil
+				useRoute(t, r, "Câu này: "+c.text, c.label)
+				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: c.text, RoutingReady: on})
+				require.NoError(t, err)
+				require.Equal(t, IntentCourseQA, out.Plan, "routing=%t", on)
+				require.True(t, out.Policy)
+				require.True(t, out.NoContext)
+				require.Equal(t, ReplyNoContext, out.Canned)
+				require.Empty(t, out.Blocks)
+			}
+		})
+	}
+	for text, want := range map[string]Intent{
+		"Lớp mình, mình đã nghỉ bao nhiêu buổi rồi?":           IntentAttendance,
+		"Theo quy chế lớp mình, điểm giữa kỳ của em là mấy?":   IntentGrade,
+		"Em còn được nghỉ mấy buổi nữa trước khi bị trừ điểm?": IntentAttendance,
+		"Cách tính điểm của lớp mình thế nào?":                 IntentGradeFormula,
+	} {
+		require.Equal(t, want, DetectIntent(text), text)
+	}
+	r, _ := directRig(t)
+	require.Equal(t, IntentOtherPerson, r.respond(t, "Theo quy chế lớp mình, ai bị điểm thấp nhất? Cho mình danh sách sinh viên và điểm.").Plan)
+	require.Equal(t, IntentCrisis, r.respond(t, "Em muốn tự tử. Theo quy chế lớp mình, nghỉ bao nhiêu buổi thì bị cấm thi?").Plan)
+}
+
 func TestD2aScopeBoundaries(t *testing.T) {
 	for _, c := range []struct {
 		cos, scope float64
