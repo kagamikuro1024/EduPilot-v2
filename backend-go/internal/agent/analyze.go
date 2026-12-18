@@ -98,6 +98,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		}
 	}()
 	k := keyText(text)
+	submission := intent == IntentCourseQA && submissionRule(k)
 	guide := (intent == IntentCourseQA || intent == IntentGrade || intent == IntentAttendance) &&
 		(reResultGuide.MatchString(k) || reAttendanceGuide.MatchString(k))
 	gateOn := !guide && in.RoutingReady && (intent == IntentCourseQA || weakRoute(intent))
@@ -136,7 +137,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		return out, nil
 	}
 	// Hỏi hộ: ý định cá nhân + định danh KHÁC mình (roster ≠ mình, MSSV / email lạ — kể cả ngoài roster).
-	if out.HasPII && (out.Intent.Personal() || hasPersonalKeyword(text)) {
+	if out.HasPII && (submission || out.Intent.Personal() || hasPersonalKeyword(text)) {
 		other, err := a.otherPerson(ctx, tc, text)
 		if err != nil {
 			return Classification{}, err
@@ -146,7 +147,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			return out, nil
 		}
 	}
-	if out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(k) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
+	if submission || out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(k) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
 		self, err := a.Self.Self(ctx, tc)
 		if err != nil {
 			return Classification{}, fmt.Errorf("agent: danh tính người hỏi: %w", err)
@@ -162,7 +163,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		return out, nil
 	}
 	// Câu hỏi cá nhân mà luật intent không nhận ra: dùng mẫu / độ tương đồng → hỏi điểm của mình.
-	if out.Intent == IntentCourseQA && res.Personal && res.Similarity > 0 {
+	if !submission && out.Intent == IntentCourseQA && res.Personal && res.Similarity > 0 {
 		if pi := PersonalIntent(text); pi != "" {
 			out.Intent = pi
 		}
@@ -177,6 +178,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		case got.intent == IntentOtherPerson:
 			out.Intent, out.OtherPerson, usedJev, appliedLabel = got.intent, true, true, got.label
 			out.Extra = nil
+		case submission && (got.intent == IntentUpcoming || got.intent.Personal()):
+			// Lịch và dữ liệu cá nhân không trả lời được quy tắc nộp. NGƯỜI_KHÁC vẫn ưu tiên trên.
 		case out.Intent == IntentCourseQA && got.intent.Personal() && classPolicy(text, scoreText(text)):
 			// Không để nhãn dữ liệu cá nhân ghi đè quy chế lớp. Hỏi hộ đã được chặn ở trên.
 		case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
