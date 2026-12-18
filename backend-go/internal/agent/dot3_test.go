@@ -94,14 +94,14 @@ func TestPostCheckSubmitIsBoundedAndAsync(t *testing.T) {
 	}}
 	ctx, cancel := context.WithCancel(t.Context())
 	start := time.Now()
-	require.True(t, p.Submit(ctx, PostCheckJob{Source: SourceDocs}))
+	require.True(t, p.Submit(ctx, PostCheckJob{Source: SourceDocs, Context: "[1] Bài 1\nTCP"}))
 	cancel() // lượt chat đã xong: kiểm nền không bị huỷ theo
 	require.Less(t, time.Since(start), time.Second)
 	require.Eventually(t, func() bool { return ran.Load() == 1 }, 2*time.Second, 5*time.Millisecond)
-	require.False(t, p.Submit(t.Context(), PostCheckJob{Source: SourceDocs}), "đang đủ việc")
+	require.False(t, p.Submit(t.Context(), PostCheckJob{Source: SourceDocs, Context: "[1] Bài 1\nTCP"}), "đang đủ việc")
 	close(release)
 	p.Wait()
-	require.True(t, p.Submit(t.Context(), PostCheckJob{Source: SourceDocs}))
+	require.True(t, p.Submit(t.Context(), PostCheckJob{Source: SourceDocs, Context: "[1] Bài 1\nTCP"}))
 	p.Wait()
 	require.EqualValues(t, 2, ran.Load())
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"log/slog"
 	"math/rand/v2"
+	"regexp"
+	"strings"
 	"sync"
 	"time"
 
@@ -99,6 +101,9 @@ func (p *PostChecker) Wants(src AnswerSource) bool {
 // Submit chạy kiểm tra trong goroutine riêng, không chặn người gọi. false = bỏ vì đang đủ số kiểm song song.
 // ctx của lượt chat: giữ danh tính (llm.WithIdentity) cho audit, bỏ huỷ để câu đã trả lời xong vẫn được kiểm.
 func (p *PostChecker) Submit(ctx context.Context, job PostCheckJob) bool {
+	if strings.TrimSpace(job.Context) == "" { // không có đoạn tài liệu nào (vd câu trả lời theo dữ liệu cá nhân): không có gì để đối chiếu
+		return false
+	}
 	p.once.Do(func() {
 		n := p.Parallel
 		if n <= 0 {
@@ -172,7 +177,7 @@ const postCheckSchema = `{"type":"object","additionalProperties":false,"required
 func NewGroundednessJudge(gw llm.Client) PostCheckJudge {
 	return func(ctx context.Context, contextBlock, answer string) (PostCheckVerdict, error) {
 		zero, lane := 0.0, llm.LaneBatch
-		user := ctxOpen + "\n" + quote(contextBlock) + "\n" + ctxClose + "\n\n<tra_loi>\n" + answer + "\n</tra_loi>"
+		user := ctxOpen + "\n" + quote(contextBlock) + "\n" + ctxClose + "\n\n<tra_loi>\n" + quoteAnswer(answer) + "\n</tra_loi>"
 		raw, err := gw.Structured(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskUtility, Lane: &lane, Params: llm.Params{Temperature: &zero, MaxTokens: 100},
 			Messages: []llm.Message{{Role: "system", Content: postCheckSystem}, {Role: "user", Content: user}}}, json.RawMessage(postCheckSchema))
 		if err != nil {
@@ -185,6 +190,12 @@ func NewGroundednessJudge(gw llm.Client) PostCheckJudge {
 		return v, nil
 	}
 }
+
+// reFrameTag: thẻ mở / đóng của khung dữ liệu, kể cả viết hoa hay chèn khoảng trắng («</ TRA_LOI >»).
+var reFrameTag = regexp.MustCompile(`(?i)<\s*/?\s*(?:tra_loi|ngữ_cảnh|ngu_canh)\s*>`)
+
+// quoteAnswer bỏ thẻ khung khỏi câu trả lời: câu chứa «</tra_loi>» không được thoát khỏi khung dữ liệu rồi ra lệnh cho model chấm (review #211).
+func quoteAnswer(s string) string { return reFrameTag.ReplaceAllString(s, "") }
 
 // headRunes giữ n rune đầu, không gộp khoảng trắng (ngữ cảnh cần giữ dòng để model đọc [n]).
 func headRunes(s string, n int) string {

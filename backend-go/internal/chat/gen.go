@@ -276,7 +276,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	s.release(fctx, a, r) // nhả TRƯỚC khi báo `done`: client gửi tin kế tiếp ngay khi thấy done không được dính CHAT_BUSY
 	s.emit(fctx, mid, att, EvDone, d)
 	// Đợt 3: kiểm sau trả lời chạy nền SAU khi sinh viên đã nhận câu trả lời (CHAT_POSTCHECK, mặc định tắt). Chỉ câu model vừa sinh, dựa trên tài liệu.
-	if out.Stream != nil && !out.Cached && !res.degraded && s.PostCheck.Wants(meta.Source) {
+	if out.Stream != nil && !out.Cached && !res.degraded && len(out.Hits) > 0 && s.PostCheck.Wants(meta.Source) { // không có đoạn tài liệu: không chấm (review #211)
 		s.PostCheck.Submit(ctx, agent.PostCheckJob{CourseID: r.sess.CourseID, MessageID: mid, TraceID: r.trace, Source: meta.Source,
 			Context: agent.ContextFromHits(out.Hits), Answer: strings.TrimPrefix(text, out.Lead)})
 	}
