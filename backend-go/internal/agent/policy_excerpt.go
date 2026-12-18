@@ -24,6 +24,7 @@ var (
 	policySection   = regexp.MustCompile(`^\d+(?:\.\d+)+\.?\s+\p{Lu}`)
 	policyItem      = regexp.MustCompile(`^(?:[-•] )?(?:[a-zđ][.)]\s|[0-9]+[.)]\s|\+)`)
 	policyOpen      = regexp.MustCompile(`(?:^|\n)[+•-]$|[:,;]$`)
+	policyDependent = regexp.MustCompile(`(?i)^(?:trừ|ngoại trừ|ngoại lệ|riêng|tuy nhiên|nhưng|với điều kiện|chỉ khi|không áp dụng cho trường hợp|except|unless)(?:\s|[:,])`)
 	policyID        = regexp.MustCompile(`^\[([1-9][0-9]{0,2})\]:([1-9][0-9]{0,2})$`)
 	policyCondition = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:không|chưa|ngoại lệ|trừ|miễn|nếu|khi|hoặc|và|chỉ|thuộc|điều kiện|trường hợp|áp dụng|phải|có thể|ngoại trừ|ít nhất|tối đa|dưới|trên|vượt|trừ phi|unless|except|if|not)(?:$|[^\pL])|[<>≤≥]`)
 )
@@ -56,9 +57,12 @@ func policyUnits(text string) []string {
 			bullets = false
 		}
 		if bullets && bullet {
-			flush()
 			_, n := utf8.DecodeRuneInString(line)
-			line = strings.TrimSpace(line[n:])
+			body := strings.TrimSpace(line[n:])
+			if len(lines) == 0 || !policyDependent.MatchString(body) {
+				flush()
+				line = body
+			}
 		}
 		lines = append(lines, line)
 	}
@@ -66,22 +70,47 @@ func policyUnits(text string) []string {
 	return units
 }
 
+// Cách dẫn cũ chỉ dùng cho một mệnh đề nguyên vẹn. So cả chữ và số, không tìm
+// chuỗi con: «được thi lại» không phải là căn cứ nếu câu viết «không được thi lại».
+func plainPolicyFact(text string, hits []rag.Hit) bool {
+	groups := markerGroups(text)
+	if len(groups) != 1 {
+		return false
+	}
+	nums := markerNums(groups[0])
+	if len(nums) != 1 || nums[0] > len(hits) {
+		return false
+	}
+	h := hits[nums[0]-1]
+	if policyCondition.MatchString(h.Text) || h.Heading != nil && policyCondition.MatchString(*h.Heading) {
+		return false
+	}
+	fact := func(s string) string {
+		s = strings.ToLower(strings.Join(strings.Fields(s), " "))
+		s = strings.TrimPrefix(s, "theo quy chế, ")
+		s = strings.TrimPrefix(s, "sinh viên ")
+		return strings.TrimSuffix(s, ".")
+	}
+	claim := fact(stripMarkers(text))
+	if claim == "" {
+		return false
+	}
+	for sentence := range strings.SplitSeq(h.Text, ". ") {
+		if claim == fact(sentence) {
+			return true
+		}
+	}
+	return false
+}
+
 // PolicyExcerpt chỉ phát nguyên đơn vị từ chính tập hits đã gửi. Với câu đơn không có
 // điều kiện (chẳng hạn một tỷ trọng), vẫn nhận cách dẫn [n] thông thường.
 func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
 	if !strings.Contains(text, "]:") {
-		if policyCondition.MatchString(text) {
+		if !plainPolicyFact(text, hits) {
 			return "", false
 		}
-		groups := markerGroups(text)
-		for _, group := range groups {
-			for _, n := range markerNums(group) {
-				if n < 1 || n > len(hits) || policyCondition.MatchString(hits[n-1].Text) || hits[n-1].Heading != nil && policyCondition.MatchString(*hits[n-1].Heading) {
-					return "", false
-				}
-			}
-		}
-		return text, len(groups) > 0
+		return text, true
 	}
 	var b strings.Builder
 	seen := make(map[string]bool)
@@ -114,7 +143,7 @@ func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
 			unit = units[k-1]
 		}
 		key := fmt.Sprintf("[%d]:%d", n, k)
-		if policyItem.MatchString(unit) {
+		if policyItem.MatchString(unit) || policyDependent.MatchString(unit) {
 			return "", false
 		}
 		if seen[key] {

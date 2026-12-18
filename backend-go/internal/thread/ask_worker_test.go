@@ -94,7 +94,9 @@ const askAnswer = "Hàm băm biến dữ liệu thành giá trị cố định [
 func (r *rig) askLLM() *askLLM {
 	a := &askLLM{text: askAnswer}
 	r.svc.LLM = a
-	r.rag.hits = []rag.Hit{hit(.8)}
+	h := hit(.8)
+	h.Title, h.Text = "Hàm băm", "Hàm băm biến dữ liệu thành giá trị cố định."
+	r.rag.hits = []rag.Hit{h}
 	return a
 }
 
@@ -148,7 +150,7 @@ func (r *rig) aiPosts(th uuid.UUID) int {
 
 // askFix dựng câu hỏi + một bình luận cấp đầu của `other` rồi bài `@AI` của `sv` trả lời nó.
 func (r *rig) askFix(body string) (th, head, post, attempt uuid.UUID) {
-	return r.askFixIn("Hàm băm", clean, "Hàm băm khác mã hoá ở điểm nào?", body)
+	return r.askFixIn("Hàm băm", "Hàm băm dùng để làm gì?", "Hàm băm khác mã hoá ở điểm nào?", body)
 }
 
 // askFixIn như askFix nhưng chọn chữ của tiêu đề, thân câu hỏi và bình luận cấp đầu (để dựng ngữ cảnh không dính quy chế).
@@ -216,7 +218,7 @@ func TestAskAIEachAskerGetsOwnAnswer(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.askLLM()
-	th := r.mustCreate(r.other, "Hàm băm", clean)
+	th := r.mustCreate(r.other, "Hàm băm", "Hàm băm dùng để làm gì?")
 	head := r.plain(th, r.other, nil, "Hàm băm là gì?")
 	p1, a1 := r.ask(th, r.sv, &head, "@{ai} giải thích thêm")
 	p2, a2 := r.ask(th, r.other, &head, "@{ai} cho ví dụ")
@@ -233,7 +235,7 @@ func TestAskAIAnswersRootComment(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	r.askLLM()
-	th := r.mustCreate(r.other, "Hàm băm", clean)
+	th := r.mustCreate(r.other, "Hàm băm", "Hàm băm dùng để làm gì?")
 	post, attempt := r.ask(th, r.sv, nil, "@{ai} cho ví dụ đi")
 	require.NoError(t, r.runAsk(llm.GroupStudent, r.sv, attempt))
 	require.Equal(t, 1, r.count(`select count(*) from forum_posts where kind='AI' and reply_to_id=$1 and parent_id=$1`, post))
@@ -452,7 +454,7 @@ func TestAskAIContextRules(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
 	a := r.askLLM()
-	th := r.mustCreate(r.other, "Hàm băm", clean)
+	th := r.mustCreate(r.other, "Hàm băm", "Hàm băm dùng để làm gì?")
 	head := r.plain(th, r.other, nil, "BÀI-ĐẦU-NHÁNH")
 	var ids []uuid.UUID
 	for i := range 8 { // 8 bài xen kẽ sinh viên / Staff; bài CŨ NHẤT trước
@@ -661,7 +663,7 @@ func TestAskAIScopeGateBlocks(t *testing.T) {
 func TestAskAIExpireAsksSweep(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	th := r.mustCreate(r.other, "Hàm băm", clean)
+	th := r.mustCreate(r.other, "Hàm băm", "Hàm băm dùng để làm gì?")
 	head := r.plain(th, r.other, nil, "Hàm băm là gì?")
 	mk := func(who thread.Actor, age string, mod string) uuid.UUID {
 		p, _ := r.ask(th, who, &head, "@{ai} cho ví dụ đi")
@@ -708,7 +710,7 @@ func TestAskAIExpireAsksSweep(t *testing.T) {
 func TestAskAIExpireAskTxSharedRule(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
-	th := r.mustCreate(r.other, "Hàm băm", clean)
+	th := r.mustCreate(r.other, "Hàm băm", "Hàm băm dùng để làm gì?")
 	post, attempt := r.ask(th, r.sv, nil, "@{ai} cho ví dụ đi")
 	settle := func(att uuid.UUID) (thread.AskRefund, bool) {
 		tx, err := r.pool.Begin(t.Context())
