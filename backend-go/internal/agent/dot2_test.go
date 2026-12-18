@@ -20,6 +20,13 @@ type textRetr struct {
 	seen []string
 }
 
+// searched trả bản sao các câu đã tìm; goroutine tìm thêm bỏ lại còn ghi seen nên mọi chỗ đọc phải qua đây.
+func (r *textRetr) searched() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Clone(r.seen)
+}
+
 func (r *textRetr) SearchStudent(_ context.Context, q rag.Query) ([]rag.Hit, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -62,7 +69,7 @@ func TestRewriteSearchesTwiceMoreAndFuses(t *testing.T) {
 	}
 	out := r.respond(t, "sau morris ai viet")
 	require.Empty(t, gotPrev)
-	require.ElementsMatch(t, []string{"sau morris ai viet", "Sâu Morris do ai viết", "Morris worm author release date"}, rt.seen)
+	require.ElementsMatch(t, []string{"sau morris ai viet", "Sâu Morris do ai viết", "Morris worm author release date"}, rt.searched())
 	require.Equal(t, []uuid.UUID{both, vi, en}, ids(out.Hits), "đoạn có ở cả ba lần tìm lên đầu; hoà điểm thì câu gốc trước")
 	require.InDelta(t, .50, out.Hits[0].Cosine, 1e-9)
 	require.EqualValues(t, 1, r.g.calls.Load(), "vẫn một lần sinh chữ")
@@ -89,7 +96,7 @@ func TestRewriteFailureOrTimeoutKeepsOriginal(t *testing.T) {
 		start := time.Now()
 		out := r.respond(t, "tcp là gì")
 		require.Less(t, time.Since(start), 2*time.Second, name)
-		require.Equal(t, []string{"tcp là gì"}, rt.seen, name)
+		require.Equal(t, []string{"tcp là gì"}, rt.searched(), name)
 		require.Equal(t, []uuid.UUID{a}, ids(out.Hits), name)
 	}
 }
@@ -118,7 +125,7 @@ func TestRewriteFollowUpGetsPrevious(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "Cho ví dụ đi", gotText)
 	require.Equal(t, topicQ, gotPrev)
-	require.Equal(t, []string{joined}, rt.seen)
+	require.Equal(t, []string{joined}, rt.searched())
 }
 
 func TestRerankReordersMainHitsKeepsNeighbours(t *testing.T) {
