@@ -43,6 +43,12 @@ export function parseInline(s: string, math = false): Inline[] {
         const raw = s.slice(i, end < 0 ? undefined : end + close.length);
         if (!raw.includes("`") && (open !== "$" || !raw.includes("\n"))) {
           if (end < 0) {
+            // Giá đơn không có dấu đóng: vẫn đọc công thức tiếp theo.
+            if (open === "$" && /\d/.test(s[start])) {
+              buf += ch;
+              i++;
+              continue;
+            }
             buf += raw;
             break;
           }

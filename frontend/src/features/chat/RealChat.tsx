@@ -2,11 +2,12 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { PanelLeftClose, ShieldCheck, ThumbsDown, ThumbsUp } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ApiError, apiClient, useAutosaveDraft, useUndoableAction } from "@/shared/data";
-import { CitationList, Markdown } from "@/shared/domain";
+import { CitationList } from "@/shared/domain/CitationList";
 import { useSession } from "@/shared/session/session";
 import { ApiErrorNotice } from "@/shared/data/ApiErrorNotice";
 import { Button, Composer, EmptyState, IconButton, OverflowMenu, Page, PageHeader, PageState, Skeleton, Split } from "@/shared/ui";
@@ -34,6 +35,9 @@ import { formatTime, formatWhen } from "@/shared/lib/datetime";
 import { useMinWidth } from "@/shared/lib/useMinWidth";
 import { TODAY_KEY, type StudentToday } from "@/features/today/todayApi";
 import { newUuid } from "../../shared/lib/compat";
+
+const loadMarkdown = () => import("@/shared/domain/Markdown").then((m) => m.Markdown);
+const Markdown = dynamic(loadMarkdown, { loading: () => <Skeleton lines={1} /> });
 
 type Feedback = "HELPFUL" | "NOT_HELPFUL" | null;
 
@@ -152,6 +156,8 @@ export function RealChat({ courseId }: { courseId: string }) {
   async function submit() {
     const text = draft.value.trim();
     if (!text || busy || locked) return;
+    // Tải song song với lượt gửi, không chờ đến token đầu tiên.
+    void loadMarkdown().catch(() => undefined);
     setSendError(null);
     if (keyRef.current?.text !== text) keyRef.current = { text, key: newKey() }; // gửi lại cùng chữ = cùng khoá (máy chủ chống trùng)
     try {

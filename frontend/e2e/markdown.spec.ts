@@ -15,6 +15,9 @@ test("markdown: toán chỉ trong câu AI, giữ mã và phần đang nhận", (
     { t: "code", v: "$x$" }, { t: "text", v: " " }, { t: "math", v: formula }, { t: "text", v: "[7]" },
   ]);
   for (const v of ["Giá $5 và $10", "\\(a_b_c", "$$a_b_c", "\\[a_b_c"]) expect(parseInline(v, true)).toEqual([{ t: "text", v }]);
+  expect(parseInline("Giá $5, tính " + formula + "[7]", true)).toEqual([
+    { t: "text", v: "Giá $5, tính " }, { t: "math", v: formula }, { t: "text", v: "[7]" },
+  ]);
   expect(parseInline("Giá $5 và $10, tính $2x+1$[7]", true)).toEqual([
     { t: "text", v: "Giá $5 và $10, tính " }, { t: "math", v: "$2x+1$" }, { t: "text", v: "[7]" },
   ]);
