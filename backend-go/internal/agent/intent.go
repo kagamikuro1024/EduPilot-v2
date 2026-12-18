@@ -97,8 +97,22 @@ func PersonalIntent(text string) Intent {
 	return personalIntent(text)
 }
 
+var (
+	reClassPossessive = regexp.MustCompile(`\b(lop|mon|hoc phan)( hoc)?( cua)? (minh|em|toi|tui|to|tao)\b`)
+	reFirstPerson     = regexp.MustCompile(`\b(minh|em|toi|tui|to|tao)\b`)
+)
+
+// classPolicy nhận scoreText. «Mình» trong «lớp mình» chỉ lớp, nhưng «lớp mình, em đã nghỉ mấy buổi» vẫn hỏi hồ sơ của em.
+func classPolicy(k string) bool {
+	return reClassPossessive.MatchString(k) && reRegulation.MatchString(k) &&
+		!reFirstPerson.MatchString(reClassPossessive.ReplaceAllString(k, " "))
+}
+
 func personalIntent(text string) Intent {
 	k := scoreText(text)
+	if classPolicy(k) {
+		return ""
+	}
 	self := refersSelf(text) || reSelfShort.MatchString(k)
 	if self {
 		if _, weighted := weightPercent(text, k); weighted {

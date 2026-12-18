@@ -166,6 +166,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		case got.intent == IntentOtherPerson:
 			out.Intent, out.OtherPerson, usedJev, appliedLabel = got.intent, true, true, got.label
 			out.Extra = nil
+		case out.Intent == IntentCourseQA && got.intent.Personal() && classPolicy(scoreText(text)):
+			// Không để nhãn dữ liệu cá nhân ghi đè quy chế lớp. Hỏi hộ đã được chặn ở trên.
 		case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
 			// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
 		default:
