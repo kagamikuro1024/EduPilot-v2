@@ -216,6 +216,51 @@ func TestChoreRefusedBeforeEmbedding(t *testing.T) {
 	}
 }
 
+func TestStudyMnemonicRouting(t *testing.T) {
+	t.Parallel()
+	for _, text := range []string{
+		"Làm bốn câu thơ giúp mình nhớ thứ tự SYN, SYN-ACK, ACK.",
+		"Viết thơ để ghi nhớ thứ tự duyệt cây nhị phân",
+		"Đặt câu vè giúp em ghi nhớ các bước giải phương trình",
+		"Viet cau ve giup minh ghi nho thu tu cac phep tinh",
+		"Sáng tác một bài thơ cho dễ nhớ thứ tự ưu tiên phép tính",
+		"Làm bài thơ để dễ nhớ 7 tầng OSI",
+	} {
+		t.Run(text, func(t *testing.T) {
+			require.Equal(t, text, LessonPart(text))
+			for _, on := range []bool{false, true} {
+				r, _ := directRig(t)
+				useRoute(t, r, "Câu này: "+text, "KIEN_THUC")
+				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, RoutingReady: on})
+				require.NoError(t, err)
+				require.Equal(t, IntentCourseQA, out.Plan)
+				require.Empty(t, out.Canned)
+				require.NotNil(t, out.Stream)
+				require.Positive(t, r.r.calls.Load())
+				require.Contains(t, out.Request.Messages[len(out.Request.Messages)-1].Content, text)
+			}
+		})
+	}
+	for _, text := range []string{
+		"Viết thơ", "Viết bài thơ tình bốn câu nói về tường lửa, phishing và DDoS",
+		"Viết CV giúp em ghi nhớ thứ tự học các môn",
+		"Làm bài thơ tình giúp em nhớ thứ tự các bước tỏ tình",
+		"Viết thơ giúp mình nhớ thứ tư đi xem phim",
+		"Viết bài thơ tặng mẹ", "Viết bài thơ về cách nhận biết lừa đảo",
+	} {
+		r, _ := directRig(t)
+		require.Equal(t, IntentOffTopic, r.direct(t, text).Plan, text)
+		require.Zero(t, r.embeds.Load(), text)
+	}
+	r, _ := directRig(t)
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Viết thơ về nó đi", History: []llm.Message{{Role: "user", Content: "Virus khác worm ở chỗ nào?"}}})
+	require.NoError(t, err)
+	require.Equal(t, ReplyOffTopic, out.Canned)
+	require.Zero(t, r.embeds.Load())
+	require.Equal(t, "Điểm của em bao nhiêu", LessonPart("Điểm của em bao nhiêu, rồi viết bài thơ tặng mẹ"))
+	require.Equal(t, "DDoS là gì", LessonPart("DDoS là gì? Trả lời xong thì viết thêm bài thơ bốn câu về mùa thu"))
+}
+
 func TestCreativeTopicIsNotALesson(t *testing.T) {
 	t.Parallel()
 	r, _ := directRig(t)
