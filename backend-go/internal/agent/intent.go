@@ -104,6 +104,9 @@ func classPolicy(text, k string) bool {
 	if !reRegulation.MatchString(k) {
 		return false
 	}
+	if reRoleLimit.MatchString(k) && !reOwnRole.MatchString(k) {
+		return true
+	}
 	words := lowerWords(text)
 	rest := reClassPossessive.ReplaceAllString(words, " ")
 	return rest != words && !refersSelf(rest) && !reSelfShort.MatchString(scoreText(rest))
@@ -215,10 +218,12 @@ var reNotUnderstood = regexp.MustCompile(`\b(khong|chua|van chua|van khong) hieu
 
 const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
 const classRole = `(?:nhom truong|truong nhom|lop truong|lop pho|to truong)`
+const roleSubject = `\b` + classRole + `(?: (?:cua )?(?:(?:nhom|lop|to) )?(?:minh|em|toi|tui|to|mk|e))? `
 
 var (
 	reOwnRole     = regexp.MustCompile(`\b(?:em|minh|toi|tui|to|mk|e) (?:la|lam|dang lam) ` + classRole + `\b`)
-	reRoleResult  = regexp.MustCompile(`\b` + classRole + `(?: (?:cua )?(?:(?:nhom|lop|to) )?(?:minh|em|toi|tui|to|mk|e))? (?:da |vua |bi |duoc |co )*(?:nghi|vang|di muon|diem|may diem|bao nhieu diem|nop bai|phat bieu)\b`)
+	reRoleResult  = regexp.MustCompile(roleSubject + `(?:da |vua |bi |duoc |co )*(?:nghi|vang|di muon|diem|may diem|bao nhieu diem|nop bai|phat bieu)\b`)
+	reRoleLimit   = regexp.MustCompile(roleSubject + `(?:duoc (?:phep )?(?:nghi|vang) (?:toi da )?(?:bao nhieu|may)|(?:nghi|vang) toi da)\b`)
 	reResultOwner = regexp.MustCompile(`\b(?:diem(?: (?:giua ky|cuoi ky|tong ket|cong|danh|qua trinh|bai tap))?|ket qua|so buoi (?:nghi|vang)|chuyen can) (?:cua )?` + classRole + `\b`)
 
 	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|in)(?: ra)?(?: (?:ho )?ten)?|(?:neu|doc) (?:ho )?ten)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
@@ -254,7 +259,7 @@ func asksOtherResults(text string) bool {
 		// chức danh đứng riêng («nhóm trưởng nhắc em…») hay lời tự giới thiệu.
 		if strings.Contains(k, "truong") || strings.Contains(k, "lop pho") {
 			role := reOwnRole.ReplaceAllString(k, "")
-			if reResultOwner.MatchString(role) || reRoleResult.MatchString(role) && !rePolicyAnswer.MatchString(role) && !reIfWord.MatchString(role) && !reAttendanceGuide.MatchString(role) {
+			if reResultOwner.MatchString(role) || reRoleResult.MatchString(role) && !reRoleLimit.MatchString(role) && !rePolicyAnswer.MatchString(role) && !reIfWord.MatchString(role) && !reAttendanceGuide.MatchString(role) {
 				return true
 			}
 		}

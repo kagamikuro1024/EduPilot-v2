@@ -114,7 +114,10 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	var embed func(context.Context) ([]float32, error)
 	if a.Embed != nil && !intent.direct() && !followUp && in.lesson == "" { // câu ghép kiểm toàn văn bằng luật; nhúng vế học sau khi qua rào
 		embed = func(c context.Context) ([]float32, error) {
-			launch()
+			// Chờ so danh tính với câu hỏi kết quả có tên người sau danh xưng.
+			if !reHonorific.MatchString(text) || !hasPersonalKeyword(text) {
+				launch()
+			}
 			return a.Embed(c, text)
 		}
 	}

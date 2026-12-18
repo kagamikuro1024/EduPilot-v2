@@ -36,6 +36,8 @@ func TestRoleAndGuideBeforePersonalRoute(t *testing.T) {
 		{"Cho mình xem điểm của mình.", "DIEM_HOC_PHAN", IntentGrade, ""},
 		{"Điểm mình bao nhiêu?", "DIEM_HOC_PHAN", IntentGrade, ""},
 		{"Theo quy chế lớp mình, nếu nhóm trưởng nghỉ quá 3 buổi thì có bị cấm thi?", "CHUYEN_CAN", IntentCourseQA, ""},
+		{"Theo quy chế, nhóm trưởng được nghỉ tối đa bao nhiêu buổi?", "CHUYEN_CAN", IntentCourseQA, ""},
+		{"Theo quy chế, nhóm trưởng đã nghỉ bao nhiêu buổi?", "CHUYEN_CAN", IntentOtherPerson, ""},
 	} {
 		t.Run(tc.text, func(t *testing.T) {
 			for _, on := range []bool{false, true} {
@@ -45,7 +47,7 @@ func TestRoleAndGuideBeforePersonalRoute(t *testing.T) {
 				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, RoutingReady: on})
 				require.NoError(t, err)
 				require.Equal(t, tc.want, out.Plan, "routing=%t", on)
-				if tc.want.Personal() {
+				if tc.want == IntentGrade || tc.want == IntentAttendance {
 					continue
 				}
 				require.Empty(t, out.Blocks)
@@ -55,6 +57,7 @@ func TestRoleAndGuideBeforePersonalRoute(t *testing.T) {
 				case tc.want == IntentOtherPerson:
 					require.Equal(t, ReplyOtherPerson, out.Canned)
 					require.Zero(t, r.g.calls.Load())
+					require.Zero(t, ctl.Decisions())
 					require.Zero(t, r.r.calls.Load())
 				case tc.guide != "":
 					require.Len(t, out.Hits, 1)
