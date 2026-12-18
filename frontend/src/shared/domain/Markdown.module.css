@@ -1,5 +1,10 @@
 .md { display: grid; gap: var(--ep-space-3); line-height: 1.6; overflow-wrap: anywhere; }
 .md p { margin: 0; white-space: pre-line; }
+.math { grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.inlineMath, .displayMath { max-width: 100%; overflow-x: auto; white-space: normal; }
+.inlineMath { display: inline-block; vertical-align: middle; }
+.displayMath { display: block; }
+.displayMath :global(.katex-display) { margin: var(--ep-space-1) 0; width: max-content; min-width: 100%; }
 .md h3, .md h4 { margin: var(--ep-space-2) 0 0; font-weight: 600; line-height: 1.3; }
 .md h3 { font-size: var(--ep-text-item); }
 .md h4 { font-size: var(--ep-text-label); }
