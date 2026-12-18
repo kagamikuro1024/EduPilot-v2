@@ -114,6 +114,25 @@ for (const [w, h] of [[1440, 900], [1280, 720], [1100, 900], [375, 812]] as cons
     }
   });
 
+test("S13: kéo hết trang phiên dài ở 375×812 không để khoảng trống trước ô soạn", async ({ page, context }, info) => {
+  test.skip(info.project.name !== "mobile");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await open(page, context, { "GET /chat/sessions": json({ items: [session()], next_cursor: null }), [`GET /chat/sessions/${SID}/messages`]: json({ items: LONG, next_cursor: null }) }, `/chat?session=${SID}`);
+  await expect(thread(page).getByRole("button", { name: "Hữu ích", exact: true }).last()).toBeInViewport();
+  await page.mouse.move(180, 350);
+  await page.mouse.wheel(0, -500);
+  const remaining = () => page.evaluate(() => document.documentElement.scrollHeight - innerHeight - scrollY);
+  await expect.poll(remaining).toBeGreaterThan(100);
+  await page.mouse.wheel(0, await page.evaluate(() => document.documentElement.scrollHeight));
+  await expect.poll(remaining).toBeLessThanOrEqual(1);
+  const gap = await thread(page).evaluate(th => {
+    const last = [...th.children].filter(e => e.getBoundingClientRect().height > 1).at(-1)!;
+    return document.querySelector("[data-part=chat-composer]")!.getBoundingClientRect().top - last.getBoundingClientRect().bottom;
+  });
+  expect(gap).toBeGreaterThanOrEqual(0);
+  expect(gap).toBeLessThanOrEqual(32);
+});
+
 test.describe("S13 ở 375 px, chữ 200% và bàn phím", () => {
   test.use({ hasTouch: true, isMobile: true });
   for (const withHistory of [false, true]) test(`${withHistory ? "có tin" : "chip 44 px chỉ điền"}: nháp dài, 503 rồi Gửi lại không bị che`, async ({ page, context, browserName }, info) => {

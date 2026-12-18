@@ -142,6 +142,22 @@ test("S10-23: khung biểu đồ riêng; tên dài không đè trục, trỏ/ch�
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(mobile ? 390 : 1440);
 });
 
+test("S10-23: chạm lệch dưới hai điểm sát nhau ở 375 px vẫn đọc đúng bài", async ({ page }, info) => {
+  test.skip(info.project.name !== "mobile");
+  await page.setViewportSize({ width: 375, height: 900 });
+  const exams = Array.from({ length: 24 }, (_, i) => ({ ...TREND[0], exam_id: `near-${i}`, title: `Bài thi ${i + 1} — Mạng máy tính` }));
+  await open(page, { trend: exams });
+  const trend = page.getByRole("img", { name: "Điểm trung bình theo bài thi", exact: true });
+  const points = trend.locator("[data-part=chart-point]");
+  await expect(points).toHaveCount(exams.length);
+  await trend.scrollIntoViewIfNeeded();
+  for (const i of [5, 6, 5]) {
+    const box = (await points.nth(i).boundingBox())!;
+    await page.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2 + 16);
+    await expect(trend.locator("..").locator("figcaption")).toContainText(exams[i].title);
+  }
+});
+
 test("S10-23: nhãn đầu và cuối chữ rộng không đè nhãn kề", async ({ page }, info) => {
   const width = info.project.name === "mobile" ? 375 : 1440;
   await page.setViewportSize({ width, height: 900 });
