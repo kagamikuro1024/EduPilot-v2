@@ -97,20 +97,21 @@ func PersonalIntent(text string) Intent {
 	return personalIntent(text)
 }
 
-var (
-	reClassPossessive = regexp.MustCompile(`\b(lop|mon|hoc phan)( hoc)?( cua)? (minh|em|toi|tui|to|tao)\b`)
-	reFirstPerson     = regexp.MustCompile(`\b(minh|em|toi|tui|to|tao)\b`)
-)
+var reClassPossessive = regexp.MustCompile(`(^| )(lớp|lop|môn|mon|học phần|hoc phan)( học| hoc)?( của| cua)? (mình|minh|em|tôi|toi|tui|tớ|tao|mk|e)( |$)`)
 
-// classPolicy nhận scoreText. «Mình» trong «lớp mình» chỉ lớp, nhưng «lớp mình, em đã nghỉ mấy buổi» vẫn hỏi hồ sơ của em.
-func classPolicy(k string) bool {
-	return reClassPossessive.MatchString(k) && reRegulation.MatchString(k) &&
-		!reFirstPerson.MatchString(reClassPossessive.ReplaceAllString(k, " "))
+// Giữ dấu khi xét ngôi ngoài cụm «lớp mình»: «tối đa» khác «tôi đã», «tối thiểu» khác «tôi thiếu».
+func classPolicy(text, k string) bool {
+	if !reRegulation.MatchString(k) {
+		return false
+	}
+	words := lowerWords(text)
+	rest := reClassPossessive.ReplaceAllString(words, " ")
+	return rest != words && !refersSelf(rest) && !reSelfShort.MatchString(scoreText(rest))
 }
 
 func personalIntent(text string) Intent {
 	k := scoreText(text)
-	if classPolicy(k) {
+	if classPolicy(text, k) {
 		return ""
 	}
 	self := refersSelf(text) || reSelfShort.MatchString(k)
