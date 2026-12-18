@@ -97,7 +97,10 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			routed.Stop()
 		}
 	}()
-	gateOn := in.RoutingReady && (intent == IntentCourseQA || weakRoute(intent))
+	k := keyText(text)
+	guide := (intent == IntentCourseQA || intent == IntentGrade || intent == IntentAttendance) &&
+		(reResultGuide.MatchString(k) || reAttendanceGuide.MatchString(k))
+	gateOn := !guide && in.RoutingReady && (intent == IntentCourseQA || weakRoute(intent))
 	if gateOn {
 		dctx = routingIdentity(ctx, tc)
 	}
@@ -111,7 +114,10 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	var embed func(context.Context) ([]float32, error)
 	if a.Embed != nil && !intent.direct() && !followUp && in.lesson == "" { // câu ghép kiểm toàn văn bằng luật; nhúng vế học sau khi qua rào
 		embed = func(c context.Context) ([]float32, error) {
-			launch()
+			// Chờ so danh tính với câu hỏi kết quả có tên người sau danh xưng.
+			if !reHonorific.MatchString(text) || !hasPersonalKeyword(text) {
+				launch()
+			}
 			return a.Embed(c, text)
 		}
 	}
@@ -140,7 +146,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			return out, nil
 		}
 	}
-	if out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(keyText(text)) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
+	if out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(k) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
 		self, err := a.Self.Self(ctx, tc)
 		if err != nil {
 			return Classification{}, fmt.Errorf("agent: danh tính người hỏi: %w", err)
@@ -149,6 +155,11 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			out.OtherPerson, out.Intent = true, IntentOtherPerson
 			return out, nil
 		}
+	}
+	if guide {
+		// Sau kiểm danh tính, trước suy đoán cá nhân và chọn tool.
+		out.Intent = IntentCourseQA
+		return out, nil
 	}
 	// Câu hỏi cá nhân mà luật intent không nhận ra: dùng mẫu / độ tương đồng → hỏi điểm của mình.
 	if out.Intent == IntentCourseQA && res.Personal && res.Similarity > 0 {

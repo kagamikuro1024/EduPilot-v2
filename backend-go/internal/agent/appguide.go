@@ -18,6 +18,16 @@ const GuideTitle = "Hướng dẫn dùng EduPilot"
 // guideCosine: đoạn hướng dẫn được chọn bằng luật, không bằng vectơ; coi như nguồn khớp rõ để điểm truy xuất không kéo câu trả lời xuống "chưa chắc".
 const guideCosine = 0.9
 
+// Khác với guideHits (tìm nguồn), chỉ chọn đường hướng dẫn khi có yêu cầu thao tác rõ.
+// «Xem điểm của mình» không có từ hỏi vị trí nên vẫn tra dữ liệu của chính người hỏi.
+const resultLocation = `(?:o dau|cho nao|(?:o |vao |mo )?(?:muc|trang|tab) nao)`
+const attendanceHow = `diem danh (?:o dau|the nao|nhu the nao|bang gi|kieu gi|sao)`
+
+var (
+	reResultGuide     = regexp.MustCompile(`\b(?:xem (?:bang diem|diem|ket qua)(?: (?:cua )?(?:minh|em|toi|tui|to|mk|e))? ` + resultLocation + `|` + resultLocation + ` (?:de )?xem (?:bang diem|diem|ket qua))\b`)
+	reAttendanceGuide = regexp.MustCompile(`\b` + attendanceHow + `\b`)
+)
+
 type guideSection struct {
 	heading string
 	match   *regexp.Regexp // khớp trên chữ đã bỏ dấu, chữ thường
@@ -41,7 +51,7 @@ var guideSections = []guideSection{
 	},
 	{
 		heading: "Điểm danh",
-		match:   regexp.MustCompile(`\b(diem danh (o dau|the nao|nhu the nao|bang gi|kieu gi|sao)|cach diem danh|quet (ma|qr)|ma diem danh|check ?in)\b`),
+		match:   regexp.MustCompile(`\b(` + attendanceHow + `|cach diem danh|quet (ma|qr)|ma diem danh|check ?in)\b`),
 		text: "Điểm danh ở mục «Điểm danh» trên thanh bên. Khi giảng viên mở điểm danh, bạn bấm «Quét mã điểm danh» để quét mã QR trên màn chiếu, " +
 			"hoặc bấm «Nhập mã» rồi gõ mã ngắn đang hiện trên màn chiếu. Mã chỉ dùng được trong thời gian giảng viên mở.",
 	},
