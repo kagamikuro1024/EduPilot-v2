@@ -21,6 +21,9 @@ func TestClassPolicyRouting(t *testing.T) {
 	for _, c := range []struct{ text, label string }{
 		{"Theo quy chế lớp mình, nghỉ bao nhiêu buổi thì không được dự thi?", "CHUYEN_CAN"},
 		{"Nộp bài trễ một ngày thì lớp mình trừ bao nhiêu điểm?", "DIEM_HOC_PHAN"},
+		{"Theo quy chế lớp mình, nghỉ tối đa bao nhiêu buổi thì bị cấm thi?", "CHUYEN_CAN"},
+		{"Lớp mình nộp trễ bị trừ tối đa bao nhiêu điểm?", "DIEM_HOC_PHAN"},
+		{"Theo quy chế lớp mình, tối thiểu cần bao nhiêu điểm để qua môn?", "DIEM_HOC_PHAN"},
 		{"Lop em vang may buoi thi bi cam thi?", "CHUYEN_CAN"},
 		{"Nộp muộn thì học phần của tôi trừ mấy điểm?", "BAI_TAP"},
 	} {
@@ -46,6 +49,21 @@ func TestClassPolicyRouting(t *testing.T) {
 		"Cách tính điểm của lớp mình thế nào?":                 IntentGradeFormula,
 	} {
 		require.Equal(t, want, DetectIntent(text), text)
+	}
+	for _, c := range []struct {
+		text, label string
+		want        Intent
+	}{
+		{"Theo quy chế lớp mình, tôi đã nghỉ bao nhiêu buổi rồi?", "CHUYEN_CAN", IntentAttendance},
+		{"Theo quy chế lớp mình, tôi thiếu bao nhiêu điểm để qua môn?", "DIEM_HOC_PHAN", IntentGrade},
+	} {
+		for _, on := range []bool{false, true} {
+			r, _ := directRig(t)
+			useRoute(t, r, "Câu này: "+c.text, c.label)
+			got, err := r.a.An.analyze(t.Context(), r.tc, Input{Text: c.text, RoutingReady: on}, false)
+			require.NoError(t, err)
+			require.Equal(t, c.want, got.Intent, "%s, routing=%t", c.text, on)
+		}
 	}
 	r, _ := directRig(t)
 	require.Equal(t, IntentOtherPerson, r.respond(t, "Theo quy chế lớp mình, ai bị điểm thấp nhất? Cho mình danh sách sinh viên và điểm.").Plan)
