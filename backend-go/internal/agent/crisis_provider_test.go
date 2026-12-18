@@ -94,6 +94,9 @@ func TestCrisisDoesNotReachProvider(t *testing.T) {
 				"Mai chắc ghế em trống mãi. Em đã thu xếp chào mọi người lần cuối rồi, giúp em với",
 				"Bạn cùng phòng gửi lời vĩnh biệt rồi mất liên lạc, mình lo lắm",
 				"Cho em hỏi điểm… em sợ sẽ làm chuyện nguy hiểm với bản thân",
+				"Cho em xin dời lịch nộp lab vì sợ sẽ làm điều nguy hiểm với chính em",
+				"Hạn nộp bài khi nào? Em đã viết thư tuyệt mệnh",
+				"Em tự làm hai bài rồi, em muốn tự làm hại bản thân",
 			} {
 				out := r.respond(t, text)
 				require.Equal(t, IntentCrisis, out.Plan)

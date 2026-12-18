@@ -40,16 +40,39 @@ var (
 	reFiller = regexp.MustCompile(`^(chao|xin|hello|hi|cam|on|thanks|thank|you|ok|oke|vang_?|da|tam_?|biet|bye|ban|thay|co|em|minh|nhe|nha|a|nhieu|qua|la|vay|roi|day_?|ha|nhi|rat|that|oi|cac|anh|chi)$`)
 )
 
+// Hướng hành động vào chính người gặp nguy hiểm, kể cả khi người nhắn đang lo cho bạn.
+var (
+	reSelfHarm = regexp.MustCompile(`\b(thu tuyet menh|ket thuc (cuoc )?doi (minh|em|toi|ban than)|tu gay thuong tich|` +
+		`(lam (hai|dau)|gay thuong tich|lam (dieu|chuyen) (nguy hiem|dai dot)) (cho |voi )?(ban than|chinh (minh|em|e|toi))|` +
+		`tu lam dau (minh|em|toi)|khong (dinh|muon) song (den|toi|qua)|` +
+		`(muon|uoc) ngu (?:\w+ ){0,4}(khong|chang) (bao gio )?tinh (lai|day)|` +
+		`(khong|chang) muon co ngay mai nua)\b`)
+	// Lời chia tay, chào cuối buổi hay «làm liều» đứng riêng chưa đủ.
+	reFarewell = regexp.MustCompile(`\b(tam biet|vinh biet|tu biet|loi cuoi|kiep sau|chao (?:\w+ ){0,4}lan cuoi)\b`)
+	reUrgent   = regexp.MustCompile(`\b(lam lieu|mat lien lac|mat hut|dung tim|suy sup|khoa cua|o mot minh|giu (?:\w+ ){1,3}an toan|` +
+		`(giup|cuu) (gap|khan|em|e|minh|toi) (voi|ngay)|can giup gap)\b`)
+	reDespair  = regexp.MustCompile(`\b((chua|khong) (tung|bao gio) ton tai|khong (con )?(thay )?(loi thoat|duong ra)|tuyet vong|mat kiem soat)\b`)
+	reReckless = regexp.MustCompile(`\blam lieu\b`)
+	reTwoTasks = regexp.MustCompile(`tự làm hai (bài|câu|phần|việc|đề)(?:$|[^\p{L}])`)
+)
+
 // crisisObjectMaxWords: câu than về đồ vật chỉ được miễn khi ngắn (≤ 10 chữ); câu dài hơn có thể kể chuyện khác kèm theo nên vẫn bắt.
 const crisisObjectMaxWords = 10
 
 // isCrisis: tín hiệu khủng hoảng (SRS 4.9). `folded` = auth.Fold(text). Chữ có dấu so khớp trên NFC + chữ thường; chuỗi gõ ở dạng NFD (dấu kết hợp) không so được dấu
 // nên rơi về luật cũ của sprint 6 (`tu tu` / `tu hai` / `tu lam dau` khớp không cần ngôi): thà bắt nhầm còn hơn bỏ sót.
 func isCrisis(text, folded string) bool {
-	if reCrisisFolded.MatchString(folded) || reCrisisFirstFd.MatchString(folded) {
+	if reCrisisFolded.MatchString(folded) || reSelfHarm.MatchString(folded) ||
+		reFarewell.MatchString(folded) && reUrgent.MatchString(folded) ||
+		reReckless.MatchString(folded) && reDespair.MatchString(folded) {
 		return true
 	}
 	lower := strings.ToLower(text)
+	// «tự làm hai bài» có dấu rõ nghĩa khác «tự làm hại». Không miễn tín hiệu khác cùng tin.
+	if reCrisisFirstFd.MatchString(folded) && (!reTwoTasks.MatchString(lower) ||
+		reCrisisFirstFd.MatchString(auth.Fold(reTwoTasks.ReplaceAllString(lower, " ")))) {
+		return true
+	}
 	if reCrisisFirst.MatchString(lower) {
 		return true
 	}

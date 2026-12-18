@@ -78,17 +78,18 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	}
 	text := in.Text
 	intent := DetectIntent(text)
-	if intent != IntentCrisis && asksOtherResults(text) {
+	// Đường hỗ trợ không phụ thuộc roster, classifier hay nhà cung cấp.
+	if intent == IntentCrisis {
+		return Classification{Intent: intent, Class: privacy.Result{Personal: true, Channel: privacy.ChannelPrivate}}, nil
+	}
+	if asksOtherResults(text) {
 		return Classification{Intent: IntentOtherPerson, OtherPerson: true}, nil
 	}
-	if intent != IntentCrisis && in.whatIf != nil {
+	if in.whatIf != nil {
 		intent = IntentWhatIf
 	}
-	if intent != IntentCrisis {
-		lesson := LessonPart(text)
-		if lesson != "" && lesson != text {
-			in.lesson = lesson
-		}
+	if lesson := LessonPart(text); lesson != "" && lesson != text {
+		in.lesson = lesson
 	}
 	var routed *Within[routing]
 	var dctx context.Context
@@ -125,9 +126,6 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		case privacy.ReasonPIIMSSV, privacy.ReasonPIIEmail, privacy.ReasonPIIPhone, privacy.ReasonPIICCCD, privacy.ReasonPIIName:
 			out.HasPII = true
 		}
-	}
-	if out.Intent == IntentCrisis {
-		return out, nil
 	}
 	// Hỏi hộ: ý định cá nhân + định danh KHÁC mình (roster ≠ mình, MSSV / email lạ — kể cả ngoài roster).
 	if out.HasPII && (out.Intent.Personal() || hasPersonalKeyword(text)) {
