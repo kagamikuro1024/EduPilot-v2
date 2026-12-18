@@ -29,7 +29,9 @@ func TestFollowUpOf(t *testing.T) {
 		require.Empty(t, followUpOf(Input{Text: s}), "phiên chưa có câu hỏi: "+s)
 	}
 	require.Equal(t, topicQ, followUpOf(Input{Text: "Ví dụ khác đi", History: talk(topicQ, "Cho ví dụ đi")}), "lùi qua câu nối tiếp trước")
-	for _, s := range []string{"Viết thơ về nó đi", "Dịch giúp mình đoạn trên", "Viết code ví dụ đi", "Kể chuyện cười tiếp đi", "Còn cách nấu phở bò Hà Nội thì sao?", "Thế thời tiết hôm nay Hà Nội thế nào",
+	// Đợt 1 (docs/ai-review §3): xin code minh hoạ cho bài vừa hỏi là cách học, ghép với câu trước như mọi câu nối tiếp.
+	require.Equal(t, topicQ, followUpOf(Input{Text: "Viết code ví dụ đi", History: talk(topicQ)}))
+	for _, s := range []string{"Viết thơ về nó đi", "Dịch giúp mình đoạn trên", "Kể chuyện cười tiếp đi", "Còn cách nấu phở bò Hà Nội thì sao?", "Thế thời tiết hôm nay Hà Nội thế nào",
 		"Tường lửa là gì", "Ví dụ về tấn công từ chối dịch vụ trong mạng không dây thì gồm những bước nào và phòng chống ra sao"} {
 		require.Empty(t, followUpOf(Input{Text: s, History: talk(topicQ)}), s)
 	}
@@ -52,7 +54,7 @@ func TestFollowUpSearchesJoined(t *testing.T) {
 	for name, tc := range map[string]struct {
 		cos float64
 		gen int
-	}{"câu ghép trên sàn": {0.55, 1}, "câu ghép dưới sàn": {0.35, 0}} {
+	}{"câu ghép trên sàn": {0.55, 1}, "câu ghép giữa sàn cũ và lưới an toàn": {0.35, 1}, "câu ghép dưới lưới an toàn": {0.15, 0}} { // đợt 1: chat chỉ chặn dưới GateFloor
 		r := newRig(t, false, 3)
 		r.a.Sim = Sim{Floor: 0.41, Ceil: 0.65}
 		sr := &seqRetr{res: [][]rag.Hit{withCos(tc.cos)}}

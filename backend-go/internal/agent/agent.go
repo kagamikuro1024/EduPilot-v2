@@ -36,21 +36,37 @@ type Generator interface {
 type Agent struct {
 	RoutedSchedule func(context.Context, TrustedContext, ScheduleQuery) (Facts, bool, error)
 	Assignments    func(context.Context, TrustedContext) ([]AssignmentFact, error)
-	Now            func() time.Time
-	StudentCount   func(context.Context, uuid.UUID) (int32, error)
-	An             *Analyzer
-	Private        *PrivateRegistry
-	Schemes        GradeSchemeSource // nil = chưa có công thức (P6)
-	Rag            Retriever
-	Gen            Generator
-	Cache          *AnswerCache // nil = không cache
-	Events         EventSink    // nil = không ghi sự kiện
-	Log            *slog.Logger
+	// Brief đọc đề bài đã công bố của một bài tập (đợt 1); nil = câu hỏi đề bài đi đường truy xuất như trước.
+	Brief        func(context.Context, TrustedContext, uuid.UUID) (AssignmentBrief, bool, error)
+	Now          func() time.Time
+	StudentCount func(context.Context, uuid.UUID) (int32, error)
+	An           *Analyzer
+	Private      *PrivateRegistry
+	Schemes      GradeSchemeSource // nil = chưa có công thức (P6)
+	Rag          Retriever
+	Gen          Generator
+	Cache        *AnswerCache // nil = không cache
+	Events       EventSink    // nil = không ghi sự kiện
+	Log          *slog.Logger
 	// SupportResources là SUPPORT_RESOURCES_VI; rỗng → DefaultSupport.
 	SupportResources string
 	TopK             int
 	Dir              Directory // câu trả lời dựng thẳng từ DB; nil = các câu đó đi đường truy xuất
 	Sim              Sim       // RAG_SIM_FLOOR / RAG_SIM_CEIL; giá trị không = mặc định
+	// Gate là RAG_GATE_FLOOR: lưới an toàn trước lần sinh chữ (0 = GateFloor). Chỉ chặn câu không có gì liên quan; còn lại model phán theo prompt 3 tầng.
+	Gate float64
+}
+
+// GateFloor: mặc định của RAG_GATE_FLOOR. Trên 128 câu có nhãn (benchmarks/eval/chat/cosine-*.jsonl) không câu hợp lệ nào dưới 0,382 (docs/ai-review §1).
+const GateFloor = 0.20
+
+// gateBelow: không có đoạn nào, hoặc max(cosine) dưới lưới an toàn → trả câu mẫu, không gọi model.
+func (a *Agent) gateBelow(hits []rag.Hit) bool {
+	g := a.Gate
+	if g <= 0 {
+		g = GateFloor
+	}
+	return len(hits) == 0 || BestCosine(hits) < g
 }
 
 // Input là một tin nhắn cần trả lời. History là các lượt gần nhất (còn nguyên chữ — hook che ở internal/llm sẽ che lại).
@@ -97,6 +113,20 @@ type Outcome struct {
 	CacheKey string
 	Request  llm.Request
 	Sim      Sim // sàn / trần đã dùng để định tuyến; Metadata chuẩn hoá điểm truy xuất bằng đúng cặp này
+	// Source: thẻ nguồn model ghi ở dòng cuối (đã cắt khỏi chữ). Chat đặt sau khi sinh xong; rỗng = không có thẻ.
+	Source AnswerSource
+	// Policy: câu hỏi quy chế / quy định của lớp (nhãn QUY_CHE hoặc luật AsksRegulation). Quy chế phải theo tài liệu lớp, nên câu trả lời
+	// kiến thức chung cho loại câu này KHÔNG được miễn chuyển giảng viên như câu kiến thức môn học (review #209).
+	Policy bool
+}
+
+// InCourse cho biết câu hỏi có vẻ thuộc môn: bộ định tuyến (nếu đã chạy) không gắn KHAC, hoặc truy xuất đạt sàn RAG_SIM_FLOOR (sàn cũ của cổng cosine).
+// Dùng để quyết lời từ chối của model (thẻ tu_choi) có cần giảng viên xem không: câu thuộc môn mà bị từ chối thì mở ticket, câu lạc đề thì không.
+func (o Outcome) InCourse() bool {
+	if l := o.Class.routing.label; l != "" {
+		return l != "KHAC"
+	}
+	return !o.Sim.Below(o.Hits)
 }
 
 // Respond xử lý một tin nhắn. Danh tính chỉ lấy từ tc.
@@ -422,6 +452,13 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
 	r := out.Class.routing
+	out.Policy = asksPolicy(r.label, in.Text, prev)
+	if prev == "" && in.DocumentID == nil {
+		if text, ok, err := a.assignmentBriefReply(ctx, tc, in.Text); err != nil || ok {
+			out.Canned = text
+			return out, err
+		}
+	}
 	if r.intent == "" && prev == "" {
 		out.CacheKey = a.answerCacheKey(ctx, tc, in, out.Class)
 		if out.CacheKey != "" {
@@ -453,12 +490,20 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 	if err != nil {
 		return out, fmt.Errorf("agent: truy xuất: %w", err)
 	}
+	// Câu hỏi cách dùng ứng dụng: ghép đoạn «Hướng dẫn dùng EduPilot» vào sau tài liệu lớp (đợt 1). Không cache: đoạn hướng dẫn không có trong phiên bản tri thức của lớp.
+	guide := guideHits(in.Text)
+	if len(guide) > 0 && in.DocumentID == nil {
+		hits = append(hits, guide...)
+		out.CacheKey = ""
+	}
 	out.Hits = hits
 	if in.RoutingReady && a.Log != nil {
 		a.Log.InfoContext(ctx, "truy xuất chọn đường chat", "duration_ms", time.Since(start).Milliseconds(),
 			"best_cosine", BestCosine(hits), "hits", len(hits), "trace_id", tc.TraceID)
 	}
-	if r.offTopic() || (r.intent == "" && a.Sim.Below(hits)) || (r.intent != "" && r.below(hits)) {
+	// Đợt 1: cổng cosine thành lưới an toàn. Trước đây dưới RAG_SIM_FLOOR (0,41 trên máy chủ thật) hoặc bảng ScopeBelow thì trả câu mẫu, nhưng không ngưỡng nào tách được câu
+	// hợp lệ (thấp nhất 0,382) với câu lạc đề (cao nhất 0,482). Giờ chỉ chặn khi bộ định tuyến chắc là lạc đề hoặc không có gì liên quan; câu lạc đề còn lại do tầng 3 của prompt xử lý.
+	if (r.offTopic() && len(guide) == 0) || a.gateBelow(hits) {
 		out.NoContext, out.Canned, out.CacheKey = true, ReplyNoContext, ""
 		if r.label == "KHAC" {
 			out.Canned = ReplyOffTopic
@@ -505,6 +550,8 @@ type CachedAnswer struct {
 	Sources        []Source            `json:"sources,omitempty"` // LIBRARY_SEARCH
 	// Docs: mọi tài liệu đã đưa vào lời nhắc (không chỉ tài liệu được dẫn). Phát lại chỉ khi tất cả còn hiện với sinh viên.
 	Docs []uuid.UUID `json:"docs,omitempty"`
+	// Source: thẻ nguồn của lần sinh đầu, để câu phát lại mang đúng nhãn "ngoài tài liệu".
+	Source AnswerSource `json:"source,omitempty"`
 }
 
 // sourceChecker là rag.Service; Retriever khác không có = không kiểm được, coi như không có cache.
@@ -546,7 +593,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "5"
+const answerRev = "7" // 6: prompt 3 tầng + thẻ nguồn (đợt 1); 7: quy chế chỉ theo nguồn, hon_hop không tách được thành chung (review #209)
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {
@@ -603,7 +650,10 @@ func (a *Agent) StoreAnswer(ctx context.Context, out Outcome, text string, cites
 	if a.Cache == nil || out.CacheKey == "" {
 		return
 	}
-	v := CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness, Sources: out.Sources}
+	v := CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness, Sources: out.Sources, Source: m.Source}
+	if v.Source == "" {
+		v.Source = out.Source
+	}
 	for _, h := range out.Hits {
 		if !slices.Contains(v.Docs, h.DocumentID) {
 			v.Docs = append(v.Docs, h.DocumentID)

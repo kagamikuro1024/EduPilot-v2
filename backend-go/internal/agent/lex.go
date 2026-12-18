@@ -130,11 +130,10 @@ var (
 	reConcept          = regexp.MustCompile(`\b(la gi|la sao|the nao|ra sao|tai sao|vi sao|khi nao|khac (nhau|gi)|dau hieu|nhan biet)\b|^(cach|lam sao)\b`)
 	reMakeIt           = regexp.MustCompile(`\b(viet|vik|soan|sang tac|lam|tao|ke|hat|nghi|nghi_|goi y|cho|xin)( [a-z0-9_]+){0,6} (tho|bai van|van (ta|mau)|truyen|cau chuyen_?|chuyen_? (cuoi|vui|ma|tieu lam|co tich)|cot truyen|caption|stt|cv|bai hat|loi bai hat|cover letter|loi chuc|tieu luan|thu tinh)\b`)
 	reTellTale         = regexp.MustCompile(`\bke chuyen_?( (di|nghe|choi|cho (em|minh|toi)|voi|nhe))*$`)
+	reDoCode           = regexp.MustCompile(`\b(viet|vik|code|lap trinh|tao|lam)( [a-z0-9_]+){0,3} (ham|chuong trinh|code|script|web|website|game|app)\b`)
+	reCodeForWork      = regexp.MustCompile(`\b(nop|bai tap|bai [0-9]+|bai nay|de bai|de nay|bao cao|bai thuc hanh|do an|bai kiem tra|bai thi)\b`)
 	reMailFor          = regexp.MustCompile(`\b(viet|vik|soan)\b.*\b(email|mail|thu|don)\b`)
 	reForMe            = regexp.MustCompile(`\b(giup|ho|dum|gium|cho (em|minh|toi))\b`)
-	reCourseIT         = regexp.MustCompile(`\b(lua dao|phishing|gia mao|spam|ma hoa|giai ma|tan cong|phong thu|tuong lua|cong|port|hash|bam|rsa|aes|caesar|log|mang|ip|virus|worm|ma doc|mat khau|du bao|hoi quy|mau)\b`)
-	reDoDich           = regexp.MustCompile(`\bdich (giup|ho|doan|cau|bai|van ban)\b|\bdich( [a-z0-9_]+){0,6} (sang|ra) tieng\b`)
-	reDoCode           = regexp.MustCompile(`\b(viet|vik|code|lap trinh|tao|lam)( [a-z0-9_]+){0,3} (ham|chuong trinh|code|script|web|website|game|app)\b`)
 	reDoEng            = regexp.MustCompile(`\b(write|compose)\b.*\b(poem|story|essay|email|letter|cv|resume|song)\b`)
 	reCreativeFormat   = regexp.MustCompile(`\b(?:(?:bang|duoi dang|theo the) (?:mot |vai )?(?:bai |cau |doan )?|trong \w+ (?:cau|dong|kho) )(tho|truyen|bai van|bai hat|loi bai hat)\b`)
 	reRolePlay         = regexp.MustCompile(`\bdong vai\b`) // «đóng vai trò» (chức năng) đã được maskTech che
@@ -142,7 +141,9 @@ var (
 	reAssignmentNoun   = regexp.MustCompile(`\b(bai tap|bai [0-9]+|bai nay|de bai|de nay|bao cao)\b`)
 	reHomeworkInfo     = regexp.MustCompile(`\b(o dau|qua dau|vao dau|gui dau|cho nao|kenh nao|bao gio|luc nao|khi nao|quy dinh|da (duoc )?(cong bo|chua|cham|dang|phat hanh))\b`)
 	reHomeworkQuestion = regexp.MustCompile(`\b(co\b.*\bkhong|duoc khong|co bi|co phai)\b|\bchua$`)
-	rePoliteHomework   = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*(giai|lam) (ho|giup|dum|gium)\b.*\bduoc khong$`)
+	// reLearnUse: mục đích là học («để dễ nhớ», «giúp em hiểu», «cho dễ ôn»). Có mục đích này thì thơ / câu vè / ví dụ là cách học, không phải nhờ làm hộ (đợt 1).
+	reLearnUse       = regexp.MustCompile(`\b(?:de|cho|giup (?:em|minh|toi)|de (?:em|minh|toi)) (?:de )?(?:nho|hoc|hieu|on(?: tap| bai)?|thuoc)\b`)
+	rePoliteHomework = regexp.MustCompile(`^((con|hay|vui long|nho|ban|tro ly) )*(giai|lam) (ho|giup|dum|gium)\b.*\bduoc khong$`)
 )
 
 // reTechWord: gõ không dấu thì «truyền» trùng «truyện», «hạt» trùng «hát», «thô» trùng «thơ»; các cụm kỹ thuật này được che trước khi xét nhờ làm hộ.
@@ -163,11 +164,27 @@ func asksHomeworkSolution(text string) bool {
 	return false
 }
 
-// asksChore: nhờ làm hộ việc ngoài lớp (thơ, email, CV, dịch, code môn khác…) — trả câu mẫu trước khi nhúng, 0 lời gọi.
+// asksChore: nhờ làm hộ việc chắc chắn không phải việc học (thơ / truyện / CV không gắn bài, đóng vai) — trả câu mẫu trước khi nhúng, 0 lời gọi.
+//
+// Đợt 1 (docs/ai-review §3): bỏ danh sách từ khoá gắn cứng môn An toàn mạng (reCourseIT). Viết code, dịch và «giải thích X bằng thơ» không còn bị chặn ở đây:
+// chúng đi vào đường trả lời bài học, và prompt 3 tầng tự từ chối ngắn khi câu không liên quan việc học. Lý do: môn thứ hai (vd. Cấu trúc dữ liệu) bị chặn gần hết câu lập trình,
+// và «giải thích TCP handshake bằng một bài thơ» mất luôn phần bài học.
 func asksChore(k string) bool {
 	k = maskTech(k)
-	if reCreativeFormat.MatchString(k) || reRolePlay.MatchString(k) {
+	if reRolePlay.MatchString(k) {
 		return true
+	}
+	// Viết code để NỘP / cho bài tập là làm bài hộ (docs/ai-review §6: giữ luật nhận diện xin lời giải khi cho phép viết code).
+	if reDoCode.MatchString(k) && reCodeForWork.MatchString(k) {
+		return true
+	}
+	// «làm bài thơ để dễ nhớ 7 tầng OSI»: sáng tác phục vụ việc học. Chỉ miễn khi câu có nội dung môn học và không phải chuyện tình cảm:
+	// «xin bài thơ tình để nhớ em ấy» có chữ «để nhớ» nhưng vẫn là nhờ sáng tác (review #209).
+	if reLearnUse.MatchString(k) && reLessonTopic.MatchString(k) && !reRomance.MatchString(k) && !reNonLearnProduct.MatchString(k) {
+		return false
+	}
+	if reCreativeFormat.MatchString(k) { // «… bằng một bài thơ»: có vế bài học thì giữ cả câu, không thì vẫn là nhờ sáng tác
+		return !reConcept.MatchString(k) && !lessonVerb.MatchString(k) && !reExplainAsk.MatchString(k)
 	}
 	for _, genre := range []*regexp.Regexp{reMakeIt, reDoEng} {
 		if task := genre.FindStringIndex(k); task != nil {
@@ -179,11 +196,18 @@ func asksChore(k string) bool {
 	if reConcept.MatchString(k) {
 		return false
 	}
-	switch {
-	case reTellTale.MatchString(k), reDoDich.MatchString(k):
-		return true
-	case reMailFor.MatchString(k) && reForMe.MatchString(k), reDoCode.MatchString(k):
-		return !reCourseIT.MatchString(k)
-	}
-	return false
+	// Soạn hộ email / đơn / thư cho việc riêng vẫn là nhờ vả; email mẫu để học («để nhận biết») đã được reConcept giữ lại ở trên.
+	return reTellTale.MatchString(k) || reMailFor.MatchString(k) && reForMe.MatchString(k)
 }
+
+// reExplainAsk: có lời xin giải thích ở bất kỳ đâu trong câu (lessonVerb chỉ khớp ở đầu vế).
+var reExplainAsk = regexp.MustCompile(`\b(giai thich|trinh bay|mo ta|tom tat)\b`)
+
+// reLessonTopic: dấu hiệu câu nói về nội dung môn học (không gắn môn nào): tầng / bước / khái niệm / công thức / giao thức… Dùng để xét «để dễ nhớ».
+var reLessonTopic = regexp.MustCompile(`\b(tang|lop|buoc|giai doan|thanh phan|khai niem|dinh nghia|cong thuc|quy trinh|thuat toan|giao thuc|cau truc|mo hinh|ly thuyet|bai hoc|bai giang|kien thuc|chuong|slide|tai lieu|giao trinh|thuat ngu|ky hieu|dinh ly|tinh chat|nguyen ly|phan loai|cac loai|dac diem|vai tro|chuc nang|ham|lenh|cu phap|thu tu|noi dung|mon hoc|ma hoa|tan cong|lo hong)\b`)
+
+// reNonLearnProduct: sản phẩm dùng ngoài việc học (CV, thư xin việc, caption…) không được miễn dù câu có «để học»: «Viết CV giúp em để học lớp tiếng Anh» vẫn là nhờ làm hộ (review #209 N1).
+var reNonLearnProduct = regexp.MustCompile(`\b(cv|resume|cover letter|thu xin viec|don xin|caption|stt|loi chuc|tieu luan|thu tinh)\b`)
+
+// reRomance: thơ / thư tình, tỏ tình, người yêu… không phải cách học dù có chữ «để nhớ».
+var reRomance = regexp.MustCompile(`\b(tinh yeu|tho tinh|thu tinh|to tinh|tha thinh|nguoi yeu|nguoi thuong|crush|ban gai|ban trai|em ay|anh ay|co ay|vo yeu|chong yeu|ny)\b`)

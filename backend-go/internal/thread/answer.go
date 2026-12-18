@@ -160,9 +160,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	if body, err = s.askRedact(ctx, t.CourseID, body); err != nil {
 		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
-	if len(cites) == 0 { // luôn kèm nguồn: câu trả lời dựa trên đoạn đầu tiên
-		cites = []agent.Citation{agent.CitationOf(1, hits[0])}
-	}
+	// Không tự gắn nguồn đầu tiên khi câu trả lời không dẫn [n] nào: nguồn hiển thị phải khớp với chữ (review #209).
 	craw, _ := json.Marshal(cites)
 	conf := agent.Score(s.Sim.Retrieval(agent.BestCosine(hits)), agent.Groundedness(body, hits)) // cùng công thức với chat (SRS 4.8), không LLM
 
@@ -233,7 +231,26 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 }
 
 // generatedReply giữ riêng mã ngoài phạm vi; từ chối vì thiếu bằng chứng không phải lạc đề.
+//
+// Đợt 1 (docs/ai-review §5.1): prompt chung kết thúc bằng thẻ <nguon>…</nguon>. Kênh công khai giữ cách cũ là chỉ đăng câu có nguồn tài liệu:
+// tu_choi = ngoài phạm vi (như [OUTSIDE]), chung = có liên quan môn nhưng tài liệu không có (như [NO_EVIDENCE]) → để giảng viên trả lời.
 func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
+	text, src := agent.CutSourceTag(text)
+	if strings.TrimSpace(text) == "" {
+		return "", nil, SkipLLMUnavailable
+	}
+	switch src {
+	case agent.SourceRefused:
+		return "", nil, SkipOutOfScope
+	case agent.SourceGeneral: // gồm cả câu thiếu thẻ mà mở đầu bằng GeneralKnowledgeLead (CutSourceTag nhận nhãn này)
+		return "", nil, SkipNoContext
+	case agent.SourceMixed: // kênh công khai chỉ đăng phần theo tài liệu; phần giải thích thêm ngoài tài liệu bị bỏ
+		d, _, ok := agent.SplitMixed(text)
+		if !ok {
+			return "", nil, SkipNoContext
+		}
+		text = d
+	}
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	filter.Push(text, func(s string) { filtered.WriteString(s) })
@@ -247,6 +264,10 @@ func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, stri
 		return "", nil, SkipNoContext
 	}
 	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)
+	if len(cites) == 0 {
+		// Không dẫn đoạn nào hợp lệ (thiếu [n], hoặc chỉ [7] khi có 3 đoạn) = không có căn cứ, dù thẻ ghi tai_lieu. Kênh công khai chỉ đăng câu có nguồn (F4, review #209 C5).
+		return "", nil, SkipNoContext
+	}
 	if strings.Contains(body, "[OUTSIDE]") {
 		return "", nil, SkipOutOfScope
 	}

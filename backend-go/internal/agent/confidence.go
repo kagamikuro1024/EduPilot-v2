@@ -44,6 +44,8 @@ type ResponseMetadata struct {
 	LowConfidence  bool
 	Degraded       bool
 	MaskedCount    int
+	// Source: thẻ nguồn của câu trả lời (tai_lieu | chung | tu_choi; rỗng = không có). Chỉ để ghi chỉ số và nhãn "ngoài tài liệu".
+	Source AnswerSource
 }
 
 // Nguồn gốc ticket tự mở (khớp enum `ticket_origin`).
@@ -71,8 +73,8 @@ func (m ResponseMetadata) ShouldEscalate(intent Intent) (bool, string) {
 
 // hasCitation: câu trả lời có ít nhất một dấu [n] trỏ tới một đoạn trong hits (n ∈ [1, nHits]); [n] lạ không tính (như ExtractCitations).
 func hasCitation(answer string, nHits int) bool {
-	for _, m := range reMarker.FindAllStringSubmatch(answer, -1) {
-		for _, n := range markerNums(m[1]) {
+	for _, g := range markerGroups(answer) {
+		for _, n := range markerNums(g) {
 			if n >= 1 && n <= nHits {
 				return true
 			}
@@ -177,8 +179,8 @@ func anchoredToCited(raw, plain string, chunk []map[string]bool) bool {
 	if len(an) == 0 {
 		return false
 	}
-	for _, m := range reMarker.FindAllStringSubmatch(raw, -1) {
-		for _, n := range markerNums(m[1]) {
+	for _, g := range markerGroups(raw) {
+		for _, n := range markerNums(g) {
 			if n < 1 || n > len(chunk) {
 				continue
 			}
@@ -266,7 +268,7 @@ func (o Outcome) ToolBacked() bool {
 // Metadata tính siêu dữ liệu của câu trả lời đã sinh xong. Thuần tính toán (không LLM). threshold = courses.escalation_threshold.
 // `no_context` luôn kéo theo low_confidence; câu mẫu / chào hỏi không có độ tin cậy (NULL) và không bị coi là "chưa chắc".
 func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded bool, masked int) ResponseMetadata {
-	m := ResponseMetadata{NoContext: o.NoContext, NoFormula: o.NoFormula, Degraded: degraded, MaskedCount: masked}
+	m := ResponseMetadata{NoContext: o.NoContext, NoFormula: o.NoFormula, Degraded: degraded, MaskedCount: masked, Source: o.Source}
 	one := decimal.NewFromInt(1)
 	switch {
 	case o.NoContext:
@@ -276,12 +278,18 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 		return m
 	case o.Cached: // phát lại: độ tin cậy của lần sinh đầu, so với ngưỡng hiện tại của lớp
 		m.Confidence, m.RetrievalScore, m.Groundedness = o.Replay.Confidence, o.Replay.RetrievalScore, o.Replay.Groundedness
-		m.LowConfidence = m.Confidence.Valid && m.Confidence.Decimal.LessThan(threshold)
+		// Câu kiến thức chung lưu cache được miễn như lần sinh đầu (review #209): người hỏi sau không thấy "chưa đủ chắc chắn" cho cùng một câu.
+		m.LowConfidence = m.Confidence.Valid && m.Confidence.Decimal.LessThan(threshold) && (o.Source != SourceGeneral || o.Policy)
 		return m
 	case o.Canned != "":
 		return m
 	case answer == ReplyNoContext || (o.Plan == IntentCourseQA || o.Lead != "") && len(o.Hits) > 0:
-		refused := IsRefusal(answer)
+		if o.Source == SourceMixed { // độ bám nguồn chỉ tính trên phần theo tài liệu; phần giải thích thêm đã có nhãn riêng
+			if d, _, ok := SplitMixed(answer); ok {
+				answer = d
+			}
+		}
+		refused := IsRefusal(answer) || o.Source == SourceRefused
 		m.RetrievalScore, m.Groundedness = o.Sim.Retrieval(BestCosine(o.Hits)), Groundedness(answer, o.Hits)
 		if refused || !hasCitation(answer, len(o.Hits)) { // không dẫn nguồn nào = không có căn cứ (P-11-18 d); từ chối = chưa trả lời được (b)
 			m.Groundedness = decimal.Zero
@@ -289,6 +297,11 @@ func (o Outcome) Metadata(answer string, threshold decimal.Decimal, degraded boo
 		m.Confidence = decimal.NullDecimal{Decimal: Score(m.RetrievalScore, m.Groundedness), Valid: true}
 		if refused { // lời từ chối luôn là "chưa chắc", kể cả khi ngưỡng của lớp thấp
 			m.LowConfidence = true
+			return m
+		}
+		// Tầng 2: đã nói rõ là kiến thức chung (nhãn ngoài tài liệu), không phải "chưa chắc", không tự mở ticket. Chỉ miễn cho kiến thức môn học:
+		// câu hỏi quy chế mà tài liệu không có thì kiến thức chung không thay được quy định của lớp, vẫn xét ngưỡng như thường (review #209).
+		if o.Source == SourceGeneral && !o.Policy {
 			return m
 		}
 	case o.ToolBacked():

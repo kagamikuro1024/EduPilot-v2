@@ -82,7 +82,16 @@ func (f *fakeLLM) Chat(_ context.Context, r llm.Request) (llm.Response, error) {
 		f.lanes = append(f.lanes, llm.LaneInteractive)
 	}
 	f.mu.Unlock()
-	return llm.Response{Text: f.text, Degraded: f.deg}, f.err
+	return llm.Response{Text: taggedDocs(f.text), Degraded: f.deg}, f.err
+}
+
+// taggedDocs giả lập model làm đúng prompt 3 tầng: câu trả lời có chữ mà chưa ghi thẻ nguồn thì thêm <nguon>tai_lieu</nguon> ở dòng cuối.
+// Test nào cần câu thiếu thẻ / thẻ khác thì tự ghi thẻ trong text (review #209: thiếu thẻ thì không đăng).
+func taggedDocs(text string) string {
+	if strings.TrimSpace(text) == "" || strings.Contains(text, "<nguon>") {
+		return text
+	}
+	return text + "\n<nguon>tai_lieu</nguon>"
 }
 
 type rig struct {

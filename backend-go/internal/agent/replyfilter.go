@@ -60,7 +60,7 @@ func (f *ReplyFilter) Finish(text string) (string, error) {
 	}
 	if f.firstMarker != "" && f.markerAt <= 64*utf8.UTFMax {
 		head, tail := text[:f.markerAt], text[f.markerAt:]
-		if utf8.RuneCountInString(head) <= 64 && !reMarker.MatchString(head) && !hasReplyBody(tail) {
+		if utf8.RuneCountInString(head) <= 64 && !hasMarker(head) && !hasReplyBody(tail) {
 			return refusalReplies[f.firstMarker], nil
 		}
 	}
@@ -73,7 +73,7 @@ func (f *ReplyFilter) Finish(text string) (string, error) {
 var rePartialCitation = regexp.MustCompile(`\[\d{0,3}(?:\s*,\s*\d{0,3})*$`)
 
 func hasReplyBody(s string) bool {
-	s = reMarker.ReplaceAllString(s, "")
+	s = stripMarkers(s)
 	s = rePartialCitation.ReplaceAllString(s, "")
 	return strings.TrimFunc(s, replyPrefix) != ""
 }

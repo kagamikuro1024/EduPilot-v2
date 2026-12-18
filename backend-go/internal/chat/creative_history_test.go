@@ -61,6 +61,9 @@ func TestCreativeHistorySendAndRetryDoNotCrossBoundary(t *testing.T) {
 				}
 				newer := []string{"SMTP hoạt động thế nào?", "POP3 khác IMAP ra sao?"}
 				var want []llm.Message
+				if kind == "format-inside-limit" { // đợt 1 (docs/ai-review §3): «giải thích X bằng thơ» là lượt học bình thường, nằm trong lịch sử như mọi câu hỏi
+					want = append(want, llm.Message{Role: "user", Content: question}, llm.Message{Role: "assistant", Content: "Trả lời đã lưu."})
+				}
 				for _, q := range newer {
 					send(r.sess, q)
 					want = append(want, llm.Message{Role: "user", Content: q}, llm.Message{Role: "assistant", Content: "Trả lời đã lưu."})
