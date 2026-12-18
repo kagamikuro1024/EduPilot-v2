@@ -15,6 +15,9 @@ export type Block =
 // $ đơn phải sát nội dung hai đầu, không đóng trước chữ số (Giá $5 và $10).
 const delimiters = new Map([["\\(", "\\)"], ["\\[", "\\]"], ["$$", "$$"], ["$", "$"]]);
 
+/** `_` giữa chữ / số (snake_case, a_1) là một phần của từ, không mở / đóng nghiêng. */
+const WORD = /[\p{L}\p{N}]/u;
+
 export function parseInline(s: string, math = false): Inline[] {
   const out: Inline[] = [];
   let buf = "";
@@ -70,8 +73,9 @@ export function parseInline(s: string, math = false): Inline[] {
         continue;
       }
     }
-    if (ch === "*" || ch === "_") {
-      const end = s.indexOf(ch, i + 1);
+    if (ch === "*" || (ch === "_" && !WORD.test(s[i - 1] ?? ""))) {
+      let end = s.indexOf(ch, i + 1);
+      while (ch === "_" && end > 0 && WORD.test(s[end + 1] ?? "")) end = s.indexOf(ch, end + 1); // `_` giữa từ không đóng nhấn
       if (end > i + 1 && s[i + 1] !== " " && s[end - 1] !== " ") {
         flush();
         out.push({ t: "em", c: parseInline(s.slice(i + 1, end), math) });

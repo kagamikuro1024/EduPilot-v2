@@ -86,6 +86,8 @@ type Service struct {
 	Scope *ScopeGate
 	// Regress: cờ REGRESSION_CAPTURE theo lớp (ca hồi quy khi bài đăng bị sửa / loại); nil = tắt.
 	Regress SuggestGate
+	// Shared (đợt 3, THREAD_AI_SHARED_PIPELINE): câu AI đầu dùng đường hỏi–đáp của chat riêng; nil = cách cũ (mặc định).
+	Shared SharedPipeline
 }
 
 // Actor là người gọi: danh tính từ JWT, vai TRONG LỚP từ CourseAccessGuard.

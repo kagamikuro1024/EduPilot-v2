@@ -48,14 +48,17 @@ const rewriteSchema = `{"type":"object","additionalProperties":false,"required":
 // NewRewriter viết lại bằng llm.Structured (TaskClassify, làn mặc định của tác vụ): che dữ liệu, Scheduler, audit đều qua internal/llm.
 // Đây là lời gọi LLM phụ DUY NHẤT trên đường hỏi–đáp (ngoài lần sinh câu trả lời), tuỳ chọn và bỏ được: lỗi / quá giờ thì dùng câu gốc. Không lấy từ lần gọi quyết định Jev
 // được vì Jev (D60) chỉ trả xác suất, 0 token ra. Bật mặc định; RAG_QUERY_REWRITE=false để tắt. Luật D47 do #215 sửa trong docs.
-func NewRewriter(gw llm.Client) Rewriter {
+func NewRewriter(gw llm.Client) Rewriter { return NewRewriterLane(gw, nil) }
+
+// NewRewriterLane như NewRewriter nhưng chọn làn Scheduler (nil = làn mặc định của TaskClassify). Worker Threads truyền LaneNearRealtime.
+func NewRewriterLane(gw llm.Client, lane *llm.Lane) Rewriter {
 	return func(ctx context.Context, text, prev string) (QueryRewrite, error) {
 		zero := 0.0
 		user := "Câu này: " + text
 		if prev != "" {
 			user = "Câu trước: " + prev + "\n" + user
 		}
-		raw, err := gw.Structured(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskClassify, Params: llm.Params{Temperature: &zero, MaxTokens: 200},
+		raw, err := gw.Structured(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskClassify, Lane: lane, Params: llm.Params{Temperature: &zero, MaxTokens: 200},
 			Messages: []llm.Message{{Role: "system", Content: rewriteSystem}, {Role: "user", Content: user}}}, json.RawMessage(rewriteSchema))
 		if err != nil {
 			return QueryRewrite{}, fmt.Errorf("agent: viết lại câu hỏi: %w", err)
@@ -233,6 +236,14 @@ func (a *Agent) rewriteOn() bool { return a.Rewrite != nil && a.AuxEmbed != nil 
 
 // maxNeighbours khớp LIMIT 4 đoạn kề của RagSearch.
 const maxNeighbours = 4
+
+// Retrieve (đợt 3): truy xuất của chat riêng cho kênh khác dùng chung (Threads, THREAD_AI_SHARED_PIPELINE). Không có câu trước.
+func (a *Agent) Retrieve(ctx context.Context, q rag.Query, text string) ([]rag.Hit, error) {
+	return a.retrieve(ctx, q, text, "")
+}
+
+// GateBelow: lưới an toàn RAG_GATE_FLOOR của chat riêng.
+func (a *Agent) GateBelow(hits []rag.Hit) bool { return a.gateBelow(hits) }
 
 // auxCallKeep: số lượt trần ngày phải còn lại sau một lời gọi phụ: đúng MỘT, cho lần sinh câu trả lời CHAT.
 const auxCallKeep = 1

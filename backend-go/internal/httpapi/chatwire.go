@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"context"
+	"strconv"
 	"sync/atomic"
 	"time"
 
@@ -74,6 +75,15 @@ func threadService(d Deps, a *aiStack) *thread.Service {
 		Support: d.Cfg.SupportResourcesVI, Suggest: suggestConfig(d), Regress: regressGate(d), Limits: thread.Limits{ReportPerHour: d.Cfg.ReportRatePerHour, AutoHideAt: d.Cfg.ReportAutoHideThreshold, PinMax: d.Cfg.ThreadPinMax, PostPerMin: d.Cfg.ThreadPostPerMin, CommentPerMin: d.Cfg.ThreadCommentPerMin, AIDaily: d.Cfg.ThreadAIDailyPerUser}}
 }
 
+// fullCacheTag đi cùng khoá cache câu trả lời: câu đã cache ở chế độ toàn bộ tài liệu (đợt 3) không phát lại khi tắt cờ và ngược lại,
+// và đổi CHAT_FULL_CONTEXT_MAX_CHARS làm lớp chuyển giữa toàn bộ tài liệu / truy xuất ở chỗ khác nên cũng đổi khoá.
+func fullCacheTag(on bool, maxChars int) string {
+	if !on {
+		return ""
+	}
+	return "|full" + strconv.Itoa(maxChars)
+}
+
 // chatService dựng chat.Service thật từ Deps (nil nếu thiếu DB / Redis / LLM → route chat không được gắn).
 func chatService(d Deps, a *aiStack) *chat.Service {
 	if a == nil {
@@ -83,12 +93,14 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	an := &agent.Analyzer{Classifier: a.cl, Detector: a.det, Self: agent.StoreSelf{Pool: d.DB}, Log: d.Log, Embed: a.embed, Decider: a.gw, RoutingScope: lib.RoutingScope}
 	dir := agent.StoreDirectory{Pool: d.DB, Docs: lib}
 	cal := calendarService(d)
+	version := func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }
+	full := fullCacheTag(d.Cfg.ChatFullContext, d.Cfg.ChatFullContextMaxChars)
 	ag := &agent.Agent{
 		Dir: dir, Assignments: dir.Assignments, Brief: dir.Brief, RoutedSchedule: cal.RoutedUpcoming, StudentCount: store.New(d.DB).CountActiveStudents,
 		An: an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, cal, lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,
 		Sim:   agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil},
 		Gate:  d.Cfg.RagGateFloor,
-		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }, Route: func() string { return answerRoute(a.gw, d.Cfg.RagQueryRewrite) }},
+		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: version, Route: func() string { return answerRoute(a.gw, d.Cfg.RagQueryRewrite) + full }},
 	}
 	if d.Clock != nil {
 		ag.Now = d.Clock.Now
@@ -106,14 +118,23 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 			d.Log.Warn("RAG_RERANK_URL bị bỏ qua: rerank chưa được phép bật (chưa che danh tính, chưa qua Scheduler, chưa ghi vết)")
 		}
 	}
+	// Đợt 3: hai cờ đều mặc định tắt, xem .env.example.
+	if d.Cfg.ChatFullContext {
+		ag.Full = agent.NewStoreFullContext(d.DB, version, agent.NewRedisKV(d.Redis), d.Cfg.ChatFullContextMaxChars)
+	}
+	var post *agent.PostChecker
+	if d.Cfg.ChatPostCheck {
+		post = &agent.PostChecker{Judge: agent.NewGroundednessJudge(a.gw), Log: d.Log, Threshold: d.Cfg.ChatPostCheckThreshold, Sample: d.Cfg.ChatPostCheckSample}
+	}
 	members := course.Resolver{Pool: d.DB}
 	return &chat.Service{
 		Pool: d.DB, Redis: d.Redis, Agent: ag, RoutingEnabled: an.RoutingEnabled, PII: a.det, Clock: d.Clock, Log: d.Log, Drain: drainC(d),
-		Cap:     a.gw,
-		Lock:    a.locker(d),
-		Members: members,
-		Tickets: &escalation.Service{Pool: d.DB, Members: members, Lock: a.locker(d), Log: d.Log, PII: a.det, Clock: d.Clock, Cfg: escalation.ConfigFrom(d.Cfg)},
-		Cfg:     chat.Config{MaxInput: d.Cfg.ChatMaxInputChars, RatePerMin: d.Cfg.ChatRatePerMin, DailyPerUser: d.Cfg.ChatDailyPerUser, StreamMax: d.Cfg.ChatStreamMax},
+		Cap:       a.gw,
+		Lock:      a.locker(d),
+		Members:   members,
+		Tickets:   &escalation.Service{Pool: d.DB, Members: members, Lock: a.locker(d), Log: d.Log, PII: a.det, Clock: d.Clock, Cfg: escalation.ConfigFrom(d.Cfg)},
+		Cfg:       chat.Config{MaxInput: d.Cfg.ChatMaxInputChars, RatePerMin: d.Cfg.ChatRatePerMin, DailyPerUser: d.Cfg.ChatDailyPerUser, StreamMax: d.Cfg.ChatStreamMax},
+		PostCheck: post,
 	}
 }
 

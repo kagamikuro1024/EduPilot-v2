@@ -128,7 +128,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	}
 	semantic := hits == nil
 	if semantic {
-		if hits, err = s.Rag.SearchStudent(ctx, rag.Query{CourseID: t.CourseID, Vec: vec, Text: lesson}); err != nil {
+		if hits, err = s.retrieve(ctx, rag.Query{CourseID: t.CourseID, Vec: vec, Text: lesson}, lesson); err != nil {
 			return s.unavailable(ctx, jobID, t, reservation.QuotaDay, fmt.Errorf("truy xuất: %w", err))
 		}
 	}
@@ -137,7 +137,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	if scope != nil {
 		sr, got = scope.Wait()
 	}
-	if reason := s.scopeSkip(hits, sr, got, semantic); reason != "" {
+	if reason := s.answerSkip(hits, sr, got, semantic); reason != "" {
 		return s.skip(ctx, jobID, t, reason)
 	}
 	if n, err := q.ThreadStartGeneration(ctx, store.ThreadStartGenerationParams{ID: t.ID, Version: t.Version}); err != nil {
@@ -153,12 +153,15 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		}
 		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
-	body, cites, reason := generatedReply(resp.Text, hits)
+	body, cites, reason, _ := generatedReplyWith(resp.Text, hits, s.Shared != nil, asksRegulation(t.Title, text))
 	if reason != "" {
 		return s.skip(ctx, jobID, t, reason)
 	}
 	if body, err = s.askRedact(ctx, t.CourseID, body); err != nil {
 		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
+	}
+	if cites == nil {
+		cites = []agent.Citation{}
 	}
 	// Không tự gắn nguồn đầu tiên khi câu trả lời không dẫn [n] nào: nguồn hiển thị phải khớp với chữ (review #209).
 	craw, _ := json.Marshal(cites)
@@ -235,22 +238,80 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 // Đợt 1 (docs/ai-review §5.1): prompt chung kết thúc bằng thẻ <nguon>…</nguon>. Kênh công khai giữ cách cũ là chỉ đăng câu có nguồn tài liệu:
 // tu_choi = ngoài phạm vi (như [OUTSIDE]), chung = có liên quan môn nhưng tài liệu không có (như [NO_EVIDENCE]) → để giảng viên trả lời.
 func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
+	body, cites, reason, _ := generatedReplyWith(text, hits, false, false)
+	return body, cites, reason
+}
+
+// asksRegulation: một trong các chữ người dùng (tiêu đề, thân, bài @AI, bài trong nhánh) hỏi quy chế / quy định của lớp. Quy chế chỉ theo tài liệu lớp.
+func asksRegulation(parts ...string) bool {
+	for _, p := range parts {
+		if agent.AsksRegulation(p) {
+			return true
+		}
+	}
+	return false
+}
+
+// generatedReplyWith: allowGeneral (đợt 3, THREAD_AI_SHARED_PIPELINE) đăng cả câu kiến thức chung như chat riêng — mở đầu bằng GeneralKnowledgeLead,
+// không dẫn nguồn — thay vì bỏ cho giảng viên. general=true khi câu đăng là kiến thức chung.
+// regulation (câu hỏi quy chế ở bất kỳ phần nào của ngữ cảnh): đóng hẳn, không kiến thức chung, không pha trộn; chỉ câu theo tài liệu có [n] hợp lệ được đăng.
+func generatedReplyWith(text string, hits []rag.Hit, allowGeneral, regulation bool) (string, []agent.Citation, string, bool) {
 	text, src := agent.CutSourceTag(text)
 	if strings.TrimSpace(text) == "" {
-		return "", nil, SkipLLMUnavailable
+		return "", nil, SkipLLMUnavailable, false
 	}
 	switch src {
 	case agent.SourceRefused:
-		return "", nil, SkipOutOfScope
+		return "", nil, SkipOutOfScope, false
 	case agent.SourceGeneral: // gồm cả câu thiếu thẻ mà mở đầu bằng GeneralKnowledgeLead (CutSourceTag nhận nhãn này)
-		return "", nil, SkipNoContext
-	case agent.SourceMixed: // kênh công khai chỉ đăng phần theo tài liệu; phần giải thích thêm ngoài tài liệu bị bỏ
-		d, _, ok := agent.SplitMixed(text)
-		if !ok {
-			return "", nil, SkipNoContext
+		if !allowGeneral || regulation {
+			return "", nil, SkipNoContext, false
 		}
-		text = d
+		return generalReply(text)
+	case agent.SourceMixed:
+		if regulation {
+			return "", nil, SkipNoContext, false
+		}
+		return mixedReply(text, hits, allowGeneral)
 	}
+	body, cites, reason := docReply(text, hits)
+	return body, cites, reason, false
+}
+
+// mixedReply: phần theo tài liệu giữ [n] và nguồn. Chỉ nhận khi hai phần tách rõ bằng đúng một dòng MixedLead (không đoán chỗ cắt, không đổi sang kiến thức chung).
+// Không bật đường chung thì chỉ đăng phần theo tài liệu; bật thì đăng cả phần thêm, có nhãn riêng và không [n] (review #209).
+func mixedReply(text string, hits []rag.Hit, allowGeneral bool) (string, []agent.Citation, string, bool) {
+	docs, extra, ok := agent.SplitMixed(text)
+	if !ok || !strings.Contains(text, agent.MixedLead) || strings.Contains(extra, agent.MixedLead) || agent.HasRefusalSignal(extra) {
+		return "", nil, SkipNoContext, false
+	}
+	body, cites, reason := docReply(docs, hits)
+	if reason != "" || !allowGeneral || extra == "" {
+		return body, cites, reason, false
+	}
+	return body + "\n\n" + agent.MixedLead + "\n\n" + extra, cites, "", false
+}
+
+// generalReply: câu tầng 2 của prompt — bỏ dấu [n] (không có nguồn), bảo đảm có câu mở đầu để người đọc biết đây không phải tài liệu lớp.
+func generalReply(text string) (string, []agent.Citation, string, bool) {
+	var filtered strings.Builder
+	var filter agent.ReplyFilter
+	filter.Push(text, func(s string) { filtered.WriteString(s) })
+	if _, err := filter.Finish(filtered.String()); err != nil {
+		return "", nil, SkipLLMUnavailable, false
+	}
+	if filter.SawMarker() || agent.HasRefusalSignal(filtered.String()) || strings.Contains(text, "[OUTSIDE]") {
+		return "", nil, SkipNoContext, false
+	}
+	body := agent.GeneralReply(filtered.String())
+	if body == "" || strings.TrimSpace(strings.TrimPrefix(body, agent.GeneralKnowledgeLead)) == "" {
+		return "", nil, SkipLLMUnavailable, false
+	}
+	return body, nil, "", true
+}
+
+// docReply: câu dựa trên tài liệu (có thẻ tai_lieu hoặc model không ghi thẻ). Thẻ không thay được nguồn: chỉ đăng khi có dẫn [n] trỏ đúng đoạn.
+func docReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	filter.Push(text, func(s string) { filtered.WriteString(s) })
@@ -264,10 +325,6 @@ func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, stri
 		return "", nil, SkipNoContext
 	}
 	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)
-	if len(cites) == 0 {
-		// Không dẫn đoạn nào hợp lệ (thiếu [n], hoặc chỉ [7] khi có 3 đoạn) = không có căn cứ, dù thẻ ghi tai_lieu. Kênh công khai chỉ đăng câu có nguồn (F4, review #209 C5).
-		return "", nil, SkipNoContext
-	}
 	if strings.Contains(body, "[OUTSIDE]") {
 		return "", nil, SkipOutOfScope
 	}
@@ -276,6 +333,10 @@ func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, stri
 	}
 	if strings.TrimSpace(body) == "" {
 		return "", nil, SkipLLMUnavailable
+	}
+	if len(cites) == 0 {
+		// Không dẫn đoạn nào = không biết câu trả lời có dựa vào tài liệu không (thẻ tai_lieu cũng có thể sai). Kênh công khai không đăng câu chưa chắc có nguồn (review #209).
+		return "", nil, SkipNoContext
 	}
 	return body, cites, ""
 }

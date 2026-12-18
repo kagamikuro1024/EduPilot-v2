@@ -148,9 +148,14 @@ func (r *rig) aiPosts(th uuid.UUID) int {
 
 // askFix dựng câu hỏi + một bình luận cấp đầu của `other` rồi bài `@AI` của `sv` trả lời nó.
 func (r *rig) askFix(body string) (th, head, post, attempt uuid.UUID) {
+	return r.askFixIn("Hàm băm", clean, "Hàm băm khác mã hoá ở điểm nào?", body)
+}
+
+// askFixIn như askFix nhưng chọn chữ của tiêu đề, thân câu hỏi và bình luận cấp đầu (để dựng ngữ cảnh không dính quy chế).
+func (r *rig) askFixIn(title, threadBody, headBody, body string) (th, head, post, attempt uuid.UUID) {
 	r.t.Helper()
-	th = r.mustCreate(r.other, "Hàm băm", clean)
-	head = r.plain(th, r.other, nil, "Hàm băm khác mã hoá ở điểm nào?")
+	th = r.mustCreate(r.other, title, threadBody)
+	head = r.plain(th, r.other, nil, headBody)
 	post, attempt = r.ask(th, r.sv, &head, body)
 	return th, head, post, attempt
 }

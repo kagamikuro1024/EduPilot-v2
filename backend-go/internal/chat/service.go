@@ -80,6 +80,8 @@ type Service struct {
 	Pool  *pgxpool.Pool
 	Redis *appredis.Client
 	Agent Responder
+	// PostCheck (đợt 3, CHAT_POSTCHECK): kiểm sau trả lời chạy nền; nil = tắt (mặc định).
+	PostCheck *agent.PostChecker
 	// Cap (tuỳ chọn, *llm.Gateway): kiểm trần lời gọi AI trong ngày trước khi lưu tin; nil = không kiểm.
 	Cap     llmhttp.CapChecker
 	Lock    Locker
@@ -116,7 +118,12 @@ func (s *Service) now() time.Time {
 }
 
 // Wait chờ mọi lượt sinh đang chạy kết thúc (test; tắt gateway).
-func (s *Service) Wait() { s.wg.Wait() }
+func (s *Service) Wait() {
+	s.wg.Wait()
+	if s.PostCheck != nil { // kiểm sau trả lời (đợt 3) do lượt vừa xong đẩy vào
+		s.PostCheck.Wait()
+	}
+}
 
 // Actor là người gọi: chỉ từ Principal.
 type Actor struct {

@@ -21,6 +21,9 @@ func ScopeBelow(hits []rag.Hit, scope float64) bool {
 	return len(hits) == 0 || cos < 0.36 || (cos <= 0.52 && scope < routingScopeMin)
 }
 
+// ScopeOffTopic: bộ phân loại phạm vi chắc là lạc đề (cùng mốc với offTopic của chat riêng). Đường chung của Threads (đợt 3) dùng nó thay cho ScopeBelow.
+func ScopeOffTopic(scope float64) bool { return scope < offTopicScope }
+
 func scopeQ(course, docs string) llm.NoulQ {
 	return llm.NoulQ{ID: scopeQID, Text: fmt.Sprintf(scopeQuestion, Cut(course, 160), Cut(docs, 500)) + shorthandGlossary}
 }

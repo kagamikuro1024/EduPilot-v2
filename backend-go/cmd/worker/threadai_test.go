@@ -4,8 +4,12 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/require"
+
+	"github.com/edupilot/backend-go/internal/llm"
+	"github.com/edupilot/backend-go/internal/platform/config"
 )
 
 type fakeExpirer struct {
@@ -57,4 +61,34 @@ func TestExpireAsksStopsOnCancel(t *testing.T) {
 	_, err := expireAsks(ctx, f)
 	require.ErrorIs(t, err, context.Canceled)
 	require.Empty(t, f.calls)
+}
+
+type laneEmbed struct {
+	llm.Client
+	lanes []llm.Lane
+}
+
+func (f *laneEmbed) Embed(_ context.Context, r llm.EmbedRequest) ([][]float32, error) {
+	if r.Lane != nil {
+		f.lanes = append(f.lanes, *r.Lane)
+	}
+	return [][]float32{make([]float32, llm.EmbedDims)}, nil
+}
+
+// Đường chung của worker: bật RAG_QUERY_REWRITE thì phải nối cả Rewrite lẫn AuxEmbed (agent.rewriteOn đòi cả hai), và nhúng câu viết lại đi làn NEAR_REALTIME.
+func TestSharedPipelineWiresRewriteWithNearRealtimeEmbed(t *testing.T) {
+	t.Parallel()
+	f := &laneEmbed{}
+	sp := sharedPipeline(Deps{Cfg: config.Config{RagQueryRewrite: true, RagRewriteTimeout: time.Second}, LLM: f})
+	require.NotNil(t, sp.Rewrite)
+	require.NotNil(t, sp.AuxEmbed, "thiếu AuxEmbed: bản viết lại không bao giờ chạy")
+	_, err := sp.AuxEmbed(t.Context(), "tcp là gì")
+	require.NoError(t, err)
+	_, err = sp.An.Embed(t.Context(), "tcp là gì")
+	require.NoError(t, err)
+	require.Equal(t, []llm.Lane{llm.LaneNearRealtime, llm.LaneNearRealtime}, f.lanes, "không tranh làn INTERACTIVE của chat riêng")
+
+	off := sharedPipeline(Deps{LLM: f})
+	require.Nil(t, off.Rewrite)
+	require.Nil(t, off.AuxEmbed)
 }

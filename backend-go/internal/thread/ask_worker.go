@@ -182,7 +182,8 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if err != nil {
 		return res, fmt.Errorf("nhúng: %w", err)
 	}
-	hits, err := s.Rag.SearchStudent(ctx, rag.Query{CourseID: p.CourseID, Vec: vec, Text: query})
+	// Đường chung (THREAD_AI_SHARED_PIPELINE) như câu AI đầu: truy xuất + lưới an toàn của chat, câu kiến thức chung đăng kèm câu mở đầu (review #211).
+	hits, err := s.retrieve(ctx, rag.Query{CourseID: p.CourseID, Vec: vec, Text: query}, query)
 	if err != nil {
 		return res, fmt.Errorf("truy xuất: %w", err)
 	}
@@ -191,7 +192,7 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if scope != nil {
 		sr, got = scope.Wait()
 	}
-	if reason := s.scopeSkip(hits, sr, got, true); reason != "" {
+	if reason := s.answerSkip(hits, sr, got, true); reason != "" {
 		return skip(askSkipSpec{reason: reason})
 	}
 
@@ -214,7 +215,12 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if resp.Degraded {
 		return res, errors.New("mọi nhà cung cấp lỗi")
 	}
-	body, cites, reason := generatedReply(resp.Text, hits)
+	// Quy chế ở bất kỳ phần nào của ngữ cảnh (tiêu đề, thân, bài @AI, bài trong nhánh) đóng đường chung: bài @AI chỉ nói «cho ví dụ đi» vẫn đang nói về quy chế.
+	regulation := asksRegulation(p.ThreadTitle, NeutralText(p.ThreadBody, p.ThreadBodyEscaped), asked)
+	for _, l := range branch {
+		regulation = regulation || asksRegulation(l.Text)
+	}
+	body, cites, reason, _ := generatedReplyWith(resp.Text, hits, s.Shared != nil, regulation)
 	if reason != "" {
 		return skip(askSkipSpec{reason: reason})
 	}
@@ -222,6 +228,9 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 		return res, err
 	}
 	// Không tự gắn nguồn đầu tiên khi câu trả lời không dẫn [n] nào: nguồn hiển thị phải khớp với chữ (review #209).
+	if cites == nil { // câu kiến thức chung (đường chung): không nguồn, nhưng cột citations luôn là mảng
+		cites = []agent.Citation{}
+	}
 	res.body, res.cites = body, cites
 	res.conf = agent.Score(s.Sim.Retrieval(agent.BestCosine(hits)), agent.Groundedness(body, hits)) // cùng công thức với chat, không LLM
 	return res, nil

@@ -63,6 +63,8 @@ type Agent struct {
 	// Rerank (đợt 2, RAG_RERANK_URL): xếp lại đoạn sau khi gộp. nil = tắt (mặc định).
 	Rerank        Reranker
 	RerankTimeout time.Duration // 0 = DefaultRerankTimeout (400 ms); hết giờ giữ thứ tự RRF
+	// Full (đợt 3, CHAT_FULL_CONTEXT): lớp ít tài liệu thì đưa toàn bộ tài liệu vào lời nhắc. nil = tắt (mặc định).
+	Full *FullContext
 }
 
 // GateFloor: mặc định của RAG_GATE_FLOOR. Trên 128 câu có nhãn (benchmarks/eval/chat/cosine-*.jsonl) không câu hợp lệ nào dưới 0,382 (docs/ai-review §1).
@@ -123,9 +125,20 @@ type Outcome struct {
 	Sim      Sim // sàn / trần đã dùng để định tuyến; Metadata chuẩn hoá điểm truy xuất bằng đúng cặp này
 	// Source: thẻ nguồn model ghi ở dòng cuối (đã cắt khỏi chữ). Chat đặt sau khi sinh xong; rỗng = không có thẻ.
 	Source AnswerSource
+	// Retrieved: chỉ ở chế độ toàn bộ tài liệu (đợt 3) — các đoạn truy xuất được, theo thứ hạng. Hits khi đó là toàn bộ tài liệu theo thứ tự đánh số,
+	// nên đường suy giảm (trích nguyên văn) và kiểm sau trả lời dùng Retrieved.
+	Retrieved []rag.Hit
 	// Policy: câu hỏi quy chế / quy định của lớp (nhãn QUY_CHE hoặc luật AsksRegulation). Quy chế phải theo tài liệu lớp, nên câu trả lời
 	// kiến thức chung cho loại câu này KHÔNG được miễn chuyển giảng viên như câu kiến thức môn học (review #209).
 	Policy bool
+}
+
+// Ranked: các đoạn theo thứ hạng truy xuất (Retrieved ở chế độ toàn bộ tài liệu, còn lại là Hits).
+func (o Outcome) Ranked() []rag.Hit {
+	if o.Retrieved != nil {
+		return o.Retrieved
+	}
+	return o.Hits
 }
 
 // InCourse cho biết câu hỏi có vẻ thuộc môn: bộ định tuyến (nếu đã chạy) không gắn KHAC, hoặc truy xuất đạt sàn RAG_SIM_FLOOR (sàn cũ của cổng cosine).
@@ -517,6 +530,9 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 			out.Canned = ReplyOffTopic
 		}
 		return out, nil
+	}
+	if o, ok, err := a.courseFull(ctx, tc, in, out, hits); ok {
+		return o, err
 	}
 	return a.generate(ctx, in, out, ContextFromHits(hits))
 }
