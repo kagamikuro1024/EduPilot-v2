@@ -37,6 +37,9 @@ func CallGroupFrom(ctx context.Context) CallGroup {
 	return GroupBackground
 }
 
+// WithCallKeep (khung cho test đỏ).
+func WithCallKeep(ctx context.Context, _ int) context.Context { return ctx }
+
 // CapLimits là ba biến LLM_DAILY_CALLS_*. Max = 0 tắt cả ba: không gọi Redis cho trần.
 type CapLimits struct{ Max, StudentMax, StaffReserve int }
 

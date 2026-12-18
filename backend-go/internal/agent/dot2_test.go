@@ -30,6 +30,8 @@ func (r *textRetr) SearchStudent(_ context.Context, q rag.Query) ([]rag.Hit, err
 	return r.by[q.Text], nil
 }
 
+func auxVec(context.Context, string) ([]float32, error) { return vec(3), nil }
+
 func hit(id uuid.UUID, cos float64) rag.Hit {
 	return rag.Hit{ChunkID: id, Title: "Mạng", Text: "đoạn " + id.String()[:4], Cosine: cos, Score: 1}
 }
@@ -52,7 +54,7 @@ func TestRewriteSearchesTwiceMoreAndFuses(t *testing.T) {
 		"Sâu Morris do ai viết":           {hit(both, .36)},
 		"Morris worm author release date": {hit(en, .58), hit(both, .50)},
 	}}
-	r.a.Rag = rt
+	r.a.Rag, r.a.AuxEmbed = rt, auxVec
 	var gotPrev string
 	r.a.Rewrite = func(_ context.Context, text, prev string) (QueryRewrite, error) {
 		gotPrev = prev
@@ -83,7 +85,7 @@ func TestRewriteFailureOrTimeoutKeepsOriginal(t *testing.T) {
 	} {
 		r := newRig(t, false, 3)
 		rt := &textRetr{by: map[string][]rag.Hit{"tcp là gì": {hit(a, .6)}}}
-		r.a.Rag, r.a.Rewrite, r.a.RewriteTimeout = rt, rw, 30*time.Millisecond
+		r.a.Rag, r.a.Rewrite, r.a.RewriteTimeout, r.a.AuxEmbed = rt, rw, 30*time.Millisecond, auxVec
 		start := time.Now()
 		out := r.respond(t, "tcp là gì")
 		require.Less(t, time.Since(start), 2*time.Second, name)
@@ -106,7 +108,7 @@ func TestRewriteFollowUpGetsPrevious(t *testing.T) {
 	r := newRig(t, false, 3)
 	joined := topicQ + "\nCho ví dụ đi"
 	rt := &textRetr{by: map[string][]rag.Hit{joined: {hit(uuid.New(), .55)}}}
-	r.a.Rag = rt
+	r.a.Rag, r.a.AuxEmbed = rt, auxVec
 	var gotText, gotPrev string
 	r.a.Rewrite = func(_ context.Context, text, prev string) (QueryRewrite, error) {
 		gotText, gotPrev = text, prev
@@ -186,13 +188,11 @@ func TestRetrieveSharedDeadline(t *testing.T) {
 	r.a.Rewrite = func(context.Context, string, string) (QueryRewrite, error) {
 		return QueryRewrite{Vi: "Giao thức TCP là gì", En: "what is TCP"}, nil
 	}
-	base := r.a.An.Embed
-	r.a.An.Embed = func(ctx context.Context, text string) ([]float32, error) {
-		if text == "tcp là gì" {
-			return base(ctx, text)
-		}
-		<-ctx.Done() // nhúng câu viết lại treo tới hết hạn
-		return nil, ctx.Err()
+	hang := make(chan struct{})
+	t.Cleanup(func() { close(hang) })
+	r.a.AuxEmbed = func(context.Context, string) ([]float32, error) {
+		<-hang // nhúng câu viết lại treo và KHÔNG nhìn ctx
+		return nil, errors.New("muộn")
 	}
 	q := rag.Query{Text: "tcp là gì", Vec: []float32{1}}
 	start := time.Now()
@@ -202,6 +202,7 @@ func TestRetrieveSharedDeadline(t *testing.T) {
 	require.Equal(t, []uuid.UUID{a}, ids(hits))
 
 	r.a.Rag = errRetr{}
+	r.a.AuxEmbed = auxVec
 	r.a.RewriteTimeout = 5 * time.Second
 	r.a.Rewrite = func(ctx context.Context, _, _ string) (QueryRewrite, error) {
 		<-ctx.Done()
@@ -211,4 +212,94 @@ func TestRetrieveSharedDeadline(t *testing.T) {
 	_, err = r.a.retrieve(t.Context(), q, "tcp là gì", "")
 	require.Error(t, err)
 	require.Less(t, time.Since(start), time.Second, "lần tìm gốc lỗi thì không chờ việc viết lại")
+}
+
+// Review #210: bộ viết lại không nhìn ctx vẫn bị cắt đúng hạn chung, kết quả là đúng lần tìm câu gốc.
+func TestRetrieveEnforcesDeadlineWhenRewriterIgnoresCtx(t *testing.T) {
+	t.Parallel()
+	a := uuid.New()
+	r := newRig(t, false, 3)
+	r.a.Rag = &textRetr{by: map[string][]rag.Hit{"tcp là gì": {hit(a, .6)}}}
+	r.a.RewriteTimeout, r.a.AuxEmbed = 50*time.Millisecond, auxVec
+	hang := make(chan struct{})
+	t.Cleanup(func() { close(hang) })
+	r.a.Rewrite = func(context.Context, string, string) (QueryRewrite, error) {
+		<-hang
+		return QueryRewrite{Vi: "muộn", En: "late"}, nil
+	}
+	start := time.Now()
+	hits, err := r.a.retrieve(t.Context(), rag.Query{Text: "tcp là gì", Vec: vec(3)}, "tcp là gì", "")
+	require.NoError(t, err)
+	require.Less(t, time.Since(start), time.Second)
+	require.Equal(t, []uuid.UUID{a}, ids(hits))
+}
+
+// Review #210: một lần nhúng / tìm thêm lỗi thì bỏ HẾT kết quả phụ, kết quả y hệt lần tìm câu gốc (không gộp RRF, điểm và cosine giữ nguyên).
+func TestRetrieveAnyExtraFailureDiscardsAllExtras(t *testing.T) {
+	t.Parallel()
+	a, vi, en := uuid.New(), uuid.New(), uuid.New()
+	orig := hit(a, .6)
+	by := map[string][]rag.Hit{"tcp là gì": {orig}, "Giao thức TCP là gì": {hit(vi, .9)}, "what is TCP": {hit(en, .8)}}
+	rewrite := func(context.Context, string, string) (QueryRewrite, error) {
+		return QueryRewrite{Vi: "Giao thức TCP là gì", En: "what is TCP"}, nil
+	}
+	q := rag.Query{Text: "tcp là gì", Vec: vec(3)}
+	for name, aux := range map[string]func(context.Context, string) ([]float32, error){
+		"nhúng bản tiếng Anh lỗi": func(_ context.Context, text string) ([]float32, error) {
+			if text == "what is TCP" {
+				return nil, errors.New("hết lượt")
+			}
+			return vec(3), nil
+		},
+	} {
+		r := newRig(t, false, 3)
+		r.a.Rag, r.a.Rewrite, r.a.AuxEmbed = &textRetr{by: by}, rewrite, aux
+		hits, err := r.a.retrieve(t.Context(), q, "tcp là gì", "")
+		require.NoError(t, err, name)
+		require.Equal(t, []rag.Hit{orig}, hits, name)
+	}
+	// tìm thêm (không phải nhúng) lỗi: bản tiếng Việt không có vectơ nên SearchStudent của textRetr báo lỗi
+	r := newRig(t, false, 3)
+	r.a.Rag, r.a.Rewrite = &textRetr{by: by}, rewrite
+	r.a.AuxEmbed = func(_ context.Context, text string) ([]float32, error) {
+		if text == "Giao thức TCP là gì" {
+			return nil, nil
+		}
+		return vec(3), nil
+	}
+	hits, err := r.a.retrieve(t.Context(), q, "tcp là gì", "")
+	require.NoError(t, err)
+	require.Equal(t, []rag.Hit{orig}, hits)
+}
+
+// Review #210: ctx cha bị huỷ trong lúc chờ phần phụ thì truy xuất trả lỗi huỷ, không âm thầm đi tiếp với câu gốc.
+func TestRetrievePropagatesParentCancel(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, false, 3)
+	r.a.Rag = &textRetr{by: map[string][]rag.Hit{"tcp là gì": {hit(uuid.New(), .6)}}}
+	r.a.RewriteTimeout, r.a.AuxEmbed = 5*time.Second, auxVec
+	r.a.Rewrite = func(ctx context.Context, _, _ string) (QueryRewrite, error) {
+		<-ctx.Done()
+		return QueryRewrite{}, ctx.Err()
+	}
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(30*time.Millisecond, cancel)
+	start := time.Now()
+	_, err := r.a.retrieve(ctx, rag.Query{Text: "tcp là gì", Vec: vec(3)}, "tcp là gì", "")
+	require.ErrorIs(t, err, context.Canceled)
+	require.Less(t, time.Since(start), time.Second)
+}
+
+// Review #210: bật viết lại đổi khoá cache câu trả lời, để câu cache lúc tắt không phát lại lúc bật.
+func TestAnswerCacheKeyDiffersWhenRewriteOn(t *testing.T) {
+	t.Parallel()
+	r := newRig(t, false, 3)
+	r.a.Cache = &AnswerCache{Redis: memKV{}}
+	key := func() string {
+		return r.a.answerCacheKey(t.Context(), r.tc, Input{Text: "Quy chế cảnh báo học vụ quy định ra sao"}, Classification{})
+	}
+	off := key()
+	r.a.Rewrite, r.a.AuxEmbed = func(context.Context, string, string) (QueryRewrite, error) { return QueryRewrite{}, nil }, auxVec
+	require.NotEmpty(t, off)
+	require.NotEqual(t, off, key())
 }

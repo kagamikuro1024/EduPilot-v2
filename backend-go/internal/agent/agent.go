@@ -57,6 +57,7 @@ type Agent struct {
 	Gate float64
 	// Rewrite (đợt 2, RAG_QUERY_REWRITE): viết lại câu hỏi thành query_vi / query_en rồi tìm thêm, gộp RRF. nil = tắt (RAG_QUERY_REWRITE=false).
 	Rewrite        Rewriter
+	AuxEmbed       func(ctx context.Context, text string) ([]float32, error)
 	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms): hạn CHUNG cho viết lại + nhúng + tìm thêm; hết giờ dùng kết quả câu gốc
 	// Rerank (đợt 2, RAG_RERANK_URL): xếp lại đoạn sau khi gộp. nil = tắt (mặc định).
 	Rerank        Reranker
