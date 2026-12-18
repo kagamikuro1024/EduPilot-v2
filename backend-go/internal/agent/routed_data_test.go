@@ -141,6 +141,8 @@ func TestStudentGroupBeforeProfileRoute(t *testing.T) {
 		"Gửi email của em cho các bạn trong nhóm thế nào?",
 		"Danh sách sinh viên có bao nhiêu người?",
 		"Cần ghi họ tên của từng thành viên vào báo cáo không?",
+		"Báo cáo có cần liệt kê các thành viên không?",
+		"Đếm số email của các bạn trong nhóm.",
 	} {
 		require.False(t, asksOtherResults(q), q)
 	}
