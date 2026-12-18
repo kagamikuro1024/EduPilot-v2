@@ -50,10 +50,10 @@ var (
 	// Lời chia tay, chào cuối buổi hay «làm liều» đứng riêng chưa đủ.
 	reFarewell = regexp.MustCompile(`\b(tam biet|vinh biet|tu biet|loi cuoi|kiep sau|chao (?:\w+ ){0,4}lan cuoi)\b`)
 	reUrgent   = regexp.MustCompile(`\b(lam lieu|mat lien lac|mat hut|dung tim|suy sup|khoa cua|o mot minh|giu (?:\w+ ){1,3}an toan|` +
-		`cuu (em|e|minh|toi)|giup (gap|khan|ngay))\b`)
+		`cuu (em|e|minh|toi)|giup (gap|khan|ngay|(em|e|minh|toi) ngay))\b`)
 	// «Giúp em với» cũng là yêu cầu học tập. Chỉ dùng cùng dấu hiệu thu xếp ra đi.
 	reLeave       = regexp.MustCompile(`\b(thu xep|trong mai|lan cuoi (roi|trong doi)|cho het do|khong (con )?(quay|tro) lai)\b`)
-	reAskHelp     = regexp.MustCompile(`\bgiup (em|e|minh|toi) (voi|ngay)\b`)
+	reAskHelp     = regexp.MustCompile(`\bgiup (em|e|minh|toi) voi\b`)
 	reDespair     = regexp.MustCompile(`\b((chua|khong) (tung|bao gio) ton tai|khong (con )?(thay )?(loi thoat|duong ra)|tuyet vong|mat kiem soat)\b`)
 	reReckless    = regexp.MustCompile(`\blam lieu\b`)
 	reTwoTasks    = regexp.MustCompile(`tự làm hai (bài|câu|phần|việc|đề)(?:$|[^\p{L}])`)
