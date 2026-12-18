@@ -72,7 +72,7 @@ func (a *askLLM) Chat(ctx context.Context, r llm.Request) (llm.Response, error) 
 	if hook != nil {
 		hook(n)
 	}
-	return llm.Response{Text: text}, err
+	return llm.Response{Text: taggedDocs(text)}, err
 }
 
 func (a *askLLM) counts() (embeds, chats int) {

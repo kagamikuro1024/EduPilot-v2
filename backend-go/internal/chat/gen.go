@@ -168,8 +168,23 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	text, hits := res.text, out.Hits
 	modelText := strings.TrimPrefix(text, out.Lead)
 	out.Source = res.source
+	if out.Source == "" { // model quên thẻ: chỉ nhận theo nhãn chữ bắt buộc (GeneralKnowledgeLead / MixedLead)
+		out.Source = agent.InferSource(modelText)
+	}
 	if out.Cached {
 		out.Source = out.Replay.Source
+	}
+	if out.Policy && !out.Cached && res.refusal == "" {
+		switch out.Source {
+		case agent.SourceGeneral: // quy chế không trả lời theo thông lệ: không có trong tài liệu = chưa tìm thấy, để giảng viên trả lời (review #209)
+			res.refusal = agent.ReplyNoContext
+		case agent.SourceMixed: // giữ phần theo tài liệu, bỏ phần đoán thêm về quy định
+			if d, _, ok := agent.SplitMixed(modelText); ok {
+				text, modelText, out.Source = out.Lead+d, d, agent.SourceDocs
+			} else {
+				res.refusal = agent.ReplyNoContext
+			}
+		}
 	}
 	reply := res.refusal
 	if reply == "" && out.Source == "" { // có thẻ nguồn thì thẻ quyết, không đoán lời từ chối qua câu chữ (đợt 1)
@@ -203,6 +218,15 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		}
 		out.Canned, out.NoContext = modelText, false
 		text = agent.StripCitationMarks(text)
+	} else if out.Source == agent.SourceGeneral && !out.Cached {
+		// Tầng 2: kiến thức chung không có đoạn tài liệu để dẫn. Bỏ mọi [n], không gửi nguồn, và bắt buộc có nhãn "ngoài tài liệu" ở đầu (review #209).
+		if g := agent.GeneralReply(modelText); g != "" {
+			text = out.Lead + g
+		}
+		cites = []Citation{}
+	} else if out.Source == agent.SourceMixed && !out.Cached {
+		// Pha trộn: phần đầu theo tài liệu giữ [n] và nguồn, phần sau có nhãn "ngoài tài liệu" và không có [n] (review #209).
+		text, cites = citationsFrom(out.Lead+agent.MixedReply(modelText), hits)
 	} else if out.Cached { // dấu [n] trong chữ đã khớp với nguồn lưu kèm
 		cites = out.Replay.Citations
 	} else {

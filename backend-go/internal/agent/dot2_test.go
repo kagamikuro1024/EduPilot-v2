@@ -167,3 +167,48 @@ func TestRoutingOptionsKeepLessonFormatsInCourse(t *testing.T) {
 		}
 	}
 }
+
+// errRetr: lần tìm bằng câu gốc lỗi.
+type errRetr struct{}
+
+func (errRetr) SearchStudent(context.Context, rag.Query) ([]rag.Hit, error) {
+	return nil, errors.New("db lỗi")
+}
+
+// TestRetrieveSharedDeadline (review #210): RewriteTimeout là hạn chung cho viết lại + nhúng + tìm thêm. Bản viết lại về ngay nhưng bước nhúng câu viết lại treo
+// thì truy xuất vẫn xong trong hạn và giữ kết quả câu gốc; lần tìm gốc lỗi thì không chờ việc viết lại.
+func TestRetrieveSharedDeadline(t *testing.T) {
+	t.Parallel()
+	a := uuid.New()
+	r := newRig(t, false, 3)
+	rt := &textRetr{by: map[string][]rag.Hit{"tcp là gì": {hit(a, .6)}}}
+	r.a.Rag, r.a.RewriteTimeout = rt, 80*time.Millisecond
+	r.a.Rewrite = func(context.Context, string, string) (QueryRewrite, error) {
+		return QueryRewrite{Vi: "Giao thức TCP là gì", En: "what is TCP"}, nil
+	}
+	base := r.a.An.Embed
+	r.a.An.Embed = func(ctx context.Context, text string) ([]float32, error) {
+		if text == "tcp là gì" {
+			return base(ctx, text)
+		}
+		<-ctx.Done() // nhúng câu viết lại treo tới hết hạn
+		return nil, ctx.Err()
+	}
+	q := rag.Query{Text: "tcp là gì", Vec: []float32{1}}
+	start := time.Now()
+	hits, err := r.a.retrieve(t.Context(), q, "tcp là gì", "")
+	require.NoError(t, err)
+	require.Less(t, time.Since(start), time.Second, "bước tìm thêm bị cắt theo hạn chung")
+	require.Equal(t, []uuid.UUID{a}, ids(hits))
+
+	r.a.Rag = errRetr{}
+	r.a.RewriteTimeout = 5 * time.Second
+	r.a.Rewrite = func(ctx context.Context, _, _ string) (QueryRewrite, error) {
+		<-ctx.Done()
+		return QueryRewrite{}, ctx.Err()
+	}
+	start = time.Now()
+	_, err = r.a.retrieve(t.Context(), q, "tcp là gì", "")
+	require.Error(t, err)
+	require.Less(t, time.Since(start), time.Second, "lần tìm gốc lỗi thì không chờ việc viết lại")
+}

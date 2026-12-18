@@ -102,9 +102,14 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	if d.Cfg.RagQueryRewrite {
 		ag.Rewrite, ag.RewriteTimeout = agent.NewRewriter(a.gw), d.Cfg.RagRewriteTimeout
 	}
+	// Rerank bị chặn trong mã cho tới khi che danh tính, qua Scheduler và có llm_audit (review #210): đặt RAG_RERANK_URL lúc này chỉ ghi cảnh báo, không nối dây.
 	if d.Cfg.RagRerankURL != "" {
-		rc := &llm.RerankClient{URL: d.Cfg.RagRerankURL, APIKey: d.Cfg.RagRerankAPIKey, Model: d.Cfg.RagRerankModel}
-		ag.Rerank, ag.RerankTimeout = rc.Rerank, d.Cfg.RagRerankTimeout
+		if llm.RerankAllowed() {
+			rc := &llm.RerankClient{URL: d.Cfg.RagRerankURL, APIKey: d.Cfg.RagRerankAPIKey, Model: d.Cfg.RagRerankModel}
+			ag.Rerank, ag.RerankTimeout = rc.Rerank, d.Cfg.RagRerankTimeout
+		} else if d.Log != nil {
+			d.Log.Warn("RAG_RERANK_URL bị bỏ qua: rerank chưa được phép bật (chưa che danh tính, chưa qua Scheduler, chưa ghi vết)")
+		}
 	}
 	// Đợt 3: hai cờ đều mặc định tắt, xem .env.example.
 	if d.Cfg.ChatFullContext {

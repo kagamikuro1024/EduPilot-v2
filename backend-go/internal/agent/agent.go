@@ -57,7 +57,7 @@ type Agent struct {
 	Gate float64
 	// Rewrite (đợt 2, RAG_QUERY_REWRITE): viết lại câu hỏi thành query_vi / query_en rồi tìm thêm, gộp RRF. nil = tắt (mặc định).
 	Rewrite        Rewriter
-	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms); hết giờ dùng câu gốc
+	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms): hạn CHUNG cho viết lại + nhúng + tìm thêm; hết giờ dùng kết quả câu gốc
 	// Rerank (đợt 2, RAG_RERANK_URL): xếp lại đoạn sau khi gộp. nil = tắt (mặc định).
 	Rerank        Reranker
 	RerankTimeout time.Duration // 0 = DefaultRerankTimeout (400 ms); hết giờ giữ thứ tự RRF
@@ -126,6 +126,9 @@ type Outcome struct {
 	// Retrieved: chỉ ở chế độ toàn bộ tài liệu (đợt 3) — các đoạn truy xuất được, theo thứ hạng. Hits khi đó là toàn bộ tài liệu theo thứ tự đánh số,
 	// nên đường suy giảm (trích nguyên văn) và kiểm sau trả lời dùng Retrieved.
 	Retrieved []rag.Hit
+	// Policy: câu hỏi quy chế / quy định của lớp (nhãn QUY_CHE hoặc luật AsksRegulation). Quy chế phải theo tài liệu lớp, nên câu trả lời
+	// kiến thức chung cho loại câu này KHÔNG được miễn chuyển giảng viên như câu kiến thức môn học (review #209).
+	Policy bool
 }
 
 // Ranked: các đoạn theo thứ hạng truy xuất (Retrieved ở chế độ toàn bộ tài liệu, còn lại là Hits).
@@ -468,6 +471,7 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
 	r := out.Class.routing
+	out.Policy = r.label == "QUY_CHE" || AsksRegulation(in.Text)
 	if prev == "" && in.DocumentID == nil {
 		if text, ok, err := a.assignmentBriefReply(ctx, tc, in.Text); err != nil || ok {
 			out.Canned = text
@@ -668,7 +672,10 @@ func (a *Agent) StoreAnswer(ctx context.Context, out Outcome, text string, cites
 	if a.Cache == nil || out.CacheKey == "" {
 		return
 	}
-	v := CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness, Sources: out.Sources}
+	v := CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness, Sources: out.Sources, Source: m.Source}
+	if v.Source == "" {
+		v.Source = out.Source
+	}
 	for _, h := range out.Hits {
 		if !slices.Contains(v.Docs, h.DocumentID) {
 			v.Docs = append(v.Docs, h.DocumentID)

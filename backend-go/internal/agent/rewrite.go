@@ -85,27 +85,22 @@ func rewriteQueries(original string, rw QueryRewrite) []string {
 
 func foldKey(s string) string { return strings.Join(strings.Fields(auth.Fold(s)), " ") }
 
-// startRewrite chạy viết lại song song với lần tìm bằng câu gốc; kết quả nhận qua hàm trả về (chờ tối đa timeout tính từ lúc gọi).
+// startRewrite chạy viết lại song song với lần tìm bằng câu gốc; kết quả nhận qua hàm trả về. ctx mang hạn chung của bước viết lại + tìm thêm (retrieve đặt):
+// hết hạn thì dùng câu gốc.
 func (a *Agent) startRewrite(ctx context.Context, text, prev string) func() (QueryRewrite, bool) {
 	if a.Rewrite == nil {
 		return func() (QueryRewrite, bool) { return QueryRewrite{}, false }
 	}
-	timeout := a.RewriteTimeout
-	if timeout <= 0 {
-		timeout = DefaultRewriteTimeout
-	}
-	rctx, cancel := context.WithTimeout(ctx, timeout)
 	type res struct {
 		rw  QueryRewrite
 		err error
 	}
-	ch := make(chan res, 1)
+	ch := make(chan res, 1) // có đệm: goroutine không kẹt khi không ai chờ (lần tìm gốc lỗi)
 	go func() {
-		rw, err := a.Rewrite(rctx, text, prev)
+		rw, err := a.Rewrite(ctx, text, prev)
 		ch <- res{rw, err}
 	}()
 	return func() (QueryRewrite, bool) {
-		defer cancel()
 		select {
 		case r := <-ch:
 			if r.err != nil {
@@ -113,8 +108,8 @@ func (a *Agent) startRewrite(ctx context.Context, text, prev string) func() (Que
 				return QueryRewrite{}, false
 			}
 			return r.rw, true
-		case <-rctx.Done():
-			a.logRetrieval(ctx, "viết lại câu hỏi quá giờ, dùng câu gốc", rctx.Err())
+		case <-ctx.Done():
+			a.logRetrieval(ctx, "viết lại câu hỏi quá giờ, dùng câu gốc", ctx.Err())
 			return QueryRewrite{}, false
 		}
 	}
@@ -200,15 +195,26 @@ func (a *Agent) logRetrieval(ctx context.Context, msg string, err error) {
 
 // retrieve là bước truy xuất của courseQA: tìm bằng câu gốc, song song viết lại câu hỏi (nếu bật); có bản viết lại thì tìm thêm và gộp RRF; rồi rerank (nếu bật).
 // prev khác rỗng = câu nối tiếp: q đã là câu trước ghép câu này; bản viết lại nhận riêng câu trước để viết thành câu đứng riêng.
+//
+// Hạn giờ (review #210): RewriteTimeout là MỘT hạn chung cho cả viết lại lẫn nhúng + tìm thêm, tính từ lúc bắt đầu truy xuất; hết hạn thì giữ kết quả của câu gốc.
+// Lần tìm bằng câu gốc lỗi thì huỷ ngay việc viết lại, không chờ.
 func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([]rag.Hit, error) {
-	wait := a.startRewrite(ctx, text, prev)
+	extra, cancel := ctx, context.CancelFunc(func() {})
+	if a.Rewrite != nil {
+		timeout := a.RewriteTimeout
+		if timeout <= 0 {
+			timeout = DefaultRewriteTimeout
+		}
+		extra, cancel = context.WithTimeout(ctx, timeout)
+	}
+	defer cancel()
+	wait := a.startRewrite(extra, text, prev)
 	hits, err := a.Rag.SearchStudent(ctx, q)
 	if err != nil {
-		_, _ = wait()
 		return nil, fmt.Errorf("agent: truy xuất: %w", err)
 	}
 	if rw, ok := wait(); ok {
-		if more := a.searchMore(ctx, q, rewriteQueries(q.Text, rw)); len(more) > 0 {
+		if more := a.searchMore(extra, q, rewriteQueries(q.Text, rw)); len(more) > 0 {
 			k := q.K
 			if k <= 0 {
 				k = rag.DefaultTopK

@@ -29,7 +29,7 @@ func TestRerankCohereShapeKeepsDocOrder(t *testing.T) {
 	seen := map[string]any{}
 	srv := rerankServer(t, 200, `{"results":[{"index":1,"relevance_score":0.9},{"index":0,"relevance_score":0.2}]}`, &seen)
 	c := &llm.RerankClient{URL: srv.URL, APIKey: "k", Model: "m"}
-	got, err := c.Rerank(t.Context(), "bắt tay ba bước", []string{"a", "b"})
+	got, err := llm.RerankPost(c, t.Context(), "bắt tay ba bước", []string{"a", "b"})
 	require.NoError(t, err)
 	require.Equal(t, []float64{0.2, 0.9}, got)
 	require.Equal(t, "bắt tay ba bước", seen["query"])
@@ -39,7 +39,7 @@ func TestRerankCohereShapeKeepsDocOrder(t *testing.T) {
 
 func TestRerankTEIShape(t *testing.T) {
 	srv := rerankServer(t, 200, `[{"index":0,"score":0.1},{"index":1,"score":0.7}]`, nil)
-	got, err := (&llm.RerankClient{URL: srv.URL}).Rerank(t.Context(), "q", []string{"a", "b"})
+	got, err := llm.RerankPost(&llm.RerankClient{URL: srv.URL}, t.Context(), "q", []string{"a", "b"})
 	require.NoError(t, err)
 	require.Equal(t, []float64{0.1, 0.7}, got)
 }
@@ -57,9 +57,22 @@ func TestRerankRejectsBadReplies(t *testing.T) {
 		"không phải JSON": {200, `xin chào`},
 	} {
 		srv := rerankServer(t, tc.status, tc.reply, nil)
-		_, err := (&llm.RerankClient{URL: srv.URL}).Rerank(t.Context(), "q", []string{"a", "b"})
+		_, err := llm.RerankPost(&llm.RerankClient{URL: srv.URL}, t.Context(), "q", []string{"a", "b"})
 		require.ErrorIs(t, err, llm.ErrRerank, name)
 	}
-	_, err := (&llm.RerankClient{}).Rerank(t.Context(), "q", []string{"a"})
+	_, err := llm.RerankPost(&llm.RerankClient{}, t.Context(), "q", []string{"a"})
 	require.ErrorIs(t, err, llm.ErrRerank, "chưa cấu hình")
+}
+
+// TestRerankBlockedSendsNothing (review #210): rerank đang bị chặn trong mã. Có URL cũng không gửi gì ra ngoài và trả ErrRerankBlocked.
+func TestRerankBlockedSendsNothing(t *testing.T) {
+	t.Parallel()
+	hit := false
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { hit = true; w.WriteHeader(http.StatusOK) }))
+	t.Cleanup(srv.Close)
+	require.False(t, llm.RerankAllowed())
+	_, err := (&llm.RerankClient{URL: srv.URL}).Rerank(t.Context(), "câu hỏi của [[SV_1]]", []string{"đoạn tài liệu"})
+	require.ErrorIs(t, err, llm.ErrRerankBlocked)
+	require.ErrorIs(t, err, llm.ErrRerank)
+	require.False(t, hit, "không byte nào được gửi tới dịch vụ rerank")
 }
