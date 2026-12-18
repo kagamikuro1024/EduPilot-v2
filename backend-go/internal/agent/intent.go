@@ -72,8 +72,34 @@ var reRegulation = regexp.MustCompile(`\b(quy che|quy dinh|noi quy|dieu kien (du
 	`(?:bao nhieu|may) diem (?:\w+ ){0,3}(?:qua mon|rot|truot|dat)|` +
 	`diem (?:qua trinh|giua ky|cuoi ky) tinh|(?:chuyen can|qua trinh|giua ky|cuoi ky) (?:chiem|(?:\w+ ){0,3}phan tram))\b`)
 
+var (
+	reSubmitChannel = regexp.MustCompile(`\b(?:nop|gui)(?: [a-z0-9_]+){0,3} (?:qua dau|o dau|(?:qua |o |tren )?(?:kenh|cong|he thong) nao)\b`)
+	reSubmitCutoff  = regexp.MustCompile(`\b(?:chot|dong|han nop|han cuoi|deadline|truoc) (?:la |vao )?(?:may gio|luc nao|khi nao|bao gio)\b`)
+	rePastDue       = regexp.MustCompile(`\b(?:(?:tre|muon|qua|sau) (?:han|deadline)|nop (?:tre|muon))\b`)
+	reDuration      = regexp.MustCompile(`\b(?:[0-9]+|mot|hai|ba|vai|may|bao nhieu) (?:phut|tieng|gio|ngay|tuan)\b`)
+	reAcceptance    = regexp.MustCompile(`\b(?:(?:con |duoc )nop|nop (?:bai )?duoc|(?:con |co )nhan bai|chap nhan)\b`)
+	reRevisions     = regexp.MustCompile(`\b(?:nop|gui)(?: [a-z0-9_]+){0,3} (?:nhieu|hai|ba|vai|[0-9]+) (?:lan|ban)\b`)
+	reGradedVersion = regexp.MustCompile(`\b(?:(?:ban|lan) (?:nao|dau|sau|cuoi)|cham (?:lan|ban))\b`)
+	rePresentation  = regexp.MustCompile(`\b(?:co can|bat buoc|co phai|yeu cau) (?:phai )?(?:ghi|neu|trinh bay|dinh dang|dinh kem)\b`)
+	// keyText quy «kể» về ke, «kê» về ke_. So trên chữ gốc để không nhận nhầm «kể chuyện».
+	reListRequirement = regexp.MustCompile(`(?:^| )(?:có cần|co can|bắt buộc|bat buoc|có phải|co phai|yêu cầu|yeu cau) (?:(?:phải|phai) )?(?:(?:liệt|liet) )?(?:kê|ke)(?: |$)`)
+)
+
+// Từng tín hiệu riêng («tuần này», «nộp ở đâu», «bản mới nhất») không đủ để
+// chuyển câu hỏi về lịch hay trạng thái bài sang tra quy tắc của lớp.
+func submissionRule(text, k string) bool {
+	return reSubmitChannel.MatchString(k) && reSubmitCutoff.MatchString(k) ||
+		rePastDue.MatchString(k) && reDuration.MatchString(k) && reAcceptance.MatchString(k) ||
+		reRevisions.MatchString(k) && reGradedVersion.MatchString(k) && strings.Contains(k, "cham") ||
+		(strings.Contains(k, "nhom") || strings.Contains(k, "nop") || reAssignmentNoun.MatchString(k)) &&
+			(rePresentation.MatchString(k) || strings.Contains(k, " ke") && reListRequirement.MatchString(lowerWords(text)))
+}
+
 // AsksRegulation: câu hỏi quy chế / quy định của lớp (cách tính điểm, điều kiện thi, nghỉ học, bảo lưu…). Thuần, không I/O.
-func AsksRegulation(text string) bool { return reRegulation.MatchString(keyText(text)) }
+func AsksRegulation(text string) bool {
+	k := keyText(text)
+	return reRegulation.MatchString(k) || submissionRule(text, k)
+}
 
 // asksPolicy: câu hỏi quy chế theo nhãn bộ định tuyến, theo luật trên câu này, hoặc là câu nối tiếp của một câu quy chế
 // («Giải thích thêm đi» sau «Nghỉ mấy buổi thì cấm thi?», review #209 C4). prev rỗng = không phải câu nối tiếp.
@@ -194,6 +220,11 @@ func DetectIntent(text string) Intent {
 		return IntentCourseInfo
 	case asksFormula(k):
 		return IntentGradeFormula
+	case submissionRule(text, k):
+		if asksHomeworkSolution(text) {
+			return IntentOffTopic
+		}
+		return IntentCourseQA
 	}
 	if pi := personalIntent(text); pi != "" {
 		return pi
