@@ -57,7 +57,7 @@ type Agent struct {
 	Gate float64
 	// Rewrite (đợt 2, RAG_QUERY_REWRITE): viết lại câu hỏi thành query_vi / query_en rồi tìm thêm, gộp RRF. nil = tắt (mặc định).
 	Rewrite        Rewriter
-	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms); hết giờ dùng câu gốc
+	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms): hạn CHUNG cho viết lại + nhúng + tìm thêm; hết giờ dùng kết quả câu gốc
 	// Rerank (đợt 2, RAG_RERANK_URL): xếp lại đoạn sau khi gộp. nil = tắt (mặc định).
 	Rerank        Reranker
 	RerankTimeout time.Duration // 0 = DefaultRerankTimeout (400 ms); hết giờ giữ thứ tự RRF

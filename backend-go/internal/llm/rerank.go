@@ -25,6 +25,16 @@ type RerankClient struct {
 // ErrRerank là lỗi của dịch vụ rerank; tầng gọi giữ thứ tự cũ.
 var ErrRerank = errors.New("llm: rerank lỗi")
 
+// rerankAllowed chặn rerank ngay trong mã (review #210): lời gọi gửi câu hỏi và đoạn tài liệu ra URL ngoài nhưng CHƯA che danh tính,
+// chưa qua Scheduler và chưa ghi llm_audit. Chỉ đổi thành true trong cùng thay đổi bổ sung đủ ba việc đó. Đặt RAG_RERANK_URL lúc này không gửi gì đi.
+const rerankAllowed = false
+
+// RerankAllowed cho tầng nối dây biết rerank đã được phép bật chưa.
+func RerankAllowed() bool { return rerankAllowed }
+
+// ErrRerankBlocked: rerank đang bị chặn trong mã; không có byte nào được gửi đi.
+var ErrRerankBlocked = fmt.Errorf("%w: đang bị chặn cho tới khi che danh tính, đi qua Scheduler và có ghi vết", ErrRerank)
+
 type rerankItem struct {
 	Index          int      `json:"index"`
 	RelevanceScore *float64 `json:"relevance_score"`
@@ -33,6 +43,14 @@ type rerankItem struct {
 
 // Rerank trả điểm theo ĐÚNG thứ tự docs. Hai dạng trả lời được chấp nhận: {"results":[{index, relevance_score}]} và [{index, score}].
 func (c *RerankClient) Rerank(ctx context.Context, query string, docs []string) ([]float64, error) {
+	if !rerankAllowed {
+		return nil, ErrRerankBlocked
+	}
+	return c.post(ctx, query, docs)
+}
+
+// post là lời gọi HTTP thật; chỉ Rerank (đã qua cổng rerankAllowed) và test dùng.
+func (c *RerankClient) post(ctx context.Context, query string, docs []string) ([]float64, error) {
 	if c == nil || strings.TrimSpace(c.URL) == "" {
 		return nil, fmt.Errorf("%w: chưa cấu hình", ErrRerank)
 	}
