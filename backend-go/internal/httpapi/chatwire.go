@@ -113,7 +113,7 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	}
 	// Đợt 3: hai cờ đều mặc định tắt, xem .env.example.
 	if d.Cfg.ChatFullContext {
-		ag.Full = agent.NewStoreFullContext(d.DB, version, d.Cfg.ChatFullContextMaxChars)
+		ag.Full = agent.NewStoreFullContext(d.DB, version, agent.NewRedisKV(d.Redis), d.Cfg.ChatFullContextMaxChars)
 	}
 	var post *agent.PostChecker
 	if d.Cfg.ChatPostCheck {

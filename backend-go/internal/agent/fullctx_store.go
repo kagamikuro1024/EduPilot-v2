@@ -2,7 +2,6 @@ package agent
 
 import (
 	"context"
-	"time"
 
 	"github.com/google/uuid"
 
@@ -15,10 +14,11 @@ const fullPage = 200
 
 // NewStoreFullContext dựng FullContext trên Postgres bằng truy vấn có sẵn (LibList, DocChunks): không thêm SQL.
 // Chỉ tài liệu READY, sinh viên thấy, không phải đáp án, dùng cho AI (can_ask_ai); chỉ đoạn audience ALL đã nhúng — cùng tập mà SearchStudent tìm được.
-func NewStoreFullContext(db store.DBTX, version func(context.Context, uuid.UUID) (int64, error), maxChars int) *FullContext {
+func NewStoreFullContext(db store.DBTX, version func(context.Context, uuid.UUID) (int64, error), cache RedisKV, maxChars int) *FullContext {
 	q := store.New(db)
 	return &FullContext{
 		Version:  version,
+		Cache:    cache,
 		MaxChars: maxChars,
 		Docs: func(ctx context.Context, course uuid.UUID) ([]FullDoc, error) {
 			var out []FullDoc
@@ -66,6 +66,5 @@ func NewStoreFullContext(db store.DBTX, version func(context.Context, uuid.UUID)
 				}
 			}
 		},
-		Now: time.Now,
 	}
 }

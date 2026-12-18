@@ -145,17 +145,47 @@ type fullSrc struct {
 	docs   []FullDoc
 	chunks map[uuid.UUID][]rag.Hit
 	ver    int64
-	builds atomic.Int32
+	verErr error
+	builds atomic.Int32 // số lần đọc đoạn (dựng lại)
+	cache  *lockedKV
+}
+
+// lockedKV: Redis giả dùng chung giữa các goroutine.
+type lockedKV struct {
+	mu   sync.Mutex
+	m    map[string]string
+	sets int
+}
+
+func (k *lockedKV) GetString(_ context.Context, key string) (string, bool, error) {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	v, ok := k.m[key]
+	return v, ok, nil
+}
+
+func (k *lockedKV) SetString(_ context.Context, key, val string, _ int) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if k.m == nil {
+		k.m = map[string]string{}
+	}
+	k.m[key], k.sets = val, k.sets+1
+	return nil
 }
 
 func (f *fullSrc) ctx() *FullContext {
+	if f.cache == nil {
+		f.cache = &lockedKV{}
+	}
 	return &FullContext{
-		Docs: func(context.Context, uuid.UUID) ([]FullDoc, error) {
+		Docs: func(context.Context, uuid.UUID) ([]FullDoc, error) { return append([]FullDoc(nil), f.docs...), nil },
+		Chunks: func(_ context.Context, _ uuid.UUID, d FullDoc) ([]rag.Hit, error) {
 			f.builds.Add(1)
-			return append([]FullDoc(nil), f.docs...), nil
+			return f.chunks[d.ID], nil
 		},
-		Chunks:  func(_ context.Context, _ uuid.UUID, d FullDoc) ([]rag.Hit, error) { return f.chunks[d.ID], nil },
-		Version: func(context.Context, uuid.UUID) (int64, error) { return f.ver, nil },
+		Version: func(context.Context, uuid.UUID) (int64, error) { return f.ver, f.verErr },
+		Cache:   f.cache,
 	}
 }
 
@@ -183,15 +213,62 @@ func TestFullContextLoadOrdersCachesAndRebuilds(t *testing.T) {
 	hits[0].Cosine = .9
 	again, block2, _, _ := fc.Load(t.Context(), course)
 	require.Equal(t, block, block2)
-	require.Zero(t, again[0].Cosine, "người gọi sửa bản sao, không sửa bộ nhớ đệm")
-	require.EqualValues(t, 1, src.builds.Load(), "cùng phiên bản: không dựng lại")
+	require.Zero(t, again[0].Cosine, "người gọi sửa bản sao, không sửa bản ở cache")
+	require.EqualValues(t, 2, src.builds.Load(), "cùng phiên bản, cùng tập tài liệu: đọc từ Redis, không dựng lại")
+	require.Equal(t, 1, src.cache.sets)
 	src.ver = 2
 	_, _, _, _ = fc.Load(t.Context(), course)
-	require.EqualValues(t, 2, src.builds.Load(), "đổi tài liệu (phiên bản tăng): dựng lại")
-	now := time.Now()
-	fc.Now = func() time.Time { return now.Add(11 * time.Minute) }
-	_, _, _, _ = fc.Load(t.Context(), course)
-	require.EqualValues(t, 3, src.builds.Load(), "quá 10 phút: dựng lại")
+	require.EqualValues(t, 4, src.builds.Load(), "đổi tài liệu (phiên bản tăng): dựng lại")
+	// Một bản FullContext khác (tiến trình gateway khác) dùng được bản ở Redis: không có gì nằm trong bộ nhớ tiến trình (luật 10).
+	_, block3, ok, _ := src.ctx().Load(t.Context(), course)
+	require.True(t, ok)
+	require.Equal(t, block, block3)
+	require.EqualValues(t, 4, src.builds.Load())
+}
+
+// Review #211, mục 1: tài liệu bị thu hồi rời khối ngay ở câu sau, kể cả khi phiên bản chưa tăng; lỗi phiên bản thì quay về truy xuất.
+func TestFullContextRevokedDocLeavesAndVersionErrorFallsBack(t *testing.T) {
+	t.Parallel()
+	src, _ := newFullSrc()
+	fc := src.ctx()
+	hits, _, ok, err := fc.Load(t.Context(), course)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Len(t, hits, 3)
+	revoked := src.docs[1] // «Bài 1» bị ẩn / thôi cho hỏi AI; phiên bản giữ nguyên
+	src.docs = src.docs[:1]
+	hits, block, ok, err := fc.Load(t.Context(), course)
+	require.NoError(t, err)
+	require.True(t, ok)
+	require.Len(t, hits, 1)
+	require.NotContains(t, block, "TCP", "tài liệu đã thu hồi không còn trong khối")
+	for _, h := range hits {
+		require.NotEqual(t, revoked.ID, h.DocumentID)
+	}
+	src.verErr = errors.New("redis down")
+	_, _, ok, err = fc.Load(t.Context(), course)
+	require.Error(t, err, "không đọc được phiên bản: không trả bản cũ")
+	require.False(t, ok)
+
+	r := newRig(t, false, 3)
+	r.a.Full = fc
+	r.r.hits = []rag.Hit{{Title: "Bài 2", Text: "UDP không kết nối.", Cosine: .8}}
+	out := r.respond(t, "UDP là gì?")
+	require.Len(t, out.Request.Messages, 2, "lỗi phiên bản: chat đi đường truy xuất")
+	require.Nil(t, out.Retrieved)
+}
+
+// Review #211, mục 3: ngưỡng đếm theo ký tự, không theo byte (tiếng Việt có dấu 2–3 byte mỗi chữ).
+func TestFullContextCountsRunesNotBytes(t *testing.T) {
+	t.Parallel()
+	d := FullDoc{ID: uuid.New(), Title: "Ổ"}
+	text := strings.Repeat("ệ", 30) // 30 ký tự, 90 byte
+	src := &fullSrc{docs: []FullDoc{d}, chunks: map[uuid.UUID][]rag.Hit{d.ID: {chunk(d, text)}}, ver: 1}
+	fc := src.ctx()
+	fc.MaxChars = 40
+	_, _, ok, err := fc.Load(t.Context(), course)
+	require.NoError(t, err)
+	require.True(t, ok, "31 ký tự ≤ 40 dù 93 byte")
 }
 
 func TestFullContextTooLargeOrEmptyFallsBack(t *testing.T) {
@@ -256,11 +333,29 @@ func TestFullContextModeKeepsGateAndDocumentScope(t *testing.T) {
 	require.Zero(t, r.g.calls.Load())
 
 	r.r.hits = []rag.Hit{{Title: "Quy chế", Text: "Điều 5", Cosine: .8}}
-	doc := uuid.New()
+	doc := uuid.New() // không thuộc tập tài liệu được hỏi AI
 	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "TCP bắt tay mấy bước?", DocumentID: &doc})
 	require.NoError(t, err)
-	require.Len(t, out.Request.Messages, 2, "hỏi trong một tài liệu: đường truy xuất như cũ")
+	require.Len(t, out.Request.Messages, 2, "tài liệu ngoài tập được phép: đường truy xuất như cũ")
 	require.Nil(t, out.Retrieved)
+}
+
+// Còn thiếu sau review: hỏi trong một tài liệu («tóm tắt tài liệu này») đọc trọn tài liệu đó, không lẫn tài liệu khác.
+func TestFullContextDocumentScopeReadsWholeDocument(t *testing.T) {
+	t.Parallel()
+	src, _ := newFullSrc()
+	bai1 := src.docs[1]
+	r := newRig(t, false, 3)
+	r.a.Full = src.ctx()
+	r.r.hits = []rag.Hit{{ChunkID: src.chunks[bai1.ID][0].ChunkID, DocumentID: bai1.ID, Title: "Bài 1", Text: "TCP bắt tay ba bước.", Cosine: .8}}
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Tóm tắt tài liệu này", DocumentID: &bai1.ID})
+	require.NoError(t, err)
+	require.NotNil(t, out.Stream)
+	msgs := out.Request.Messages
+	require.Len(t, msgs, 4)
+	require.Contains(t, msgs[1].Content, "TCP có cửa sổ trượt.", "cả đoạn không được truy xuất cũng có mặt")
+	require.NotContains(t, msgs[1].Content, "UDP", "chỉ tài liệu đang hỏi")
+	require.Len(t, out.Hits, 2)
 }
 
 // --- Đợt 3, mục 12: đường chung cho Threads ---

@@ -68,7 +68,7 @@ func threadAIDrainCheck(ctx context.Context, db *pgxpool.Pool, rdb *appredis.Cli
 // newThreadService dựng thread.Service của worker: AI trả lời (`thread.answer`, `thread.ask_ai`) và bộ quét hết hạn. Không cần Blob; thiếu LLM thì chỉ bộ quét chạy.
 func newThreadService(d Deps, nt *notify.Service, run *jobs.Runner) *thread.Service {
 	lib := &library.Service{Pool: d.DB, Log: d.Log, ScopeCache: agent.NewRedisKV(d.Redis)}
-	ts := &thread.Service{Pool: d.DB, Redis: d.Redis, Rag: &rag.Service{DB: d.DB}, LLM: d.LLM, Embed: agent.NewEmbedder(d.LLM, d.Redis), Run: run, Sim: agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil},
+	ts := &thread.Service{Pool: d.DB, Redis: d.Redis, Rag: &rag.Service{DB: d.DB}, LLM: d.LLM, Embed: agent.NewEmbedderLane(d.LLM, d.Redis, llm.LaneNearRealtime), Run: run, Sim: agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil},
 		Clock: clock.Real{}, Log: d.Log, Notify: nt, Public: agent.NewPublicRegistry(agent.NewLibraryTool(lib)),
 		AskAIEnabled: d.Cfg.ThreadAskAIEnabled, AskAIPerThreadDaily: int32(d.Cfg.ThreadAskAIPerThreadDaily)} //nolint:gosec // config.Load giới hạn 0–100000
 	if d.llmRT != nil && d.llmRT.Gateway != nil {
@@ -83,13 +83,19 @@ func newThreadService(d Deps, nt *notify.Service, run *jobs.Runner) *thread.Serv
 
 // sharedPipeline (đợt 3, THREAD_AI_SHARED_PIPELINE): phần truy xuất của agent chat riêng, cùng cờ RAG_GATE_FLOOR / RAG_QUERY_REWRITE / RAG_RERANK_*.
 func sharedPipeline(d Deps) *agent.Agent {
-	sp := &agent.Agent{Rag: &rag.Service{DB: d.DB}, Gate: d.Cfg.RagGateFloor, An: &agent.Analyzer{Embed: agent.NewEmbedder(d.LLM, d.Redis)}, Log: d.Log}
+	lane := llm.LaneNearRealtime // Threads không tranh làn INTERACTIVE của chat riêng (luật 11)
+	sp := &agent.Agent{Rag: &rag.Service{DB: d.DB}, Gate: d.Cfg.RagGateFloor, An: &agent.Analyzer{Embed: agent.NewEmbedderLane(d.LLM, d.Redis, lane)}, Log: d.Log}
 	if d.Cfg.RagQueryRewrite {
-		sp.Rewrite, sp.RewriteTimeout = agent.NewRewriter(d.LLM), d.Cfg.RagRewriteTimeout
+		sp.Rewrite, sp.RewriteTimeout = agent.NewRewriterLane(d.LLM, &lane), d.Cfg.RagRewriteTimeout
 	}
+	// Rerank bị chặn trong mã như chat riêng (review #210): đặt RAG_RERANK_URL lúc này chỉ ghi cảnh báo.
 	if d.Cfg.RagRerankURL != "" {
-		rc := &llm.RerankClient{URL: d.Cfg.RagRerankURL, APIKey: d.Cfg.RagRerankAPIKey, Model: d.Cfg.RagRerankModel}
-		sp.Rerank, sp.RerankTimeout = rc.Rerank, d.Cfg.RagRerankTimeout
+		if llm.RerankAllowed() {
+			rc := &llm.RerankClient{URL: d.Cfg.RagRerankURL, APIKey: d.Cfg.RagRerankAPIKey, Model: d.Cfg.RagRerankModel}
+			sp.Rerank, sp.RerankTimeout = rc.Rerank, d.Cfg.RagRerankTimeout
+		} else if d.Log != nil {
+			d.Log.Warn("RAG_RERANK_URL bị bỏ qua ở Threads: rerank chưa được phép bật")
+		}
 	}
 	return sp
 }

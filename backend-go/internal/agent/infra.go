@@ -58,7 +58,12 @@ type routeSigner interface {
 // NewEmbedder trả hàm nhúng một câu hỏi: làn INTERACTIVE, qua cổng llm (hook che chạy ở đó), cache theo băm chữ thô. rdb nil = không cache.
 // Cùng khoá dùng cho worker AI Threads để không nhúng lần hai (TLR-16).
 func NewEmbedder(gw llm.Client, rdb *appredis.Client) func(ctx context.Context, text string) ([]float32, error) {
-	lane := llm.LaneInteractive
+	return NewEmbedderLane(gw, rdb, llm.LaneInteractive)
+}
+
+// NewEmbedderLane như NewEmbedder nhưng chọn làn Scheduler: worker Threads dùng LaneNearRealtime để không tranh làn INTERACTIVE
+// của chat riêng (luật 11, review #211). Cache vectơ dùng chung giữa các làn: cùng chữ, cùng tuyến thì cùng vectơ.
+func NewEmbedderLane(gw llm.Client, rdb *appredis.Client, lane llm.Lane) func(ctx context.Context, text string) ([]float32, error) {
 	return func(ctx context.Context, text string) ([]float32, error) {
 		norm := strings.Join(strings.Fields(auth.Fold(text)), " ")
 		sum := sha256.Sum256([]byte(norm))

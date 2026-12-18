@@ -3,10 +3,13 @@ package agent
 import (
 	"cmp"
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"slices"
-	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/google/uuid"
 
@@ -25,91 +28,122 @@ type FullDoc struct {
 	Title string
 }
 
-// FullContext dựng và giữ (theo phiên bản tri thức của lớp) danh sách đoạn của mọi tài liệu. Dùng chung giữa các goroutine.
+// FullContext dựng danh sách đoạn của mọi tài liệu (hoặc của một tài liệu). Không giữ gì trong bộ nhớ tiến trình (luật 10, review #211):
+// kết quả dựng chỉ nằm ở Redis (Cache), khoá theo phiên bản tri thức + dấu băm của đúng tập tài liệu được phép lúc hỏi.
+// Mỗi lần hỏi đều đọc lại Docs, nên tài liệu bị ẩn / thu hồi quyền hỏi AI rời khối ngay ở câu sau dù phiên bản chưa tăng.
 type FullContext struct {
 	// Docs: tài liệu READY, sinh viên thấy, dùng cho AI, không phải đáp án (library LibList + can_ask_ai).
 	Docs func(ctx context.Context, course uuid.UUID) ([]FullDoc, error)
 	// Chunks: đoạn audience ALL đã nhúng của một tài liệu theo thứ tự ord (DocChunks); Title điền sẵn.
 	Chunks func(ctx context.Context, course uuid.UUID, doc FullDoc) ([]rag.Hit, error)
-	// Version: phiên bản tri thức của lớp (rag.Version); đổi thì dựng lại. nil = chỉ dựa vào TTL.
+	// Version: phiên bản tri thức của lớp (rag.Version). Lỗi đọc phiên bản → không dùng chế độ này, người gọi quay về truy xuất.
+	// nil = không có phiên bản: dựng lại mỗi lần, không cache.
 	Version  func(ctx context.Context, course uuid.UUID) (int64, error)
-	MaxChars int           // CHAT_FULL_CONTEXT_MAX_CHARS; 0 = DefaultFullContextChars
-	TTL      time.Duration // 0 = 10 phút: lưới an toàn khi đổi quyền xem không tăng phiên bản
-	Now      func() time.Time
-
-	mu    sync.Mutex
-	cache map[uuid.UUID]fullEntry
+	Cache    RedisKV       // nil = không cache (dựng lại mỗi câu hỏi)
+	MaxChars int           // CHAT_FULL_CONTEXT_MAX_CHARS, đếm theo ký tự (rune); 0 = DefaultFullContextChars
+	TTL      time.Duration // TTL của bản ở Redis; 0 = 10 phút (lưới an toàn, vô hiệu chính là phiên bản + tập tài liệu)
 }
 
 // DefaultFullContextChars ≈ 15–20 nghìn token tiếng Việt.
 const DefaultFullContextChars = 60000
 
-// fullCacheMax: số lớp giữ trong bộ nhớ; quá thì xoá hết (đơn giản, lớp nhỏ dựng lại rẻ).
-const fullCacheMax = 256
+// fullRev đổi khi cách dựng khối đổi, để bản cũ ở Redis không được dùng lại.
+const fullRev = "1"
 
+// fullEntry là bản dựng lưu ở Redis (JSON).
 type fullEntry struct {
-	ver   int64
-	at    time.Time
-	hits  []rag.Hit
-	block string
-	ok    bool // false = quá MaxChars hoặc không có đoạn nào → dùng truy xuất
+	Hits []rag.Hit `json:"hits,omitempty"`
+	OK   bool      `json:"ok"` // false = quá MaxChars hoặc không có đoạn nào → dùng truy xuất
 }
 
-func (f *FullContext) now() time.Time {
-	if f.Now != nil {
-		return f.Now()
-	}
-	return time.Now()
-}
-
-// Load trả đoạn của mọi tài liệu (đúng thứ tự đánh số [1..n] trong khối) và khối ngữ cảnh. ok=false: lớp quá lớn / không có tài liệu → dùng truy xuất.
-// Hit trả về là bản sao: người gọi sửa Cosine / Score thoải mái.
+// Load trả đoạn của mọi tài liệu (đúng thứ tự đánh số [1..n] trong khối) và khối ngữ cảnh. ok=false: lớp quá lớn / không có tài liệu /
+// không đọc được phiên bản → dùng truy xuất. Hit trả về là bản mới: người gọi sửa Cosine / Score thoải mái.
 func (f *FullContext) Load(ctx context.Context, course uuid.UUID) ([]rag.Hit, string, bool, error) {
-	ver, verOK := int64(0), f.Version != nil
+	return f.load(ctx, course, nil)
+}
+
+// LoadDoc như Load nhưng chỉ một tài liệu (sinh viên hỏi trong một tài liệu, ví dụ «tóm tắt tài liệu này»). Tài liệu không thuộc tập
+// được phép (ẩn, không cho hỏi AI, là đáp án) → ok=false, người gọi đi đường truy xuất với bộ lọc của nó.
+func (f *FullContext) LoadDoc(ctx context.Context, course, doc uuid.UUID) ([]rag.Hit, string, bool, error) {
+	return f.load(ctx, course, &doc)
+}
+
+func (f *FullContext) load(ctx context.Context, course uuid.UUID, only *uuid.UUID) ([]rag.Hit, string, bool, error) {
+	ver := int64(0)
 	if f.Version != nil {
 		v, err := f.Version(ctx, course)
-		ver, verOK = v, err == nil
-	}
-	ttl := f.TTL
-	if ttl <= 0 {
-		ttl = 10 * time.Minute
-	}
-	f.mu.Lock()
-	e, hit := f.cache[course]
-	f.mu.Unlock()
-	if hit && (!verOK || e.ver == ver) && f.now().Sub(e.at) < ttl {
-		return slices.Clone(e.hits), e.block, e.ok, nil
-	}
-	e, err := f.build(ctx, course)
-	if err != nil {
-		return nil, "", false, err
-	}
-	e.ver = ver
-	if verOK || f.Version == nil {
-		f.mu.Lock()
-		if f.cache == nil || len(f.cache) >= fullCacheMax {
-			f.cache = map[uuid.UUID]fullEntry{}
+		if err != nil {
+			return nil, "", false, fmt.Errorf("agent: phiên bản tri thức: %w", err)
 		}
-		f.cache[course] = e
-		f.mu.Unlock()
+		ver = v
 	}
-	return slices.Clone(e.hits), e.block, e.ok, nil
-}
-
-func (f *FullContext) build(ctx context.Context, course uuid.UUID) (fullEntry, error) {
-	limit := f.MaxChars
-	if limit <= 0 {
-		limit = DefaultFullContextChars
-	}
-	e := fullEntry{at: f.now()}
 	docs, err := f.Docs(ctx, course)
 	if err != nil {
-		return e, fmt.Errorf("agent: toàn bộ tài liệu: %w", err)
+		return nil, "", false, fmt.Errorf("agent: toàn bộ tài liệu: %w", err)
+	}
+	if only != nil {
+		docs = slices.DeleteFunc(docs, func(d FullDoc) bool { return d.ID != *only })
+		if len(docs) == 0 {
+			return nil, "", false, nil
+		}
 	}
 	// Thứ tự cố định (tên rồi id) để tiền tố lời nhắc không đổi giữa các câu hỏi.
 	slices.SortFunc(docs, func(a, b FullDoc) int {
 		return cmp.Or(cmp.Compare(a.Title, b.Title), cmp.Compare(a.ID.String(), b.ID.String()))
 	})
+	key := ""
+	if f.Cache != nil && f.Version != nil {
+		key = f.key(course, ver, docs)
+		if raw, hit, err := f.Cache.GetString(ctx, key); err == nil && hit {
+			var e fullEntry
+			if json.Unmarshal([]byte(raw), &e) == nil {
+				return f.result(e)
+			}
+		}
+	}
+	e, err := f.build(ctx, course, docs)
+	if err != nil {
+		return nil, "", false, err
+	}
+	if key != "" {
+		if raw, err := json.Marshal(e); err == nil {
+			ttl := f.TTL
+			if ttl <= 0 {
+				ttl = 10 * time.Minute
+			}
+			_ = f.Cache.SetString(ctx, key, string(raw), int(ttl/time.Second)) // lỗi Redis: lần sau dựng lại, không ảnh hưởng câu này
+		}
+	}
+	return f.result(e)
+}
+
+func (f *FullContext) result(e fullEntry) ([]rag.Hit, string, bool, error) {
+	if !e.OK || len(e.Hits) == 0 {
+		return nil, "", false, nil
+	}
+	return e.Hits, ContextFromHits(e.Hits), true, nil
+}
+
+// key: phiên bản + dấu băm của tập tài liệu (id, tên) theo đúng thứ tự dựng + ngưỡng ký tự.
+func (f *FullContext) key(course uuid.UUID, ver int64, docs []FullDoc) string {
+	h := sha256.New()
+	fmt.Fprintf(h, "%s|%d|", fullRev, f.limit())
+	for _, d := range docs {
+		fmt.Fprintf(h, "%s|%s|", d.ID, d.Title)
+	}
+	return fmt.Sprintf("ep:fullctx:%s:%d:%s", course, ver, hex.EncodeToString(h.Sum(nil)))
+}
+
+func (f *FullContext) limit() int {
+	if f.MaxChars <= 0 {
+		return DefaultFullContextChars
+	}
+	return f.MaxChars
+}
+
+func (f *FullContext) build(ctx context.Context, course uuid.UUID, docs []FullDoc) (fullEntry, error) {
+	limit := f.limit()
+	var e fullEntry
 	total := 0
 	for _, d := range docs {
 		hs, err := f.Chunks(ctx, course, d)
@@ -117,18 +151,15 @@ func (f *FullContext) build(ctx context.Context, course uuid.UUID) (fullEntry, e
 			return e, fmt.Errorf("agent: toàn bộ tài liệu: %w", err)
 		}
 		for _, h := range hs {
-			total += len(h.Text) + len(h.Title)
+			total += utf8.RuneCountInString(h.Text) + utf8.RuneCountInString(h.Title) // ký tự, không phải byte: tiếng Việt có dấu 2–3 byte mỗi chữ
 			if total > limit {
-				return fullEntry{at: e.at}, nil // quá lớn: nhớ kết luận này đến khi đổi phiên bản
+				return fullEntry{}, nil // quá lớn: nhớ kết luận này đến khi đổi phiên bản / tập tài liệu
 			}
 			h.Cosine, h.Score = 0, 0
-			e.hits = append(e.hits, h)
+			e.Hits = append(e.Hits, h)
 		}
 	}
-	if len(e.hits) == 0 {
-		return e, nil
-	}
-	e.block, e.ok = ContextFromHits(e.hits), true
+	e.OK = len(e.Hits) > 0
 	return e, nil
 }
 
@@ -172,10 +203,17 @@ func fullMessages(history []llm.Message, fullBlock string, extras []rag.Hit, off
 
 // courseFull thử chế độ toàn bộ tài liệu cho một câu hỏi đã qua lưới an toàn. ok=false → người gọi đi đường truy xuất.
 func (a *Agent) courseFull(ctx context.Context, tc TrustedContext, in Input, out Outcome, retrieved []rag.Hit) (Outcome, bool, error) {
-	if a.Full == nil || in.DocumentID != nil {
+	if a.Full == nil {
 		return out, false, nil
 	}
-	full, block, ok, err := a.Full.Load(ctx, tc.CourseID)
+	load := a.Full.Load
+	if in.DocumentID != nil { // hỏi trong một tài liệu (ví dụ «tóm tắt tài liệu này»): đọc trọn tài liệu đó thay cho vài đoạn truy xuất
+		doc := *in.DocumentID
+		load = func(ctx context.Context, course uuid.UUID) ([]rag.Hit, string, bool, error) {
+			return a.Full.LoadDoc(ctx, course, doc)
+		}
+	}
+	full, block, ok, err := load(ctx, tc.CourseID)
 	if err != nil {
 		if a.Log != nil {
 			a.Log.WarnContext(ctx, "agent: dựng toàn bộ tài liệu lỗi, dùng truy xuất", "error", err, "trace_id", tc.TraceID)
