@@ -2,6 +2,7 @@ package chat_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -45,5 +46,47 @@ func TestSourceTagDrivesLabelAndTicket(t *testing.T) {
 		page, err := r.svc.Messages(r.t.Context(), r.student, r.sess, pageOf(10))
 		require.NoError(t, err, tc.name)
 		require.Equal(t, tc.visible, page.Items[0].Content, tc.name)
+	}
+}
+
+// TestSourceTagReview209: kiến thức chung luôn có nhãn và không mang [n] / nguồn; model quên thẻ mà có nhãn chung vẫn được nhận là chung; câu pha trộn giữ [n]
+// cho phần theo tài liệu và có nhãn cho phần thêm; câu quy chế không được trả lời theo kiến thức chung (thành "chưa tìm thấy" và chuyển giảng viên).
+func TestSourceTagReview209(t *testing.T) {
+	r := newRig(t)
+	r.withTickets()
+	lead := agent.GeneralKnowledgeLead
+	for _, tc := range []struct {
+		name    string
+		policy  bool
+		parts   []string
+		src     string
+		visible string
+		cites   int
+		ticket  bool
+	}{
+		{"chung có dấu [n], thiếu nhãn", false, []string{"TCP dùng bắt tay ba bước [1].", "\n<nguon>chung</nguon>"}, "chung", lead + "\n\nTCP dùng bắt tay ba bước.", 0, false},
+		{"thiếu thẻ, có nhãn chung", false, []string{lead + " TCP dùng bắt tay ba bước."}, "chung", lead + " TCP dùng bắt tay ba bước.", 0, false},
+		{"pha trộn", false, []string{"TCP bắt tay ba bước [1].\n\n" + agent.MixedLead + "\n\nUDP thì không bắt tay [1].", "\n<nguon>hon_hop</nguon>"}, "hon_hop",
+			"TCP bắt tay ba bước [1].\n\n" + agent.MixedLead + "\n\nUDP thì không bắt tay.", 1, false},
+		{"pha trộn quên nhãn", false, []string{"TCP bắt tay ba bước [1].\n\nUDP thì không bắt tay.", "\n<nguon>hon_hop</nguon>"}, "hon_hop",
+			"TCP bắt tay ba bước [1].\n\n" + agent.MixedLead + "\n\nUDP thì không bắt tay.", 1, false},
+		{"quy chế theo kiến thức chung", true, []string{lead + " thường vắng quá 20% thì bị cấm thi.", "\n<nguon>chung</nguon>"}, "chung", agent.ReplyNoContext, 0, true},
+		{"quy chế pha trộn", true, []string{"Lớp tính chuyên cần 10% [1].\n\nThường vắng quá 20% thì bị cấm thi.", "\n<nguon>hon_hop</nguon>"}, "tai_lieu", "Lớp tính chuyên cần 10% [1].", 1, false},
+	} {
+		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+			return agent.Outcome{Plan: agent.IntentCourseQA, Policy: tc.policy, Hits: []rag.Hit{{Cosine: map[bool]float64{true: .9, false: .45}[tc.cites > 0], Title: "Bài 1", Text: "TCP bắt tay ba bước. Lớp tính chuyên cần 10%."}},
+				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, tc.parts...)}, nil
+		}
+		c, mid, err := r.send(r.student, r.sess, "Câu hỏi thử "+tc.name)
+		require.NoError(t, err, tc.name)
+		require.Equal(t, chat.EvDone, c.last().Ev, tc.name)
+		require.Equal(t, tc.src, c.last().D["source"], tc.name)
+		require.Equal(t, map[bool]int{true: 1, false: 0}[tc.ticket], r.count(`select count(*) from escalation_tickets where message_id=$1`, mid), tc.name)
+		page, err := r.svc.Messages(r.t.Context(), r.student, r.sess, pageOf(10))
+		require.NoError(t, err, tc.name)
+		require.Equal(t, tc.visible, page.Items[0].Content, tc.name)
+		var cites []map[string]any
+		require.NoError(t, json.Unmarshal(page.Items[0].Citations, &cites), tc.name)
+		require.Len(t, cites, tc.cites, tc.name)
 	}
 }

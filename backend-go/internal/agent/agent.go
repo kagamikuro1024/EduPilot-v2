@@ -121,6 +121,9 @@ type Outcome struct {
 	Sim      Sim // sàn / trần đã dùng để định tuyến; Metadata chuẩn hoá điểm truy xuất bằng đúng cặp này
 	// Source: thẻ nguồn model ghi ở dòng cuối (đã cắt khỏi chữ). Chat đặt sau khi sinh xong; rỗng = không có thẻ.
 	Source AnswerSource
+	// Policy: câu hỏi quy chế / quy định của lớp (nhãn QUY_CHE hoặc luật AsksRegulation). Quy chế phải theo tài liệu lớp, nên câu trả lời
+	// kiến thức chung cho loại câu này KHÔNG được miễn chuyển giảng viên như câu kiến thức môn học (review #209).
+	Policy bool
 }
 
 // InCourse cho biết câu hỏi có vẻ thuộc môn: bộ định tuyến (nếu đã chạy) không gắn KHAC, hoặc truy xuất đạt sàn RAG_SIM_FLOOR (sàn cũ của cổng cosine).
@@ -455,6 +458,7 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
 	r := out.Class.routing
+	out.Policy = r.label == "QUY_CHE" || AsksRegulation(in.Text)
 	if prev == "" && in.DocumentID == nil {
 		if text, ok, err := a.assignmentBriefReply(ctx, tc, in.Text); err != nil || ok {
 			out.Canned = text
@@ -652,7 +656,10 @@ func (a *Agent) StoreAnswer(ctx context.Context, out Outcome, text string, cites
 	if a.Cache == nil || out.CacheKey == "" {
 		return
 	}
-	v := CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness, Sources: out.Sources}
+	v := CachedAnswer{Text: text, Citations: cites, Confidence: m.Confidence, RetrievalScore: m.RetrievalScore, Groundedness: m.Groundedness, Sources: out.Sources, Source: m.Source}
+	if v.Source == "" {
+		v.Source = out.Source
+	}
 	for _, h := range out.Hits {
 		if !slices.Contains(v.Docs, h.DocumentID) {
 			v.Docs = append(v.Docs, h.DocumentID)

@@ -221,9 +221,7 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if body, err = s.askRedact(ctx, p.CourseID, body); err != nil {
 		return res, err
 	}
-	if len(cites) == 0 && len(hits) > 0 { // luôn kèm nguồn: câu trả lời dựa trên đoạn đầu tiên
-		cites = []agent.Citation{agent.CitationOf(1, hits[0])}
-	}
+	// Không tự gắn nguồn đầu tiên khi câu trả lời không dẫn [n] nào: nguồn hiển thị phải khớp với chữ (review #209).
 	res.body, res.cites = body, cites
 	res.conf = agent.Score(s.Sim.Retrieval(agent.BestCosine(hits)), agent.Groundedness(body, hits)) // cùng công thức với chat, không LLM
 	return res, nil

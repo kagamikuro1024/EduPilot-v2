@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"regexp"
 	"strings"
 	"unicode"
 )
@@ -13,6 +14,8 @@ const (
 	SourceDocs    AnswerSource = "tai_lieu"
 	SourceGeneral AnswerSource = "chung"
 	SourceRefused AnswerSource = "tu_choi"
+	// SourceMixed: phần đầu theo tài liệu (giữ [n]), phần sau MixedLead là kiến thức chung (bỏ [n]).
+	SourceMixed AnswerSource = "hon_hop"
 )
 
 const (
@@ -31,16 +34,18 @@ func parseSource(v string) AnswerSource {
 		return SourceGeneral
 	case SourceRefused:
 		return SourceRefused
+	case SourceMixed:
+		return SourceMixed
 	}
 	return ""
 }
 
 // CutSourceTag bỏ thẻ nguồn khỏi chữ đã dựng xong. Thẻ chỉ có nghĩa ở cuối: mọi thứ từ thẻ đầu tiên trở đi bị bỏ (model không được viết gì sau thẻ),
-// khoảng trắng thừa trước thẻ cũng bỏ. Không có thẻ → trả nguyên chữ và "".
+// khoảng trắng thừa trước thẻ cũng bỏ. Không có thẻ → trả nguyên chữ và InferSource (nhận câu mở đầu GeneralKnowledgeLead là kiến thức chung).
 func CutSourceTag(s string) (string, AnswerSource) {
 	i := strings.Index(s, srcOpen)
 	if i < 0 {
-		return s, ""
+		return s, InferSource(s)
 	}
 	return strings.TrimRightFunc(s[:i], unicode.IsSpace), parseSource(s[i+len(srcOpen):])
 }
@@ -102,8 +107,74 @@ func (f *SourceFilter) Finish(emit func(string)) AnswerSource {
 	return ""
 }
 
+// InferSource đoán nguồn khi model quên thẻ, chỉ theo nhãn chữ mà prompt bắt model viết: mở đầu bằng GeneralKnowledgeLead → kiến thức chung,
+// có dòng MixedLead → pha trộn. Ngoài hai nhãn đó không đoán (rỗng): thiếu thẻ không được coi là có nguồn (review #209).
+func InferSource(s string) AnswerSource {
+	t := strings.TrimSpace(s)
+	switch {
+	case strings.HasPrefix(t, GeneralKnowledgeLead):
+		return SourceGeneral
+	case strings.Contains(t, MixedLead):
+		return SourceMixed
+	}
+	return ""
+}
+
 // Source là thẻ đã đọc (sau Finish).
 func (f *SourceFilter) Source() AnswerSource { return f.source }
 
 // StripCitationMarks bỏ dấu [n] khỏi lời từ chối: câu không liên quan việc học không có nguồn để dẫn.
-func StripCitationMarks(s string) string { return reMarker.ReplaceAllString(s, "") }
+func StripCitationMarks(s string) string { return stripMarkers(s) }
+
+// GeneralReply chuẩn hoá câu trả lời tầng 2 (thẻ chung): bỏ mọi dấu [n] (kiến thức chung không có đoạn tài liệu để dẫn) và bắt buộc mở đầu bằng
+// GeneralKnowledgeLead để sinh viên luôn thấy nhãn "ngoài tài liệu", kể cả khi model quên. Chữ rỗng → rỗng.
+func GeneralReply(s string) string {
+	body := strings.TrimSpace(reSpaceBeforePunct.ReplaceAllString(StripCitationMarks(s), "$1"))
+	if body == "" {
+		return ""
+	}
+	if strings.HasPrefix(body, GeneralKnowledgeLead) {
+		return body
+	}
+	return GeneralKnowledgeLead + "\n\n" + body
+}
+
+// MixedReply chuẩn hoá câu pha trộn (thẻ hon_hop): giữ [n] ở phần theo tài liệu, bỏ [n] ở phần giải thích thêm và bắt buộc có dòng MixedLead giữa hai phần.
+// Model quên dòng MixedLead → tách sau đoạn cuối cùng còn [n]. Không có đoạn nào có [n] → không có phần theo tài liệu, xử lý như kiến thức chung (GeneralReply).
+// Mọi đoạn đều có [n] → không có phần thêm, trả nguyên chữ.
+func MixedReply(s string) string {
+	docs, extra, ok := SplitMixed(s)
+	if !ok {
+		return GeneralReply(s)
+	}
+	if extra == "" {
+		return docs
+	}
+	return docs + "\n\n" + MixedLead + "\n\n" + extra
+}
+
+// SplitMixed tách câu pha trộn thành phần theo tài liệu (giữ [n]) và phần giải thích thêm (đã bỏ [n], không kèm MixedLead). ok=false khi không có phần nào theo tài liệu.
+func SplitMixed(s string) (docs, extra string, ok bool) {
+	if i := strings.Index(s, MixedLead); i >= 0 {
+		docs, extra = strings.TrimSpace(s[:i]), s[i+len(MixedLead):]
+	} else {
+		paras := strings.Split(strings.TrimSpace(s), "\n\n")
+		last := -1
+		for i, p := range paras {
+			if hasMarker(p) {
+				last = i
+			}
+		}
+		if last < 0 {
+			return "", "", false
+		}
+		docs, extra = strings.TrimSpace(strings.Join(paras[:last+1], "\n\n")), strings.Join(paras[last+1:], "\n\n")
+	}
+	if docs == "" || !hasMarker(docs) {
+		return "", "", false
+	}
+	return docs, strings.TrimSpace(reSpaceBeforePunct.ReplaceAllString(StripCitationMarks(extra), "$1")), true
+}
+
+// reSpaceBeforePunct: «TCP [1].» bỏ dấu thành «TCP .» — gộp khoảng trắng thừa trước dấu câu.
+var reSpaceBeforePunct = regexp.MustCompile(`[ \t]+([.,;:!?])`)

@@ -76,7 +76,7 @@ var reReplyBullet = regexp.MustCompile(`^(?:[-•]|\d+\.) +`)
 var replyMarkup = strings.NewReplacer("*", "", "_", "", "`", "") //nolint:gochecknoglobals // xử lý định dạng, không đổi nghĩa chữ
 
 func refusalText(s string) string {
-	s = reMarker.ReplaceAllString(s, "")
+	s = stripMarkers(s)
 	s = strings.TrimFunc(s, replyDecoration)
 	if strings.HasPrefix(s, msgOutside) || strings.HasPrefix(s, msgNoEvidence) {
 		return s

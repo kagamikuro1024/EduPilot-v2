@@ -115,9 +115,9 @@ func TestAnswerDoesNotCommitAnOlderVersion(t *testing.T) {
 				case first && mode == "skip":
 					dispatchJSON(w, "[NO_EVIDENCE]")
 				case first:
-					dispatchJSON(w, "Đáp án riêng của bản A [1].")
+					dispatchJSON(w, "Đáp án riêng của bản A [1].\n<nguon>tai_lieu</nguon>")
 				default:
-					dispatchJSON(w, "Đáp án của bản đang xử lý [1].")
+					dispatchJSON(w, "Đáp án của bản đang xử lý [1].\n<nguon>tai_lieu</nguon>")
 				}
 			})
 			t.Cleanup(release)
