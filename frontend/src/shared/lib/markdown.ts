@@ -3,7 +3,7 @@
  * Chỉ sinh cây dữ liệu — bộ vẽ (`shared/domain/Markdown.tsx`) dựng React node. HTML thô KHÔNG có cú pháp riêng: `<script>`, `<img onerror=…>` chỉ là chữ.
  * Không ảnh, không liên kết (kể cả tự nhận URL). An toàn nằm ở việc không bao giờ đưa chuỗi vào `dangerouslySetInnerHTML`, không ở việc cắt chuỗi lúc lưu.
  */
-export type Inline = { t: "text"; v: string } | { t: "strong"; c: Inline[] } | { t: "em"; c: Inline[] } | { t: "code"; v: string };
+export type Inline = { t: "text" | "math" | "code"; v: string } | { t: "strong"; c: Inline[] } | { t: "em"; c: Inline[] };
 export type Block =
   | { t: "p"; c: Inline[] }
   | { t: "h"; level: 1 | 2 | 3 | 4 | 5 | 6; c: Inline[] }
@@ -11,7 +11,11 @@ export type Block =
   | { t: "code"; v: string }
   | { t: "table"; head: Inline[][]; rows: Inline[][][] };
 
-export function parseInline(s: string): Inline[] {
+// Chỉ câu AI: đọc mã trước, rồi công thức nguyên khối, trước khi xét * và _.
+// Dấu $ đơn không mở trước khoảng trắng hay số tiền, không đóng trước chữ số.
+const delimiters = new Map([["\\(", "\\)"], ["\\[", "\\]"], ["$$", "$$"], ["$", "$"]]);
+
+export function parseInline(s: string, math = false): Inline[] {
   const out: Inline[] = [];
   let buf = "";
   const flush = () => {
@@ -30,11 +34,32 @@ export function parseInline(s: string): Inline[] {
         continue;
       }
     }
+    if (math && (ch === "\\" || ch === "$")) {
+      const open = ch === "$" && s[i + 1] !== "$" ? "$" : s.slice(i, i + 2);
+      const close = delimiters.get(open);
+      if (close && s[i - 1] !== "\\" && !(open === "$" && /[\s\d]/.test(s[i + 1]))) {
+        const start = i + open.length;
+        const end = s.indexOf(close, start);
+        const raw = s.slice(i, end < 0 ? undefined : end + close.length);
+        if (!raw.includes("`") && (open !== "$" || !raw.includes("\n"))) {
+          if (end < 0) {
+            buf += raw;
+            break;
+          }
+          if (open !== "$" || !(/\s/.test(s[end - 1]) || /\d/.test(s[end + 1]))) {
+            flush();
+            out.push({ t: s.slice(start, end).trim() ? "math" : "text", v: raw });
+            i += raw.length;
+            continue;
+          }
+        }
+      }
+    }
     if (ch === "*" && s[i + 1] === "*") {
       const end = s.indexOf("**", i + 2);
       if (end > i + 2) {
         flush();
-        out.push({ t: "strong", c: parseInline(s.slice(i + 2, end)) });
+        out.push({ t: "strong", c: parseInline(s.slice(i + 2, end), math) });
         i = end + 2;
         continue;
       }
@@ -43,7 +68,7 @@ export function parseInline(s: string): Inline[] {
       const end = s.indexOf(ch, i + 1);
       if (end > i + 1 && s[i + 1] !== " " && s[end - 1] !== " ") {
         flush();
-        out.push({ t: "em", c: parseInline(s.slice(i + 1, end)) });
+        out.push({ t: "em", c: parseInline(s.slice(i + 1, end), math) });
         i = end + 1;
         continue;
       }
@@ -104,7 +129,8 @@ export function stripComments(src: string): string {
   return out.join("\n");
 }
 
-export function parseMarkdown(src: string): Block[] {
+export function parseMarkdown(src: string, math = false): Block[] {
+  const inline = (value: string) => parseInline(value, math);
   const lines = stripComments(src.replace(/\r\n?/g, "\n")).split("\n");
   const blocks: Block[] = [];
   let i = 0;
@@ -123,16 +149,16 @@ export function parseMarkdown(src: string): Block[] {
       continue;
     }
     if (line.includes("|") && i + 1 < lines.length && isSep(lines[i + 1])) {
-      const head = cells(line).map(parseInline);
+      const head = cells(line).map(inline);
       i += 2;
       const rows: Inline[][][] = [];
-      while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") rows.push(cells(lines[i++]).map(parseInline));
+      while (i < lines.length && lines[i].includes("|") && lines[i].trim() !== "") rows.push(cells(lines[i++]).map(inline));
       blocks.push({ t: "table", head, rows });
       continue;
     }
     const head = HEAD.exec(line);
     if (head) {
-      blocks.push({ t: "h", level: head[1].length as 1 | 2 | 3 | 4 | 5 | 6, c: parseInline(head[2]) });
+      blocks.push({ t: "h", level: head[1].length as 1 | 2 | 3 | 4 | 5 | 6, c: inline(head[2]) });
       i++;
       continue;
     }
@@ -144,7 +170,7 @@ export function parseMarkdown(src: string): Block[] {
       while (i < lines.length) {
         const m = re.exec(lines[i]);
         if (!m) break;
-        items.push(parseInline(m[1]));
+        items.push(inline(m[1]));
         i++;
       }
       blocks.push({ t: ul ? "ul" : "ol", items });
@@ -152,7 +178,7 @@ export function parseMarkdown(src: string): Block[] {
     }
     const para: string[] = [];
     while (i < lines.length && lines[i].trim() !== "" && !lines[i].trimStart().startsWith("```") && !LIST_UL.test(lines[i]) && !LIST_OL.test(lines[i]) && !HEAD.test(lines[i])) para.push(lines[i++]);
-    blocks.push({ t: "p", c: parseInline(para.join("\n")) });
+    blocks.push({ t: "p", c: inline(para.join("\n")) });
   }
   return blocks;
 }

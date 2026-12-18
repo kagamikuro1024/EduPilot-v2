@@ -360,7 +360,7 @@ function Row({ m, fb, onVote, onRetry, disabled, openTickets, onTicket, userId, 
     <div className={s.fromAi}>
       <p className={s.who}>Trợ lý AI</p>
       <Masked n={m.masked_count} />
-      {m.stream_status === "DONE" ? <Markdown source={m.content} /> : m.content && <p className={r.plain}>{hideRawCites(m.content)}</p>}
+      {m.content && <Markdown math source={m.content} formatText={m.stream_status === "DONE" ? undefined : hideRawCites} />}
       <Blocks blocks={m.blocks} />
       <Citations items={m.citations} />
       {m.low_confidence && m.stream_status === "DONE" && <Unsure />}
@@ -405,7 +405,9 @@ function LiveRow({ live, onRetry }: { live: Live; onRetry?: () => void }) {
         <p className={s.who}>Trợ lý AI</p>
         <Masked n={live.masked} />
         <Blocks blocks={live.blocks} />
-        {live.text ? done ? <Markdown source={live.text} /> : <p className={r.plain}>{hideRawCites(live.text)}{live.status === "streaming" && <span className={s.caret} aria-hidden />}</p> : live.status === "streaming" && <p className={s.who}>{live.stage === "searching" ? "Đang tìm trong tài liệu…" : "Đang trả lời…"}</p>}
+        {live.text ? (
+          <Markdown math source={live.text} formatText={done ? undefined : hideRawCites} className={live.status === "streaming" ? s.streaming : undefined} />
+        ) : live.status === "streaming" && <p className={s.who}>{live.stage === "searching" ? "Đang tìm trong tài liệu…" : "Đang trả lời…"}</p>}
         {done && <Citations items={live.citations} />}
         {done && live.low && <Unsure />}
         {live.status === "cancelled" && <div className={r.actions}><span>Đã dừng.</span></div>}
@@ -491,9 +493,10 @@ function Citations({ items }: { items: ChatCitation[] }) {
     <CitationList
       items={items.map((c) =>
         c.removed
-          ? { id: String(c.n), title: "Nguồn đã gỡ" }
+          ? { id: String(c.n), n: c.n, title: "Nguồn đã gỡ" }
           : {
               id: String(c.n),
+              n: c.n,
               title: c.title,
               page: c.page_no ?? undefined,
               excerpt: (

@@ -6,7 +6,16 @@ import { parseInline, parseMarkdown, stripComments, type Block, type Inline } fr
 
 // US-PE-03 AC1 — bộ render Markdown tối thiểu: HTML thô chỉ là CHỮ, không bao giờ thành thẻ. Test thuần (không cần trình duyệt).
 
-const text = (nodes: Inline[]): string => nodes.map((n) => (n.t === "text" || n.t === "code" ? n.v : text(n.c))).join("");
+const text = (nodes: Inline[]): string => nodes.map((n) => ("v" in n ? n.v : text(n.c))).join("");
+
+test("markdown: toán chỉ trong câu AI, giữ mã và phần đang nhận", () => {
+  const formula = String.raw`\(a_b+c_d\)`;
+  expect(parseMarkdown(formula)).not.toEqual(parseMarkdown(formula, true));
+  expect(parseInline("`$x$` " + formula + "[7]", true)).toEqual([
+    { t: "code", v: "$x$" }, { t: "text", v: " " }, { t: "math", v: formula }, { t: "text", v: "[7]" },
+  ]);
+  for (const v of ["Giá $5 và $10", "\\(a_b_c", "$$a_b_c", "\\[a_b_c"]) expect(parseInline(v, true)).toEqual([{ t: "text", v }]);
+});
 const flat = (b: Block): string => (b.t === "p" || b.t === "h" ? text(b.c) : b.t === "code" ? b.v : b.t === "table" ? [b.head, ...b.rows].flat().map(text).join("|") : b.items.map(text).join("|"));
 
 const HOSTILE = [
