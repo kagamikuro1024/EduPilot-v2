@@ -507,7 +507,7 @@ func TestAttendanceTokenKey(t *testing.T) {
 	require.NoError(t, prod(func(m map[string]string) { m["ATTENDANCE_SELF_CHECKIN_ENABLED"] = "false" }), "tắt cờ: không đòi khoá")
 }
 
-// RAG_QUERY_REWRITE: mặc định BẬT (D47 (1) sửa 2026-12-18 cho phép một lời gọi viết lại câu hỏi); chỉ "false" tắt.
+// RAG_QUERY_REWRITE: mặc định BẬT (một lời gọi viết lại câu hỏi tuỳ chọn); chỉ "false" tắt.
 func TestLoad_QueryRewriteDefaultOn(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {

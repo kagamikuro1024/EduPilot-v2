@@ -1,6 +1,7 @@
 package rag
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/google/uuid"
@@ -47,4 +48,18 @@ func TestFuseRRFSingleListKeepsOrder(t *testing.T) {
 	got := FuseRRF(0, 4, []Hit{{ChunkID: a, Cosine: .2, Score: .9}, {ChunkID: b, Cosine: .6, Score: .8}})
 	require.Equal(t, []uuid.UUID{a, b}, ids(got))
 	require.Empty(t, FuseRRF(8, 4))
+}
+
+// Ngân sách đoạn kề dùng chung 3200 ký tự (text + heading + title) cho cả các lần tìm gộp lại, như một lần RagSearch.
+func TestFuseRRFNeighbourRuneBudget(t *testing.T) {
+	a, n1, n2, n3 := uuid.New(), uuid.New(), uuid.New(), uuid.New()
+	head := "Mục"
+	nb := func(id uuid.UUID, text string) Hit {
+		return Hit{ChunkID: id, Title: "Tài liệu", Heading: &head, Text: text}
+	}
+	main := Hit{ChunkID: a, Cosine: .5, Score: 1}
+	// mỗi đoạn kề = 1400 + 3 + 8 = 1411 ký tự (đếm theo rune, tiếng Việt có dấu): hai đoạn = 2822 ≤ 3200, ba đoạn > 3200
+	txt := strings.Repeat("ế", 1400)
+	got := FuseRRF(8, 4, []Hit{main, nb(n1, txt)}, []Hit{main, nb(n2, txt), nb(n3, txt)})
+	require.Equal(t, []uuid.UUID{a, n1, n2}, ids(got))
 }

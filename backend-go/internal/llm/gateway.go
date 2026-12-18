@@ -420,7 +420,10 @@ func runChain[T any](c *call, est func(Target) int, op func(ctx context.Context,
 		if ar.perr != nil && ar.perr.Detail != "" {
 			c.g.o.Log.DebugContext(c.ctx, "lỗi nhà cung cấp LLM", "provider", t.ProviderName, "kind", string(ar.kind), "detail", ar.perr.Detail)
 		}
-		if ar.kind.CountsToBreaker() && !c.ownDeadlineExpired() {
+		switch {
+		case ar.perr != nil && ar.perr.SchemaOnly: // trả lời được, chỉ sai schema: nhà còn sống, không để lời gọi cấu trúc phụ (vd viết lại câu hỏi) mở mạch của CHAT
+			c.g.gate.BreakerReport(c.ctx, t.ProviderID, "")
+		case ar.kind.CountsToBreaker() && !c.ownDeadlineExpired():
 			c.g.gate.BreakerReport(c.ctx, t.ProviderID, ar.kind)
 		}
 		switch {
@@ -638,7 +641,7 @@ func (g *Gateway) chat(c *call, r Request, schema json.RawMessage) (Response, er
 				if verr := ValidateJSON(schema, json.RawMessage(res.Text)); verr != nil {
 					// Hàng audit của lần lỗi không ghi token; dòng này cho biết «cụt ở trần» (tokens_out ≈ cap) hay sai schema thật. Không ghi nội dung đầu ra.
 					g.o.Log.WarnContext(ctx, "structured_invalid", "task", string(c.task), "provider", t.ProviderName, "tokens_out", res.TokensOut, "cap", o.MaxTokens, "err", verr.Error())
-					return res, 0, &provider.Error{Kind: provider.KindBadResponse}
+					return res, 0, &provider.Error{Kind: provider.KindBadResponse, SchemaOnly: !errors.Is(verr, errNotJSON)}
 				}
 			}
 			return res, res.TokensIn + res.TokensOut, nil

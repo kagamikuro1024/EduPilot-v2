@@ -19,7 +19,7 @@ Người dùng: sinh viên (chủ yếu điện thoại), trợ giảng và gi�
 | --- | --- |
 | D45 | Viết mới toàn bộ; `legacy/` chỉ để đọc tham khảo, không import, không sửa |
 | D46 | Chỉ Go (gateway + worker làm cả AI), không service Python |
-| D47 | Luật tốc độ hỏi–đáp: một lời gọi LLM sinh câu trả lời / câu hỏi, có stream; cộng tối đa một lời gọi viết lại câu hỏi để tìm (sửa 2026-12-18) |
+| D47 | Luật tốc độ hỏi–đáp: một lời gọi LLM sinh chữ / câu hỏi, có stream (viết lại câu hỏi đợt 2: xem `RAG_QUERY_REWRITE`; sửa lời văn D47 thuộc #215) |
 | D48 | Go 1.27, Node 24, Postgres 18 + pgvector, Redis 8, Next.js 16 + React 19, pnpm, Mailpit |
 | D28 | Hệ thiết kế *Red Thread / Academic Instrument* (`docs/design/DESIGN.md`) là thẩm quyền về diện mạo và bố cục |
 | D44 | Dữ liệu demo mô phỏng hoàn toàn; không nạp dữ liệu sinh viên thật |
