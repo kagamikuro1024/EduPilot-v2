@@ -19,7 +19,7 @@ update documents set updated_at = now() where id = sqlc.arg(id) and status = 'PR
 update documents set status = 'QUEUED' where id = sqlc.arg(id) and status = 'PROCESSING';
 
 -- name: IngestKeepPartial :execrows
--- Cùng giao dịch giữ các đoạn: trang trắng cuối không có trong content_chunks.
+-- Lưu số trang trong cùng giao dịch giữ các đoạn vì trang trắng cuối không có đoạn nào.
 update documents set status = 'QUEUED', page_count = sqlc.arg(page_count)::int
 where id = sqlc.arg(id) and status = 'PROCESSING';
 

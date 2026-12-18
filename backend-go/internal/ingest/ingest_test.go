@@ -386,7 +386,8 @@ func TestIngestPhysicalPages(t *testing.T) {
 			if spec.useRAG {
 				capStub := f.withCap(0)
 				_, err := f.proc.Ingest(t.Context(), job, doc)
-				requireDeferred(t, err)
+				var deferred *jobs.CapDeferral
+				require.ErrorAs(t, err, &deferred)
 				capStub.okBatches.Store(1)
 			}
 			f.run(t, doc, job)

@@ -154,7 +154,7 @@ type IngestKeepPartialParams struct {
 	ID        uuid.UUID
 }
 
-// Cùng giao dịch giữ các đoạn: trang trắng cuối không có trong content_chunks.
+// Lưu số trang trong cùng giao dịch giữ các đoạn vì trang trắng cuối không có đoạn nào.
 func (q *Queries) IngestKeepPartial(ctx context.Context, arg IngestKeepPartialParams) (int64, error) {
 	result, err := q.db.Exec(ctx, ingestKeepPartial, arg.PageCount, arg.ID)
 	if err != nil {
