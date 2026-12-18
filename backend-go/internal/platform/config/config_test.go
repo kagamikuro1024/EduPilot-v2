@@ -506,3 +506,24 @@ func TestAttendanceTokenKey(t *testing.T) {
 	require.NoError(t, prod(func(m map[string]string) { m["ATTENDANCE_TOKEN_KEY"] = "ZWR1cGlsb3QtcHJvZC1hdHRlbmRhbmNlLXRva2VuLWs=" }))
 	require.NoError(t, prod(func(m map[string]string) { m["ATTENDANCE_SELF_CHECKIN_ENABLED"] = "false" }), "tắt cờ: không đòi khoá")
 }
+
+// RAG_QUERY_REWRITE: mặc định BẬT (D47 (1) sửa 2026-12-18 cho phép một lời gọi viết lại câu hỏi); chỉ "false" tắt.
+func TestLoad_QueryRewriteDefaultOn(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		val  string
+		want bool
+	}{{"", true}, {"true", true}, {"false", false}} {
+		env := full()
+		if c.val != "" {
+			env["RAG_QUERY_REWRITE"] = c.val
+		}
+		cfg, err := config.Load(getenv(env), config.Gateway)
+		if err != nil {
+			t.Fatalf("%q: err = %v", c.val, err)
+		}
+		if cfg.RagQueryRewrite != c.want {
+			t.Errorf("RAG_QUERY_REWRITE=%q → %v, muốn %v", c.val, cfg.RagQueryRewrite, c.want)
+		}
+	}
+}

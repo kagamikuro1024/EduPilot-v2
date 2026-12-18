@@ -272,7 +272,7 @@ type Config struct {
 	RagSimFloor             float64         // RAG_SIM_FLOOR (cosine)
 	RagSimCeil              float64         // RAG_SIM_CEIL (cosine)
 	RagGateFloor            float64         // RAG_GATE_FLOOR (cosine): lưới an toàn của chat riêng
-	RagQueryRewrite         bool            // RAG_QUERY_REWRITE (đợt 2, mặc định tắt): viết lại câu hỏi vi/en rồi tìm thêm, gộp RRF. Thêm một lời gọi LLM: cần sửa D47 trước khi bật
+	RagQueryRewrite         bool            // RAG_QUERY_REWRITE (đợt 2, mặc định bật): viết lại câu hỏi vi/en rồi tìm thêm, gộp RRF. Một lời gọi LLM thêm, D47 (1) cho phép từ 2026-12-18
 	RagRewriteTimeout       time.Duration   // RAG_REWRITE_TIMEOUT (mặc định 800ms): quá giờ dùng câu gốc
 	RagRerankURL            string          // RAG_RERANK_URL (đợt 2, rỗng = tắt): dịch vụ rerank cross-encoder bên ngoài
 	RagRerankAPIKey         string          // RAG_RERANK_API_KEY (bí mật)
@@ -565,7 +565,7 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 		l.bad("RAG_SIM_FLOOR", "phải nhỏ hơn RAG_SIM_CEIL")
 	}
 	c.RagGateFloor = l.fraction("RAG_GATE_FLOOR", 0.20)
-	c.RagQueryRewrite = l.boolean("RAG_QUERY_REWRITE", false)
+	c.RagQueryRewrite = l.boolean("RAG_QUERY_REWRITE", true)
 	c.RagRewriteTimeout = l.durRange("RAG_REWRITE_TIMEOUT", 800*time.Millisecond, 100*time.Millisecond, 5*time.Second)
 	c.RagRerankURL = l.raw("RAG_RERANK_URL")
 	c.RagRerankAPIKey = l.raw("RAG_RERANK_API_KEY")
