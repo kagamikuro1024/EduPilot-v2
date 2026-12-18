@@ -53,7 +53,7 @@ func NewStoreFullContext(db store.DBTX, version func(context.Context, uuid.UUID)
 					if r.Audience != store.ChunkAudienceALL || !r.Embedded {
 						continue
 					}
-					h := rag.Hit{ChunkID: r.ID, DocumentID: d.ID, Title: d.Title, Heading: r.Heading, Text: r.Text}
+					h := rag.Hit{ChunkID: r.ID, DocumentID: d.ID, Ord: r.Ord, Title: d.Title, Heading: r.Heading, Text: r.Text}
 					if r.PageNo != nil {
 						p := int(*r.PageNo)
 						h.PageNo = &p

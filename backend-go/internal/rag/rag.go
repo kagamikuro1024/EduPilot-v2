@@ -35,6 +35,7 @@ type Query struct {
 // Hit là một đoạn trả về. Đoạn kề bổ sung ở cuối có Cosine và Score bằng 0, không chi phối ngưỡng truy xuất.
 type Hit struct {
 	ChunkID, DocumentID uuid.UUID
+	Ord                 int32
 	Title               string
 	Knowledge           bool // đoạn của kho tri thức (không có trang tài liệu để liên kết tới)
 	// ThreadID: thread nguồn của đoạn tri thức POST — giao diện liên kết `/threads/{id}` (US-P4-06 AC12); nil với tài liệu / ticket.
@@ -93,7 +94,7 @@ func (s *Service) search(ctx context.Context, q Query, studentOnly bool, audienc
 	}
 	hits := make([]Hit, len(rows))
 	for i, r := range rows {
-		hits[i] = Hit{ChunkID: r.ChunkID, DocumentID: r.DocumentID, Title: r.Title, Knowledge: r.Knowledge, Heading: r.Heading, Text: r.Text, Cosine: r.Cosine, Score: r.Score}
+		hits[i] = Hit{ChunkID: r.ChunkID, DocumentID: r.DocumentID, Ord: r.Ord, Title: r.Title, Knowledge: r.Knowledge, Heading: r.Heading, Text: r.Text, Cosine: r.Cosine, Score: r.Score}
 		if r.ThreadID != uuid.Nil {
 			t := r.ThreadID
 			hits[i].ThreadID = &t

@@ -449,9 +449,11 @@ func TestAIUnansweredStatusIsPrivateToAuthor(t *testing.T) {
 	}
 	require.Zero(t, r.count(`select count(*) from notifications where type='THREAD_ANSWERED'`))
 
-	r.rag.hits = []rag.Hit{hit(0.8)}
+	tcp := hit(0.8)
+	tcp.Title, tcp.Text = "TCP", "Tài liệu mô tả TCP dùng ba bước."
+	r.rag.hits = []rag.Hit{tcp}
 	r.llm.text = "Tài liệu mô tả TCP dùng ba bước [1]."
-	id := r.mustCreate(r.sv, "TCP", clean)
+	id := r.mustCreate(r.sv, "TCP", "TCP dùng mấy bước?")
 	require.NoError(t, r.answer(id))
 	got, err := r.svc.Get(t.Context(), r.sv, r.course, id, pg(30))
 	require.NoError(t, err)

@@ -49,7 +49,7 @@ type FullContext struct {
 const DefaultFullContextChars = 60000
 
 // fullRev đổi khi cách dựng khối đổi, để bản cũ ở Redis không được dùng lại.
-const fullRev = "1"
+const fullRev = "2" // Cần ord để nhận diện phần tiếp theo của điều khoản.
 
 // fullEntry là bản dựng lưu ở Redis (JSON).
 type fullEntry struct {
@@ -198,7 +198,7 @@ func mergeFull(full, retrieved []rag.Hit) (extras []rag.Hit) {
 }
 
 // fullMessages: system (quy tắc) + user (toàn bộ tài liệu) + assistant (cố định) + lịch sử + user (đoạn thêm nếu có + câu hỏi).
-func fullMessages(history []llm.Message, fullBlock string, extras []rag.Hit, offset int, question string, oneDoc bool) []llm.Message {
+func fullMessages(history []llm.Message, fullBlock string, extras []rag.Hit, offset int, question string, oneDoc, policy bool) []llm.Message {
 	intro := fullDocsIntro
 	if oneDoc {
 		intro = oneDocIntro
@@ -211,7 +211,7 @@ func fullMessages(history []llm.Message, fullBlock string, extras []rag.Hit, off
 	msgs = append(msgs, history...)
 	user := "Câu hỏi: " + question
 	if len(extras) > 0 {
-		user = "Đoạn thêm, đánh số tiếp theo tài liệu trên:\n" + ctxOpen + "\n" + quote(contextFrom(extras, offset+1)) + "\n" + ctxClose + "\n\n" + user
+		user = "Đoạn thêm, đánh số tiếp theo tài liệu trên:\n" + ctxOpen + "\n" + quote(contextFrom(extras, offset+1, policy)) + "\n" + ctxClose + "\n\n" + user
 	}
 	return append(msgs, llm.Message{Role: "user", Content: user})
 }
@@ -240,7 +240,13 @@ func (a *Agent) courseFull(ctx context.Context, tc TrustedContext, in Input, out
 	}
 	extras := mergeFull(full, retrieved)
 	out.Hits, out.Retrieved = append(full, extras...), retrieved
-	req := llm.Request{Task: llm.TaskChat, Messages: fullMessages(in.History, block, extras, len(full), in.Text, in.DocumentID != nil)}
+	if out.Policy {
+		block = contextFrom(full, 1, true)
+	}
+	req := llm.Request{Task: llm.TaskChat, Messages: fullMessages(in.History, block, extras, len(full), in.Text, in.DocumentID != nil, out.Policy)}
+	if out.Policy {
+		req.Messages[0].Content += PolicyInstructions
+	}
 	for _, b := range out.Blocks {
 		req.Tools = append(req.Tools, b.Kind)
 	}

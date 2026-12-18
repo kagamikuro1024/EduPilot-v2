@@ -42,7 +42,7 @@ func (b blockingLLM) Chat(ctx context.Context, _ llm.Request) (llm.Response, err
 type oneHit struct{}
 
 func (oneHit) SearchStudent(context.Context, rag.Query) ([]rag.Hit, error) {
-	return []rag.Hit{{ChunkID: uuid.New(), DocumentID: uuid.New(), Title: "Quy chế", Text: "Nội dung.", Cosine: 0.9}}, nil
+	return []rag.Hit{{ChunkID: uuid.New(), DocumentID: uuid.New(), Title: "Quy chế", Text: "Sinh viên được thi lại một lần.", Cosine: 0.9}}, nil
 }
 
 // TestRosterInvalidateNotBlockedByLongJob — US-P3-02 AC3 / SRS 4.9.5 (TLR-9): việc AI trả lời Threads (LLM treo) chạy ở consumer ep:thread_ai, KHÔNG ở consumer outbox tuần tự;

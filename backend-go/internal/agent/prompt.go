@@ -57,10 +57,10 @@ func quote(s string) string {
 }
 
 // ContextFromHits dựng nội dung khối ngữ cảnh từ các đoạn truy xuất, đánh số [n].
-func ContextFromHits(hits []rag.Hit) string { return contextFrom(hits, 1) }
+func ContextFromHits(hits []rag.Hit) string { return contextFrom(hits, 1, false) }
 
 // contextFrom đánh số khối ngữ cảnh bắt đầu từ start (chế độ toàn bộ tài liệu đánh số đoạn thêm tiếp theo tài liệu).
-func contextFrom(hits []rag.Hit, start int) string {
+func contextFrom(hits []rag.Hit, start int, policy bool) string {
 	var b strings.Builder
 	for i, h := range hits {
 		fmt.Fprintf(&b, "[%d] %s", start+i, quote(h.Title))
@@ -72,7 +72,14 @@ func contextFrom(hits []rag.Hit, start int) string {
 				b.WriteString("\n" + heading)
 			}
 		}
-		b.WriteString("\n" + quote(h.Text) + "\n\n")
+		if policy {
+			for j, unit := range policyUnits(h.Text) {
+				fmt.Fprintf(&b, "\n[%d]:%d %s", start+i, j+1, quote(unit))
+			}
+		} else {
+			b.WriteString("\n" + quote(h.Text))
+		}
+		b.WriteString("\n\n")
 	}
 	return strings.TrimSpace(b.String())
 }

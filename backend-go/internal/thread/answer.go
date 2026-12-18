@@ -146,14 +146,15 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		return s.settleAnswer(ctx, jobID, t.ID)
 	}
 	lane := llm.LaneNearRealtime // không chạm làn INTERACTIVE của chat riêng
-	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages("", hits, lesson, answerHint(sr, got))})
+	regulation := asksRegulation(t.Title, text)
+	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages("", hits, lesson, answerHint(sr, got), regulation)})
 	if err != nil || resp.Degraded {
 		if err == nil {
 			err = errors.New("mọi nhà cung cấp lỗi")
 		}
 		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
-	body, cites, reason, _ := generatedReplyWith(resp.Text, hits, s.Shared != nil, asksRegulation(t.Title, text))
+	body, cites, reason, _ := generatedReplyWith(resp.Text, hits, s.Shared != nil, regulation)
 	if reason != "" {
 		return s.skip(ctx, jobID, t, reason)
 	}
@@ -274,7 +275,7 @@ func generatedReplyWith(text string, hits []rag.Hit, allowGeneral, regulation bo
 		}
 		return mixedReply(text, hits, allowGeneral)
 	}
-	body, cites, reason := docReply(text, hits)
+	body, cites, reason := docReply(text, hits, regulation)
 	return body, cites, reason, false
 }
 
@@ -285,7 +286,7 @@ func mixedReply(text string, hits []rag.Hit, allowGeneral bool) (string, []agent
 	if !ok || !strings.Contains(text, agent.MixedLead) || strings.Contains(extra, agent.MixedLead) || agent.HasRefusalSignal(extra) {
 		return "", nil, SkipNoContext, false
 	}
-	body, cites, reason := docReply(docs, hits)
+	body, cites, reason := docReply(docs, hits, false)
 	if reason != "" || !allowGeneral || extra == "" {
 		return body, cites, reason, false
 	}
@@ -311,7 +312,7 @@ func generalReply(text string) (string, []agent.Citation, string, bool) {
 }
 
 // docReply: câu dựa trên tài liệu (có thẻ tai_lieu hoặc model không ghi thẻ). Thẻ không thay được nguồn: chỉ đăng khi có dẫn [n] trỏ đúng đoạn.
-func docReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
+func docReply(text string, hits []rag.Hit, regulation bool) (string, []agent.Citation, string) {
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	filter.Push(text, func(s string) { filtered.WriteString(s) })
@@ -324,7 +325,15 @@ func docReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
 	if filter.SawMarker() || agent.HasRefusalSignal(filtered.String()) {
 		return "", nil, SkipNoContext
 	}
-	body, cites := agent.ExtractCitations(strings.TrimSpace(filtered.String()), hits)
+	text = strings.TrimSpace(filtered.String())
+	if regulation {
+		checked, ok := agent.PolicyExcerpt(text, hits)
+		if !ok {
+			return "", nil, SkipNoContext
+		}
+		text = checked
+	}
+	body, cites := agent.ExtractCitations(text, hits)
 	if strings.Contains(body, "[OUTSIDE]") {
 		return "", nil, SkipOutOfScope
 	}

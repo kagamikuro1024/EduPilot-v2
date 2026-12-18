@@ -77,7 +77,7 @@ SELECT c.id AS chunk_id, c.document_id, d.title, (d.category IS NOT DISTINCT FRO
        -- đoạn tri thức nguồn POST: thread chứa bài AI đã xác nhận (liên kết /threads/{id}); bài ẩn / xoá thì tri thức đã bị gỡ, nên chỉ lọc cho chắc
        coalesce((SELECT p.thread_id FROM knowledge_items k JOIN forum_posts p ON p.id = k.source_id
          WHERE k.chunk_id = c.id AND k.source_type = 'POST' AND p.hidden_at IS NULL AND p.deleted_at IS NULL LIMIT 1), '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS thread_id, -- uuid nil = không phải đoạn POST
-       c.page_no, c.heading, c.text,
+       c.ord, c.page_no, c.heading, c.text,
        -- Đoạn kề thêm ngữ cảnh, không được nâng cosine dùng cho kiểm phạm vi.
        (CASE WHEN f.supplemental_order = 0 THEN 1 - (c.embedding <=> (SELECT v FROM q)) ELSE 0 END)::float8 AS cosine, f.s::float8 AS score
 FROM hits f JOIN content_chunks c ON c.id = f.id JOIN documents d ON d.id = c.document_id
