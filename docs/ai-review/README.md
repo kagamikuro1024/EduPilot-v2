@@ -344,3 +344,5 @@ Một điểm cần nhóm chốt: nên tách D47 thành “một lần gọi sin
 - [RAGAS](https://arxiv.org/html/2309.15217v2)
 - [XSTest (NAACL 2024)](https://aclanthology.org/2024.naacl-long.301)
 - [OR-Bench](https://arxiv.org/abs/2405.20947)
+
+Phần đánh giá theo góc nhìn sản phẩm: [Góc nhìn PO](PO-REVIEW.md)
