@@ -207,10 +207,14 @@ func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([
 		select {
 		case more = <-done:
 		case <-extra.Done():
-			if err := ctx.Err(); err != nil {
-				return nil, fmt.Errorf("agent: truy xuất: %w", err)
-			}
-			a.logRetrieval(ctx, "viết lại câu hỏi quá giờ, dùng câu gốc", extra.Err())
+		}
+		// Cả hai kênh có thể cùng sẵn sàng (lần tìm gốc chậm hơn hạn): hạn / huỷ luôn thắng, phần thêm đến muộn bị bỏ.
+		if err := ctx.Err(); err != nil {
+			return nil, fmt.Errorf("agent: truy xuất: %w", err)
+		}
+		if err := extra.Err(); err != nil {
+			a.logRetrieval(ctx, "viết lại câu hỏi quá giờ, dùng câu gốc", err)
+			more = nil
 		}
 		if len(more) > 0 {
 			k := q.K

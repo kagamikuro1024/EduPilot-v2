@@ -303,3 +303,42 @@ func TestAnswerCacheKeyDiffersWhenRewriteOn(t *testing.T) {
 	require.NotEmpty(t, off)
 	require.NotEqual(t, off, key())
 }
+
+// slowOrig: lần tìm câu gốc chậm hơn hạn chung, các lần tìm khác về ngay; không nhìn ctx.
+type slowOrig struct {
+	textRetr
+	orig  string
+	delay time.Duration
+}
+
+func (r *slowOrig) SearchStudent(ctx context.Context, q rag.Query) ([]rag.Hit, error) {
+	if q.Text == r.orig {
+		time.Sleep(r.delay)
+	}
+	return r.textRetr.SearchStudent(ctx, q)
+}
+
+// Review #210: lần tìm gốc về sau khi hạn chung đã hết, dù phần thêm đã xong từ trước thì vẫn bỏ (không gộp sau quá hạn); ctx cha huỷ trong lúc đó thì trả lỗi huỷ.
+func TestRetrieveSlowOriginalDiscardsExpiredExtras(t *testing.T) {
+	t.Parallel()
+	a, vi := uuid.New(), uuid.New()
+	orig := hit(a, .6)
+	mk := func() *Agent {
+		r := newRig(t, false, 3)
+		r.a.Rag = &slowOrig{textRetr: textRetr{by: map[string][]rag.Hit{"tcp là gì": {orig}, "Giao thức TCP là gì": {hit(vi, .9)}}}, orig: "tcp là gì", delay: 150 * time.Millisecond}
+		r.a.RewriteTimeout, r.a.AuxEmbed = 30*time.Millisecond, auxVec
+		r.a.Rewrite = func(context.Context, string, string) (QueryRewrite, error) {
+			return QueryRewrite{Vi: "Giao thức TCP là gì"}, nil
+		}
+		return r.a
+	}
+	q := rag.Query{Text: "tcp là gì", Vec: vec(3)}
+	hits, err := mk().retrieve(t.Context(), q, "tcp là gì", "")
+	require.NoError(t, err)
+	require.Equal(t, []rag.Hit{orig}, hits)
+
+	ctx, cancel := context.WithCancel(t.Context())
+	time.AfterFunc(20*time.Millisecond, cancel)
+	_, err = mk().retrieve(ctx, q, "tcp là gì", "")
+	require.ErrorIs(t, err, context.Canceled)
+}
