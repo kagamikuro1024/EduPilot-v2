@@ -52,7 +52,7 @@ func TestMixedReplyKeepsDocsMarksOnly(t *testing.T) {
 	// Model quên dòng MixedLead: tách sau đoạn cuối còn [n].
 	noLead := docs + "\n\nĐoạn giữa vẫn thuộc tài liệu [2].\n\nUDP không bắt tay, nên nhanh hơn."
 	require.Equal(t, docs+"\n\nĐoạn giữa vẫn thuộc tài liệu [2].\n\n"+MixedLead+"\n\nUDP không bắt tay, nên nhanh hơn.", MixedReply(noLead))
-	require.Equal(t, docs, MixedReply(docs), "mọi đoạn đều theo tài liệu: không thêm nhãn")
+	require.Equal(t, GeneralReply(docs), MixedReply(docs), "thẻ hon_hop mà mọi đoạn đều có [n]: không tách được phần thêm, xử lý như kiến thức chung (C3)")
 	require.Equal(t, GeneralReply("UDP không bắt tay."), MixedReply("UDP không bắt tay."), "không có phần theo tài liệu: xử lý như kiến thức chung")
 
 	d, extra, ok := SplitMixed(withLead)
@@ -61,6 +61,70 @@ func TestMixedReplyKeepsDocsMarksOnly(t *testing.T) {
 	require.Equal(t, "UDP không bắt tay, nên nhanh hơn.", extra)
 	_, _, ok = SplitMixed(MixedLead + "\n\nUDP.")
 	require.False(t, ok)
+	// C3: phần đoán nằm lẫn trong đoạn có [n], model quên MixedLead → không tách được, không coi cả đoạn là theo tài liệu.
+	_, _, ok = SplitMixed("Chuyên cần 10% [1]. Nghỉ quá 2 buổi thường bị cấm thi.")
+	require.False(t, ok)
+}
+
+// TestPolicyAnswer (review #209 C2): câu quy chế chỉ được trả lời bằng phần theo tài liệu có [n] trỏ đúng đoạn; mọi phần đoán theo thông lệ bị bỏ.
+func TestPolicyAnswer(t *testing.T) {
+	t.Parallel()
+	docs := "Lớp tính chuyên cần 10% [1]."
+	for _, tc := range []struct {
+		name, text string
+		src        AnswerSource
+		want       string
+		wantSrc    AnswerSource
+		ok         bool
+	}{
+		{"theo tài liệu có nguồn", docs, SourceDocs, docs, SourceDocs, true},
+		{"thiếu thẻ, có nguồn", docs, "", docs, "", true},
+		{"thẻ tài liệu nhưng không dẫn", "Thường vắng quá 20% thì bị cấm thi.", SourceDocs, "", SourceDocs, false},
+		{"dẫn đoạn không tồn tại", "Vắng quá 20% bị cấm thi [7].", SourceDocs, "", SourceDocs, false},
+		{"thiếu thẻ, không dẫn", "Thường vắng quá 20% thì bị cấm thi.", "", "", "", false},
+		{"kiến thức chung", GeneralKnowledgeLead + " thường vắng quá 20% thì bị cấm thi.", SourceGeneral, "", SourceGeneral, false},
+		{"pha trộn có dòng tách", docs + "\n\n" + MixedLead + "\n\nThường vắng quá 20% thì bị cấm thi.", SourceMixed, docs, SourceDocs, true},
+		{"pha trộn lẫn trong một đoạn", "Lớp tính chuyên cần 10% [1]. Thường vắng quá 20% thì bị cấm thi.", SourceMixed, "", SourceMixed, false},
+		{"từ chối không dùng nguyên văn", "Câu này không thuộc việc học của lớp.", SourceRefused, "", SourceRefused, false},
+	} {
+		got, src, ok := PolicyAnswer(tc.text, tc.src, 1)
+		require.Equal(t, tc.ok, ok, tc.name)
+		require.Equal(t, tc.wantSrc, src, tc.name)
+		require.Equal(t, tc.want, got, tc.name)
+	}
+}
+
+// TestAsksPolicyFollowUp (review #209 C4): câu nối tiếp của một câu quy chế vẫn là câu quy chế.
+func TestAsksPolicyFollowUp(t *testing.T) {
+	t.Parallel()
+	require.True(t, asksPolicy("", "Giải thích thêm đi", "Nghỉ mấy buổi thì bị cấm thi?"))
+	require.True(t, asksPolicy("QUY_CHE", "Giải thích thêm đi", ""))
+	require.False(t, asksPolicy("", "Giải thích thêm đi", "TCP bắt tay mấy bước?"))
+	require.False(t, asksPolicy("", "Giải thích thêm đi", ""))
+
+	r := newRig(t, false, 3)
+	r.r.hits = withCos(.9)
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Giải thích thêm đi", History: talk("Nghỉ mấy buổi thì bị cấm thi?")})
+	require.NoError(t, err)
+	require.NotNil(t, out.Stream)
+	require.True(t, out.Policy)
+}
+
+// TestLearnUseNotForOtherProducts (review #209 N1): «để học» không miễn sản phẩm ngoài việc học; thơ / vè giúp nhớ bài vẫn được miễn.
+func TestLearnUseNotForOtherProducts(t *testing.T) {
+	t.Parallel()
+	require.True(t, asksChore(keyText("Viết CV giúp em để học lớp tiếng Anh")))
+	require.True(t, asksChore(keyText("viết caption giúp em để học thuộc nội dung")))
+	require.False(t, asksChore(keyText("Làm vè để nhớ 7 tầng OSI")))
+}
+
+func TestGuideLateSubmission(t *testing.T) {
+	t.Parallel()
+	hits := guideHits("Đã qua hạn nộp bài thì còn nộp được không?")
+	require.NotEmpty(t, hits)
+	require.Contains(t, hits[0].Text, "cho nộp muộn")
+	require.Contains(t, hits[0].Text, "có thể bị trừ điểm theo ngày")
+	require.Contains(t, hits[0].Text, "Đã hết hạn nộp bài.")
 }
 
 func TestSystemPromptKeepsRegulationToDocs(t *testing.T) {

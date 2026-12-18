@@ -300,6 +300,62 @@ func TestRefusalMarkerStreamingKeepsLeadAndRuneOffsets(t *testing.T) {
 	}
 }
 
+func TestPolicyStreamHoldsUnverifiedText(t *testing.T) {
+	t.Parallel()
+	lead := "Điểm của bạn là 8.\n\n"
+	const docs = "Giữa kỳ chiếm 20% [1]."
+	for _, status := range []string{"DONE", "FAILED", "CANCELLED"} {
+		t.Run(status, func(t *testing.T) {
+			r := newRig(t)
+			chunks := make(chan llm.Chunk, 2)
+			defer close(chunks)
+			chunks <- llm.Chunk{Text: docs + "\n\nThường nghỉ quá hai buổi sẽ bị cấm thi."}
+			r.ag.fn = func(context.Context, agent.TrustedContext, agent.Input) (agent.Outcome, error) {
+				return agent.Outcome{Plan: agent.IntentGrade, Policy: true, Lead: lead,
+					Hits: []hitT{hit("Quy chế", "Giữa kỳ chiếm 20%.")}, Stream: chunks}, nil
+			}
+			m, err := r.svc.Send(t.Context(), r.student, r.sess, uuid.New(), "Điểm của em và quy chế thi")
+			require.NoError(t, err)
+			// Chờ một lần ghi thật trong lúc luồng còn mở, không đoán nhịp flush.
+			require.Eventually(t, func() bool {
+				var p *string
+				err := r.pool.QueryRow(t.Context(), `select partial_content from chat_messages where id=$1`, m.ID).Scan(&p)
+				return err == nil && p != nil
+			}, 3*time.Second, 15*time.Millisecond)
+			state, content, partial, _ := r.row(m.ID)
+			require.Equal(t, "STREAMING", state)
+			require.Empty(t, content)
+			require.Equal(t, &lead, partial)
+
+			want := lead
+			switch status {
+			case "DONE":
+				chunks <- llm.Chunk{Text: "\n<nguon>hon_hop</nguon>", Done: true}
+				want += docs
+			case "FAILED":
+				chunks <- llm.Chunk{Err: errors.New("provider ngắt luồng")}
+			case "CANCELLED":
+				require.NoError(t, r.svc.Cancel(t.Context(), r.student, m.ID))
+			}
+			r.svc.Wait()
+			c := newCol()
+			require.NoError(t, r.svc.Tail(t.Context(), c, m, ""))
+			require.Equal(t, want, c.text())
+			state, content, partial, _ = r.row(m.ID)
+			require.Equal(t, status, state)
+			if status == "DONE" {
+				require.Equal(t, chat.EvDone, c.last().Ev)
+				require.Equal(t, want, content)
+				require.Nil(t, partial)
+			} else {
+				require.Equal(t, chat.EvError, c.last().Ev)
+				require.Empty(t, content)
+				require.Equal(t, &lead, partial)
+			}
+		})
+	}
+}
+
 func TestProviderErrorKeepsShortOpeningWithoutIncompleteMarker(t *testing.T) {
 	t.Parallel()
 	r := newRig(t)
