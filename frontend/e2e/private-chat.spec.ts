@@ -28,7 +28,7 @@ test("Toán AI: Chat SSE và tải lại, số nguồn gốc, mã và công th�
 \[
 \frac{${"x+".repeat(40)}y}{2}
 \]
-Giá $5 và $10. ` + "`$x$`\n```\n\\(y\\)\n```\n" + String.raw`\(\badcommand\) \(\href{javascript:alert(1)}{x}\)
+Giá $5 và $10. Tính $2x+1$[7]. ` + "`$x$`\n```\n\\(y\\)\n```\n" + String.raw`\(\badcommand\) \(\href{javascript:alert(1)}{x}\)
 \(a_b_c`;
   const citations = [{ ...msg().citations[0], n: 7 }, { ...msg().citations[0], n: 3, removed: true, title: "", snippet: "" }];
   let sent = false;
@@ -49,6 +49,7 @@ Giá $5 và $10. ` + "`$x$`\n```\n\\(y\\)\n```\n" + String.raw`\(\badcommand\) \
   for (const reload of [false, true]) {
     if (reload) await page.reload();
     await expect(thread.locator("math mfrac")).toHaveCount(1);
+    await expect(thread.locator("math annotation").filter({ hasText: /^2x\+1$/ })).toHaveCount(1);
     await expect(thread.locator("math annotation").first()).toHaveText("T_t = b_0 + b_1 t");
     await expect(thread.locator("code")).toHaveText(["$x$", "\\(y\\)"]);
     await expect(thread.locator("[data-part=markdown]")).toContainText("[7].");

@@ -15,6 +15,16 @@ test("markdown: toán chỉ trong câu AI, giữ mã và phần đang nhận", (
     { t: "code", v: "$x$" }, { t: "text", v: " " }, { t: "math", v: formula }, { t: "text", v: "[7]" },
   ]);
   for (const v of ["Giá $5 và $10", "\\(a_b_c", "$$a_b_c", "\\[a_b_c"]) expect(parseInline(v, true)).toEqual([{ t: "text", v }]);
+  expect(parseInline("Giá $5 và $10, tính $2x+1$[7]", true)).toEqual([
+    { t: "text", v: "Giá $5 và $10, tính " }, { t: "math", v: "$2x+1$" }, { t: "text", v: "[7]" },
+  ]);
+  for (const display of ["\\[\na\n- b\n\\]", "$$\na\n- b\n$$"]) {
+    expect(parseMarkdown(display + "[7]\n- Sau", true)).toEqual([
+      { t: "p", c: [{ t: "math", v: display }, { t: "text", v: "[7]" }] },
+      { t: "ul", items: [[{ t: "text", v: "Sau" }]] },
+    ]);
+    expect(parseMarkdown("```\n" + display + "\n```", true)).toEqual([{ t: "code", v: display }]);
+  }
 });
 const flat = (b: Block): string => (b.t === "p" || b.t === "h" ? text(b.c) : b.t === "code" ? b.v : b.t === "table" ? [b.head, ...b.rows].flat().map(text).join("|") : b.items.map(text).join("|"));
 

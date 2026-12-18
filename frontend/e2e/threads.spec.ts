@@ -27,20 +27,23 @@ test.beforeEach(async ({}, info) => {
 test("Toán AI: bài đầu, @AI và câu hay nhất, không đổi bài người @375", async ({ page, context }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await asDemo(context, "student", { person: "sv-2" });
-  const citations = [{ ...aiPost().citations[0], n: 7 }];
-  const answer = aiPost({ id: "reply", body: String.raw`Dự báo \(T_t=b_0+b_1t\)[7]`, citations, verification_state: "VERIFIED", root_id: "ask", reply_to: { id: "ask", kind: "HUMAN" }, is_best: true });
+  const citations = [1, 2, 3, 4, 7].map((n, i) => ({
+    ...aiPost().citations[0], n, page_no: [3, 8, 7, 9, 10][i], title: "Forecasting (QMB ch. 6b)", snippet: "Linear trend projection.",
+  }));
+  const answer = aiPost({ id: "reply", body: String.raw`Dự báo \(T_t=b_0+b_1t\)[1][2][3][4][7]`, citations, verification_state: "VERIFIED", root_id: "ask", reply_to: { id: "ask", kind: "HUMAN" }, is_best: true });
   const human = { id: "ask", kind: "HUMAN", author: { full_name: "Sinh viên", role: "STUDENT", is_me: true }, body: "Ví dụ $x$?", version: 1, created_at: answer.created_at, citations: [], replies: [answer], reply_total: 1 };
   await threadApi(page, {
-    [`GET ${T}/${TID}`]: json({ ...view([aiPost({ body: "$$a_1+a_2$$[7]", citations }), human], { best_post_id: answer.id }), best_answer: answer }),
+    [`GET ${T}/${TID}`]: json({ ...view([aiPost({ body: "$$\na_1\n- b_2\n$$[7]", citations: [citations[4]] }), human], { best_post_id: answer.id }), best_answer: answer }),
     [`GET ${T}/${TID}/similar`]: json({ items: [] }),
   });
   await page.goto(`/threads/${TID}`);
   const posts = page.locator("[data-part=thread-posts]");
-  await expect(posts.locator(".katex-display math")).toHaveCount(1);
+  await expect(posts.locator(".katex-display math annotation")).toHaveText("a_1 - b_2");
   await expect(posts.getByText("Ví dụ $x$?")).toBeVisible();
   for (const area of [posts, page.locator("[data-part=best-answer]")]) {
     await expect(area.locator("math annotation").last()).toHaveText("T_t=b_0+b_1t");
-    await expect(area.getByRole("button", { name: /\[7\].*Quy chế học vụ/ }).first()).toBeVisible();
+    const list = area.getByRole("region", { name: "Nguồn tham khảo (5)" });
+    await expect(list.getByRole("button")).toHaveText(citations.map((c) => `[${c.n}]${c.title}tr. ${c.page_no}`));
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

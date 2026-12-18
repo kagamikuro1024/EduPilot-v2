@@ -12,7 +12,7 @@ export type Block =
   | { t: "table"; head: Inline[][]; rows: Inline[][][] };
 
 // Chỉ câu AI: đọc mã trước, rồi công thức nguyên khối, trước khi xét * và _.
-// Dấu $ đơn không mở trước khoảng trắng hay số tiền, không đóng trước chữ số.
+// $ đơn phải sát nội dung hai đầu, không đóng trước chữ số (Giá $5 và $10).
 const delimiters = new Map([["\\(", "\\)"], ["\\[", "\\]"], ["$$", "$$"], ["$", "$"]]);
 
 export function parseInline(s: string, math = false): Inline[] {
@@ -37,7 +37,7 @@ export function parseInline(s: string, math = false): Inline[] {
     if (math && (ch === "\\" || ch === "$")) {
       const open = ch === "$" && s[i + 1] !== "$" ? "$" : s.slice(i, i + 2);
       const close = delimiters.get(open);
-      if (close && s[i - 1] !== "\\" && !(open === "$" && /[\s\d]/.test(s[i + 1]))) {
+      if (close && s[i - 1] !== "\\" && !(open === "$" && /\s/.test(s[i + 1]))) {
         const start = i + open.length;
         const end = s.indexOf(close, start);
         const raw = s.slice(i, end < 0 ? undefined : end + close.length);
@@ -129,9 +129,40 @@ export function stripComments(src: string): string {
   return out.join("\n");
 }
 
+// Gom khối toán trước khi phân loại dòng: "- b" là phép trừ, không phải mục danh sách.
+function joinDisplayLines(lines: string[]): string[] {
+  const out: string[] = [];
+  let fence = false;
+  let close: string | undefined;
+  let start = 0;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (line.trimStart().startsWith("```")) {
+      if (close) out.push(lines.slice(start, i).join("\n"));
+      close = undefined;
+      fence = !fence;
+    } else if (!fence) {
+      for (const [token] of line.matchAll(/`[^`]*`|\\\\|\\\[|\\\]|\$\$/g)) {
+        if (close) {
+          if (token === close) close = undefined;
+        } else if (token === "\\[" || token === "$$") {
+          close = delimiters.get(token);
+        }
+      }
+    }
+    if (!close) {
+      out.push(start === i || fence ? line : lines.slice(start, i + 1).join("\n"));
+      start = i + 1;
+    }
+  }
+  if (close) out.push(lines.slice(start).join("\n"));
+  return out;
+}
+
 export function parseMarkdown(src: string, math = false): Block[] {
   const inline = (value: string) => parseInline(value, math);
-  const lines = stripComments(src.replace(/\r\n?/g, "\n")).split("\n");
+  const raw = stripComments(src.replace(/\r\n?/g, "\n")).split("\n");
+  const lines = math ? joinDisplayLines(raw) : raw;
   const blocks: Block[] = [];
   let i = 0;
   while (i < lines.length) {
