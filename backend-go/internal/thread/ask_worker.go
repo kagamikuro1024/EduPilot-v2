@@ -208,17 +208,17 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if ask == "" { // chỉ có «@AI» trần: hỏi theo chủ đề của câu hỏi gốc
 		ask = title
 	}
-	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages(discussion, hits, ask, answerHint(sr, got))})
+	// Kể cả câu nối tiếp chỉ hỏi «cho ví dụ đi», quy chế trong nhánh vẫn chi phối cả lời nhắc lẫn câu đăng.
+	regulation := asksRegulation(p.ThreadTitle, NeutralText(p.ThreadBody, p.ThreadBodyEscaped), asked)
+	for _, l := range branch {
+		regulation = regulation || asksRegulation(l.Text)
+	}
+	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages(discussion, hits, ask, answerHint(sr, got), regulation)})
 	if err != nil {
 		return res, err
 	}
 	if resp.Degraded {
 		return res, errors.New("mọi nhà cung cấp lỗi")
-	}
-	// Quy chế ở bất kỳ phần nào của ngữ cảnh (tiêu đề, thân, bài @AI, bài trong nhánh) đóng đường chung: bài @AI chỉ nói «cho ví dụ đi» vẫn đang nói về quy chế.
-	regulation := asksRegulation(p.ThreadTitle, NeutralText(p.ThreadBody, p.ThreadBodyEscaped), asked)
-	for _, l := range branch {
-		regulation = regulation || asksRegulation(l.Text)
 	}
 	body, cites, reason, _ := generatedReplyWith(resp.Text, hits, s.Shared != nil, regulation)
 	if reason != "" {

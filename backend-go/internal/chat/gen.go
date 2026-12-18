@@ -179,9 +179,13 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	if out.Policy && out.Stream != nil && !res.degraded && res.refusal == "" { // chỉ chữ model vừa sinh; câu dựng từ dữ liệu / cache không bắt buộc [n]
 		// Quy chế chỉ theo tài liệu có dẫn [n] đúng đoạn; kiến thức chung, phần đoán thêm hay câu không dẫn nguồn → chưa tìm thấy, để giảng viên trả lời (review #209 C2).
-		if d, src, ok := agent.PolicyAnswer(modelText, out.Source, len(hits)); !ok {
+		d, src, ok := agent.PolicyAnswer(modelText, out.Source, len(hits))
+		if ok {
+			d, ok = agent.PolicyExcerpt(d, hits)
+		}
+		if !ok {
 			res.refusal = agent.ReplyNoContext
-		} else if src != out.Source {
+		} else {
 			text, modelText, out.Source = out.Lead+d, d, src
 		}
 	}
@@ -196,7 +200,11 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	var cites []Citation
 	if res.degraded {
-		text, cites = s.extractive(out.Ranked()) // toàn bộ tài liệu (đợt 3): trích các đoạn truy xuất được, không phải tài liệu đầu
+		if out.Policy {
+			text = DegradedNoContxt // không có lựa chọn hợp lệ; cắt ở 400 chữ có thể bỏ mất ngoại lệ
+		} else {
+			text, cites = s.extractive(out.Ranked())
+		}
 		text = out.Lead + agent.StripReplyMarkers(text)
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})

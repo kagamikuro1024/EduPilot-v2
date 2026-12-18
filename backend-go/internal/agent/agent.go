@@ -538,12 +538,15 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 	if o, ok, err := a.courseFull(ctx, tc, in, out, hits); ok {
 		return o, err
 	}
-	return a.generate(ctx, in, out, ContextFromHits(hits))
+	return a.generate(ctx, in, out, contextFrom(hits, 1, out.Policy))
 }
 
 // generate là LẦN SINH CHỮ DUY NHẤT của tin nhắn.
 func (a *Agent) generate(ctx context.Context, in Input, out Outcome, ctxBlock string) (Outcome, error) {
 	req := llm.Request{Task: llm.TaskChat, Messages: BuildMessages(in.History, ctxBlock, in.Text)}
+	if out.Policy {
+		req.Messages[0].Content += PolicyInstructions
+	}
 	for _, b := range out.Blocks {
 		req.Tools = append(req.Tools, b.Kind)
 	}
@@ -625,7 +628,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "11" // Không phát lại câu dẫn thông tin nền thay cho căn cứ trả lời.
+const answerRev = "12" // Không phát lại kết luận quy chế chưa đối chiếu điều kiện.
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {
