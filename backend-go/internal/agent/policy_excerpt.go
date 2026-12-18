@@ -24,7 +24,8 @@ var (
 	policySection   = regexp.MustCompile(`^\d+(?:\.\d+)+\.?\s+\p{Lu}`)
 	policyItem      = regexp.MustCompile(`^(?:[-•] )?(?:[a-zđ][.)]\s|[0-9]+[.)]\s|\+)`)
 	policyOpen      = regexp.MustCompile(`(?:^|\n)[+•-]$|[:,;]$`)
-	policyDependent = regexp.MustCompile(`(?i)^(?:trừ|ngoại trừ|ngoại lệ|riêng|tuy nhiên|nhưng|với điều kiện|chỉ khi|không áp dụng cho trường hợp|except|unless)(?:\s|[:,])`)
+	policyDependent = regexp.MustCompile(`(?i)^(?:trừ|ngoại trừ|ngoại lệ|riêng|tuy nhiên|nhưng|với điều kiện|chỉ khi|except|unless)(?:\s|[:,])`)
+	policyExclusion = regexp.MustCompile(`(?i)^không áp dụng (?:với|cho|đối với)\s`)
 	policyID        = regexp.MustCompile(`^\[([1-9][0-9]{0,2})\]:([1-9][0-9]{0,2})$`)
 	policyCondition = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:không|chưa|ngoại lệ|trừ|miễn|nếu|khi|hoặc|và|chỉ|thuộc|điều kiện|trường hợp|áp dụng|phải|có thể|ngoại trừ|ít nhất|tối đa|dưới|trên|vượt|trừ phi|unless|except|if|not)(?:$|[^\pL])|[<>≤≥]`)
 )
@@ -59,7 +60,8 @@ func policyUnits(text string) []string {
 		if bullets && bullet {
 			_, n := utf8.DecodeRuneInString(line)
 			body := strings.TrimSpace(line[n:])
-			if len(lines) == 0 || !policyDependent.MatchString(body) {
+			// «Không áp dụng với…» có thể tự mở một điều khoản, nhưng sau gạch khác là giới hạn của gạch đó.
+			if len(lines) == 0 || !policyDependent.MatchString(body) && !policyExclusion.MatchString(body) {
 				flush()
 				line = body
 			}

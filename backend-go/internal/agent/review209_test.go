@@ -78,6 +78,16 @@ func TestPolicySectionAcrossPages(t *testing.T) {
 		require.Equal(t, "«Được phúc khảo.» [1]", got)
 		_, ok = PolicyExcerpt("[1]:1", []rag.Hit{{Text: "- Trừ trường hợp bị đình chỉ."}})
 		require.False(t, ok)
+		for _, prep := range []string{"với", "cho", "đối với"} {
+			exception := "Không áp dụng " + prep + " sinh viên bị đình chỉ."
+			fact := "Được thi lại.\n- " + exception
+			got, ok = PolicyExcerpt("[1]:1", []rag.Hit{{Text: "- " + fact}})
+			require.True(t, ok)
+			require.Equal(t, "«"+fact+"» [1]", got)
+			got, ok = PolicyExcerpt("[1]:1", []rag.Hit{{Text: "- " + exception + "\n- Có thể nhắc nhở."}})
+			require.True(t, ok)
+			require.Equal(t, "«"+exception+"» [1]", got)
+		}
 	})
 	t.Run("phải có nguyên mệnh đề chứ không chỉ cùng con số", func(t *testing.T) {
 		hits := []rag.Hit{{Text: "Chuyên cần 10%. Điểm bài tập 90%."}}
