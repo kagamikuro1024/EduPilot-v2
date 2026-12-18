@@ -8,6 +8,12 @@ import { parseInline, parseMarkdown, stripComments, type Block, type Inline } fr
 
 const text = (nodes: Inline[]): string => nodes.map((n) => ("v" in n ? n.v : text(n.c))).join("");
 
+test("markdown: dấu _ giữa từ không mở / đóng chữ nghiêng; _nghiêng_ đứng riêng vẫn nghiêng", () => {
+  expect(parseInline("biến x_1 và y_2, hàm snake_case_name")).toEqual([{ t: "text", v: "biến x_1 và y_2, hàm snake_case_name" }]);
+  expect(parseInline("đây là _nghiêng_ nhé")).toEqual([{ t: "text", v: "đây là " }, { t: "em", c: [{ t: "text", v: "nghiêng" }] }, { t: "text", v: " nhé" }]);
+  expect(parseInline("_chữ có_dấu_ ở giữa")).toEqual([{ t: "em", c: [{ t: "text", v: "chữ có_dấu" }] }, { t: "text", v: " ở giữa" }]);
+});
+
 test("markdown: toán chỉ trong câu AI, giữ mã và phần đang nhận", () => {
   const formula = String.raw`\(a_b+c_d\)`;
   expect(parseMarkdown(formula)).not.toEqual(parseMarkdown(formula, true));
