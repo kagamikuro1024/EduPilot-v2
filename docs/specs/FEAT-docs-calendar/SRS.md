@@ -388,7 +388,7 @@ Bám `DESIGN.md` §13, §14.14–§14.16, D59 (một Panel mỗi vùng), `shared
 | --- | --- | --- |
 | docling trên máy dev | RAM ≤ 3 GiB; PDF có chữ ≤ 1 s / trang, scan OCR ≤ 6 s / trang (#7, `#16`) | `docker stats`, `check-docs-seed.mjs timing` |
 | Việc nặng ngoài request (luật 12) | tải lên 202 + job + SSE; consumer idempotent; thử lại ≤ 3 + dead-letter | `TestIngestRedeliveryNoDuplicateChunks`, `TestIngestKillWorkerMidRun` |
-| Truy xuất tất định (D47) | không LLM; một câu SQL; `Search` p95 ≤ 100 ms ở 20.000 đoạn (PoC đo 2,4–2,8 ms thuần SQL; chưa tính nhúng câu hỏi) | benchmark `rag` |
+| Truy xuất tất định (D47) | Mỗi lần `Search` dùng một câu SQL, không gọi LLM; viết lại câu hỏi theo D47(1) nằm ngoài `Search`. `Search` p95 ≤ 100 ms ở 20.000 đoạn (PoC đo 2,4–2,8 ms thuần SQL; chưa tính nhúng câu hỏi) | benchmark `rag` |
 | Ingest không làm chat chậm | TTFT `mixed` ≤ `chat` × 1,2 và ≤ 1,5 s | `chat.js mixed` |
 | Riêng tư / quyền | `ANSWER_KEY` không tới sinh viên; ADMIN không đọc nội dung; token ICS băm, không log; feed chỉ dữ liệu chủ token | `TestAnswerKeyNeverRetrieved`, `TestICSTokenStoredHashed` |
 | Phân trang (luật 13) | mọi danh sách `cursor`, `limit ≤ 100`, không OFFSET, không N+1 | test `Cursor`, `EXPLAIN` |

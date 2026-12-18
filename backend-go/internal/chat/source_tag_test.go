@@ -72,15 +72,25 @@ func TestSourceTagReview209(t *testing.T) {
 			"TCP bắt tay ba bước [1].\n\n" + agent.MixedLead + "\n\nUDP thì không bắt tay.", 1, false},
 		{"quy chế theo kiến thức chung", true, []string{lead + " thường vắng quá 20% thì bị cấm thi.", "\n<nguon>chung</nguon>"}, "chung", agent.ReplyNoContext, 0, true},
 		{"quy chế pha trộn", true, []string{"Lớp tính chuyên cần 10% [1].\n\nThường vắng quá 20% thì bị cấm thi.", "\n<nguon>hon_hop</nguon>"}, "tai_lieu", "Lớp tính chuyên cần 10% [1].", 1, false},
+		{"quy chế dẫn đúng tỷ trọng 20%", true, []string{"Giữa kỳ chiếm 20% [1].", "\n<nguon>tai_lieu</nguon>"}, "tai_lieu", "Giữa kỳ chiếm 20% [1].", 1, false},
+		// C2: thẻ tài liệu nhưng không dẫn đoạn nào → không trả lời quy chế, chuyển giảng viên.
+		{"quy chế không dẫn nguồn", true, []string{"Thường vắng quá 20% thì bị cấm thi.", "\n<nguon>tai_lieu</nguon>"}, "tai_lieu", agent.ReplyNoContext, 0, true},
+		{"quy chế bị model từ chối", true, []string{"Câu này không liên quan việc học, thường vắng 20% là cấm thi.", "\n<nguon>tu_choi</nguon>"}, "tu_choi", agent.ReplyNoContext, 0, true},
+		// C3: pha trộn mà phần thêm nằm lẫn trong đoạn có [n] → quy chế: chưa tìm thấy; câu thường: kiến thức chung, không nguồn, không ticket.
+		{"quy chế pha trộn lẫn một đoạn", true, []string{"Lớp tính chuyên cần 10% [1]. Thường vắng quá 20% thì bị cấm thi.", "\n<nguon>hon_hop</nguon>"}, "chung", agent.ReplyNoContext, 0, true},
+		{"pha trộn lẫn một đoạn", false, []string{"TCP bắt tay ba bước [1]. UDP thì không bắt tay.", "\n<nguon>hon_hop</nguon>"}, "chung", lead + "\n\nTCP bắt tay ba bước. UDP thì không bắt tay.", 0, false},
 	} {
 		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
-			return agent.Outcome{Plan: agent.IntentCourseQA, Policy: tc.policy, Hits: []rag.Hit{{Cosine: map[bool]float64{true: .9, false: .45}[tc.cites > 0], Title: "Bài 1", Text: "TCP bắt tay ba bước. Lớp tính chuyên cần 10%."}},
+			return agent.Outcome{Plan: agent.IntentCourseQA, Policy: tc.policy, Hits: []rag.Hit{{Cosine: map[bool]float64{true: .9, false: .45}[tc.cites > 0], Title: "Bài 1", Text: "TCP bắt tay ba bước. Lớp tính chuyên cần 10%. Giữa kỳ chiếm 20%."}},
 				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, tc.parts...)}, nil
 		}
 		c, mid, err := r.send(r.student, r.sess, "Câu hỏi thử "+tc.name)
 		require.NoError(t, err, tc.name)
 		require.Equal(t, chat.EvDone, c.last().Ev, tc.name)
 		require.Equal(t, tc.src, c.last().D["source"], tc.name)
+		if tc.policy { // C2: câu quy chế không phát dần — luồng token chỉ có đúng chữ đã qua kiểm, không lộ phần đoán
+			require.Equal(t, tc.visible, c.text(), tc.name)
+		}
 		require.Equal(t, map[bool]int{true: 1, false: 0}[tc.ticket], r.count(`select count(*) from escalation_tickets where message_id=$1`, mid), tc.name)
 		page, err := r.svc.Messages(r.t.Context(), r.student, r.sess, pageOf(10))
 		require.NoError(t, err, tc.name)

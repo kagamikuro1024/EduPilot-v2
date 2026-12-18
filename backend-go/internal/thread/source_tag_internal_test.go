@@ -23,6 +23,9 @@ func TestGeneratedReplyReadsSourceTag(t *testing.T) {
 		{"Phần này không có trong tài liệu lớp, mình giải thích theo kiến thức chung: TCP bắt tay ba bước [1].", SkipNoContext}, // thiếu thẻ, có nhãn chung
 		{"TCP bắt tay ba bước [1].\n\nPhần dưới đây không có trong tài liệu lớp, mình giải thích thêm theo kiến thức chung:\n\nUDP thì không bắt tay.\n<nguon>hon_hop</nguon>", ""},
 		{"TCP bắt tay ba bước.\n<nguon>hon_hop</nguon>", SkipNoContext},
+		{"TCP bắt tay ba bước [1]. UDP thì không bắt tay.\n<nguon>hon_hop</nguon>", SkipNoContext}, // C3: phần thêm lẫn trong đoạn có [n]
+		{"TCP bắt tay ba bước.\n<nguon>tai_lieu</nguon>", SkipNoContext},                           // C5: thẻ tài liệu nhưng không dẫn
+		{"TCP bắt tay ba bước [7].\n<nguon>tai_lieu</nguon>", SkipNoContext},                       // C5: chỉ dẫn đoạn không tồn tại
 		{"  \n<nguon>tai_lieu</nguon>", SkipLLMUnavailable},
 		{"   ", SkipLLMUnavailable},
 	} {

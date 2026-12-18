@@ -473,7 +473,7 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
 	r := out.Class.routing
-	out.Policy = r.label == "QUY_CHE" || AsksRegulation(in.Text)
+	out.Policy = asksPolicy(r.label, in.Text, prev)
 	if prev == "" && in.DocumentID == nil {
 		if text, ok, err := a.assignmentBriefReply(ctx, tc, in.Text); err != nil || ok {
 			out.Canned = text
@@ -621,7 +621,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "8" // 8: viết lại câu hỏi + gộp RRF (đợt 2; tuyến CLASSIFY nằm trong chữ ký tuyến khi bật). 6: prompt 3 tầng + thẻ nguồn (đợt 1)
+const answerRev = "9" // Quy chế chỉ theo nguồn; viết lại câu hỏi và gộp RRF.
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {

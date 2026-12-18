@@ -30,7 +30,8 @@ var guideSections = []guideSection{
 		heading: "Nộp bài tập",
 		match:   regexp.MustCompile(`\b(nop (bai|file|tep)|nop o dau|nop cho nao|nop the nao|nop nhu the nao|tai (bai|file|tep) len|upload|han nop|bai tap (o|nam o) dau|xem (de )?bai tap)\b`),
 		text: "Bài tập của lớp nằm ở mục «Bài tập» trên thanh bên. Mở bài cần nộp, bấm «Chọn tệp» để chọn tệp bài làm, rồi bấm «Nộp bài» và xác nhận. " +
-			"Hạn nộp hiện trên từng bài; khi đã quá hạn hoặc bài không cho nộp thì nút «Nộp bài» bị khoá. Yêu cầu chi tiết của từng bài nằm trong trang của bài đó.",
+			"Hạn nộp hiện trên từng bài. Bài giảng viên cho nộp muộn vẫn nhận trong số ngày cho phép sau hạn và có thể bị trừ điểm theo ngày; ngoài khoảng đó, hoặc bài không cho nộp muộn, " +
+			"hệ thống báo «Đã hết hạn nộp bài.». Yêu cầu chi tiết của từng bài nằm trong trang của bài đó.",
 	},
 	{
 		heading: "Xem điểm và kết quả",
