@@ -21,6 +21,48 @@ test.beforeEach(async ({}, info) => {
   test.skip(info.project.name !== "desktop", "mobile có ca 375 riêng");
 });
 
+test("Toán AI: Chat SSE và tải lại, số nguồn gốc, mã và công thức lỗi @375", async ({ page, context }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  const start = String.raw`Dự báo \(T_t = b_0`;
+  const end = String.raw` + b_1 t\)[7]. Với $b_0$ và \(b_1\).
+\[
+\frac{${"x+".repeat(40)}y}{2}
+\]
+Giá $5 và $10. Tính $2x+1$[7]. ` + "`$x$`\n```\n\\(y\\)\n```\n" + String.raw`\(\badcommand\) \(\href{javascript:alert(1)}{x}\)
+\(a_b_c`;
+  const citations = [{ ...msg().citations[0], n: 7 }, { ...msg().citations[0], n: 3, removed: true, title: "", snippet: "" }];
+  let sent = false;
+  await open(page, context, {
+    "GET /chat/sessions": (r) => r.fulfill(json({ items: sent ? [session()] : [], next_cursor: null })),
+    "POST /chat/sessions": json(session(), 201),
+    [`POST /chat/sessions/${SID}/messages`]: (r) => {
+      sent = true;
+      return r.fulfill(sse(frame("status", { message_id: MID, stage: "received" }, "1:1-0"),
+        frame("token", { off: 0, t: start }, "1:2-0"), frame("token", { off: start.length, t: end }, "1:3-0"),
+        frame("done", { message_id: MID, citations, low_confidence: false, degraded: false }, "1:4-0")));
+    },
+    [`GET /chat/sessions/${SID}/messages`]: (r) => r.fulfill(json({ items: sent ? [msg({ content: start + end, citations }), msg({ id: "u1", role: "USER", content: "Dự báo?", citations: [] })] : [], next_cursor: null })),
+  });
+  await composer(page).fill("Dự báo?");
+  await composer(page).press("Enter");
+  const thread = page.locator("[data-part=chat-thread]");
+  for (const reload of [false, true]) {
+    if (reload) await page.reload();
+    await expect(thread.locator("math mfrac")).toHaveCount(1);
+    await expect(thread.locator("math annotation").filter({ hasText: /^2x\+1$/ })).toHaveCount(1);
+    await expect(thread.locator("math annotation").first()).toHaveText("T_t = b_0 + b_1 t");
+    await expect(thread.locator("code")).toHaveText(["$x$", "\\(y\\)"]);
+    await expect(thread.locator("[data-part=markdown]")).toContainText("[7].");
+    for (const literal of ["Giá $5 và $10.", "\\(\\badcommand\\)", "\\(a_b_c"]) await expect(thread).toContainText(literal);
+    await expect(thread.locator("[data-part=markdown] a")).toHaveCount(0);
+    const sources = thread.getByRole("region", { name: "Nguồn tham khảo (2)" });
+    await expect(sources.getByRole("listitem")).toContainText(["[7]", "[3]"]);
+    await expect(sources.getByRole("button")).toHaveCount(1);
+    await expect(sources.getByText("Nguồn đã gỡ", { exact: true })).toBeVisible();
+    expect(await thread.evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(true);
+  }
+});
+
 test("layout / empty: không Panel, gợi ý bấm được, không nút nhờ giảng viên", async ({ page, context }) => {
   await open(page, context);
   await expect(page.getByText("Hỏi bất cứ điều gì về lớp này")).toBeVisible();

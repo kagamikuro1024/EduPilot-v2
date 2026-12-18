@@ -5,11 +5,10 @@ import { useId, useState, type ReactNode } from "react";
 import s from "./CitationList.module.css";
 
 /** `excerpt` vắng = nguồn không mở được (vd. tài liệu đã gỡ): chỉ một dòng chữ, không nút mở. */
-/** `n`: số [n] máy chủ gán cho nguồn, đúng số đứng trong câu trả lời; vắng = không hiện số. */
 export type Citation = { id: string; n?: number; title: string; page?: number; excerpt?: ReactNode };
 
 /**
- * "Nguồn tham khảo (n)": mỗi nguồn là số [n] (khớp số trong câu trả lời) + tên tài liệu + số trang; bấm mở đoạn trích TẠI CHỖ
+ * "Nguồn tham khảo (n)": mỗi nguồn là tên tài liệu + số trang; bấm mở đoạn trích TẠI CHỖ
  * (không điều hướng, không tab mới) — `aria-expanded` trên nút. Rỗng → câu giải thích.
  */
 export function CitationList({ items, defaultOpenId }: { items: Citation[]; defaultOpenId?: string }) {
@@ -23,13 +22,12 @@ export function CitationList({ items, defaultOpenId }: { items: Citation[]; defa
         {items.map((c) => {
           const on = open === c.id;
           const panel = `${base}-${c.id}`;
-          const num = c.n !== undefined && <span className={s.num}>{`[${c.n}]`}</span>;
-          if (c.excerpt === undefined) return <li key={c.id} className={s.item}><div className={s.head}>{num}<span className={s.name}>{c.title}</span></div></li>;
+          const label = <>{c.n !== undefined && <span>[{c.n}]</span>}<span className={s.name}>{c.title}</span></>;
+          if (c.excerpt === undefined) return <li key={c.id} className={s.item}><div className={s.head}>{label}</div></li>;
           return (
             <li key={c.id} className={s.item}>
               <button type="button" className={s.head} aria-expanded={on} aria-controls={panel} onClick={() => setOpen(on ? null : c.id)}>
-                {num}
-                <span className={s.name}>{c.title}</span>
+                {label}
                 {c.page !== undefined && <span className={s.page}>{`tr. ${c.page}`}</span>}
                 <ChevronDown className={s.chev} aria-hidden />
               </button>

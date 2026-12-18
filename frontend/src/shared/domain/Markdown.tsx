@@ -1,28 +1,51 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { useEffect, useRef, type ReactNode } from "react";
 import { parseMarkdown, type Inline } from "@/shared/lib/markdown";
 import s from "./Markdown.module.css";
 
-const inline = (nodes: Inline[]): ReactNode[] =>
-  nodes.map((n, i) => {
+function Formula({ raw }: { raw: string }) {
+  const ref = useRef<HTMLSpanElement>(null);
+  const displayMode = raw.startsWith("\\[") || raw.startsWith("$$");
+  useEffect(() => {
+    const host = ref.current!;
+    host.textContent = raw;
+    let active = true;
+    const width = raw.startsWith("$") && !displayMode ? 1 : 2;
+    import("./mathRenderer").then(({ render }) => {
+      if (active) render(raw.slice(width, -width), host, {
+        displayMode, trust: false, throwOnError: true, maxSize: 10, maxExpand: 1000, macros: {}, output: "htmlAndMathml",
+      });
+    }).catch(() => {
+      if (active) host.textContent = raw;
+    });
+    return () => { active = false; };
+  }, [raw, displayMode]);
+  return <span ref={ref} className={displayMode ? s.displayMath : s.inlineMath} />;
+}
+
+/** Đề / giải thích Markdown tối thiểu, dựng thẳng React node (không chèn HTML thô). */
+export function Markdown({ source, className, math = false, formatText }: {
+  source: string; className?: string; math?: boolean; formatText?: (text: string) => string;
+}) {
+  const inline = (nodes: Inline[]): ReactNode[] => nodes.map((n, i) => {
     switch (n.t) {
       case "strong":
         return <strong key={i}>{inline(n.c)}</strong>;
       case "em":
         return <em key={i}>{inline(n.c)}</em>;
+      case "math":
+        return <Formula key={i} raw={n.v} />;
       case "code":
         return <code key={i}>{n.v}</code>;
-      case "math": // chữ TeX nguyên văn (chưa có bộ vẽ công thức): không nghiêng, không mất dấu _ ^ *
-        return <code key={i} className={n.display ? `${s.math} ${s.mathBlock}` : s.math} data-part="math">{n.v}</code>;
       default:
-        return n.v; // chuỗi → React thoát ký tự: `<script>` hiện thành chữ
+        return formatText ? formatText(n.v) : n.v;
     }
   });
 
-/** Đề / giải thích Markdown tối thiểu, dựng thẳng React node (không chèn HTML thô). */
-export function Markdown({ source, className }: { source: string; className?: string }) {
   return (
-    <div className={[s.md, className ?? ""].join(" ")} data-part="markdown">
-      {parseMarkdown(source).map((b, i) => {
+    <div className={[s.md, math ? s.math : "", className ?? ""].join(" ")} data-part="markdown">
+      {parseMarkdown(source, math).map((b, i) => {
         switch (b.t) {
           case "h":
             return b.level <= 2 ? <h3 key={i}>{inline(b.c)}</h3> : <h4 key={i}>{inline(b.c)}</h4>; // h1 / h2 của trang là tiêu đề màn và tiêu đề vùng
