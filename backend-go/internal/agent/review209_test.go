@@ -137,10 +137,17 @@ func TestSystemPromptKeepsRegulationToDocs(t *testing.T) {
 func TestAsksRegulation(t *testing.T) {
 	t.Parallel()
 	for _, s := range []string{"Vắng mấy buổi thì bị cấm thi ạ?", "vang may buoi thi bi cam thi", "Cách tính điểm quá trình thế nào?", "Nộp muộn có bị trừ điểm không",
-		"Điều kiện dự thi cuối kỳ là gì", "Trọng số điểm giữa kỳ là bao nhiêu", "Em có phải học lại không", "Phúc khảo bài thi thế nào"} {
+		"Điều kiện dự thi cuối kỳ là gì", "Trọng số điểm giữa kỳ là bao nhiêu", "Em có phải học lại không", "Phúc khảo bài thi thế nào",
+		"Nộp bài trễ một ngày thì lớp mình trừ bao nhiêu điểm?", "Nộp bài muộn có được chấm không?", "Trễ hạn nộp bài tập thì sao?",
+		"Nghỉ 3 buổi có sao không?", "Vắng 4 buổi có được thi không?", "Đi trễ có bị tính vắng không?",
+		"Mấy điểm thì qua môn?", "Bao nhiêu điểm là rớt?", "Bao nhiêu điểm mới đạt môn?",
+		"Chuyên cần chiếm bao nhiêu phần trăm?", "Giữa kỳ bao nhiêu phần trăm?", "Không làm bài tập lớn có được thi cuối kỳ không?",
+		"Nop bai tap lon muon mot ngay", "Vắng 4 buổi", "Có được chấm bù không?", "Bị trừ bao nhiêu điểm?"} {
 		require.True(t, AsksRegulation(s), s)
 	}
-	for _, s := range []string{"Trọng số trong mạng nơ-ron là gì", "Học lại bài TCP thế nào cho nhanh", "TCP bắt tay ba bước thế nào", "Đạo hàm riêng là gì"} {
+	for _, s := range []string{"Trọng số trong mạng nơ-ron là gì", "Học lại bài TCP thế nào cho nhanh", "TCP bắt tay ba bước thế nào", "Đạo hàm riêng là gì",
+		"Độ trễ trong TCP là gì?", "Gói tin đến trễ thì TCP làm gì?", "Có bao nhiêu điểm trên đường thẳng?",
+		"Em được bao nhiêu điểm giữa kỳ?", "Được thì cho ví dụ về TCP", "Chuyên cần của em thế nào?"} {
 		require.False(t, AsksRegulation(s), s)
 	}
 }
