@@ -1,9 +1,35 @@
 /**
- * Bộ phân tích Markdown TỐI THIỂU (SRS FEAT-weekly-exam 4.1.2, Q21): đoạn, tiêu đề (`#`…`######`), nhấn (`**đậm**`, `*nghiêng*`), mã (`inline` và khối ```), danh sách, bảng.
+ * Bộ phân tích Markdown TỐI THIỂU (SRS FEAT-weekly-exam 4.1.2, Q21): đoạn, tiêu đề (`#`…`######`), nhấn (`**đậm**`, `*nghiêng*`), mã (`inline` và khối ```), danh sách, bảng,
+ * công thức (`$…$`, `$$…$$`, `\(…\)`, `\[…\]`: giữ nguyên chữ TeX, không dựng ký hiệu — chưa có thư viện vẽ công thức; bên trong không có nhấn nên `a_1`, `x^*` không bị đổi).
  * Chỉ sinh cây dữ liệu — bộ vẽ (`shared/domain/Markdown.tsx`) dựng React node. HTML thô KHÔNG có cú pháp riêng: `<script>`, `<img onerror=…>` chỉ là chữ.
  * Không ảnh, không liên kết (kể cả tự nhận URL). An toàn nằm ở việc không bao giờ đưa chuỗi vào `dangerouslySetInnerHTML`, không ở việc cắt chuỗi lúc lưu.
  */
-export type Inline = { t: "text"; v: string } | { t: "strong"; c: Inline[] } | { t: "em"; c: Inline[] } | { t: "code"; v: string };
+export type Inline = { t: "text"; v: string } | { t: "strong"; c: Inline[] } | { t: "em"; c: Inline[] } | { t: "code"; v: string } | { t: "math"; v: string; display: boolean };
+
+/** Chữ cái / chữ số (kể cả tiếng Việt có dấu): `_` nằm giữa hai ký tự này là một phần của từ (`snake_case`, `a_1`), không mở / đóng nhấn. */
+const WORD = /[\p{L}\p{N}]/u;
+
+/** Công thức bắt đầu tại i: trả [nội dung, vị trí sau dấu đóng, dạng khối] hoặc null. `$…$` cần chữ sát hai dấu và không theo sau bằng số («từ $5 đến $10» vẫn là chữ). */
+function mathAt(s: string, i: number): [string, number, boolean] | null {
+  const pair = (open: string, close: string, display: boolean): [string, number, boolean] | null => {
+    if (!s.startsWith(open, i)) return null;
+    const end = s.indexOf(close, i + open.length);
+    if (end <= i + open.length) return null;
+    const v = s.slice(i + open.length, end);
+    return [display ? v.trim() : v, end + close.length, display];
+  };
+  const fenced = pair("$$", "$$", true) ?? pair("\\[", "\\]", true) ?? pair("\\(", "\\)", false);
+  if (fenced) return fenced;
+  if (s[i] !== "$" || s[i + 1] === "$" || s[i + 1] === undefined || /\s/.test(s[i + 1])) return null;
+  for (let j = i + 1; j < s.length; j++) {
+    if (s[j] === "\n" && s[j + 1] === "\n") return null;
+    if (s[j] === "$" && s[j - 1] !== "\\") {
+      if (/\s/.test(s[j - 1]) || /\d/.test(s[j + 1] ?? "")) return null;
+      return [s.slice(i + 1, j), j + 1, false];
+    }
+  }
+  return null;
+}
 export type Block =
   | { t: "p"; c: Inline[] }
   | { t: "h"; level: 1 | 2 | 3 | 4 | 5 | 6; c: Inline[] }
@@ -30,6 +56,15 @@ export function parseInline(s: string): Inline[] {
         continue;
       }
     }
+    if (ch === "$" || (ch === "\\" && (s[i + 1] === "(" || s[i + 1] === "["))) {
+      const m = mathAt(s, i);
+      if (m) {
+        flush();
+        out.push({ t: "math", v: m[0], display: m[2] });
+        i = m[1];
+        continue;
+      }
+    }
     if (ch === "*" && s[i + 1] === "*") {
       const end = s.indexOf("**", i + 2);
       if (end > i + 2) {
@@ -39,8 +74,9 @@ export function parseInline(s: string): Inline[] {
         continue;
       }
     }
-    if (ch === "*" || ch === "_") {
-      const end = s.indexOf(ch, i + 1);
+    if (ch === "*" || (ch === "_" && !WORD.test(s[i - 1] ?? ""))) {
+      let end = s.indexOf(ch, i + 1);
+      while (ch === "_" && end > 0 && WORD.test(s[end + 1] ?? "")) end = s.indexOf(ch, end + 1); // `_` giữa từ không đóng nhấn
       if (end > i + 1 && s[i + 1] !== " " && s[end - 1] !== " ") {
         flush();
         out.push({ t: "em", c: parseInline(s.slice(i + 1, end)) });

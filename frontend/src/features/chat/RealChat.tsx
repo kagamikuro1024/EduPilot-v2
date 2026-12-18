@@ -491,9 +491,10 @@ function Citations({ items }: { items: ChatCitation[] }) {
     <CitationList
       items={items.map((c) =>
         c.removed
-          ? { id: String(c.n), title: "Nguồn đã gỡ" }
+          ? { id: String(c.n), n: c.n, title: "Nguồn đã gỡ" }
           : {
               id: String(c.n),
+              n: c.n,
               title: c.title,
               page: c.page_no ?? undefined,
               excerpt: (

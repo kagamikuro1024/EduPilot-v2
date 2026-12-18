@@ -13,3 +13,5 @@
 .tr { display: grid; grid-template-columns: repeat(var(--cols), minmax(8ch, 1fr)); }
 .th, .td { padding: var(--ep-space-1) var(--ep-space-3); border-bottom: 1px solid var(--ep-rule); }
 .th { font-weight: 600; }
+.md .math { background: none; padding: 0; white-space: pre-wrap; }
+.md .mathBlock { display: block; margin: var(--ep-space-1) 0; overflow-x: auto; }

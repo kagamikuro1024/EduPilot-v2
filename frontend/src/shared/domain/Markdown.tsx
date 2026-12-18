@@ -11,6 +11,8 @@ const inline = (nodes: Inline[]): ReactNode[] =>
         return <em key={i}>{inline(n.c)}</em>;
       case "code":
         return <code key={i}>{n.v}</code>;
+      case "math": // chữ TeX nguyên văn (chưa có bộ vẽ công thức): không nghiêng, không mất dấu _ ^ *
+        return <code key={i} className={n.display ? `${s.math} ${s.mathBlock}` : s.math} data-part="math">{n.v}</code>;
       default:
         return n.v; // chuỗi → React thoát ký tự: `<script>` hiện thành chữ
     }

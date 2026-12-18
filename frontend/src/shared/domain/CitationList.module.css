@@ -12,6 +12,7 @@
 .name { flex: 1; min-width: 0; overflow-wrap: anywhere; text-decoration: underline; text-decoration-color: var(--ep-rule); text-underline-offset: 3px; }
 @media (hover: hover) and (pointer: fine) { .head:hover .name { text-decoration-color: var(--ep-ink); } }
 .head[aria-expanded="true"] .name { text-decoration-color: var(--ep-ink); }
+.num { flex: none; font-size: var(--ep-text-meta); color: var(--ep-ink-3); font-variant-numeric: tabular-nums; }
 .page { flex: none; font-size: var(--ep-text-meta); color: var(--ep-ink-3); font-variant-numeric: tabular-nums; }
 .chev { flex: none; width: 16px; height: 16px; color: var(--ep-ink-3); transition: transform var(--ep-fast) var(--ep-ease-standard); }
 .head[aria-expanded="true"] .chev { transform: rotate(180deg); }

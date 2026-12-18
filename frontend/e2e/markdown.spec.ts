@@ -6,7 +6,7 @@ import { parseInline, parseMarkdown, stripComments, type Block, type Inline } fr
 
 // US-PE-03 AC1 — bộ render Markdown tối thiểu: HTML thô chỉ là CHỮ, không bao giờ thành thẻ. Test thuần (không cần trình duyệt).
 
-const text = (nodes: Inline[]): string => nodes.map((n) => (n.t === "text" || n.t === "code" ? n.v : text(n.c))).join("");
+const text = (nodes: Inline[]): string => nodes.map((n) => (n.t === "strong" || n.t === "em" ? text(n.c) : n.v)).join("");
 const flat = (b: Block): string => (b.t === "p" || b.t === "h" ? text(b.c) : b.t === "code" ? b.v : b.t === "table" ? [b.head, ...b.rows].flat().map(text).join("|") : b.items.map(text).join("|"));
 
 const HOSTILE = [
@@ -82,4 +82,26 @@ test("earlyText: bỏ dấu tiêu đề, nhấn, rào mã, chú thích; mục da
   const md = "<!-- nội bộ -->\n\n# Bài tập 03 — Phân tích\n\n## Đề bài\nĐọc **kỹ** mã `nc -l`.\n\n- Nêu ba dấu hiệu\n* Đề xuất\n\n| a | b |\n| --- | --- |\n| 1 | 2 |\n\n```\nls\n```\n\n\n\nHết";
   expect(earlyText(md)).toBe("Bài tập 03 — Phân tích\n\nĐề bài\nĐọc kỹ mã nc -l.\n\n• Nêu ba dấu hiệu\n• Đề xuất\n\n| a | b |\n| 1 | 2 |\n\nls\n\nHết");
   expect(earlyText("x\r\n\r\ny")).toBe("x\n\ny");
+});
+
+// Góp ý review trợ lý AI: công thức trong câu trả lời giữ nguyên chữ TeX; `_` giữa từ (a_1, snake_case) không biến thành chữ nghiêng.
+test("markdown: công thức $…$, $$…$$, \\(…\\), \\[…\\] giữ nguyên, không nhấn bên trong; giá tiền $5 vẫn là chữ", () => {
+  expect(parseInline("Hàm $f(x) = a_1 x^2 + b_1$ xong")).toEqual([
+    { t: "text", v: "Hàm " }, { t: "math", v: "f(x) = a_1 x^2 + b_1", display: false }, { t: "text", v: " xong" },
+  ]);
+  expect(parseInline("Khoảng \\(x \\in [0,1]\\) và \\[\\sum_{i=1}^n a_i\\]")).toEqual([
+    { t: "text", v: "Khoảng " }, { t: "math", v: "x \\in [0,1]", display: false }, { t: "text", v: " và " }, { t: "math", v: "\\sum_{i=1}^n a_i", display: true },
+  ]);
+  const block = parseMarkdown("Ta có\n$$\nE = m*c^2 * k_1\n$$\nhết");
+  expect(block).toHaveLength(1);
+  expect(block[0]).toMatchObject({ t: "p", c: [{ t: "text", v: "Ta có\n" }, { t: "math", v: "E = m*c^2 * k_1", display: true }, { t: "text", v: "\nhết" }] });
+  expect(parseInline("Giá từ $5 đến $10 nhé")).toEqual([{ t: "text", v: "Giá từ $5 đến $10 nhé" }]);
+  expect(parseInline("chỉ một dấu $ thôi")).toEqual([{ t: "text", v: "chỉ một dấu $ thôi" }]);
+});
+
+test("markdown: dấu _ giữa từ không mở / đóng chữ nghiêng; _nghiêng_ đứng riêng vẫn nghiêng", () => {
+  expect(parseInline("biến x_1 và y_2, hàm snake_case_name")).toEqual([{ t: "text", v: "biến x_1 và y_2, hàm snake_case_name" }]);
+  expect(parseInline("chỉ số a_i_j")).toEqual([{ t: "text", v: "chỉ số a_i_j" }]);
+  expect(parseInline("đây là _nghiêng_ nhé")).toEqual([{ t: "text", v: "đây là " }, { t: "em", c: [{ t: "text", v: "nghiêng" }] }, { t: "text", v: " nhé" }]);
+  expect(parseInline("_chữ có_dấu_ ở giữa")).toEqual([{ t: "em", c: [{ t: "text", v: "chữ có_dấu" }] }, { t: "text", v: " ở giữa" }]);
 });
