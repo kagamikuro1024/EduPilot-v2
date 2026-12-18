@@ -83,7 +83,7 @@ func newThreadService(d Deps, nt *notify.Service, run *jobs.Runner) *thread.Serv
 
 // sharedPipeline (đợt 3, THREAD_AI_SHARED_PIPELINE): phần truy xuất của agent chat riêng, cùng cờ RAG_GATE_FLOOR / RAG_QUERY_REWRITE / RAG_RERANK_*.
 func sharedPipeline(d Deps) *agent.Agent {
-	lane := llm.LaneNearRealtime // Threads không tranh làn INTERACTIVE của chat riêng (luật 11)
+	lane := llm.LaneNearRealtime                       // Threads không tranh làn INTERACTIVE của chat riêng (luật 11)
 	emb := agent.NewEmbedderLane(d.LLM, d.Redis, lane) // một bộ nhúng NEAR_REALTIME cho câu hỏi và các câu viết lại
 	sp := &agent.Agent{Rag: &rag.Service{DB: d.DB}, Gate: d.Cfg.RagGateFloor, An: &agent.Analyzer{Embed: emb}, Log: d.Log}
 	if d.Cfg.RagQueryRewrite {
