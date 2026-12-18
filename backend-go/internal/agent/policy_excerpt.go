@@ -25,6 +25,7 @@ var (
 	policyItem      = regexp.MustCompile(`^(?:[-•] )?(?:[a-zđ][.)]\s|[0-9]+[.)]\s|\+)`)
 	policyOpen      = regexp.MustCompile(`(?:^|\n)[+•-]$|[:,;]$`)
 	policyDependent = regexp.MustCompile(`(?i)^(?:trừ|ngoại trừ|ngoại lệ|riêng|tuy nhiên|nhưng|với điều kiện|chỉ khi|except|unless)(?:\s|[:,])`)
+	policyScope     = regexp.MustCompile(`^Riêng [^,.:;]+, (?:không (?:làm )?thay(?: đổi)?|không ảnh hưởng đến|giữ nguyên) [^.:;]+\.$`)
 	policyExclusion = regexp.MustCompile(`(?i)^không áp dụng (?:với|cho|đối với)\s`)
 	policyID        = regexp.MustCompile(`^\[([1-9][0-9]{0,2})\]:([1-9][0-9]{0,2})$`)
 	policyCondition = regexp.MustCompile(`(?i)(?:^|[^\pL])(?:không|chưa|ngoại lệ|trừ|miễn|nếu|khi|hoặc|và|chỉ|thuộc|điều kiện|trường hợp|áp dụng|phải|có thể|ngoại trừ|ít nhất|tối đa|dưới|trên|vượt|trừ phi|unless|except|if|not)(?:$|[^\pL])|[<>≤≥]`)
@@ -70,6 +71,22 @@ func policyUnits(text string) []string {
 	}
 	flush()
 	return units
+}
+
+// Dòng giới hạn phạm vi không sửa quy tắc chung phải đi cùng các câu
+// hoàn chỉnh bên dưới. Giữ nguyên cả đơn vị, không cấp mã riêng cho từng dòng.
+func scopedRules(unit string) bool {
+	lead, rules, ok := strings.Cut(unit, "\n")
+	if !ok || !policyScope.MatchString(lead) {
+		return false
+	}
+	for line := range strings.SplitSeq(rules, "\n") {
+		first, _ := utf8.DecodeRuneInString(line)
+		if !unicode.IsUpper(first) || !strings.HasSuffix(line, ".") || policyDependent.MatchString(line) {
+			return false
+		}
+	}
+	return true
 }
 
 // Cách dẫn cũ chỉ dùng cho một mệnh đề nguyên vẹn. So cả chữ và số, không tìm
@@ -145,7 +162,7 @@ func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
 			unit = units[k-1]
 		}
 		key := fmt.Sprintf("[%d]:%d", n, k)
-		if policyItem.MatchString(unit) || policyDependent.MatchString(unit) {
+		if policyItem.MatchString(unit) || policyDependent.MatchString(unit) && !scopedRules(unit) {
 			return "", false
 		}
 		if seen[key] {
