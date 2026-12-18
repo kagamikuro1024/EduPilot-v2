@@ -68,6 +68,27 @@ func TestMixedReplyKeepsDocsMarksOnly(t *testing.T) {
 
 func TestPolicySectionAcrossPages(t *testing.T) {
 	t.Parallel()
+	t.Run("ngoại lệ phụ thuộc không được tách hoặc đứng một mình", func(t *testing.T) {
+		hits := []rag.Hit{{Text: "- Được thi lại.\n- Trừ trường hợp bị đình chỉ.\n- Được phúc khảo."}}
+		got, ok := PolicyExcerpt("[1]:1", hits)
+		require.True(t, ok)
+		require.Equal(t, "«Được thi lại.\n- Trừ trường hợp bị đình chỉ.» [1]", got)
+		got, ok = PolicyExcerpt("[1]:2", hits)
+		require.True(t, ok)
+		require.Equal(t, "«Được phúc khảo.» [1]", got)
+		_, ok = PolicyExcerpt("[1]:1", []rag.Hit{{Text: "- Trừ trường hợp bị đình chỉ."}})
+		require.False(t, ok)
+	})
+	t.Run("phải có nguyên mệnh đề chứ không chỉ cùng con số", func(t *testing.T) {
+		hits := []rag.Hit{{Text: "Chuyên cần 10%. Điểm bài tập 90%."}}
+		for _, wrong := range []string{"Chuyên cần 90% [1].", "Bài thi 10% [1].", "Chuyên cần 10% [1]. Thi lại miễn phí."} {
+			_, ok := PolicyExcerpt(wrong, hits)
+			require.False(t, ok, wrong)
+		}
+		got, ok := PolicyExcerpt("Chuyên cần 10% [1].", hits)
+		require.True(t, ok)
+		require.Equal(t, "Chuyên cần 10% [1].", got)
+	})
 	doc := uuid.New()
 	heading := "2.2.1.1. Cảnh báo học vụ"
 	open := "Cảnh báo nếu vi phạm hai trong ba điều kiện:\n- a. Điểm tích luỹ:\n+ <1.20 năm đầu\n4. <1.60 năm ba\n5. <1.80 năm cuối\n- b. Điểm học kỳ\n+"

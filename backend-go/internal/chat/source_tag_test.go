@@ -20,6 +20,7 @@ func TestPolicyExceptionNeverReversed(t *testing.T) {
 	const reminder = "Có thể nhắc nhở khi vi phạm a hoặc b hoặc c."
 	const wrong = "Miễn cho mọi người trong hai kỳ đầu, trừ trường hợp thuộc chương trình yêu cầu chứng chỉ [1]."
 	for _, tc := range []struct{ model, want string }{
+		{"Chuyên cần 90% [1].", agent.ReplyNoContext},
 		{wrong, agent.ReplyNoContext},
 		{"[1]:1\n" + wrong, agent.ReplyNoContext},
 		{"[1]:1", "«" + exception + "» [1]"},
@@ -29,6 +30,9 @@ func TestPolicyExceptionNeverReversed(t *testing.T) {
 		r := newRig(t)
 		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
 			h := hit("Quy chế", "- "+exception+"\n- "+reminder)
+			if tc.model == "Chuyên cần 90% [1]." {
+				h.Text = "Chuyên cần 10%."
+			}
 			h.Cosine = .9
 			return agent.Outcome{Plan: agent.IntentCourseQA, Policy: true, Hits: []rag.Hit{h},
 				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, tc.model, "\n<nguon>tai_lieu</nguon>")}, nil

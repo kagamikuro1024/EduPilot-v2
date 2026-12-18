@@ -46,10 +46,13 @@ func TestSharedPipelineReplacesOldFloor(t *testing.T) {
 func TestThreadPolicyException(t *testing.T) {
 	t.Parallel()
 	const clause = "Chỉ được thi lại nếu đã dự thi lần đầu và có đơn, trừ trường hợp được miễn."
-	for _, model := range []string{"[1]:1", "Ai cũng được thi lại [1].", "[1]:8"} {
+	for _, model := range []string{"[1]:1", "Ai cũng được thi lại [1].", "[1]:8", "Chuyên cần 90% [1]."} {
 		r := newRig(t)
 		h := hit(.9)
 		h.Text = clause
+		if model == "Chuyên cần 90% [1]." {
+			h.Text = "Chuyên cần 10%."
+		}
 		r.svc.Shared = &sharedStub{hits: []rag.Hit{h}}
 		r.llm.text = model + "\n<nguon>tai_lieu</nguon>"
 		id := r.mustCreate(r.sv, "Điều kiện thi lại", clean)
