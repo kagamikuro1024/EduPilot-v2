@@ -17,6 +17,20 @@ permissions:
   contents: read
 
 jobs:
+  fe-check:
+    name: Frontend (lint)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: pnpm/action-setup@v6
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm -C frontend lint
+
   go-static:
     # TL-CI #5: phần tĩnh (vet, lint, sqlc) chạy song song với ma trận test.
     name: Go (static)
