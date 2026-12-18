@@ -9,7 +9,7 @@ where d.id = sqlc.arg(id)
   and d.category is distinct from 'THREAD_KNOWLEDGE'
   and not exists (select 1 from documents x where x.course_id = d.course_id and x.category is distinct from 'THREAD_KNOWLEDGE' and x.status = 'PROCESSING' and x.id <> d.id
                   and x.updated_at > now() - make_interval(secs => sqlc.arg(idle_secs)::float8))
-returning d.id, d.course_id, d.title, d.type, d.filename, d.mime_type, d.blob_key, d.sha256, d.visible_to_students, d.use_for_rag, d.uploaded_by, d.version;
+returning d.id, d.course_id, d.title, d.type, d.filename, d.mime_type, d.blob_key, d.sha256, d.visible_to_students, d.use_for_rag, d.uploaded_by, d.version, d.page_count;
 
 -- name: IngestRenewLease :execrows
 update documents set updated_at = now() where id = sqlc.arg(id) and status = 'PROCESSING';
@@ -17,6 +17,11 @@ update documents set updated_at = now() where id = sqlc.arg(id) and status = 'PR
 -- name: IngestRelease :execrows
 -- Trả tài liệu về QUEUED khi docling tạm không dùng được (chờ thử lại 5 s / 30 s / 2 phút): không còn PROCESSING nên lớp không bị chặn và UI thấy "đang chờ".
 update documents set status = 'QUEUED' where id = sqlc.arg(id) and status = 'PROCESSING';
+
+-- name: IngestKeepPartial :execrows
+-- Lưu số trang trong cùng giao dịch giữ các đoạn vì trang trắng cuối không có đoạn nào.
+update documents set status = 'QUEUED', page_count = sqlc.arg(page_count)::int
+where id = sqlc.arg(id) and status = 'PROCESSING';
 
 -- name: IngestDocumentState :one
 select id, course_id, status, error, sha256, use_for_rag, uploaded_by from documents where id = sqlc.arg(id) and category is distinct from 'THREAD_KNOWLEDGE';

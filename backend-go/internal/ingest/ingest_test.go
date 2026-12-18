@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -33,22 +34,23 @@ import (
 
 // fakeDocling cài các route của docling-serve; hành vi chỉnh qua trường của nó.
 type fakeDocling struct {
-	mu           sync.Mutex
-	srv          *httptest.Server
-	tasks        map[string]string // task_id → markdown trả về
-	submits      []url2fields
-	failMode     string // "", "down", "status_failure", "pagelimit", "task_failure", "lost"
-	pass1, pass2 string
-	submitDelay  time.Duration
-	submitGate   chan struct{} // nếu có: submit chờ tới khi đóng (test tất định, không dựa vào thời gian)
-	downFor      atomic.Int32  // số lần submit đầu trả 503
+	mu                sync.Mutex
+	srv               *httptest.Server
+	tasks             map[string]map[string]any
+	layout, ocrLayout json.RawMessage
+	submits           []url2fields
+	failMode          string // "", "down", "status_failure", "pagelimit", "task_failure", "lost"
+	pass1, pass2      string
+	submitDelay       time.Duration
+	submitGate        chan struct{} // nếu có: submit chờ tới khi đóng (test tất định, không dựa vào thời gian)
+	downFor           atomic.Int32  // số lần submit đầu trả 503
 }
 
 type url2fields map[string]string
 
 func newDocling(t *testing.T) *fakeDocling {
 	t.Helper()
-	f := &fakeDocling{tasks: map[string]string{}}
+	f := &fakeDocling{tasks: map[string]map[string]any{}}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /v1/convert/file/async", func(w http.ResponseWriter, r *http.Request) {
 		if f.downFor.Load() > 0 {
@@ -79,11 +81,14 @@ func newDocling(t *testing.T) *fakeDocling {
 		f.mu.Lock()
 		id := fmt.Sprintf("task-%d", len(f.submits)+1)
 		f.submits = append(f.submits, fields)
-		md := f.pass1
+		md, layout := f.pass1, f.layout
 		if fields["do_ocr"] == "true" {
-			md = f.pass2
+			md, layout = f.pass2, f.ocrLayout
 		}
-		f.tasks[id] = md
+		f.tasks[id] = map[string]any{"md_content": md}
+		if slices.Contains(r.MultipartForm.Value["to_formats"], "json") {
+			f.tasks[id]["json_content"] = layout
+		}
 		f.mu.Unlock()
 		_ = json.NewEncoder(w).Encode(map[string]any{"task_id": id, "task_status": "pending"})
 	})
@@ -104,10 +109,10 @@ func newDocling(t *testing.T) *fakeDocling {
 	})
 	mux.HandleFunc("GET /v1/result/{id}", func(w http.ResponseWriter, r *http.Request) {
 		f.mu.Lock()
-		md := f.tasks[r.PathValue("id")]
+		document := f.tasks[r.PathValue("id")]
 		mode := f.failMode
 		f.mu.Unlock()
-		res := map[string]any{"document": map[string]any{"md_content": md}, "status": "success"}
+		res := map[string]any{"document": document, "status": "success"}
 		switch mode {
 		case "status_failure":
 			res["status"] = "failure"
@@ -325,6 +330,79 @@ func (f *fx) run(t *testing.T, doc, job uuid.UUID) {
 	out, err := f.proc.Ingest(t.Context(), job, doc)
 	require.NoError(t, err)
 	_ = out
+}
+
+func TestIngestPhysicalPages(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	first, last := strings.Repeat("Mở đầu. ", 32), strings.Repeat("Kết luận. ", 32)
+	md := "# A\n\n" + first + ingest.PageMarker + "\n\n## B\n\n" + last
+	layout := func(n, a, b int) json.RawMessage {
+		pages := make(map[int]map[string]int)
+		for i := 1; i <= n; i++ {
+			pages[i] = map[string]int{"page_no": i}
+		}
+		p, err := json.Marshal(pages)
+		require.NoError(t, err)
+		return json.RawMessage(fmt.Sprintf(`{"pages":%s,
+			"body":{"children":[{"$ref":"#/groups/0"},{"$ref":"#/texts/0"},{"$ref":"#/tables/0"}]},
+			"groups":[{"label":"list","children":[{"$ref":"#/texts/1"}]}],
+			"texts":[{"content_layer":"furniture","prov":[{"page_no":2}]},{"prov":[{"page_no":%d},{"page_no":2}]}],
+			"tables":[{"prov":[{"page_no":%d}]}]}`, p, a, b))
+	}
+	for _, tc := range []struct {
+		name        string
+		data        json.RawMessage
+		count, a, b int
+	}{
+		{"normal", layout(2, 1, 2), 2, 1, 2},
+		{"two blanks", layout(4, 1, 4), 4, 1, 4},
+		{"incomplete pages", json.RawMessage(strings.Replace(string(layout(3, 1, 3)), `"page_no":2`, `"page_no":9`, 1)), 2, 1, 2},
+		{"bad ref", json.RawMessage(strings.Replace(string(layout(3, 1, 3)), `#/tables/0`, `#/tables/999`, 1)), 2, 1, 2},
+		{"picture child", json.RawMessage(`{"pages":{"1":{"page_no":1},"2":{"page_no":2},"3":{"page_no":3}},
+			"body":{"children":[{"$ref":"#/pictures/0"},{"$ref":"#/texts/1"}]},
+			"pictures":[{"prov":[{"page_no":1}],"children":[{"$ref":"#/texts/0"}]}],
+			"texts":[{"prov":[{"page_no":2}]},{"prov":[{"page_no":3}]}]}`), 3, 1, 3},
+		{"blank middle", layout(3, 1, 3), 3, 1, 3},
+		{"blank edges and resume", layout(5, 2, 4), 5, 2, 4},
+		{"OCR", layout(4, 1, 4), 4, 1, 4},
+		{"mismatch", layout(3, 3, 3), 2, 1, 2},
+		{"backwards", layout(3, 3, 1), 2, 1, 2},
+		{"DOCX", layout(3, 1, 3), 2, 1, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f.dl.mu.Lock()
+			f.dl.pass1, f.dl.layout = md, tc.data
+			if tc.name == "OCR" {
+				f.dl.pass1, f.dl.layout = "A"+ingest.PageMarker+"B", layout(3, 1, 3)
+				f.dl.pass2, f.dl.ocrLayout = md, tc.data
+			}
+			f.dl.mu.Unlock()
+			spec := docSpec{useRAG: tc.name == "blank edges and resume"}
+			if tc.name == "DOCX" {
+				spec.filename = "ordinary.docx"
+			}
+			doc, job := f.upload(t, spec)
+			if spec.useRAG {
+				capStub := f.withCap(0)
+				_, err := f.proc.Ingest(t.Context(), job, doc)
+				var deferred *jobs.CapDeferral
+				require.ErrorAs(t, err, &deferred)
+				capStub.okBatches.Store(1)
+			}
+			f.run(t, doc, job)
+			st, _, pages := f.status(t, doc)
+			require.Equal(t, "READY", st)
+			require.NotNil(t, pages)
+			require.EqualValues(t, tc.count, *pages)
+			var positions []int32
+			var headings, texts []string
+			require.NoError(t, f.pool.QueryRow(t.Context(), `select array_agg(page_no order by ord),array_agg(heading order by ord),array_agg(trim(text) order by ord) from content_chunks where document_id=$1`, doc).Scan(&positions, &headings, &texts))
+			require.Equal(t, []int32{int32(tc.a), int32(tc.b)}, positions)
+			require.Equal(t, []string{"A", "B"}, headings)
+			require.Equal(t, []string{strings.TrimSpace(first), strings.TrimSpace(last)}, texts)
+		})
+	}
 }
 
 // TestIngestHappyPath — AC5: QUEUED → READY, đoạn có ord liên tục, page_count, job SUCCEEDED 100 % kèm document_id, outbox document.changed.

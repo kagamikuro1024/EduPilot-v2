@@ -21,7 +21,7 @@ where d.id = $1
   and d.category is distinct from 'THREAD_KNOWLEDGE'
   and not exists (select 1 from documents x where x.course_id = d.course_id and x.category is distinct from 'THREAD_KNOWLEDGE' and x.status = 'PROCESSING' and x.id <> d.id
                   and x.updated_at > now() - make_interval(secs => $2::float8))
-returning d.id, d.course_id, d.title, d.type, d.filename, d.mime_type, d.blob_key, d.sha256, d.visible_to_students, d.use_for_rag, d.uploaded_by, d.version
+returning d.id, d.course_id, d.title, d.type, d.filename, d.mime_type, d.blob_key, d.sha256, d.visible_to_students, d.use_for_rag, d.uploaded_by, d.version, d.page_count
 `
 
 type IngestClaimParams struct {
@@ -42,6 +42,7 @@ type IngestClaimRow struct {
 	UseForRag         bool
 	UploadedBy        *uuid.UUID
 	Version           int32
+	PageCount         *int32
 }
 
 // Nạp tài liệu và lập chỉ mục lại (US-P8-01, SRS FEAT-docs-calendar 4.2). Mọi đường ĐỌC content_chunks lọc theo course_ids.
@@ -62,6 +63,7 @@ func (q *Queries) IngestClaim(ctx context.Context, arg IngestClaimParams) (Inges
 		&i.UseForRag,
 		&i.UploadedBy,
 		&i.Version,
+		&i.PageCount,
 	)
 	return i, err
 }
@@ -140,6 +142,25 @@ func (q *Queries) IngestInsertChunk(ctx context.Context, arg IngestInsertChunkPa
 		arg.Embedding,
 	)
 	return err
+}
+
+const ingestKeepPartial = `-- name: IngestKeepPartial :execrows
+update documents set status = 'QUEUED', page_count = $1::int
+where id = $2 and status = 'PROCESSING'
+`
+
+type IngestKeepPartialParams struct {
+	PageCount int32
+	ID        uuid.UUID
+}
+
+// Lưu số trang trong cùng giao dịch giữ các đoạn vì trang trắng cuối không có đoạn nào.
+func (q *Queries) IngestKeepPartial(ctx context.Context, arg IngestKeepPartialParams) (int64, error) {
+	result, err := q.db.Exec(ctx, ingestKeepPartial, arg.PageCount, arg.ID)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected(), nil
 }
 
 const ingestMarkFailed = `-- name: IngestMarkFailed :execrows

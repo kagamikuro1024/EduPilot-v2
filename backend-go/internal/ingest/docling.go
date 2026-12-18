@@ -38,12 +38,16 @@ type Docling struct {
 }
 
 // Result là văn bản Markdown đọc được.
-type Result struct{ Markdown string }
+type Result struct {
+	Markdown string
+	layout   *pdfLayout
+}
 
 // ConvertOptions: OCR là lượt 2 cho bản scan.
 type ConvertOptions struct {
 	OCR             bool
 	DocumentTimeout time.Duration
+	physicalPages   bool
 }
 
 type taskResp struct {
@@ -53,7 +57,8 @@ type taskResp struct {
 
 type resultResp struct {
 	Document struct {
-		MD string `json:"md_content"`
+		MD     string     `json:"md_content"`
+		Layout *pdfLayout `json:"json_content"`
 	} `json:"document"`
 	Status string `json:"status"`
 	Errors []struct {
@@ -108,6 +113,9 @@ func (d *Docling) submit(ctx context.Context, filename string, body io.Reader, o
 		fields := [][2]string{
 			{"to_formats", "md"}, {"pdf_backend", "pypdfium2"}, {"do_table_structure", "true"}, {"table_mode", "fast"},
 			{"include_images", "false"}, {"image_export_mode", "placeholder"}, {"md_page_break_placeholder", PageMarker},
+		}
+		if o.physicalPages {
+			fields = append(fields, [2]string{"to_formats", "json"})
 		}
 		if o.OCR {
 			fields = append(fields, [2]string{"do_ocr", "true"}, [2]string{"ocr_preset", "tesseract"}, [2]string{"ocr_lang", "vie"})
@@ -173,7 +181,11 @@ func (d *Docling) result(ctx context.Context, id string) (Result, error) {
 		low := strings.ToLower(msg)
 		return Result{}, &ExtractFailure{Message: msg, PageSize: strings.Contains(low, "page") && (strings.Contains(low, "max") || strings.Contains(low, "limit") || strings.Contains(low, "exceed"))}
 	}
-	return Result{Markdown: r.Document.MD}, nil
+	res := Result{Markdown: r.Document.MD}
+	if r.Status == "success" {
+		res.layout = r.Document.Layout
+	}
+	return res, nil
 }
 
 func (d *Docling) getJSON(ctx context.Context, path string, out any) (int, error) {
