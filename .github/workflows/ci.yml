@@ -18,9 +18,9 @@ permissions:
 
 jobs:
   fe-check:
-    name: Frontend (lint)
+    name: Frontend (lint + build)
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - uses: pnpm/action-setup@v6
@@ -29,7 +29,22 @@ jobs:
           node-version: 24
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm -C frontend lint
+      - name: lint
+        run: pnpm -C frontend lint
+      - name: ui antipatterns
+        run: bash scripts/ui-antipatterns.sh
+      - name: lint selftest
+        run: bash scripts/lint-selftest.sh
+      - name: mobile prepare.mjs (chỉ nhận HTTPS)
+        run: node --test mobile/scripts/prepare.test.mjs
+      - name: kit token ⊆ tokens.css (DEF-R3-02)
+        run: node --test scripts/tokens-sync.test.mjs
+      - name: CI guard (timeout mọi job, shard e2e rỗng — DEF-R7-06/07)
+        run: node --test scripts/ci-guard.test.mjs
+      - name: build (như production)
+        run: pnpm -C frontend build
+      - name: image frontend (docker build như compose)
+        run: docker build -f frontend/Dockerfile -t ep-frontend-ci .
 
   go-static:
     # TL-CI #5: phần tĩnh (vet, lint, sqlc) chạy song song với ma trận test.
