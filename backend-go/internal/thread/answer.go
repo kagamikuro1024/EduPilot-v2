@@ -128,7 +128,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	}
 	semantic := hits == nil
 	if semantic {
-		if hits, err = s.Rag.SearchStudent(ctx, rag.Query{CourseID: t.CourseID, Vec: vec, Text: lesson}); err != nil {
+		if hits, err = s.retrieve(ctx, rag.Query{CourseID: t.CourseID, Vec: vec, Text: lesson}, lesson); err != nil {
 			return s.unavailable(ctx, jobID, t, reservation.QuotaDay, fmt.Errorf("truy xuất: %w", err))
 		}
 	}
@@ -137,7 +137,7 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 	if scope != nil {
 		sr, got = scope.Wait()
 	}
-	if reason := s.scopeSkip(hits, sr, got, semantic); reason != "" {
+	if reason := s.answerSkip(hits, sr, got, semantic); reason != "" {
 		return s.skip(ctx, jobID, t, reason)
 	}
 	if n, err := q.ThreadStartGeneration(ctx, store.ThreadStartGenerationParams{ID: t.ID, Version: t.Version}); err != nil {
@@ -153,14 +153,17 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		}
 		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
-	body, cites, reason := generatedReply(resp.Text, hits)
+	body, cites, reason, general := generatedReplyWith(resp.Text, hits, s.Shared != nil)
 	if reason != "" {
 		return s.skip(ctx, jobID, t, reason)
 	}
 	if body, err = s.askRedact(ctx, t.CourseID, body); err != nil {
 		return s.unavailable(ctx, jobID, t, reservation.QuotaDay, err)
 	}
-	if len(cites) == 0 { // luôn kèm nguồn: câu trả lời dựa trên đoạn đầu tiên
+	if cites == nil {
+		cites = []agent.Citation{}
+	}
+	if len(cites) == 0 && !general { // luôn kèm nguồn: câu trả lời dựa trên đoạn đầu tiên (câu kiến thức chung thì không có nguồn để kèm)
 		cites = []agent.Citation{agent.CitationOf(1, hits[0])}
 	}
 	craw, _ := json.Marshal(cites)
@@ -237,13 +240,50 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 // Đợt 1 (docs/ai-review §5.1): prompt chung kết thúc bằng thẻ <nguon>…</nguon>. Kênh công khai giữ cách cũ là chỉ đăng câu có nguồn tài liệu:
 // tu_choi = ngoài phạm vi (như [OUTSIDE]), chung = có liên quan môn nhưng tài liệu không có (như [NO_EVIDENCE]) → để giảng viên trả lời.
 func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
+	body, cites, reason, _ := generatedReplyWith(text, hits, false)
+	return body, cites, reason
+}
+
+// generatedReplyWith: allowGeneral (đợt 3, THREAD_AI_SHARED_PIPELINE) đăng cả câu kiến thức chung như chat riêng — mở đầu bằng GeneralKnowledgeLead,
+// không dẫn nguồn — thay vì bỏ cho giảng viên. general=true khi câu đăng là kiến thức chung.
+func generatedReplyWith(text string, hits []rag.Hit, allowGeneral bool) (string, []agent.Citation, string, bool) {
 	text, src := agent.CutSourceTag(text)
 	switch src {
 	case agent.SourceRefused:
-		return "", nil, SkipOutOfScope
+		return "", nil, SkipOutOfScope, false
 	case agent.SourceGeneral:
-		return "", nil, SkipNoContext
+		if !allowGeneral {
+			return "", nil, SkipNoContext, false
+		}
+		return generalReply(text)
 	}
+	body, cites, reason := docReply(text, hits)
+	return body, cites, reason, false
+}
+
+// generalReply: câu tầng 2 của prompt — bỏ dấu [n] (không có nguồn), bảo đảm có câu mở đầu để người đọc biết đây không phải tài liệu lớp.
+func generalReply(text string) (string, []agent.Citation, string, bool) {
+	var filtered strings.Builder
+	var filter agent.ReplyFilter
+	filter.Push(text, func(s string) { filtered.WriteString(s) })
+	if _, err := filter.Finish(filtered.String()); err != nil {
+		return "", nil, SkipLLMUnavailable, false
+	}
+	if filter.SawMarker() || agent.HasRefusalSignal(filtered.String()) || strings.Contains(text, "[OUTSIDE]") {
+		return "", nil, SkipNoContext, false
+	}
+	body := strings.TrimSpace(agent.StripCitationMarks(filtered.String()))
+	if body == "" || strings.TrimSpace(strings.TrimPrefix(body, agent.GeneralKnowledgeLead)) == "" {
+		return "", nil, SkipLLMUnavailable, false
+	}
+	if !strings.HasPrefix(body, agent.GeneralKnowledgeLead) {
+		body = agent.GeneralKnowledgeLead + "\n\n" + body
+	}
+	return body, nil, "", true
+}
+
+// docReply: câu dựa trên tài liệu (hoặc model không ghi thẻ) — cách cũ.
+func docReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	filter.Push(text, func(s string) { filtered.WriteString(s) })

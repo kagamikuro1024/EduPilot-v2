@@ -13,6 +13,7 @@ import (
 	"github.com/edupilot/backend-go/internal/ingest"
 	"github.com/edupilot/backend-go/internal/jobs"
 	"github.com/edupilot/backend-go/internal/library"
+	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/notify"
 	"github.com/edupilot/backend-go/internal/observability"
 	"github.com/edupilot/backend-go/internal/platform/clock"
@@ -74,7 +75,23 @@ func newThreadService(d Deps, nt *notify.Service, run *jobs.Runner) *thread.Serv
 		det := &privacy.Detector{Roster: &privacy.Roster{Src: privacy.StoreRoster{Pool: d.DB}, Redis: d.Redis, Log: d.Log}}
 		ts.Scope = &thread.ScopeGate{Decider: d.llmRT.Gateway, Detector: det, Meta: lib.RoutingScope}
 	}
+	if d.Cfg.ThreadAISharedPipeline && d.LLM != nil {
+		ts.Shared = sharedPipeline(d)
+	}
 	return ts
+}
+
+// sharedPipeline (đợt 3, THREAD_AI_SHARED_PIPELINE): phần truy xuất của agent chat riêng, cùng cờ RAG_GATE_FLOOR / RAG_QUERY_REWRITE / RAG_RERANK_*.
+func sharedPipeline(d Deps) *agent.Agent {
+	sp := &agent.Agent{Rag: &rag.Service{DB: d.DB}, Gate: d.Cfg.RagGateFloor, An: &agent.Analyzer{Embed: agent.NewEmbedder(d.LLM, d.Redis)}, Log: d.Log}
+	if d.Cfg.RagQueryRewrite {
+		sp.Rewrite, sp.RewriteTimeout = agent.NewRewriter(d.LLM), d.Cfg.RagRewriteTimeout
+	}
+	if d.Cfg.RagRerankURL != "" {
+		rc := &llm.RerankClient{URL: d.Cfg.RagRerankURL, APIKey: d.Cfg.RagRerankAPIKey, Model: d.Cfg.RagRerankModel}
+		sp.Rerank, sp.RerankTimeout = rc.Rerank, d.Cfg.RagRerankTimeout
+	}
+	return sp
 }
 
 // newThreadAIQueue dựng consumer hàng ep:thread_ai (TLR-14): 2 consumer, không Processor nạp tài liệu; chạy cả `thread.ask_ai` lẫn `thread.answer`.

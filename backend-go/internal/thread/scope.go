@@ -100,3 +100,33 @@ func (s *Service) scopeSkip(hits []rag.Hit, r scopeResult, got, semantic bool) s
 	}
 	return ""
 }
+
+// SharedPipeline (đợt 3, THREAD_AI_SHARED_PIPELINE): câu AI đầu ở Threads dùng chung truy xuất (viết lại, gộp RRF, rerank theo cờ của chat),
+// lưới an toàn RAG_GATE_FLOOR và chính sách nguồn 3 tầng của chat riêng (câu kiến thức chung được đăng kèm câu mở đầu). Là *agent.Agent.
+type SharedPipeline interface {
+	Retrieve(ctx context.Context, q rag.Query, text string) ([]rag.Hit, error)
+	GateBelow(hits []rag.Hit) bool
+}
+
+// retrieve: truy xuất của chat khi bật đường chung, còn lại như cũ.
+func (s *Service) retrieve(ctx context.Context, q rag.Query, text string) ([]rag.Hit, error) {
+	if s.Shared != nil {
+		return s.Shared.Retrieve(ctx, q, text)
+	}
+	return s.Rag.SearchStudent(ctx, q)
+}
+
+// answerSkip: đường chung (đợt 3) bỏ bảng ngưỡng cosine 0,36 / 0,52 — giống chat sau đợt 1, không ngưỡng nào tách được câu hợp lệ với câu lạc đề.
+// Chỉ bỏ qua khi không có gì liên quan (dưới lưới an toàn) hoặc bộ phân loại phạm vi chắc là lạc đề; còn lại model phán theo prompt 3 tầng (thẻ tu_choi → OUT_OF_SCOPE).
+func (s *Service) answerSkip(hits []rag.Hit, r scopeResult, got, semantic bool) string {
+	if s.Shared == nil || !semantic {
+		return s.scopeSkip(hits, r, got, semantic)
+	}
+	if s.Shared.GateBelow(hits) {
+		return SkipNoContext
+	}
+	if got && r.ok && agent.ScopeOffTopic(r.scope) {
+		return SkipOutOfScope
+	}
+	return ""
+}

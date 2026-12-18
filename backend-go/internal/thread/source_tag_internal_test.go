@@ -5,6 +5,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/edupilot/backend-go/internal/agent"
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
@@ -24,4 +25,31 @@ func TestGeneratedReplyReadsSourceTag(t *testing.T) {
 			require.Contains(t, body, "TCP bắt tay ba bước", tc.text)
 		}
 	}
+}
+
+// TestGeneratedReplyWithGeneral (đợt 3, THREAD_AI_SHARED_PIPELINE): câu kiến thức chung được đăng kèm câu mở đầu, không dẫn nguồn; tắt cờ thì như cũ.
+func TestGeneratedReplyWithGeneral(t *testing.T) {
+	hits := []rag.Hit{{Cosine: .8, Title: "Bài 1", Text: "TCP bắt tay ba bước."}}
+	lead := agent.GeneralKnowledgeLead
+	for _, tc := range []struct{ text, body, reason string }{
+		{lead + " UDP không cần bắt tay [1].\n<nguon>chung</nguon>", lead + " UDP không cần bắt tay.", ""},
+		{"UDP không cần bắt tay.\n<nguon>chung</nguon>", lead + "\n\nUDP không cần bắt tay.", ""},
+		{lead + "\n<nguon>chung</nguon>", "", SkipLLMUnavailable},
+		{"Câu này nằm ngoài nội dung lớp.\n<nguon>tu_choi</nguon>", "", SkipOutOfScope},
+	} {
+		body, cites, reason, general := generatedReplyWith(tc.text, hits, true)
+		require.Equal(t, tc.reason, reason, tc.text)
+		require.Empty(t, cites, tc.text)
+		require.Equal(t, reason == "", general, tc.text)
+		if reason == "" {
+			require.Equal(t, tc.body, body, tc.text)
+		}
+		_, _, off, _ := generatedReplyWith(tc.text, hits, false)
+		require.NotEmpty(t, off, "tắt cờ: không đăng câu kiến thức chung")
+	}
+	body, cites, reason, general := generatedReplyWith("TCP bắt tay ba bước [1].\n<nguon>tai_lieu</nguon>", hits, true)
+	require.Empty(t, reason)
+	require.False(t, general)
+	require.Len(t, cites, 1)
+	require.Contains(t, body, "TCP")
 }

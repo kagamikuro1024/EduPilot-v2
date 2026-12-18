@@ -83,12 +83,17 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	an := &agent.Analyzer{Classifier: a.cl, Detector: a.det, Self: agent.StoreSelf{Pool: d.DB}, Log: d.Log, Embed: a.embed, Decider: a.gw, RoutingScope: lib.RoutingScope}
 	dir := agent.StoreDirectory{Pool: d.DB, Docs: lib}
 	cal := calendarService(d)
+	version := func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }
+	full := "" // câu đã cache ở chế độ toàn bộ tài liệu (đợt 3) không phát lại khi tắt cờ và ngược lại
+	if d.Cfg.ChatFullContext {
+		full = "|full"
+	}
 	ag := &agent.Agent{
 		Dir: dir, Assignments: dir.Assignments, Brief: dir.Brief, RoutedSchedule: cal.RoutedUpcoming, StudentCount: store.New(d.DB).CountActiveStudents,
 		An: an, Private: agent.DefaultPrivateRegistry(crmService(d), crmService(d), agent.GradeAdapter{Grade: gradeService(d)}, cal, lib), Schemes: agent.GradeAdapter{Grade: gradeService(d)}, Rag: &rag.Service{DB: d.DB}, Gen: a.gw, Events: agent.StoreEvents{Pool: d.DB}, Log: d.Log, SupportResources: d.Cfg.SupportResourcesVI,
 		Sim:   agent.Sim{Floor: d.Cfg.RagSimFloor, Ceil: d.Cfg.RagSimCeil},
 		Gate:  d.Cfg.RagGateFloor,
-		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: func(ctx context.Context, c uuid.UUID) (int64, error) { return rag.Version(ctx, d.Redis, c) }, Route: func() string { return a.gw.RouteSignature(llm.TaskChat, llm.TaskEmbedding) }},
+		Cache: &agent.AnswerCache{Redis: agent.NewRedisKV(d.Redis), Version: version, Route: func() string { return a.gw.RouteSignature(llm.TaskChat, llm.TaskEmbedding) + full }},
 	}
 	if d.Clock != nil {
 		ag.Now = d.Clock.Now
@@ -101,14 +106,23 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 		rc := &llm.RerankClient{URL: d.Cfg.RagRerankURL, APIKey: d.Cfg.RagRerankAPIKey, Model: d.Cfg.RagRerankModel}
 		ag.Rerank, ag.RerankTimeout = rc.Rerank, d.Cfg.RagRerankTimeout
 	}
+	// Đợt 3: hai cờ đều mặc định tắt, xem .env.example.
+	if d.Cfg.ChatFullContext {
+		ag.Full = agent.NewStoreFullContext(d.DB, version, d.Cfg.ChatFullContextMaxChars)
+	}
+	var post *agent.PostChecker
+	if d.Cfg.ChatPostCheck {
+		post = &agent.PostChecker{Judge: agent.NewGroundednessJudge(a.gw), Log: d.Log, Threshold: d.Cfg.ChatPostCheckThreshold, Sample: d.Cfg.ChatPostCheckSample}
+	}
 	members := course.Resolver{Pool: d.DB}
 	return &chat.Service{
 		Pool: d.DB, Redis: d.Redis, Agent: ag, RoutingEnabled: an.RoutingEnabled, PII: a.det, Clock: d.Clock, Log: d.Log, Drain: drainC(d),
-		Cap:     a.gw,
-		Lock:    a.locker(d),
-		Members: members,
-		Tickets: &escalation.Service{Pool: d.DB, Members: members, Lock: a.locker(d), Log: d.Log, PII: a.det, Clock: d.Clock, Cfg: escalation.ConfigFrom(d.Cfg)},
-		Cfg:     chat.Config{MaxInput: d.Cfg.ChatMaxInputChars, RatePerMin: d.Cfg.ChatRatePerMin, DailyPerUser: d.Cfg.ChatDailyPerUser, StreamMax: d.Cfg.ChatStreamMax},
+		Cap:       a.gw,
+		Lock:      a.locker(d),
+		Members:   members,
+		Tickets:   &escalation.Service{Pool: d.DB, Members: members, Lock: a.locker(d), Log: d.Log, PII: a.det, Clock: d.Clock, Cfg: escalation.ConfigFrom(d.Cfg)},
+		Cfg:       chat.Config{MaxInput: d.Cfg.ChatMaxInputChars, RatePerMin: d.Cfg.ChatRatePerMin, DailyPerUser: d.Cfg.ChatDailyPerUser, StreamMax: d.Cfg.ChatStreamMax},
+		PostCheck: post,
 	}
 }
 

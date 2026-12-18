@@ -226,3 +226,11 @@ func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([
 
 // maxNeighbours khớp LIMIT 4 đoạn kề của RagSearch.
 const maxNeighbours = 4
+
+// Retrieve (đợt 3): truy xuất của chat riêng cho kênh khác dùng chung (Threads, THREAD_AI_SHARED_PIPELINE). Không có câu trước.
+func (a *Agent) Retrieve(ctx context.Context, q rag.Query, text string) ([]rag.Hit, error) {
+	return a.retrieve(ctx, q, text, "")
+}
+
+// GateBelow: lưới an toàn RAG_GATE_FLOOR của chat riêng.
+func (a *Agent) GateBelow(hits []rag.Hit) bool { return a.gateBelow(hits) }

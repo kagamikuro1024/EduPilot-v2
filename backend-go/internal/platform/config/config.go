@@ -278,6 +278,12 @@ type Config struct {
 	RagRerankAPIKey         string          // RAG_RERANK_API_KEY (bí mật)
 	RagRerankModel          string          // RAG_RERANK_MODEL
 	RagRerankTimeout        time.Duration   // RAG_RERANK_TIMEOUT (mặc định 400ms): quá giờ giữ thứ tự RRF
+	ChatPostCheck           bool            // CHAT_POSTCHECK (đợt 3, mặc định tắt): chấm độ bám tài liệu SAU khi trả lời, ghi log; một lời gọi LLM nền mỗi câu được kiểm
+	ChatPostCheckThreshold  float64         // CHAT_POSTCHECK_THRESHOLD (mặc định 0,6): dưới mức này thì gắn cờ
+	ChatPostCheckSample     float64         // CHAT_POSTCHECK_SAMPLE (mặc định 1): tỉ lệ câu được kiểm
+	ChatFullContext         bool            // CHAT_FULL_CONTEXT (đợt 3, mặc định tắt): lớp ít tài liệu đưa toàn bộ tài liệu vào lời nhắc
+	ChatFullContextMaxChars int             // CHAT_FULL_CONTEXT_MAX_CHARS (mặc định 60000): vượt thì dùng truy xuất
+	ThreadAISharedPipeline  bool            // THREAD_AI_SHARED_PIPELINE (đợt 3, mặc định tắt): câu AI đầu ở Threads dùng đường hỏi–đáp của chat riêng
 	QuestionHintsMinRejects int             // QUESTION_HINTS_MIN_REJECTS
 	QuestionHintsWindowDays int             // QUESTION_HINTS_WINDOW_DAYS
 
@@ -571,6 +577,12 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 	c.RagRerankAPIKey = l.raw("RAG_RERANK_API_KEY")
 	c.RagRerankModel = l.raw("RAG_RERANK_MODEL")
 	c.RagRerankTimeout = l.durRange("RAG_RERANK_TIMEOUT", 400*time.Millisecond, 50*time.Millisecond, 5*time.Second)
+	c.ChatPostCheck = l.boolean("CHAT_POSTCHECK", false)
+	c.ChatPostCheckThreshold = l.fraction("CHAT_POSTCHECK_THRESHOLD", 0.6)
+	c.ChatPostCheckSample = l.fraction("CHAT_POSTCHECK_SAMPLE", 1)
+	c.ChatFullContext = l.boolean("CHAT_FULL_CONTEXT", false)
+	c.ChatFullContextMaxChars = l.num("CHAT_FULL_CONTEXT_MAX_CHARS", 60000, 1000, 400000)
+	c.ThreadAISharedPipeline = l.boolean("THREAD_AI_SHARED_PIPELINE", false)
 	c.QuestionHintsMinRejects = l.num("QUESTION_HINTS_MIN_REJECTS", 5, 1, 1000)
 	c.QuestionHintsWindowDays = l.num("QUESTION_HINTS_WINDOW_DAYS", 90, 1, 3650)
 

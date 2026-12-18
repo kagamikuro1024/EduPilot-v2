@@ -177,7 +177,7 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	var cites []Citation
 	if res.degraded {
-		text, cites = s.extractive(hits)
+		text, cites = s.extractive(out.Ranked()) // toàn bộ tài liệu (đợt 3): trích các đoạn truy xuất được, không phải tài liệu đầu
 		text = out.Lead + agent.StripReplyMarkers(text)
 		s.emit(ctx, mid, att, EvNotice, map[string]any{"degraded": true})
 		s.emit(ctx, mid, att, EvToken, map[string]any{"off": 0, "t": text})
@@ -251,6 +251,11 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 	}
 	s.release(fctx, a, r) // nhả TRƯỚC khi báo `done`: client gửi tin kế tiếp ngay khi thấy done không được dính CHAT_BUSY
 	s.emit(fctx, mid, att, EvDone, d)
+	// Đợt 3: kiểm sau trả lời chạy nền SAU khi sinh viên đã nhận câu trả lời (CHAT_POSTCHECK, mặc định tắt). Chỉ câu model vừa sinh, dựa trên tài liệu.
+	if out.Stream != nil && !out.Cached && !res.degraded && s.PostCheck.Wants(meta.Source) {
+		s.PostCheck.Submit(ctx, agent.PostCheckJob{CourseID: r.sess.CourseID, MessageID: mid, TraceID: r.trace, Source: meta.Source,
+			Context: agent.ContextFromHits(out.Hits), Answer: strings.TrimPrefix(text, out.Lead)})
+	}
 }
 
 // release nhả khoá CHAT_BUSY đúng một lần cho lượt này.
