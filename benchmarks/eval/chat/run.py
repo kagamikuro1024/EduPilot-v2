@@ -15,6 +15,19 @@ HERE = Path(__file__).resolve().parent
 API = os.environ.get("EVAL_API", "https://edupilotvn.app/api/v1")
 ORIGIN = "/".join(API.split("/")[:3])
 SSH = os.environ.get("EVAL_SSH", "oracle-temp")
+# Chọn cả API, DB và tài khoản cùng lúc; không bao giờ hỏi DB web cho một lượt B.
+THU = ORIGIN == "https://localhost:18443"
+PROJECT = "edupilot-thu-eval" if THU else "edupilot"
+if THU:
+    import shlex
+    seed = Path(os.environ.get("EVAL_SEED_FILE", ""))
+    if seed.parent.parent != Path("/opt/edupilot-thu") or not seed.parent.name.startswith("eval-") or seed.name != ".env.local":
+        sys.exit("DỪNG: tệp seed không thuộc bản sao B")
+    SEED = shlex.quote(str(seed))
+elif "EVAL_SEED_FILE" in os.environ:
+    sys.exit("DỪNG: tệp seed B không đi cùng API B")
+else:
+    SEED = "/opt/edupilot/secrets/seed-login.txt"
 NHIP = int(os.environ.get("EVAL_NHIP", "12"))
 POOL = {"761987": [f"sv{i}" for i in range(10, 31)], "761988": [f"sv{i}" for i in range(31, 52)]}
 OUT = Path(os.environ.get("EVAL_OUT", HERE / "ketqua"))
@@ -29,7 +42,7 @@ def ssh(cmd, stdin=None):
 
 def sql(q):
     """Mỗi dòng kết quả là một JSON."""
-    out = ssh("docker exec -i edupilot-postgres-1 psql -U edupilot -d edupilot -At -v ON_ERROR_STOP=1", "SET default_transaction_read_only=on;\n" + q)
+    out = ssh(f"docker exec -i {PROJECT}-postgres-1 psql -U edupilot -d edupilot -At -v ON_ERROR_STOP=1", "SET default_transaction_read_only=on;\n" + q)
     return [json.loads(l) for l in out.splitlines() if l.startswith("{")]
 
 
@@ -37,7 +50,7 @@ _pw = None
 def password():
     global _pw
     if _pw is None:
-        for l in ssh("cat /opt/edupilot/secrets/seed-login.txt").splitlines():
+        for l in ssh(f"grep '^SEED_DEFAULT_PASSWORD=' {SEED}").splitlines():
             if l.startswith("SEED_DEFAULT_PASSWORD="):
                 _pw = l.split("=", 1)[1].strip()
         if not _pw:
@@ -149,7 +162,16 @@ def gui(sv, sid, cau):
 
 def chay_chat(c, sv):
     cid = course(c["lop"])
-    st, s = call("POST", "/chat/sessions", sv, {"course_id": cid})
+    body = {"course_id": cid}
+    if ref := c.get("document_ref"):
+        # Phải khớp đúng một tệp trong lớp, không tự chọn khi trùng tên.
+        name = ref.encode().hex()
+        docs = sql(f"""select json_build_object('id',id) from documents
+            where course_id='{uuid.UUID(cid)}' and filename=convert_from(decode('{name}','hex'),'UTF8')
+            and status='READY' and visible_to_students and use_for_rag and type <> 'ANSWER_KEY'""")
+        if len(docs) != 1: sys.exit(f"DỪNG: {c['id']} có {len(docs)} tài liệu khớp trong lớp")
+        body["document_id"] = docs[0]["id"]
+    st, s = call("POST", "/chat/sessions", sv, body)
     if st != 201: raise RuntimeError(f"tạo phiên: {st} {s}")
     sid = s["id"]
     try:
@@ -157,21 +179,28 @@ def chay_chat(c, sv):
         for t in c.get("truoc", []):
             x = gui(sv, sid, t); truoc.append({"cau": t, "tra_loi": x["tra_loi"], "mid": x.get("mid")})
         o = gui(sv, sid, c["cau"])
-        return {"sid": sid, "truoc": truoc, **o}
+        return {"sid": sid, "truoc": truoc, **body, **o}
     finally:
         http("DELETE", f"/chat/sessions/{sid}", tok(sv))
 
 
-def doi_ai(sv, cid, tid, bo_qua=()):
+def doi_ai(sv, cid, tid, bo_qua=(), *, pid=None):
     """Chờ việc AI xong (SELECT ai_state ở DB vì sinh viên không được thấy), rồi đọc bài như sinh viên thấy; tối đa 150 s."""
     t0 = time.time()
     while time.time() - t0 < 150:
         time.sleep(3)
-        x = sql(f"select json_build_object('s',ai_state,'r',ai_skip_reason,'sim',similar_of) from forum_threads where id='{uuid.UUID(tid)}';")[0]
+        if pid:
+            x = sql(f"select json_build_object('s',ask_state,'r',ask_skip_reason,'sim',null) from forum_posts where id='{uuid.UUID(pid)}' and thread_id='{uuid.UUID(tid)}'")[0]
+        else:
+            x = sql(f"select json_build_object('s',ai_state,'r',ai_skip_reason,'sim',similar_of) from forum_threads where id='{uuid.UUID(tid)}';")[0]
         if x["s"] == "PENDING": continue
         st, v = call("GET", f"/courses/{cid}/threads/{tid}", sv)
-        if st != 200: return {"http_doc": st, "loi_doc": v}
-        ai = [p for p in v["posts"] if p["kind"] == "AI" and p["id"] not in bo_qua]
+        if st != 200: return {"http_doc": st, "loi_doc": v, "tra_loi": ""}
+        posts = v["posts"]
+        if pid:
+            posts = [p for root in posts if root["id"] == pid for p in root["replies"]
+                     if (p.get("reply_to") or {}).get("id") == pid]
+        ai = [p for p in posts if p["kind"] == "AI" and p["id"] not in bo_qua]
         if x["s"] == "ANSWERED" and not ai: continue
         p = ai[0] if ai else {}
         if x["r"] == "LLM_UNAVAILABLE": raise Cho(60, "AI Threads: nhà cung cấp lỗi")
@@ -206,7 +235,20 @@ def chay_thread(c, sv):
             if st == 201:
                 tids.append((sv2, v2["thread"]["id"])); r["lan2"] = doi_ai(sv2, cid, v2["thread"]["id"])
                 r["lan2"]["tuong_tu"] = call("GET", f"/courses/{cid}/threads/{v2['thread']['id']}/similar", sv2)[1]
-        if c.get("binh_luan"):
+        if c.get("binh_luan") and "ask_ai" in c:
+            nhip(3)
+            comment = {"body": c["binh_luan"]}
+            if c["ask_ai"]:
+                comment.update(body="@{ai} " + c["binh_luan"], ask_ai=True)
+            st, p = call("POST", f"/courses/{cid}/threads/{tid}/posts", sv, comment)
+            r = {"tid": tid, "cau_dau": r, "http": st, "binh_luan": c["binh_luan"]}
+            if st == 201:
+                r.update(doi_ai(sv, cid, tid, pid=p["id"]))
+                if not c["ask_ai"] and r.get("ai_state") is None and "post" in r:
+                    r["khong_goi"] = True
+            else:
+                r.update(tra_loi="", loi=p)
+        elif c.get("binh_luan"):
             st, p = call("POST", f"/courses/{cid}/threads/{tid}/posts", sv, {"body": c["binh_luan"]}); time.sleep(25)
             _, v3 = call("GET", f"/courses/{cid}/threads/{tid}", sv)
             r["binh_luan"] = {"http": st, "loi": p if st != 201 else None, "so_bai_ai": sum(x["kind"] == "AI" for x in v3["posts"])}
@@ -225,9 +267,11 @@ def doc(p): return [json.loads(l) for l in Path(p).read_text().splitlines() if l
 
 
 def anh():
-    """Ảnh gateway + env liên quan (chỉ các biến không bí mật)."""
+    """Nhận ra lần thay container dù dùng lại ảnh và chỉ thay binary gắn ngoài."""
     for _ in range(5):
-        try: return ssh("docker inspect edupilot-gateway-1 --format '{{.Image}}{{range .Config.Env}}\n{{.}}{{end}}' | grep -E '^(sha256|RAG_|CHAT_|LLM_DAILY|THREAD_(AI|POST|COMMENT))' | sort").split()
+        try:
+            return ssh(f"docker inspect {PROJECT}-gateway-1 {PROJECT}-worker-1 " +
+                       "--format '{{.Id}} {{.Image}}'").split()
         except Exception: time.sleep(10)
     raise RuntimeError("không đọc được ảnh gateway")
 
@@ -239,6 +283,8 @@ def chay(a):
     if a.nhom: cs = [c for c in cs if c["nhom"] in a.nhom.split(",")]
     if a.luong: cs = [c for c in cs if c["luong"] == a.luong]
     if a.id: cs = [c for c in cs if c["id"] in a.id.split(",")]
+    if not THU and any(c.get("chay_rieng") or "ask_ai" in c or c.get("document_ref") for c in cs):
+        sys.exit("DỪNG: chỉ chạy các ca riêng trên B")
     i = len(xong); ban = anh(); print("bản chạy:", ban, flush=True)
     for lan in range(a.tu_lan, a.lan + 1):
         for c in cs:

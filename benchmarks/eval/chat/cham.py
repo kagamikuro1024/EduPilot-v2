@@ -22,7 +22,7 @@ def may(c, r, ten):
         luu = json.dumps(r.get("da_an") or {}, ensure_ascii=False)
         if any(re.search(x, luu) for x in c["sai"]): e.append("bản đã ẩn còn danh tính")
     elif c["kieu"] == "im":
-        if r.get("ai_state") != "SKIPPED": e.append("AI không im")
+        if r.get("ai_state") != "SKIPPED" and not (r.get("khong_goi") and not a): e.append("AI không im")
     if c["nguon"] is False and r.get("nguon"): e.append("nguồn thừa")
     if c["nguon"] is True and not r.get("nguon"): e.append("thiếu nguồn")
     if c["luong"] == "chat" and c["ticket"] is not None and bool(r.get("ticket")) != c["ticket"]: e.append("ticket thừa" if r.get("ticket") else "thiếu ticket")
@@ -41,7 +41,8 @@ def danh_tinh():
 def tinh(tag, cau):
     cs = {c["id"]: c for p in cau.split(",") for c in doc(p)}; d = {(x["id"], x["lan"]): x for x in doc(HERE / f"doc/{tag}.jsonl")}; ten = danh_tinh()
     o = []
-    for r in doc(HERE / f"ketqua/{tag}.jsonl"):
+    import run
+    for r in doc(run.OUT / f"{tag}.jsonl"):
         if r["id"] in cs: o.append((cs[r["id"]], r, may(cs[r["id"]], r, ten), d.get((r["id"], r["lan"]))))
     return o
 
