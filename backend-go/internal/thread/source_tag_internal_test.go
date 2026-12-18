@@ -47,17 +47,17 @@ func TestGeneratedReplyWithGeneral(t *testing.T) {
 		{lead + "\n<nguon>chung</nguon>", "", SkipLLMUnavailable},
 		{"Câu này nằm ngoài nội dung lớp.\n<nguon>tu_choi</nguon>", "", SkipOutOfScope},
 	} {
-		body, cites, reason, general := generatedReplyWith(tc.text, hits, true, false)
+		body, cites, reason, general := generatedReplyWith(tc.text, hits, true)
 		require.Equal(t, tc.reason, reason, tc.text)
 		require.Empty(t, cites, tc.text)
 		require.Equal(t, reason == "", general, tc.text)
 		if reason == "" {
 			require.Equal(t, tc.body, body, tc.text)
 		}
-		_, _, off, _ := generatedReplyWith(tc.text, hits, false, false)
+		_, _, off, _ := generatedReplyWith(tc.text, hits, false)
 		require.NotEmpty(t, off, "tắt cờ: không đăng câu kiến thức chung")
 	}
-	body, cites, reason, general := generatedReplyWith("TCP bắt tay ba bước [1].\n<nguon>tai_lieu</nguon>", hits, true, false)
+	body, cites, reason, general := generatedReplyWith("TCP bắt tay ba bước [1].\n<nguon>tai_lieu</nguon>", hits, true)
 	require.Empty(t, reason)
 	require.False(t, general)
 	require.Len(t, cites, 1)
@@ -69,35 +69,6 @@ const (
 	mixedExtra = "UDP thì không bắt tay."
 )
 
-// Câu quy chế (tiêu đề, thân, bài @AI hoặc ngữ cảnh nhánh): kiến thức chung và pha trộn đều đóng, kể cả khi đường chung bật. Chỉ câu theo tài liệu có [n] hợp lệ được đăng.
-func TestGeneratedReplyRegulationFailsClosed(t *testing.T) {
-	hits := []rag.Hit{{Cosine: .8, Title: "Quy chế", Text: "Sinh viên được thi lại một lần."}}
-	mixed := mixedDocs + "\n\n" + agent.MixedLead + "\n\n" + mixedExtra
-	for name, text := range map[string]string{
-		"chung có thẻ":       "Thường thì được thi lại hai lần.\n<nguon>chung</nguon>",
-		"chung thiếu thẻ":    agent.GeneralKnowledgeLead + " thường thì được thi lại hai lần.",
-		"hon_hop có thẻ":     mixed + "\n<nguon>hon_hop</nguon>",
-		"hon_hop thiếu thẻ":  mixed,
-		"tai_lieu không [n]": "Thường thì được thi lại hai lần.\n<nguon>tai_lieu</nguon>",
-	} {
-		for _, allow := range []bool{true, false} {
-			body, cites, reason, general := generatedReplyWith(text, hits, allow, true)
-			require.Equal(t, SkipNoContext, reason, "%s allow=%v", name, allow)
-			require.Empty(t, body, name)
-			require.Empty(t, cites, name)
-			require.False(t, general, name)
-		}
-	}
-	body, cites, reason, general := generatedReplyWith("Được thi lại một lần [1].\n<nguon>tai_lieu</nguon>", hits, true, true)
-	require.Empty(t, reason)
-	require.False(t, general)
-	require.Len(t, cites, 1)
-	require.Equal(t, "Được thi lại một lần [1].", body)
-	_, _, reason, general = generatedReplyWith("Thường thì được thi lại hai lần.\n<nguon>chung</nguon>", hits, true, false)
-	require.Empty(t, reason, "câu thường: đường chung vẫn đăng câu kiến thức chung có nhãn")
-	require.True(t, general)
-}
-
 // Thẻ tai_lieu không thay được dẫn nguồn: không có [n] trỏ đúng đoạn thì không đăng.
 func TestGeneratedReplyTaggedDocsNeedsValidCitation(t *testing.T) {
 	hits := []rag.Hit{{Cosine: .8, Title: "Bài 1", Text: "TCP bắt tay ba bước."}}
@@ -108,7 +79,7 @@ func TestGeneratedReplyTaggedDocsNeedsValidCitation(t *testing.T) {
 		"chỉ số trong mã":     "Gọi `a[1]` để lấy phần tử đầu.\n<nguon>tai_lieu</nguon>",
 	} {
 		for _, allow := range []bool{true, false} {
-			body, cites, reason, _ := generatedReplyWith(text, hits, allow, false)
+			body, cites, reason, _ := generatedReplyWith(text, hits, allow)
 			require.Equal(t, SkipNoContext, reason, "%s allow=%v", name, allow)
 			require.Empty(t, body, name)
 			require.Empty(t, cites, name)
@@ -128,7 +99,7 @@ func TestGeneratedReplyMixedNeedsClearSeparator(t *testing.T) {
 		"phần thêm là từ chối":   mixedDocs + "\n\n" + lead + "\n\n[NO_EVIDENCE]\n<nguon>hon_hop</nguon>",
 	} {
 		for _, allow := range []bool{true, false} {
-			body, cites, reason, general := generatedReplyWith(text, hits, allow, false)
+			body, cites, reason, general := generatedReplyWith(text, hits, allow)
 			require.Equal(t, SkipNoContext, reason, "%s allow=%v", name, allow)
 			require.Empty(t, body, name)
 			require.Empty(t, cites, name)
@@ -136,12 +107,12 @@ func TestGeneratedReplyMixedNeedsClearSeparator(t *testing.T) {
 		}
 	}
 	text := mixedDocs + "\n\n" + lead + "\n\n" + mixedExtra + " Xem thêm [1].\n<nguon>hon_hop</nguon>"
-	body, cites, reason, general := generatedReplyWith(text, hits, true, false)
+	body, cites, reason, general := generatedReplyWith(text, hits, true)
 	require.Empty(t, reason)
 	require.False(t, general)
 	require.Len(t, cites, 1)
 	require.Equal(t, mixedDocs+"\n\n"+lead+"\n\n"+mixedExtra+" Xem thêm.", body, "phần thêm không giữ [n]")
-	body, _, reason, _ = generatedReplyWith(text, hits, false, false)
+	body, _, reason, _ = generatedReplyWith(text, hits, false)
 	require.Empty(t, reason)
 	require.Equal(t, mixedDocs, body, "không bật đường chung: chỉ phần theo tài liệu")
 	require.False(t, strings.Contains(body, mixedExtra))
