@@ -201,15 +201,15 @@ func TestRetrieveSharedDeadline(t *testing.T) {
 	require.Less(t, time.Since(start), time.Second, "bước tìm thêm bị cắt theo hạn chung")
 	require.Equal(t, []uuid.UUID{a}, ids(hits))
 
-	r.a.Rag = errRetr{}
-	r.a.AuxEmbed = auxVec
-	r.a.RewriteTimeout = 5 * time.Second
-	r.a.Rewrite = func(ctx context.Context, _, _ string) (QueryRewrite, error) {
+	// Pha hai dùng Agent mới: goroutine bỏ lại của pha một còn đọc các trường của r.a, không được ghi đè chúng.
+	r2 := newRig(t, false, 3)
+	r2.a.Rag, r2.a.AuxEmbed, r2.a.RewriteTimeout = errRetr{}, auxVec, 5*time.Second
+	r2.a.Rewrite = func(ctx context.Context, _, _ string) (QueryRewrite, error) {
 		<-ctx.Done()
 		return QueryRewrite{}, ctx.Err()
 	}
 	start = time.Now()
-	_, err = r.a.retrieve(t.Context(), q, "tcp là gì", "")
+	_, err = r2.a.retrieve(t.Context(), q, "tcp là gì", "")
 	require.Error(t, err)
 	require.Less(t, time.Since(start), time.Second, "lần tìm gốc lỗi thì không chờ việc viết lại")
 }
