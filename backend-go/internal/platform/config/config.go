@@ -272,6 +272,12 @@ type Config struct {
 	RagSimFloor             float64         // RAG_SIM_FLOOR (cosine)
 	RagSimCeil              float64         // RAG_SIM_CEIL (cosine)
 	RagGateFloor            float64         // RAG_GATE_FLOOR (cosine): lưới an toàn của chat riêng
+	RagQueryRewrite         bool            // RAG_QUERY_REWRITE (đợt 2, mặc định bật): viết lại câu hỏi vi/en rồi tìm thêm, gộp RRF. Một lời gọi LLM phụ tuỳ chọn (luật D47 ghi ở #215)
+	RagRewriteTimeout       time.Duration   // RAG_REWRITE_TIMEOUT (mặc định 800ms): quá giờ hoặc một bước lỗi thì dùng câu gốc
+	RagRerankURL            string          // RAG_RERANK_URL (đợt 2, rỗng = tắt): dịch vụ rerank cross-encoder bên ngoài
+	RagRerankAPIKey         string          // RAG_RERANK_API_KEY (bí mật)
+	RagRerankModel          string          // RAG_RERANK_MODEL
+	RagRerankTimeout        time.Duration   // RAG_RERANK_TIMEOUT (mặc định 400ms): quá giờ giữ thứ tự RRF
 	QuestionHintsMinRejects int             // QUESTION_HINTS_MIN_REJECTS
 	QuestionHintsWindowDays int             // QUESTION_HINTS_WINDOW_DAYS
 
@@ -559,6 +565,12 @@ func Load(getenv func(string) string, role Role) (Config, error) {
 		l.bad("RAG_SIM_FLOOR", "phải nhỏ hơn RAG_SIM_CEIL")
 	}
 	c.RagGateFloor = l.fraction("RAG_GATE_FLOOR", 0.20)
+	c.RagQueryRewrite = l.boolean("RAG_QUERY_REWRITE", true)
+	c.RagRewriteTimeout = l.durRange("RAG_REWRITE_TIMEOUT", 800*time.Millisecond, 100*time.Millisecond, 5*time.Second)
+	c.RagRerankURL = l.raw("RAG_RERANK_URL")
+	c.RagRerankAPIKey = l.raw("RAG_RERANK_API_KEY")
+	c.RagRerankModel = l.raw("RAG_RERANK_MODEL")
+	c.RagRerankTimeout = l.durRange("RAG_RERANK_TIMEOUT", 400*time.Millisecond, 50*time.Millisecond, 5*time.Second)
 	c.QuestionHintsMinRejects = l.num("QUESTION_HINTS_MIN_REJECTS", 5, 1, 1000)
 	c.QuestionHintsWindowDays = l.num("QUESTION_HINTS_WINDOW_DAYS", 90, 1, 3650)
 

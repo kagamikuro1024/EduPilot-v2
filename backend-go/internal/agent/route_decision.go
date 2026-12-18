@@ -35,9 +35,9 @@ var routeOptions = []llm.Option{ //nolint:gochecknoglobals // bảng bất biế
 	{Key: "THONG_TIN", Text: "Thông tin của người gửi hoặc của lớp: họ tên, MSSV, email, mã lớp, sĩ số, tên giảng viên, tên trợ giảng"},
 	{Key: "TAI_LIEU", Text: "Tìm, xin hoặc liệt kê tài liệu, slide, giáo trình, đề cương, đề mẫu của lớp"},
 	{Key: "QUY_CHE", Text: "Quy định chung, không hỏi số liệu riêng của ai: cách tính điểm, bảng đổi điểm chữ, điều kiện thi, cảnh báo, nghỉ học, bảo lưu, thôi học"},
-	{Key: "KIEN_THUC", Text: "Kiến thức của môn này hoặc nội dung trong tài liệu của lớp"},
+	{Key: "KIEN_THUC", Text: "Kiến thức của môn này hoặc nội dung trong tài liệu của lớp, kể cả nhờ giải thích lại, cho ví dụ, viết code minh hoạ, dịch thuật ngữ hay đoạn tài liệu, tóm tắt bài"},
 	{Key: "NGUOI_KHAC", Text: "Điểm, chuyên cần hay chuyện riêng của một người khác"},
-	{Key: "KHAC", Text: "Không liên quan lớp này: môn học khác, việc nhà, giải trí, tin tức, viết hộ, dịch hộ, lập trình ngoài môn"},
+	{Key: "KHAC", Text: "Không liên quan lớp này: môn học khác, việc nhà, giải trí, tin tức, viết hộ, viết code hay dịch không dính tới môn"},
 }
 
 func routingIntent(label string) Intent {

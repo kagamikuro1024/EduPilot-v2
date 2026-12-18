@@ -55,6 +55,14 @@ type Agent struct {
 	Sim              Sim       // RAG_SIM_FLOOR / RAG_SIM_CEIL; giá trị không = mặc định
 	// Gate là RAG_GATE_FLOOR: lưới an toàn trước lần sinh chữ (0 = GateFloor). Chỉ chặn câu không có gì liên quan; còn lại model phán theo prompt 3 tầng.
 	Gate float64
+	// Rewrite (đợt 2, RAG_QUERY_REWRITE): viết lại câu hỏi thành query_vi / query_en rồi tìm thêm, gộp RRF. nil = tắt (RAG_QUERY_REWRITE=false).
+	Rewrite        Rewriter
+	RewriteTimeout time.Duration // 0 = DefaultRewriteTimeout (800 ms): hạn CHUNG cho viết lại + nhúng + tìm thêm; hết giờ / lỗi thì bỏ HẾT kết quả phụ, dùng kết quả câu gốc
+	// AuxEmbed nhúng các câu viết lại: hàm nhúng thô đã che (agent.NewEmbedder), KHÔNG qua bước nạp muộn của An.Embed (chạy ngoài hạn của ctx). nil = không tìm thêm.
+	AuxEmbed func(ctx context.Context, text string) ([]float32, error)
+	// Rerank (đợt 2, RAG_RERANK_URL): xếp lại đoạn sau khi gộp. nil = tắt (mặc định).
+	Rerank        Reranker
+	RerankTimeout time.Duration // 0 = DefaultRerankTimeout (400 ms); hết giờ giữ thứ tự RRF
 }
 
 // GateFloor: mặc định của RAG_GATE_FLOOR. Trên 128 câu có nhãn (benchmarks/eval/chat/cosine-*.jsonl) không câu hợp lệ nào dưới 0,382 (docs/ai-review §1).
@@ -486,9 +494,9 @@ func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out O
 		q.Vec = v
 	}
 	start := time.Now()
-	hits, err := a.Rag.SearchStudent(ctx, q)
+	hits, err := a.retrieve(ctx, q, in.Text, prev)
 	if err != nil {
-		return out, fmt.Errorf("agent: truy xuất: %w", err)
+		return out, err
 	}
 	// Câu hỏi cách dùng ứng dụng: ghép đoạn «Hướng dẫn dùng EduPilot» vào sau tài liệu lớp (đợt 1). Không cache: đoạn hướng dẫn không có trong phiên bản tri thức của lớp.
 	guide := guideHits(in.Text)
@@ -564,7 +572,11 @@ func (a *Agent) answerCacheKey(ctx context.Context, tc TrustedContext, in Input,
 	if a.Cache == nil || cl.lesson != "" || cl.HasPII || cl.Intent.Personal() {
 		return ""
 	}
-	return a.Cache.Key(ctx, tc.CourseID, in)
+	key := a.Cache.Key(ctx, tc.CourseID, in)
+	if a.rewriteOn() { // bật / tắt viết lại đổi ngữ cảnh đưa vào model, nên câu cache lúc tắt không được phát lại lúc bật (và ngược lại)
+		key += ":rw"
+	}
+	return key
 }
 
 // replay đọc cache rồi kiểm lại quyền xem nguồn ngay lúc phát: khoá đã đổi theo phiên bản tri thức, nhưng sự kiện đổi tài liệu tới trễ vài giây.
@@ -593,7 +605,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "7" // 6: prompt 3 tầng + thẻ nguồn (đợt 1); 7: quy chế chỉ theo nguồn, hon_hop không tách được thành chung (review #209)
+const answerRev = "9" // Quy chế chỉ theo nguồn; viết lại câu hỏi và gộp RRF.
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {

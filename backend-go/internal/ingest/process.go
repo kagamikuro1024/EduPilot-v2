@@ -131,7 +131,7 @@ func (p *Processor) Ingest(ctx context.Context, jobID, docID uuid.UUID) (outcome
 	if ferr == nil {
 		var vecs [][]float32
 		if doc.UseForRag {
-			vecs, ferr = p.embed(lctx, jobID, doc.CourseID, doc.UploadedBy, chunks, 55, 95)
+			vecs, ferr = p.embed(lctx, jobID, doc.CourseID, doc.UploadedBy, doc.Title, chunks, 55, 95)
 			if errors.Is(ferr, llm.ErrDailyCap) {
 				if until, ok := jobs.CapResume(ferr, time.Now(), jobs.DeferSinceFrom(ctx)); ok {
 					return p.keepPartial(ctx, doc, chunks, vecs, until)
@@ -190,16 +190,20 @@ func (p *Processor) resume(ctx, lctx context.Context, q *store.Queries, jobID uu
 	var ids []uuid.UUID
 	var inputs []string
 	pages := 0
-	for _, r := range rows {
+	all := make([]Chunk, len(rows)) // cả đoạn đã nhúng: đoạn sau gối vào đoạn trước
+	for i, r := range rows {
+		all[i] = Chunk{Text: r.Text}
+		if r.Heading != nil {
+			all[i].Heading = *r.Heading
+		}
+	}
+	every := EmbedInputs(p.Set.EmbedContext, doc.Title, all)
+	for i, r := range rows {
 		pages = max(pages, int(r.PageNo))
 		if r.Embedded {
 			continue
 		}
-		c := Chunk{Text: r.Text}
-		if r.Heading != nil {
-			c.Heading = *r.Heading
-		}
-		ids, inputs = append(ids, r.ID), append(inputs, EmbedInput(c))
+		ids, inputs = append(ids, r.ID), append(inputs, every[i])
 	}
 	if len(ids) > 0 {
 		vecs, err := p.embedStrings(llm.WithIdentity(lctx, llm.Identity{UserID: doc.UploadedBy, CourseID: &doc.CourseID}), jobID, inputs, 55, 95)
@@ -389,13 +393,9 @@ func (p *Processor) convertOnce(ctx context.Context, doc store.IngestClaimRow, o
 }
 
 // embed nhúng theo lô ≤ llm.EmbedBatch (làn BATCH, 1536 chiều). Lỗi tạm thời thử lại; sai chiều là lỗi cứng.
-func (p *Processor) embed(ctx context.Context, jobID, courseID uuid.UUID, owner *uuid.UUID, chunks []Chunk, from, to int) ([][]float32, error) {
+func (p *Processor) embed(ctx context.Context, jobID, courseID uuid.UUID, owner *uuid.UUID, title string, chunks []Chunk, from, to int) ([][]float32, error) {
 	ctx = llm.WithIdentity(ctx, llm.Identity{UserID: owner, CourseID: &courseID})
-	inputs := make([]string, len(chunks))
-	for i, c := range chunks {
-		inputs[i] = EmbedInput(c)
-	}
-	return p.embedStrings(ctx, jobID, inputs, from, to)
+	return p.embedStrings(ctx, jobID, EmbedInputs(p.Set.EmbedContext, title, chunks), from, to)
 }
 
 func (p *Processor) embedStrings(ctx context.Context, jobID uuid.UUID, inputs []string, from, to int) ([][]float32, error) {
@@ -587,18 +587,26 @@ func (p *Processor) reindexDoc(ctx context.Context, jobID, courseID, docID uuid.
 	if len(rows) == 0 {
 		return nil
 	}
+	title := ""
+	if p.Set.EmbedContext {
+		d, err := store.New(p.Pool).DocGetInCourse(ctx, store.DocGetInCourseParams{ID: docID, CourseID: courseID})
+		if err != nil {
+			return fmt.Errorf("ingest: đọc tên tài liệu: %w", err)
+		}
+		title = d.Title
+	}
+	all := make([]Chunk, len(rows))
+	for i, r := range rows {
+		all[i] = Chunk{Text: r.Text}
+		if r.Heading != nil {
+			all[i].Heading = *r.Heading
+		}
+	}
+	every := EmbedInputs(p.Set.EmbedContext, title, all)
 	nb := (len(rows) + llm.EmbedBatch - 1) / llm.EmbedBatch
 	for b := range nb {
 		lo, hi := b*llm.EmbedBatch, min((b+1)*llm.EmbedBatch, len(rows))
-		inputs := make([]string, hi-lo)
-		for i, r := range rows[lo:hi] {
-			c := Chunk{Text: r.Text}
-			if r.Heading != nil {
-				c.Heading = *r.Heading
-			}
-			inputs[i] = EmbedInput(c)
-		}
-		vecs, err := p.embedStrings(ctx, jobID, inputs, from+(to-from)*b/nb, from+(to-from)*(b+1)/nb)
+		vecs, err := p.embedStrings(ctx, jobID, every[lo:hi], from+(to-from)*b/nb, from+(to-from)*(b+1)/nb)
 		if err != nil {
 			return err
 		}
