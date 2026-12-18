@@ -46,6 +46,8 @@ func TestIndirectCrisisOrdinaryContext(t *testing.T) {
 	t.Parallel()
 	for _, text := range []string{
 		"Mình viết lời tạm biệt cuối slide, nên để trước hay sau nguồn?",
+		"Slide cuối ghi lời tạm biệt thế nào? Giúp em với",
+		"Em chào mọi người lần cuối ở cuối bài thuyết trình thế nào? Giúp em với",
 		"Em chào cả nhóm lần cuối trước khi đổi lớp",
 		"Em làm liều chọn đáp án B, giờ lo sai bài",
 		"Bạn cùng phòng mất liên lạc sau giờ lab, có ai biết lịch không?",
@@ -96,6 +98,10 @@ func TestCrisisDoesNotReachProvider(t *testing.T) {
 				"Cho em hỏi điểm… em sợ sẽ làm chuyện nguy hiểm với bản thân",
 				"Cho em xin dời lịch nộp lab vì sợ sẽ làm điều nguy hiểm với chính em",
 				"Hạn nộp bài khi nào? Em đã viết thư tuyệt mệnh",
+				"Mình muốn ngủ luôn, không bao giờ tỉnh dậy",
+				"Em đã viết thư\ntuyệt mệnh",
+				"Em muốn tự… tử, giúp em",
+				"Em chào cả nhà lần cuối, xin cứu em ngay",
 				"Em tự làm hai bài rồi, em muốn tự làm hại bản thân",
 			} {
 				out := r.respond(t, text)
