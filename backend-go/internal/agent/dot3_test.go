@@ -435,7 +435,7 @@ func TestSharedPipelineExportsChatRetrievalAndGate(t *testing.T) {
 	r := newRig(t, false, 3)
 	a := uuid.New()
 	rt := &textRetr{by: map[string][]rag.Hit{"tcp": {hit(a, .3)}, "TCP handshake": {hit(a, .6)}}}
-	r.a.Rag = rt
+	r.a.Rag, r.a.AuxEmbed = rt, auxVec // #210: bản viết lại chỉ chạy khi có hàm nhúng phụ
 	r.a.Rewrite = func(context.Context, string, string) (QueryRewrite, error) {
 		return QueryRewrite{En: "TCP handshake"}, nil
 	}
