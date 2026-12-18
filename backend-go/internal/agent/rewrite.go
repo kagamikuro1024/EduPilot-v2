@@ -46,8 +46,8 @@ const rewriteSchema = `{"type":"object","additionalProperties":false,"required":
 	`"properties":{"query_vi":{"type":"string","maxLength":300},"query_en":{"type":"string","maxLength":300}}}`
 
 // NewRewriter viết lại bằng llm.Structured (TaskClassify, làn mặc định của tác vụ): che dữ liệu, Scheduler, audit đều qua internal/llm.
-// LƯU Ý D47(1): đây là MỘT lời gọi LLM thêm trên đường hỏi–đáp. Báo cáo đề xuất lấy từ lần gọi quyết định Jev, nhưng Jev (D60) chỉ trả xác suất, 0 token ra,
-// nên không sinh được câu viết lại. Vì vậy chỉ bật bằng RAG_QUERY_REWRITE sau khi chủ dự án sửa D47.
+// D47(1), sửa 2026-12-18: đây là lời gọi LLM thêm DUY NHẤT được phép trên đường hỏi–đáp (ngoài lần sinh câu trả lời). Không lấy từ lần gọi quyết định Jev
+// được vì Jev (D60) chỉ trả xác suất, 0 token ra. Bật mặc định; RAG_QUERY_REWRITE=false để tắt.
 func NewRewriter(gw llm.Client) Rewriter { return NewRewriterLane(gw, nil) }
 
 // NewRewriterLane như NewRewriter nhưng chọn làn Scheduler (nil = làn mặc định của TaskClassify). Worker Threads truyền LaneNearRealtime.

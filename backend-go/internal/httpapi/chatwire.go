@@ -98,7 +98,7 @@ func chatService(d Deps, a *aiStack) *chat.Service {
 	if d.Clock != nil {
 		ag.Now = d.Clock.Now
 	}
-	// Đợt 2: hai cờ đều mặc định tắt, xem .env.example.
+	// Đợt 2: viết lại câu hỏi mặc định bật (D47 sửa 2026-12-18); rerank bị chặn. Xem .env.example.
 	if d.Cfg.RagQueryRewrite {
 		ag.Rewrite, ag.RewriteTimeout = agent.NewRewriter(a.gw), d.Cfg.RagRewriteTimeout
 	}
