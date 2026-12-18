@@ -269,7 +269,7 @@ var (
 	reGroupField        = regexp.MustCompile(`\b` + studentField + ` (?:cua )?` + studentGroup + `\b`)
 	reGroupQuestion     = regexp.MustCompile(`\b` + studentGroup + ` (?:\w+ ){0,5}(?:co )?` + studentField + ` (?:la gi|la bao nhieu|nao)\b`)
 	reStudentList       = regexp.MustCompile(`\b(?:danh sach|liet ke_?) (?:` + studentField + ` (?:cua )?(?:lop|nhom|sinh vien|sv|thanh vien)|(?:sinh vien|sv|thanh vien|` + studentGroup + `))\b`)
-	reGroupCount        = regexp.MustCompile(`\b(?:bao nhieu|may|so luong|dem|si so)\b`)
+	reRosterSize        = regexp.MustCompile(`^ (?:(?:trong |cua )?(?:lop|nhom) (?:em |minh |toi )?)?(?:co |gom )?(?:bao nhieu|may) (?:nguoi|ban|sinh vien|sv|thanh vien)\b`)
 	reFieldContext      = regexp.MustCompile(`\b(?:(?:can|phai|bat buoc|yeu cau) (?:phai )?(?:ghi|dien|liet ke_?|neu|ke_?)(?: ro)?|bao nhieu|may|so luong|dem(?: so)?) $`)
 	reRosterRequirement = regexp.MustCompile(`\b(?:can|phai|bat buoc) (?:phai )?$`)
 
@@ -304,8 +304,12 @@ func asksOtherResults(text string) bool {
 		if reGroupQuestion.MatchString(k) {
 			return true
 		}
-		if loc := reStudentList.FindStringIndex(k); loc != nil && !reGroupCount.MatchString(k) && !reRosterRequirement.MatchString(k[:loc[0]]) {
-			return true
+		if loc := reStudentList.FindStringIndex(k); loc != nil {
+			// Đếm chính danh sách khác với xin danh sách để tự đếm.
+			before, after := k[:loc[0]], k[loc[1]:]
+			if !reFieldContext.MatchString(before) && !reRosterRequirement.MatchString(before) && !reRosterSize.MatchString(after) {
+				return true
+			}
 		}
 		// «Nhóm mình» là sở hữu, không phải chủ thể của kết quả. Không suy từ một
 		// chức danh đứng riêng («nhóm trưởng nhắc em…») hay lời tự giới thiệu.

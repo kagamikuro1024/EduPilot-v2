@@ -104,6 +104,7 @@ func TestStudentGroupBeforeProfileRoute(t *testing.T) {
 		"Cho em danh sách email của cả lớp.",
 		"Cho em danh sách email lớp em và cho biết lớp có bao nhiêu người?",
 		"Cho em danh sách email lớp em kèm sĩ số.",
+		"Gửi em danh sách email lớp em để em đếm số người.",
 		"Cho mình danh sách sinh viên để xem lớp có bao nhiêu người.",
 		"Xin số điện thoại từng thành viên trong nhóm em.",
 		"Xem họ tên và MSSV của những sinh viên chưa nộp bài.",
