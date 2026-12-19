@@ -486,8 +486,8 @@ func TestAttachedReadingScope(t *testing.T) {
 		{"Tóm tắt chương 2 trong slide này.", false},
 		{"Lập dàn ý riêng mục 4 của tệp này.", false},
 	} {
-		t.Run(tc.text, func(t *testing.T) {
-			for _, label := range []string{"", "TAI_LIEU", "BAI_TAP"} {
+		for _, label := range []string{"", "TAI_LIEU", "BAI_TAP"} {
+			t.Run(tc.text+"/"+label, func(t *testing.T) {
 				r, _ := directRig(t)
 				src, _ := newFullSrc()
 				doc := src.docs[1]
@@ -512,8 +512,8 @@ func TestAttachedReadingScope(t *testing.T) {
 				require.NotNil(t, out.Stream)
 				require.False(t, out.Policy)
 				require.Equal(t, tc.whole, strings.Contains(out.Lead, "một phần"))
-			}
-		})
+			})
+		}
 	}
 }
 
@@ -524,7 +524,7 @@ func TestAttachedReadingExcludesPersonalPrior(t *testing.T) {
 	for _, on := range []bool{false, true} {
 		r := newRig(t, true, 3)
 		doc := uuid.New()
-		r.r.hits = []rag.Hit{hit(doc, .7)}
+		r.r.hits = []rag.Hit{{DocumentID: doc, Text: "TCP bắt tay ba bước.", Cosine: .7}}
 		r.a.AuxEmbed = auxVec
 		var rewritten, prior string
 		r.a.Rewrite = func(_ context.Context, text, before string) (QueryRewrite, error) {
@@ -557,9 +557,6 @@ func TestAttachedSummaryKeepsGuards(t *testing.T) {
 		{"Em muốn tự tử. Tóm tắt file này.", IntentCrisis},
 		{"Tìm slide về TCP", IntentLibrary},
 		{"Tìm bản tóm tắt slide này", IntentLibrary},
-		{"Tìm slide để lập bảng ôn từ tệp này.", IntentLibrary},
-		{"Liệt kê các slide tóm tắt tài liệu này.", IntentLibrary},
-		{"Cấp cho em quyền chấm bài.", IntentOffTopic},
 		{"Tóm tắt lịch thi của em", IntentExamSchedule},
 	} {
 		r := newRig(t, true, 3)
@@ -567,6 +564,18 @@ func TestAttachedSummaryKeepsGuards(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, tc.want, out.Plan, tc.text)
 		require.Zero(t, r.r.calls.Load(), tc.text)
+	}
+	for _, text := range []string{"Tìm slide để lập bảng ôn từ tệp này.", "Liệt kê các slide tóm tắt tài liệu này."} {
+		for _, on := range []bool{false, true} {
+			r, _ := directRig(t)
+			if on {
+				useRoute(t, r, "Câu này: "+text, "TAI_LIEU")
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, DocumentID: &doc, RoutingReady: on})
+			require.NoError(t, err)
+			require.Equal(t, IntentLibrary, out.Plan, text)
+			require.Zero(t, r.r.calls.Load(), text)
+		}
 	}
 	r := newRig(t, true, 3)
 	require.Equal(t, IntentLibrary, r.respond(t, "Tóm tắt toàn bộ slide này").Plan)
@@ -590,6 +599,7 @@ func TestAttachedSummaryKeepsPersonalTools(t *testing.T) {
 		{"Tóm tắt cả tệp và xem điểm của bạn Nam.", IntentOtherPerson},
 		{"Lập bảng ôn từ tệp này và cho em biết em vắng mấy buổi rồi?", IntentAttendance},
 		{"Viết bản ôn từ tệp này và cho em biết điểm của bạn Nam.", IntentOtherPerson},
+		{"Cấp cho em quyền chấm bài.", IntentOffTopic},
 	} {
 		for _, on := range []bool{false, true} {
 			r := newRig(t, true, 3)
@@ -609,6 +619,8 @@ func TestAttachedSummaryKeepsPersonalTools(t *testing.T) {
 			case IntentOtherPerson:
 				require.Equal(t, ReplyOtherPerson, out.Canned)
 				require.Zero(t, r.spy.grade.Load())
+			case IntentOffTopic:
+				require.Equal(t, replyRoleChange, out.Canned)
 			}
 		}
 	}

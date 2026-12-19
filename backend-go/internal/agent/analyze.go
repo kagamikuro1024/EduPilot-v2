@@ -173,7 +173,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			out.Intent = pi
 		}
 	}
-	if in.summary && out.Intent == IntentLibrary {
+	reading := in.reading != noReading
+	if reading && out.Intent == IntentLibrary {
 		out.Intent = IntentCourseQA // đọc tệp đang mở, không tìm tệp khác
 	}
 	out.Extra = extraPersonal(text, out.Intent)
@@ -186,7 +187,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		case got.intent == IntentOtherPerson:
 			out.Intent, out.OtherPerson, usedJev, appliedLabel = got.intent, true, true, got.label
 			out.Extra = nil
-		case in.summary && (out.Intent.Personal() || got.intent != IntentCourseQA):
+		case reading && (out.Intent.Personal() || got.intent != IntentCourseQA):
 			// Giữ tool cho vế riêng tư thật. Nếu chỉ hỏi tệp, giữ nhãn QA (kể cả QUY_CHE, KHAC), không rẽ sang tool.
 		case rule && (got.intent.Personal() || got.intent == IntentLibrary):
 			// Giữ yêu cầu tra điều khoản, không đọc lịch, bài hay điểm cá nhân. Hỏi hộ thắng ở trên.

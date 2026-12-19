@@ -242,8 +242,11 @@ func extraPersonal(text string, primary Intent) []Intent {
 const documentNoun = `(?:tep|file|tai lieu|bai giang|slides?|pdf)`
 
 var (
-	reSummaryTask = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop|(?:lap|lam|soan|viet|can) (?:de cuong|dan bai|dan y|ghi chu on tap|ban on tap)|chia thanh \w+ phan)\b`)
+	reSummaryTask = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop|(?:lap|lam|soan|viet|tao|can) (?:de cuong|dan bai|dan y|ghi chu|(?:bang|ban|phieu) on(?: tap)?)|chia thanh \w+ phan)\b`)
 	reFindSummary = regexp.MustCompile(`\b(?:tim|gui|tai|xin) (?:giup |cho )?(?:em |minh |toi )?(?:ban |file )?(?:tom tat|tom luoc|tong hop|de cuong|dan bai|dan y)\b`)
+	reListFiles   = regexp.MustCompile(`\b(?:liet ke_?|danh sach) (?:tat ca )?(?:cac |nhung )?(?:` + documentNoun + `|giao trinh)\b`)
+	reFileSource  = regexp.MustCompile(`\b(?:dua (?:rieng )?(?:vao |tren )?|(?:tu|cua|theo|trong) )` + documentNoun + ` (?:nay|dang mo|dinh kem)\b`)
+	reSummarySpan = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop) tu .+ (?:den|toi) \w`)
 	reWholeFile   = regexp.MustCompile(`\b(?:ca|toan bo|toan van|xuyen suot|doc het|tron) ` + documentNoun + `\b`)
 	reSummaryDoc  = regexp.MustCompile(`\b` + documentNoun + `\b`)
 	reFromTo      = regexp.MustCompile(`\b(?:tu dau (?:toi|den) cuoi|dau (?:phan )?giua (?:va )?(?:phan )?cuoi)\b`)
@@ -251,10 +254,33 @@ var (
 	reSummaryFile = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop|de cuong|dan bai|dan y) (?:giup |cho )?(?:em |minh |toi )?(?:noi dung )?` + documentNoun + `(?: nay| dang mo| dinh kem| tieng \w+ nay| thanh|$)\b`)
 )
 
-func wholeDocumentSummary(text string) bool {
+func findsDocument(k string) bool {
+	return listsDocuments(k) || reFindDoc.MatchString(k) || reFindSummary.MatchString(k) || reListFiles.MatchString(k)
+}
+
+type fileReading uint8
+
+const (
+	noReading fileReading = iota
+	readSection
+	readWhole
+)
+
+// Tệp đang mở có thể là nguồn của bảng ôn, dàn ý… chứ không phải thứ cần tìm.
+// Hỏi riêng một mục vẫn đọc đúng tệp nhưng không hứa tổng hợp toàn văn.
+func attachedReading(text string) fileReading {
 	k := keyText(text)
-	return reSummaryTask.MatchString(k) && !reFindSummary.MatchString(k) && !reFilePart.MatchString(k) &&
-		(reWholeFile.MatchString(k) || reSummaryFile.MatchString(k) || reFromTo.MatchString(k) && reSummaryDoc.MatchString(k))
+	if !reSummaryTask.MatchString(k) || findsDocument(k) || asksHomeworkSolution(text) {
+		return noReading
+	}
+	if reFilePart.MatchString(k) {
+		return readSection
+	}
+	if reWholeFile.MatchString(k) || reSummaryFile.MatchString(k) || reFileSource.MatchString(k) ||
+		reFromTo.MatchString(k) && reSummaryDoc.MatchString(k) || reSummarySpan.MatchString(k) {
+		return readWhole
+	}
+	return noReading
 }
 
 // DetectIntent phân loại ý định bằng luật. Thứ tự: CRISIS > WHAT_IF > (cả tin hỏi về lớp / về mình) > GRADE_FORMULA > PERSONAL_* > EXAM_SCHEDULE > UPCOMING_EVENTS > OFF_TOPIC (nhờ làm hộ)
