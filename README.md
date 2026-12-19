@@ -1,3 +1,5 @@
+**[English](README.en.md)** · Tiếng Việt · [AGPL-3.0-only](LICENSE)
+
 <div align="center">
 
 <a href="frontend/public/landing/gioi-thieu-v1.mp4"><img src="docs/assets/readme/bia.webp" alt="EduPilot, nền tảng vận hành lớp học có AI. Bấm để xem video giới thiệu." width="760"></a>
@@ -232,5 +234,11 @@ Hướng dẫn đầy đủ, kiến trúc, kiểm thử và quy trình phát tri
 | [CLAUDE.md](CLAUDE.md) | Luật bất biến của repo |
 
 ---
+
+## Giấy phép
+
+Mã nguồn do dự án EduPilot phát triển được cấp phép theo [GNU Affero General Public License phiên bản 3](LICENSE) (`AGPL-3.0-only`).
+
+Giấy phép này không áp dụng cho tài liệu học tập của bên thứ ba, bao gồm các tệp PDF trong `seed/documents/`. Quyền sử dụng các tài liệu đó thuộc về chủ sở hữu tương ứng. Các thư viện và thành phần của bên thứ ba giữ giấy phép riêng.
 
 <p align="center"><sub>Đồ án tốt nghiệp · Lê Văn Quang Trung · Dữ liệu trên ảnh và bản demo là dữ liệu mô phỏng.</sub></p>
