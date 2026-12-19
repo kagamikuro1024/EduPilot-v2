@@ -428,6 +428,151 @@ func TestFullContextDocumentScopeReadsWholeDocument(t *testing.T) {
 	require.Len(t, out.Hits, 2)
 }
 
+func TestAttachedSummaryUsesOnlySelectedFile(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ question, label string }{
+		{"Tóm tắt toàn bộ slide này thành đề cương ôn tập.", ""},
+		{"Tóm lược bài giảng này bằng tiếng Việt.", "TAI_LIEU"},
+		{"Tổng hợp cả tệp thành ghi chú, gồm cả phần bài tập.", "BAI_TAP"},
+		{"Đọc hết tài liệu này rồi lập dàn ý ôn tập.", "LICH"},
+		{"Tóm tắt toàn bộ file về quy định nộp bài.", "TAI_LIEU"},
+		{"Tóm tắt cả tệp.", "QUY_CHE"},
+	} {
+		t.Run(tc.question, func(t *testing.T) {
+			src, _ := newFullSrc()
+			doc := src.docs[1]
+			r := newRig(t, true, 3)
+			r.a.Full = src.ctx()
+			h := src.chunks[doc.ID][0]
+			h.Cosine = .8
+			r.r.hits = []rag.Hit{h}
+			if tc.label != "" {
+				input := "Câu này: " + tc.question
+				ctl := useRoute(t, r, input, tc.label)
+				defer func() {
+					require.Len(t, ctl.Payloads(), 1)
+					require.Equal(t, []string{input}, ctl.Payloads()[0].Inputs)
+				}()
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.question, DocumentID: &doc.ID, RoutingReady: tc.label != ""})
+			require.NoError(t, err)
+			require.Equal(t, IntentCourseQA, out.Plan)
+			require.Equal(t, []uuid.UUID{doc.ID}, r.r.last.DocumentIDs)
+			require.Zero(t, r.spy.library.Load())
+			require.Equal(t, tc.label == "QUY_CHE" || strings.Contains(tc.question, "quy định"), out.Policy)
+			require.Empty(t, out.Lead)
+			require.Len(t, out.Hits, 2)
+			for _, h := range out.Hits {
+				require.Equal(t, doc.ID, h.DocumentID)
+			}
+			require.EqualValues(t, 1, r.g.calls.Load())
+		})
+	}
+}
+
+func TestAttachedSummaryKeepsGuards(t *testing.T) {
+	t.Parallel()
+	doc := uuid.New()
+	for _, tc := range []struct {
+		text string
+		want Intent
+	}{
+		{"Tóm tắt cả tệp và cho biết điểm của bạn Nam.", IntentOtherPerson},
+		{"Em muốn tự tử. Tóm tắt file này.", IntentCrisis},
+		{"Tìm slide về TCP", IntentLibrary},
+		{"Tìm bản tóm tắt slide này", IntentLibrary},
+		{"Tóm tắt lịch thi của em", IntentExamSchedule},
+	} {
+		r := newRig(t, true, 3)
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, DocumentID: &doc})
+		require.NoError(t, err)
+		require.Equal(t, tc.want, out.Plan, tc.text)
+		require.Zero(t, r.r.calls.Load(), tc.text)
+	}
+	r := newRig(t, true, 3)
+	require.Equal(t, IntentLibrary, r.respond(t, "Tóm tắt toàn bộ slide này").Plan)
+	r.r.hits = nil
+	out, err := r.a.Respond(t.Context(), r.tc, Input{Text: "Tóm tắt toàn bộ slide này", DocumentID: &doc})
+	require.NoError(t, err)
+	require.Equal(t, ReplyNoContext, out.Canned)
+	require.Empty(t, out.Lead)
+	require.Nil(t, out.Stream)
+}
+
+func TestAttachedSummaryKeepsPersonalTools(t *testing.T) {
+	t.Parallel()
+	doc := uuid.New()
+	for _, tc := range []struct {
+		text string
+		want Intent
+	}{
+		{"Tóm tắt cả tệp và cho em biết em vắng mấy buổi rồi?", IntentAttendance},
+		{"Tóm tắt file này và cho em biết điểm giữa kỳ của em.", IntentGrade},
+		{"Tóm tắt cả tệp và xem điểm của bạn Nam.", IntentOtherPerson},
+	} {
+		for _, on := range []bool{false, true} {
+			r := newRig(t, true, 3)
+			if on {
+				useRoute(t, r, "Câu này: "+tc.text, "KIEN_THUC")
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, DocumentID: &doc, RoutingReady: on})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, out.Plan, tc.text)
+			require.Zero(t, r.r.calls.Load())
+			require.Zero(t, r.g.calls.Load())
+			switch tc.want {
+			case IntentGrade:
+				require.EqualValues(t, 1, r.spy.grade.Load())
+			case IntentAttendance:
+				require.EqualValues(t, 1, r.spy.attendance.Load())
+			case IntentOtherPerson:
+				require.Equal(t, ReplyOtherPerson, out.Canned)
+				require.Zero(t, r.spy.grade.Load())
+			}
+		}
+	}
+}
+
+func TestAttachedSummaryOnlyRetrievedPassages(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		text    string
+		partial bool
+	}{
+		{"Tóm tắt toàn bộ file từ đầu đến cuối.", true},
+		{"Lập đề cương ôn tập xuyên suốt tệp.", true},
+		{"Tom luoc tai lieu nay", true},
+		{"Làm đề cương tài liệu giám sát này theo các phần đầu, giữa và cuối.", true},
+		{"Tóm tắt những ý chính của tệp này từ đầu đến cuối.", true},
+		{"Tóm tắt từ đầu tới cuối chương 2 trong tệp này.", false},
+		{"Lập đề cương chương 3 trong tài liệu theo phần đầu, giữa và cuối.", false},
+		{"Tóm tắt chương 2 trong tài liệu này.", false},
+		{"Gói TCP gồm những gì?", false},
+	} {
+		src, _ := newFullSrc()
+		doc := src.docs[1]
+		r := newRig(t, false, 3)
+		r.a.Full = src.ctx()
+		r.a.Full.MaxChars = 1
+		r.a.Cache = &AnswerCache{Redis: &lockedKV{}}
+		h := src.chunks[doc.ID][0]
+		h.Cosine = .8
+		r.r.hits = []rag.Hit{h}
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, DocumentID: &doc.ID})
+		require.NoError(t, err)
+		require.NotNil(t, out.Stream, tc.text)
+		require.Equal(t, r.r.hits, out.Hits)
+		require.Len(t, out.Request.Messages, 2)
+		require.NotContains(t, out.Request.Messages[1].Content, "cửa sổ trượt")
+		if tc.partial {
+			require.Contains(t, out.Lead, "một phần", tc.text)
+			require.Empty(t, out.CacheKey, "không lưu kết quả một phần để phát lại khi có toàn văn")
+		} else {
+			require.Empty(t, out.Lead, tc.text)
+		}
+	}
+}
+
 // --- Đợt 3, mục 12: đường chung cho Threads ---
 
 func TestSharedPipelineExportsChatRetrievalAndGate(t *testing.T) {
