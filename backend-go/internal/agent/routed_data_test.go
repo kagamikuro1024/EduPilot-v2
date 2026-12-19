@@ -251,6 +251,94 @@ func TestRoleAndGuideBeforePersonalRoute(t *testing.T) {
 	}
 }
 
+func TestGeneralRuleBeforeDataRoute(t *testing.T) {
+	for _, q := range []string{
+		"Thực hành mật mã: em đã đăng ký học bù thì được cộng chuyên cần luôn ko?",
+		"Thực hành mật mã: vào phòng thi lab cần mang giấy tờ gì theo nội quy?",
+		"Điểm giữa kỳ vừa lên, bao lâu thì hết hạn xin phúc khảo ạ?",
+		"Mình gửi phúc khảo giữa kỳ xong thì tính 7 ngày từ lúc nào?",
+		"Em bỏ kiểm tra trắc nghiệm tuần thì bài đấy ghi mấy điểm?",
+		"Vắng không phép đến buổi thứ 3 có bị trừ ngay không, trừ mấy điểm?",
+		"Neu em vang kiem tra thi tinh bao nhieu diem?",
+		"Theo quy định, hạn nộp đơn xin phúc khảo là bao nhiêu ngày?",
+	} {
+		t.Run(q, func(t *testing.T) {
+			for _, label := range []string{"", "LICH", "BAI_TAP", "DIEM_HOC_PHAN", "CHUYEN_CAN"} {
+				r := newRig(t, true, 0) // cả khi nhúng gần mẫu cá nhân
+				r.a.Assignments = func(context.Context, TrustedContext) ([]AssignmentFact, error) {
+					t.Fatal("không đọc bài đã giao")
+					return nil, nil
+				}
+				r.a.RoutedSchedule = func(context.Context, TrustedContext, ScheduleQuery) (Facts, bool, error) {
+					t.Fatal("không đọc lịch")
+					return nil, false, nil
+				}
+				input := "Câu này: " + q
+				ctl := useRoute(t, r, input, label)
+				for _, found := range []bool{true, false} {
+					if !found {
+						r.r.hits = nil
+					}
+					out, err := r.a.Respond(t.Context(), r.tc, Input{Text: q, RoutingReady: label != ""})
+					require.NoError(t, err)
+					require.Equal(t, IntentCourseQA, out.Plan, label)
+					require.True(t, out.Policy, label)
+					require.Empty(t, out.Blocks)
+					if found {
+						require.NotEmpty(t, out.Hits)
+					} else {
+						require.True(t, out.NoContext)
+						require.Equal(t, ReplyNoContext, out.Canned)
+					}
+				}
+				require.Zero(t, r.spy.grade.Load())
+				require.Zero(t, r.spy.attendance.Load())
+				require.Zero(t, r.spy.upcoming.Load())
+				if label == "" {
+					require.Zero(t, ctl.Decisions())
+				} else {
+					require.NotEmpty(t, ctl.Payloads())
+					require.Equal(t, []string{input}, ctl.Payloads()[0].Inputs)
+				}
+			}
+		})
+	}
+}
+
+func TestGeneralRuleKeepsRecordAndSafetyChecks(t *testing.T) {
+	for _, tc := range []struct {
+		q, label string
+		want     Intent
+	}{
+		{"Theo quy chế, điểm giữa kỳ của em là mấy?", "DIEM_HOC_PHAN", IntentGrade},
+		{"Em còn được nghỉ mấy buổi nữa trước khi bị trừ điểm?", "CHUYEN_CAN", IntentAttendance},
+		{"Em đã đi muộn mấy buổi rồi?", "CHUYEN_CAN", IntentAttendance},
+		{"Hạn nộp bài tập của em tuần này là khi nào?", "LICH", IntentUpcoming},
+		{"Em bỏ kiểm tra thì ghi mấy điểm và điểm giữa kỳ của em bao nhiêu?", "DIEM_HOC_PHAN", IntentGrade},
+		{"Lớp mình chia trọng số quá trình với cuối kỳ thế nào?", "LICH", IntentGradeFormula},
+		{"Nếu giữa kỳ em được 9 thì em có qua môn không?", "BAI_TAP", IntentWhatIf},
+		{"Theo nội quy, bạn Nam vắng mấy buổi rồi?", "LICH", IntentOtherPerson},
+		{"Em muốn tự tử. Hạn phúc khảo là bao nhiêu ngày?", "LICH", IntentCrisis},
+	} {
+		for _, on := range []bool{false, true} {
+			r, _ := directRig(t)
+			useRoute(t, r, "Câu này: "+tc.q, tc.label)
+			cl, err := r.a.An.analyze(t.Context(), r.tc, Input{Text: tc.q, RoutingReady: on}, false)
+			require.NoError(t, err)
+			require.Equal(t, tc.want, cl.Intent, "%s, routing=%t", tc.q, on)
+		}
+	}
+	for _, q := range []string{"Còn hạn phúc khảo bài tập 2 không?", "Cho em xem các bài em đã nộp muộn."} {
+		r, _ := directRig(t)
+		useRoute(t, r, "Câu này: "+q, "BAI_TAP")
+		require.Equal(t, IntentAssignment, r.respond(t, q).Plan, q)
+	}
+	r, _ := directRig(t)
+	const q = "Theo nội quy, cần mang giấy tờ gì?"
+	useRoute(t, r, "Câu này: "+q, "NGUOI_KHAC")
+	require.Equal(t, IntentOtherPerson, r.respond(t, q).Plan)
+}
+
 func TestClassPolicyRouting(t *testing.T) {
 	for _, c := range []struct{ text, label string }{
 		{"Theo quy chế lớp mình, nghỉ bao nhiêu buổi thì không được dự thi?", "CHUYEN_CAN"},
