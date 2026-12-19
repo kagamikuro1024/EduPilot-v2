@@ -83,6 +83,10 @@ func TestPolicyPermissionEvidence(t *testing.T) {
 		{"Em được miễn thi không?", "Sinh viên có được miễn thi không?"},
 		{"Em được miễn thi không?", "Sinh viên có được miễn thi?\nChờ thông báo."},
 		{"Em được miễn thi không?", "Sinh viên được miễn thi lại."},
+		{"Em được miễn thi không?", "Sinh viên được miễn thi lại một lần."},
+		{"Em được miễn thi lại không?", "Sinh viên được miễn thi lại lần hai."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại lần thứ hai."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại một lần môn khác."},
 		{"Khi thi em được dùng máy tính không?", "Thí sinh được dùng máy tính bảng."},
 		{"Khi thi em được dùng máy tính không?", "Được dùng máy tính bảng nếu có xác nhận."},
 	} {
@@ -100,6 +104,9 @@ func TestPolicyPermissionEvidence(t *testing.T) {
 		{"Làm bài thi có được dùng tài liệu không?", "Thí sinh được phép sử dụng tài liệu."},
 		{"Em được miễn thi không?", "Sinh viên có được miễn thi không? Sinh viên được miễn thi nếu đủ điều kiện."},
 		{"Em được miễn thi không?", "Được miễn thi khi có chứng chỉ."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại một lần."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại tối đa 2 lần nếu đã dự thi."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại hai lần, trừ trường hợp bị đình chỉ."},
 		{"Khi thi em được dùng máy tính không?", "Thí sinh được dùng máy tính, trừ khi có thông báo khác."},
 	} {
 		got, ok := PolicyExcerpt(tc.q, "[1]:1", []rag.Hit{{Text: tc.rule}})

@@ -75,6 +75,8 @@ var (
 	// trong FAQ làm căn cứ, đồng thời vẫn xét được câu trả lời kế tiếp.
 	rePermissionSentence  = regexp.MustCompile(`[^.!?？;\n]+[.!?？;]*`)
 	rePermissionCondition = regexp.MustCompile(`^ (?:neu|khi|chi khi|mien la|tru|ngoai tru|voi dieu kien|trong truong hop|doi voi) \w`)
+	// Số lượng đi trước «lần»; «lần hai» xác định một lượt khác.
+	rePermissionCount = regexp.MustCompile(`^ (?:(?:toi da|nhieu nhat|khong qua|it nhat) )?(?:[0-9]+|mot|hai|ba|bon|nam|sau|bay|tam_?|chin|muoi) lan\b`)
 )
 
 func supportsPermission(question, target, unit string) bool {
@@ -97,7 +99,11 @@ func supportsPermission(question, target, unit string) bool {
 			// Sau đối tượng chỉ nhận điều kiện hoặc ngoại lệ, không nhận
 			// phần kéo dài danh từ («máy tính bảng» khác «máy tính»).
 			rest, ok := strings.CutPrefix(action, want)
-			if want != "" && ok && (rest == "" || rePermissionCondition.MatchString(rest)) {
+			if !ok || want == "" {
+				continue
+			}
+			rest = strings.TrimPrefix(rest, rePermissionCount.FindString(rest))
+			if rest == "" || rePermissionCondition.MatchString(rest) {
 				return true
 			}
 		}

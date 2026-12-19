@@ -68,6 +68,12 @@ func TestGeneratedReplyWithGeneral(t *testing.T) {
 }
 
 func TestPermissionRequiresDirectClause(t *testing.T) {
+	const retake = "Sinh viên được thi lại một lần."
+	body, cites, reason, _ := generatedReplyWith("[1]:1\n<nguon>tai_lieu</nguon>", []rag.Hit{{Text: retake}}, true, regulationQuestion("Em có được thi lại không?"))
+	require.Empty(t, reason)
+	require.Equal(t, "«"+retake+"» [1]", body)
+	require.Len(t, cites, 1)
+
 	q := regulationQuestion("Em được miễn thi lại không?")
 	require.NotEmpty(t, q)
 	const rule = "Sinh viên không được miễn thi lại."
