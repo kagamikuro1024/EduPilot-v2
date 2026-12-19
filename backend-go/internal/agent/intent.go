@@ -328,6 +328,22 @@ func DetectIntent(text string) Intent {
 	return IntentCourseQA
 }
 
+var (
+	reDocLookup    = regexp.MustCompile(`\b(?:` + documentNoun + ` nao|link|duong dan|ban sao|(?:lay|tai|xem) (?:o|tu) dau)\b`)
+	reSlideContent = regexp.MustCompile(`\b(?:tren slides?|sao slides?|slides? (?:\w+ ){0,5}(?:goi y|noi|ghi|mo ta|dinh nghia|giai thich|lay (?:gi|dau) lam))\b`)
+	reReport       = regexp.MustCompile(`\b(?:bao cao|bai nop|pdf nhom)\b`)
+	reFileLimit    = regexp.MustCompile(`\b(?:gioi han|toi da|khong qua) (?:\w+ ){0,4}(?:trang|dung luong|mb)\b`)
+)
+
+// Hỏi nội dung khác với tìm tệp có nội dung đó. Giới hạn báo cáo cũng không
+// phải yêu cầu tìm PDF, nhưng không tự biến thành lệnh trích điều khoản.
+func asksDocumentContent(k string) bool {
+	content := reReport.MatchString(k) && reFileLimit.MatchString(k) ||
+		reInDoc.MatchString(k) || reCompareDoc.MatchString(k) || reSlideContent.MatchString(k) ||
+		strings.Contains(k, "ngoai slide") && reExplainAsk.MatchString(k)
+	return content && !reDocLookup.MatchString(k) && !findsDocument(k)
+}
+
 // reNotUnderstood: «đọc slide mà vẫn không hiểu RSA» là xin giải thích, không phải tìm tài liệu (đợt 1, docs/ai-review §3).
 var reNotUnderstood = regexp.MustCompile(`\b(khong|chua|van chua|van khong) hieu\b`)
 

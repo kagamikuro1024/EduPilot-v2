@@ -592,6 +592,7 @@ func TestDocumentRequestsStillUseLibrary(t *testing.T) {
 		"Cho em xin slide với", "Tìm PDF báo cáo nhóm giới hạn 20 trang",
 		"Xin bản PDF báo cáo nhóm giới hạn dung lượng 12 MB",
 		"Slide nào nói về các kiểu tấn công?", "Tìm slide nói về địa chỉ IP",
+		"Cho xin link của slide chương 2", "Bản sao slide bài đầu ở đâu?",
 		"Liệt kê các slide nói về TCP", "Còn tài liệu về RSA?",
 	} {
 		r, _ := directRig(t)

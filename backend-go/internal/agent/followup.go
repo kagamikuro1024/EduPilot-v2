@@ -64,6 +64,9 @@ func followShape(text string) bool {
 // Không nới followShape vì luật đó còn dùng để chọn dữ liệu cá nhân.
 var reStudyReference = regexp.MustCompile(`(?:^| (?:va|roi|sau do) )(?:giai thich|so lai|so sanh|nhac lai|phan tich|dinh nghia) (?:[a-z0-9]+ ){1,5}ay\b`)
 
+// «Nó» một mình cũng có thể chỉ người. Chỉ nối khi hỏi chức năng, phạm vi hoặc mục tiêu của khái niệm trước.
+var reStudyPronoun = regexp.MustCompile(`^no (?:bao phu|bao gom|hoat dong|dung de|do luong|toi uu|toi (?:thieu|da)(?: hoa)?) (?:[a-z0-9]+ ){0,3}(?:gi|nao|ra sao)\b`)
+
 var reNewSubject = regexp.MustCompile(`\b(?:doi sang|quay sang|chuyen sang|nham|khong phai|(?:anh|chi|ban|co|thay|em|nguoi|ong|ba) ay)\b`)
 
 func studyPremise(in Input) string {
@@ -72,7 +75,7 @@ func studyPremise(in Input) string {
 		return ""
 	}
 	k := strings.Join(foldWords(in.Text), " ")
-	if !reStudyReference.MatchString(k) || reNewSubject.MatchString(k) || asksHomeworkSolution(in.Text) ||
+	if !(reStudyReference.MatchString(k) || reStudyPronoun.MatchString(k)) || reNewSubject.MatchString(k) || asksHomeworkSolution(in.Text) ||
 		personalPrevious(p) || asksHomeworkSolution(p.Text) {
 		return ""
 	}

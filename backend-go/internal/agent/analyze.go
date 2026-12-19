@@ -179,6 +179,10 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	} else if in.DocumentID != nil && out.Intent == IntentCourseQA && !rule && (reFindFile.MatchString(k) || reListFiles.MatchString(k)) {
 		out.Intent = IntentLibrary // «Tìm PDF tóm tắt chương 2» kể cả khi không có nhãn Jev.
 	}
+	content := in.DocumentID == nil && (out.Intent == IntentCourseQA || out.Intent == IntentLibrary) && asksDocumentContent(k)
+	if content {
+		out.Intent = IntentCourseQA
+	}
 	out.Extra = extraPersonal(text, out.Intent)
 	launch() // không nhúng (mẫu cá nhân / câu ngắn / nối tiếp) vẫn có thể cần decision
 	if routed != nil {
@@ -193,6 +197,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			// Giữ tool cho vế riêng tư thật. Nếu chỉ hỏi tệp, giữ nhãn QA (kể cả QUY_CHE, KHAC), không rẽ sang tool.
 		case rule && (got.intent.Personal() || got.intent == IntentLibrary):
 			// Giữ yêu cầu tra điều khoản, không đọc lịch, bài hay điểm cá nhân. Hỏi hộ thắng ở trên.
+		case content && got.intent == IntentLibrary:
+			// Không để nhãn tìm tệp thay câu hỏi về nội dung. Các nhãn khác giữ nguyên ưu tiên.
 		case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
 			// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
 		default:
