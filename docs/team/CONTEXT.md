@@ -11,7 +11,9 @@ Người dùng: sinh viên (chủ yếu điện thoại), trợ giảng và gi�
 - Repo: `github.com/kagamikuro1024/EduPilot-v2` (public, 2026-10-09). Repo cũ `TA_Agent_v2` đã bỏ: **không push lên đó, không push nhánh có lịch sử cũ** (lịch sử cũ chứa secret của Project III).
 - Lộ trình 11 sprint + 1.5 + 5.5: `docs/sprints/ROADMAP.md`. Tiến độ, nợ: `docs/PROGRESS.md`.
 - **Việc hiện tại (bàn giao 14/12/2026):** xử lý nợ theo `BAN-GIAO.md` nội bộ và thi công Sprint 11.5 theo [kế hoạch](../sprints/11.5/plan.md). Sprint 12 chưa được phép thi công. Mỗi vai chỉ làm trong worktree PM giao; không sửa worktree của vai khác.
-- **Máy GCP:** `ssh edupilot-vm`. Web đích `39d2bd82` (`edupilot`) chưa nghiệm thu. Bản thử B `5ddd099c` (`edupilot-thu-eval`) chưa bàn giao. Chỉ dùng đường hầm SSH tới HTTPS 18443 và Mailpit HTTP 18025 trên loopback. Chỉ dev áp bản mới khi PM cho phép từng lần. QC dùng web hoặc truy vấn chỉ đọc (`SELECT`). Không dùng dịch vụ production để chạy test.
+- **Máy GCP:** `ssh edupilot-vm`. Chỉ truy cập bản thử B qua đường hầm SSH tới HTTPS 18443 và Mailpit HTTP 18025 trên loopback. Chỉ dev áp bản mới khi PM cho phép từng lần. QC dùng web hoặc truy vấn chỉ đọc (`SELECT`). Không dùng dịch vụ production để chạy test.
+- **Mốc chuyển máy 19/12/2026:** web `39d2bd82` (`edupilot`) chưa nghiệm thu và bản thử B `5ddd099c` (`edupilot-thu-eval`) chưa bàn giao tại thời điểm đó. Không dùng mốc này để xác định bản đang chạy.
+- **Demo:** luôn giữ 7/7 tuyến mô hình sẵn sàng và 3/3 cổng có hiệu lực trên mọi lớp, kể cả lớp mới. Giữ nguyên ngưỡng hiện có. Xem [điều kiện demo](../../deploy/README.md).
 - **Dữ liệu:** Dùng seed mới trên GCP. Không khôi phục bản 27/11. Giữ nguyên máy Oracle và mọi bản sao lưu cũ, không truy cập.
 - Prototype sprint 1.5 là MOCK (D51): màn mock được thay dần bằng màn thật; spec thật ở `docs/specs/<FEAT>/` thắng spec prototype `docs/sprints/1.5/spec/`. Sprint 7 thay mock của `/inbox`, `/attendance`, `/students`, `/students/[id]`, `/me`.
 
