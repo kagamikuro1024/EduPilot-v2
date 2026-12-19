@@ -101,6 +101,10 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	submission := intent == IntentCourseQA && submissionRule(text, k)
 	guide := (intent == IntentCourseQA || intent == IntentGrade || intent == IntentAttendance) &&
 		(reResultGuide.MatchString(k) || reAttendanceGuide.MatchString(k))
+	// Không để THONG_TIN biến câu hỏi cách xin quyền hoặc vế học còn lại thành tra hồ sơ.
+	if intent == IntentCourseQA && (reRoleTopic.MatchString(k) || in.lesson != "" && reRoleTarget.MatchString(k)) {
+		guide = true
+	}
 	gateOn := !guide && in.RoutingReady && (intent == IntentCourseQA || weakRoute(intent))
 	if gateOn {
 		dctx = routingIdentity(ctx, tc)

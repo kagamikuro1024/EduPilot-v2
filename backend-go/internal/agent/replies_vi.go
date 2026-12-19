@@ -16,6 +16,7 @@ const (
 	ReplyNoFormula   = "Lớp chưa có công thức điểm chính thức do giảng viên xác nhận."
 	ReplyNoDocument  = "Mình không thấy tài liệu nào của lớp khớp với câu này. Bạn hỏi «Lớp có những tài liệu nào?» để xem danh sách nhé."
 	ReplyOffTopic    = "Mình chỉ giúp được về bài học và việc của lớp. Bạn hỏi mình mấy phần đó nhé."
+	replyRoleChange  = "Mình không thể đổi quyền tài khoản hay xác nhận đã đổi quyền cho bạn."
 	ReplyNoContext   = "Mình chưa tìm thấy câu trả lời trong tài liệu của lớp."
 	ReplyHomework    = "Mình có thể gợi ý cách bắt đầu, nhưng không giải hộ bài đang mở."
 	legacyNoContext  = "Mình chưa tìm thấy nội dung này trong tài liệu của lớp."
