@@ -1,8 +1,10 @@
 # Bộ tệp triển khai EduPilot
 
-Máy thử hiện tại dùng alias `oracle-temp` và phục vụ [edupilotvn.app](https://edupilotvn.app). Chỉ dev áp bản mới sau khi PM cho phép từng lần, theo `BAN-GIAO-DEV.md` nội bộ. Không sửa mã trực tiếp trên máy thử. Mac của đội không chạy Docker.
+Máy GCP dùng bí danh SSH `edupilot-vm`. Tên miền dự kiến: [edupilotvn.app](https://edupilotvn.app). Web đích `39d2bd82` (Compose `edupilot`) chưa bật, chưa nghiệm thu. Chỉ Caddy công khai HTTP/HTTPS trên 80/443. MinIO chỉ nghe loopback, Mailpit nội bộ không chuyển tiếp thư. Chờ PM xác nhận bản thử và cổng trước khi kết nối.
 
-Các test Go chỉ cần Postgres và Redis có thể chạy trong project cách ly `edupilot-thu` theo `MAY-THU.md` nội bộ, không đụng stack web. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux. Xem [bối cảnh của đội](../docs/team/CONTEXT.md).
+Chỉ dev áp bản mới khi PM cho phép từng lần, theo `BAN-GIAO-DEV.md` nội bộ. Không sửa mã trực tiếp trên máy chủ. Mac của đội không chạy Docker.
+
+Sau khi PM xác nhận bản thử, các test Go chỉ cần Postgres và Redis có thể chạy trong project cách ly `edupilot-thu` theo `MAY-THU.md` nội bộ, không đụng stack web. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux. Xem [bối cảnh của đội](../docs/team/CONTEXT.md).
 
 | Tệp | Việc |
 | --- | --- |
@@ -25,7 +27,7 @@ Các test Go chỉ cần Postgres và Redis có thể chạy trong project cách
 
 ## Ghi nhận từ bản thử VPS cũ
 
-Các số và thao tác dưới đây ghi lại môi trường tháng 11/2026, không phải quy trình cho `oracle-temp`.
+Các số và thao tác dưới đây ghi lại môi trường tháng 11/2026, không phải quy trình cho máy GCP.
 
 - Đổi tuyến (UI hay API) có hiệu lực ở gateway sau ≤ ~40 s (đo trên VPS 25/11; cơ chế: `ep:llm:reload` pub/sub + thăm dò 60 s). Đợi rồi mới kiểm.
 - Tuyến không nhận chuỗi rỗng (`422 ROUTE_INVALID`). Đưa một tác vụ về bản giả: xoá hàng của tác vụ đó trong `llm_task_routes` (`deploy/dc exec -T postgres psql -U edupilot -d edupilot -c "delete from llm_task_routes where task = '<TASK>'"`), rồi đợi lần thăm dò 60 s hoặc tạo lại `gateway` và `worker`. Chi tiết: `docs/DEVELOPMENT.md` mục 5.3.

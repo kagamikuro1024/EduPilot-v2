@@ -11,7 +11,7 @@ Người dùng: sinh viên (chủ yếu điện thoại), trợ giảng và gi�
 - Repo: `github.com/kagamikuro1024/EduPilot-v2` (public, 2026-10-09). Repo cũ `TA_Agent_v2` đã bỏ: **không push lên đó, không push nhánh có lịch sử cũ** (lịch sử cũ chứa secret của Project III).
 - Lộ trình 11 sprint + 1.5 + 5.5: `docs/sprints/ROADMAP.md`. Tiến độ, nợ: `docs/PROGRESS.md`.
 - **Việc hiện tại (bàn giao 14/12/2026):** xử lý nợ theo `BAN-GIAO.md` nội bộ và thi công Sprint 11.5 theo [kế hoạch](../sprints/11.5/plan.md). Sprint 12 chưa được phép thi công. Mỗi vai chỉ làm trong worktree PM giao; không sửa worktree của vai khác.
-- **Máy thử:** [edupilotvn.app](https://edupilotvn.app), alias SSH `oracle-temp`. Chỉ dev áp bản mới khi PM cho phép từng lần. QC dùng web hoặc truy vấn chỉ đọc (`SELECT`) trên stack web. Project test `edupilot-thu` tách riêng, không dùng dịch vụ của stack web đang chạy.
+- **Máy GCP:** `ssh edupilot-vm`. Web đích `39d2bd82` (Compose `edupilot`) chưa bật, chưa nghiệm thu. Chỉ Caddy công khai HTTP/HTTPS trên 80/443. MinIO chỉ nghe loopback, Mailpit nội bộ không chuyển tiếp thư. Chờ PM xác nhận chuyển [edupilotvn.app](https://edupilotvn.app), bản thử và cổng thử. Chỉ dev áp bản mới khi PM cho phép từng lần. QC dùng web hoặc truy vấn chỉ đọc (`SELECT`). Không dùng dịch vụ production để chạy test.
 - Prototype sprint 1.5 là MOCK (D51): màn mock được thay dần bằng màn thật; spec thật ở `docs/specs/<FEAT>/` thắng spec prototype `docs/sprints/1.5/spec/`. Sprint 7 thay mock của `/inbox`, `/attendance`, `/students`, `/students/[id]`, `/me`.
 
 ## 3. Đã chốt — không mở lại
@@ -33,7 +33,7 @@ Danh sách đầy đủ: `docs/DECISIONS.md`.
 - Không thoả hiệp ngang hàng; góp ý qua `docs/sprints/N/proposals.md`, PM quyết. Ngoại lệ: dev hỏi Tech Lead (`research`) câu hỏi kỹ thuật qua `docs/sprints/N/techlead.md` (`docs/team/RESEARCH.md`).
 - Quyển đồ án do `writer` viết ở `~/Documents/EduPilot-thesis/` (ngoài repo, `docs/team/WRITER.md`). Đó là văn bản nộp trường nên mọi số liệu trong `report.md`, QC report, `thesis-notes` phải đúng và có nguồn.
 - Không mở subagent (task/agent con) trừ khi PM cho phép: mỗi subagent đọc lại bối cảnh + spec từ đầu, tốn token gấp nhiều lần. Làm tuần tự trong phiên của mình.
-- **Chạy test:** Mac không chạy Docker/Colima. Test Go chỉ cần Postgres và Redis chạy được trong `edupilot-thu` trên máy thử theo `MAY-THU.md` nội bộ. Test cần PgBouncer, MinIO hoặc sandbox vẫn chạy trên CI. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux. Không dùng lệnh VPS cũ cho máy thử.
+- **Chạy test:** Mac không chạy Docker/Colima. Sau khi PM xác nhận môi trường thử, test Go chỉ cần Postgres và Redis chạy được trong `edupilot-thu` trên máy thử theo `MAY-THU.md` nội bộ. Test cần PgBouncer, MinIO hoặc sandbox vẫn chạy trên CI. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux. Không dùng lệnh VPS cũ cho máy thử.
 - **Giao việc:** dùng `hc` với ID terminal của phiên hiện tại; xem [cú pháp và quy trình](README.md#liên-lạc-trong-đội). BA, dev và QC báo PM, không nhắn trực tiếp cho nhau.
 - **Commit và áp bản:** agent commit trong worktree rồi báo SHA, không push. PM đọc diff rồi push. PR có mã cần Tech Lead xác nhận đúng SHA cuối và CI xanh trước khi merge. Dev chỉ áp bản khi PM cho phép.
 - **Dữ liệu và khoá:** repo công khai; không đưa địa chỉ IP máy chủ, đường dẫn khoá, secret hay dữ liệu cá nhân vào repo hoặc nhật ký. Cần truy cập thì xem bàn giao nội bộ, không in giá trị bí mật.
