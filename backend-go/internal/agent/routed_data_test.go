@@ -586,6 +586,16 @@ func TestDocumentQuestionsKeepContentInsteadOfLibrary(t *testing.T) {
 }
 
 func TestDocumentRequestsStillUseLibrary(t *testing.T) {
+	for _, q := range []string{"Tìm các slide nói về địa chỉ IP", "Cho em xin những slide giải thích TCP"} {
+		for _, on := range []bool{false, true} {
+			r, _ := directRig(t)
+			if on {
+				useRoute(t, r, "Câu này: "+q, "TAI_LIEU")
+			}
+			require.Equal(t, IntentLibrary, r.respond(t, q).Plan, q)
+			require.Zero(t, r.r.calls.Load(), q)
+		}
+	}
 	for _, q := range []string{
 		"Tìm slide về jitter", "Lớp có những slide nào?", "Có slide chương 3 không?",
 		"Tìm slide để đối chiếu với bài giảng", "Tài liệu nào giải thích TCP là gì?",

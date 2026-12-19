@@ -329,7 +329,8 @@ func DetectIntent(text string) Intent {
 }
 
 var (
-	reDocLookup    = regexp.MustCompile(`\b(?:` + documentNoun + ` nao|link|duong dan|ban sao|(?:lay|tai|xem) (?:o|tu) dau)\b`)
+	reDocLookup = regexp.MustCompile(`\b(?:` + documentNoun + ` nao|link|duong dan|ban sao|(?:lay|tai|xem) (?:o|tu) dau|` +
+		`(?:tim|xin|gui|lay|tai|co) (?:giup |cho )?(?:em |minh |toi )?(?:cac|nhung) ` + documentNoun + `)\b`)
 	reSlideContent = regexp.MustCompile(`\b(?:tren slides?|sao slides?|slides? (?:\w+ ){0,5}(?:goi y|noi|ghi|mo ta|dinh nghia|giai thich|lay (?:gi|dau) lam))\b`)
 	reReport       = regexp.MustCompile(`\b(?:bao cao|bai nop|pdf nhom)\b`)
 	reFileLimit    = regexp.MustCompile(`\b(?:gioi han|toi da|khong qua) (?:\w+ ){0,4}(?:trang|dung luong|mb)\b`)
