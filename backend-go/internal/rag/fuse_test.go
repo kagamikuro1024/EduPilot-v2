@@ -43,6 +43,29 @@ func TestFuseRRFCutsToKAndAppendsNeighboursOnce(t *testing.T) {
 	require.Zero(t, got[2].Cosine, "đoạn kề không chi phối cổng")
 }
 
+func TestFuseCaseOutsideFinalK(t *testing.T) {
+	formula := Hit{ChunkID: uuid.New(), Cosine: .15, Score: 1}
+	record := Hit{ChunkID: uuid.New(), Cosine: .95, Score: 1, Text: "Ca M123", CaseHit: true}
+	extra := Hit{ChunkID: uuid.New(), Text: "kề"}
+	got := FuseRRF(1, 4, []Hit{record, extra}, []Hit{formula}, []Hit{formula})
+	require.Equal(t, []uuid.UUID{formula.ChunkID, record.ChunkID, extra.ChunkID}, ids(got))
+	require.InDelta(t, 2.0/61, got[0].Score, 1e-12)
+	require.InDelta(t, .15, got[0].Cosine, 1e-12)
+	require.Zero(t, got[1].Score)
+	require.Zero(t, got[1].Cosine)
+
+	// Vẫn trong K: không nhân đôi và không đổi điểm. Nếu rơi khỏi K, tính cả tiêu đề vào ngân sách.
+	got = FuseRRF(1, 4, []Hit{record}, []Hit{record})
+	require.Equal(t, []uuid.UUID{record.ChunkID}, ids(got))
+	require.InDelta(t, .95, got[0].Cosine, 1e-12)
+	record.Title = strings.Repeat("ớ", NeighbourRunes-len(record.Text))
+	got = FuseRRF(1, 4, []Hit{record, extra}, []Hit{formula}, []Hit{formula})
+	require.Equal(t, []uuid.UUID{formula.ChunkID, record.ChunkID}, ids(got))
+	record.Title += "ứ"
+	got = FuseRRF(1, 4, []Hit{record, extra}, []Hit{formula}, []Hit{formula})
+	require.Equal(t, []uuid.UUID{formula.ChunkID, extra.ChunkID}, ids(got))
+}
+
 func TestFuseRRFSingleListKeepsOrder(t *testing.T) {
 	a, b := uuid.New(), uuid.New()
 	got := FuseRRF(0, 4, []Hit{{ChunkID: a, Cosine: .2, Score: .9}, {ChunkID: b, Cosine: .6, Score: .8}})

@@ -195,6 +195,57 @@ func TestAskAIAnswersInSameBranch(t *testing.T) {
 	require.Equal(t, 3, r.count(`select reply_count from forum_threads where id=$1`, th), "đếm lại: bình luận, bài @AI, câu AI")
 }
 
+func TestAskAICaseFromCurrentLesson(t *testing.T) {
+	t.Parallel()
+	const title = "Đối chiếu ca T13"
+	const body = "Số liệu của ca S17."
+	const reply = "Mình chọn ca B27."
+	for _, shared := range []bool{false, true} {
+		for _, tc := range []struct {
+			question, code string
+			join           bool
+		}{
+			{"Tỉ lệ của ca T34 là bao nhiêu?", "t34", false},
+			{"Đổi sang câu hỏi khác, tỉ lệ được tính thế nào?", "", false},
+			{"Theo cách bạn vừa chọn thì tỉ lệ của ca T34 là bao nhiêu?", "t34", true},
+			{"Theo cách bạn vừa chọn thì tỉ lệ là bao nhiêu?", "", true},
+		} {
+			t.Run(fmt.Sprintf("shared=%t/%s", shared, tc.question), func(t *testing.T) {
+				r := newRig(t)
+				a := r.askLLM()
+				look := &lessonRag{}
+				r.svc.Rag = look
+				rewritten := make(chan string, 1)
+				if shared {
+					r.svc.Shared = &agent.Agent{
+						Rag: look,
+						AuxEmbed: func(context.Context, string) ([]float32, error) {
+							return unitVec(1), nil
+						},
+						Rewrite: func(_ context.Context, text, _ string) (agent.QueryRewrite, error) {
+							rewritten <- text
+							return agent.QueryRewrite{}, nil
+						},
+					}
+				}
+				_, _, _, attempt := r.askFixIn(title, body, reply, "@{ai} "+tc.question)
+				require.NoError(t, r.runAsk(llm.GroupStudent, r.sv, attempt))
+				want := title + "\n" + tc.question
+				if tc.join {
+					want = title + "\n" + body + "\n" + reply + "\n" + tc.question
+				}
+				require.Equal(t, []string{want}, a.inputs)
+				require.Equal(t, want, look.q.Text)
+				require.Equal(t, tc.code, look.q.CaseCode)
+				if shared {
+					require.Len(t, rewritten, 1)
+					require.Equal(t, want, <-rewritten)
+				}
+			})
+		}
+	}
+}
+
 func TestAskAIReplyPremise(t *testing.T) {
 	t.Parallel()
 	const title = "Kiểm số dự báo"

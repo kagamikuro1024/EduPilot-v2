@@ -55,6 +55,12 @@ func FuseRRF(k, maxNeighbours int, lists ...[]Hit) []Hit {
 			}
 			a.score += 1 / float64(RRFK+rank)
 			a.hit.Cosine = max(a.hit.Cosine, h.Cosine)
+			// Phiếu là hit chính của câu gốc nhưng có thể rơi khỏi K sau
+			// khi gộp. Nếu vẫn trong K, seen bên dưới sẽ bỏ bản dự phòng.
+			if h.CaseHit && hitRunes(h) <= NeighbourRunes {
+				h.Cosine, h.Score = 0, 0
+				neighbours = append(neighbours, h)
+			}
 		}
 	}
 	slices.SortStableFunc(order, func(x, y *acc) int {

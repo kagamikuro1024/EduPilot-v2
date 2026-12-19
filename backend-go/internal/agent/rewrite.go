@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/llm"
@@ -88,6 +90,37 @@ func rewriteQueries(original string, rw QueryRewrite) []string {
 
 func foldKey(s string) string { return strings.Join(strings.Fields(auth.Fold(s)), " ") }
 
+var (
+	reCaseToken = regexp.MustCompile(`^[a-zA-Z]+[0-9]+$`)
+	reCaseLabel = regexp.MustCompile(`(?:^| )(ca|phiếu|phieu|lượt|luot|run|case) [a-z]+[0-9]+(?: |$)`)
+	reCaseData  = regexp.MustCompile(`\b(so lieu|ti le|ty le|do phu|nguong|phep (chia|tru|cong|nhan)|tong (may|bao nhieu)|con (may|bao nhieu))\b`)
+)
+
+// CaseCode chỉ nhận một mã độc lập trong câu hỏi gốc. SQL còn phải xác minh
+// tài liệu thực sự gọi đó là một ca, không phải tên công nghệ hay số lô.
+func CaseCode(text string) string {
+	if !strings.ContainsAny(text, "0123456789") {
+		return ""
+	}
+	var code string
+	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsPunct(r) && r != '_' && r != '-' && r != '.'
+	}) {
+		word = strings.TrimSuffix(word, ".")
+		if !reCaseToken.MatchString(word) {
+			continue
+		}
+		if code != "" && !strings.EqualFold(code, word) {
+			return ""
+		}
+		code = word
+	}
+	if code != "" && (reCaseLabel.MatchString(lowerWords(text)) || reCaseData.MatchString(keyText(text))) {
+		return strings.ToLower(code)
+	}
+	return ""
+}
+
 // searchMore nhúng và tìm từng câu viết lại song song. TẤT CẢ HOẶC KHÔNG: câu nào lỗi thì bỏ cả các lần tìm thêm (trả nil) để kết quả đúng bằng lần tìm câu gốc,
 // không bị lệch theo việc bản tiếng Việt hay tiếng Anh vừa lỗi. Nhúng đi qua AuxEmbed (không chạy warm ngoài hạn của ctx).
 func (a *Agent) searchMore(ctx context.Context, base rag.Query, queries []string) [][]rag.Hit {
@@ -104,7 +137,7 @@ func (a *Agent) searchMore(ctx context.Context, base rag.Query, queries []string
 				return
 			}
 			q := base
-			q.Text, q.Vec = text, v
+			q.Text, q.Vec, q.CaseCode = text, v, ""
 			out[i], errs[i] = a.Rag.SearchStudent(ctx, q)
 		}()
 	}
@@ -185,7 +218,13 @@ func (a *Agent) logRetrieval(ctx context.Context, msg string, err error) {
 // Phần phụ (viết lại, nhúng, tìm thêm) là tuỳ chọn và có MỘT hạn chung RewriteTimeout tính từ lúc bắt đầu truy xuất; hết hạn (kể cả khi phụ thuộc không nhìn ctx) hoặc bất kỳ bước nào lỗi
 // thì bỏ HẾT kết quả phụ và giữ nguyên kết quả của câu gốc. Lần tìm gốc lỗi thì huỷ phần phụ ngay. ctx cha bị huỷ thì trả lỗi như lần tìm gốc.
 // Lời gọi LLM / nhúng của phần phụ dùng llm.WithCallKeep để không giành lượt CHAT cuối cùng của trần ngày.
-func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([]rag.Hit, error) {
+func (a *Agent) retrieve(ctx context.Context, q rag.Query, lesson, prev string) ([]rag.Hit, error) {
+	// @AI viết lại cả truy vấn ghép, nhưng chỉ lấy mã từ bình luận hiện tại.
+	q.CaseCode = CaseCode(lesson)
+	text := q.Text
+	if prev != "" {
+		text = lesson // chat gửi tiền đề riêng cho bộ viết lại
+	}
 	var done chan [][]rag.Hit
 	extra, cancel := ctx, context.CancelFunc(func() {})
 	if a.rewriteOn() {
@@ -224,11 +263,7 @@ func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([
 			hits = rag.FuseRRF(k, maxNeighbours, append([][]rag.Hit{hits}, more...)...)
 		}
 	}
-	query := text
-	if prev != "" {
-		query = q.Text
-	}
-	return a.rerank(ctx, query, hits), nil
+	return a.rerank(ctx, q.Text, hits), nil
 }
 
 // rewriteOn: có đủ bộ viết lại và hàm nhúng phụ để tìm thêm.
@@ -238,8 +273,8 @@ func (a *Agent) rewriteOn() bool { return a.Rewrite != nil && a.AuxEmbed != nil 
 const maxNeighbours = 4
 
 // Retrieve (đợt 3): truy xuất của chat riêng cho kênh khác dùng chung (Threads, THREAD_AI_SHARED_PIPELINE). Không có câu trước.
-func (a *Agent) Retrieve(ctx context.Context, q rag.Query, text string) ([]rag.Hit, error) {
-	return a.retrieve(ctx, q, text, "")
+func (a *Agent) Retrieve(ctx context.Context, q rag.Query, lesson string) ([]rag.Hit, error) {
+	return a.retrieve(ctx, q, lesson, "")
 }
 
 // GateBelow: lưới an toàn RAG_GATE_FLOOR của chat riêng.

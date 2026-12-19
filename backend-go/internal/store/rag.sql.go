@@ -46,6 +46,27 @@ fused AS (
     FROM (SELECT vec.id, vec.r FROM vec UNION ALL SELECT kw.id, kw.r FROM kw) x
     GROUP BY x.id ORDER BY s DESC LIMIT $7
 ),
+case_candidates AS (
+    SELECT c.id, c.text
+    FROM content_chunks c JOIN documents d ON d.id = c.document_id
+    WHERE $8::text <> ''
+      AND c.tsv @@ plainto_tsquery('simple', nullif($8::text, ''))
+      AND c.course_ids @> ARRAY[$1::uuid]
+      AND d.status = 'READY' AND d.use_for_rag AND d.type <> 'ANSWER_KEY'
+      AND ($4::bool = false OR d.visible_to_students)
+      AND c.audience::text = ANY($5::text[]) AND c.embedding IS NOT NULL
+      AND (cardinality($6::text[]::uuid[]) = 0 OR c.document_id = ANY($6::text[]::uuid[]))
+    LIMIT 2
+),
+matched_case AS (
+    SELECT m.id FROM case_candidates m
+    WHERE (SELECT count(*) FROM case_candidates) = 1
+      AND EXISTS (
+          SELECT 1 FROM regexp_matches(lower(normalize(m.text, NFC)),
+              '\m(?:ca|run|case|phiếu|mẫu|lượt)[[:space:]:#]+([a-z]+[0-9]+)\M(?!-|\.[0-9])', 'g') AS label(parts)
+          WHERE label.parts[1] = $8::text
+      )
+),
 neighbors AS (
     SELECT n.id, min(abs(n.ord - c.ord)) AS distance, max(f.s) AS seed_score
     FROM fused f JOIN content_chunks c ON c.id = f.id
@@ -58,7 +79,12 @@ neighbors AS (
       AND n.audience::text = ANY($5::text[]) AND n.embedding IS NOT NULL
       AND (cardinality($6::text[]::uuid[]) = 0 OR n.document_id = ANY($6::text[]::uuid[]))
       AND NOT EXISTS (SELECT 1 FROM fused seed WHERE seed.id = n.id)
+      AND NOT EXISTS (SELECT 1 FROM matched_case mc WHERE mc.id = n.id)
     GROUP BY n.id
+    UNION ALL
+    -- Ưu tiên phiếu trong cùng ngân sách 4 đoạn / 3200 ký tự, không thay hit chính.
+    SELECT mc.id, 0, 0 FROM matched_case mc
+    WHERE NOT EXISTS (SELECT 1 FROM fused seed WHERE seed.id = mc.id)
 ),
 neighbor_chars AS (
     SELECT n.id, n.distance, n.seed_score, length(c.text) + coalesce(length(c.heading), 0) + length(d.title) AS chars
@@ -80,6 +106,7 @@ SELECT c.id AS chunk_id, c.document_id, d.title, (d.category IS NOT DISTINCT FRO
        coalesce((SELECT p.thread_id FROM knowledge_items k JOIN forum_posts p ON p.id = k.source_id
          WHERE k.chunk_id = c.id AND k.source_type = 'POST' AND p.hidden_at IS NULL AND p.deleted_at IS NULL LIMIT 1), '00000000-0000-0000-0000-000000000000'::uuid)::uuid AS thread_id, -- uuid nil = không phải đoạn POST
        c.ord, c.page_no, c.heading, c.text,
+       EXISTS (SELECT 1 FROM matched_case mc WHERE mc.id = c.id) AS case_hit,
        -- Đoạn kề thêm ngữ cảnh, không được nâng cosine dùng cho kiểm phạm vi.
        (CASE WHEN f.supplemental_order = 0 THEN 1 - (c.embedding <=> (SELECT v FROM q)) ELSE 0 END)::float8 AS cosine, f.s::float8 AS score
 FROM hits f JOIN content_chunks c ON c.id = f.id JOIN documents d ON d.id = c.document_id
@@ -95,6 +122,7 @@ type RagSearchParams struct {
 	Audiences   []string
 	DocumentIds []string
 	K           int32
+	CaseCode    string
 }
 
 type RagSearchRow struct {
@@ -107,10 +135,13 @@ type RagSearchRow struct {
 	PageNo     *int32
 	Heading    *string
 	Text       string
+	CaseHit    bool
 	Cosine     float64
 	Score      float64
 }
 
+// Chỉ tra một lexeme trên GIN khi có mã. Dừng ở hai đoạn đúng quyền:
+// không chọn bừa nếu mã xuất hiện ở nhiều đoạn.
 // Hai ord hai phía của hit gốc, cùng tài liệu và trang. Gộp các hit trỏ vào cùng đoạn.
 func (q *Queries) RagSearch(ctx context.Context, arg RagSearchParams) ([]RagSearchRow, error) {
 	rows, err := q.db.Query(ctx, ragSearch,
@@ -121,6 +152,7 @@ func (q *Queries) RagSearch(ctx context.Context, arg RagSearchParams) ([]RagSear
 		arg.Audiences,
 		arg.DocumentIds,
 		arg.K,
+		arg.CaseCode,
 	)
 	if err != nil {
 		return nil, err
@@ -139,6 +171,7 @@ func (q *Queries) RagSearch(ctx context.Context, arg RagSearchParams) ([]RagSear
 			&i.PageNo,
 			&i.Heading,
 			&i.Text,
+			&i.CaseHit,
 			&i.Cosine,
 			&i.Score,
 		); err != nil {
