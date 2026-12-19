@@ -182,13 +182,9 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 		}
 	}
 	in.summary = in.summary && cl.Intent == IntentCourseQA
-	if !in.summary && cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" {
+	if !in.summary && cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" && !generalRule(in.Text, keyText(in.Text)) {
 		if p, text := scoreFollowUp(prev, in.Text); p != "" { // «Còn cuối kỳ?», «Thế nếu được 9 thì sao?»
-			if generalRule(in.Text, keyText(in.Text)) {
-				prev = "" // không ghép câu hỏi dữ liệu riêng vào truy vấn điều khoản
-			} else {
-				cl.Intent, in.Text = p, text
-			}
+			cl.Intent, in.Text = p, text
 		}
 	}
 	out := Outcome{Class: cl, Plan: cl.Intent, Sim: a.Sim}
@@ -497,6 +493,14 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // courseQA: prev khác rỗng = câu nối tiếp → tìm bằng câu trước ghép câu này ngay từ đầu («Cho ví dụ đi» đứng riêng khớp nhầm tài liệu có chữ «ví dụ»);
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
+	// Prior chỉ dùng để nhận diện câu nối tiếp. Chỉ ghép tiền đề được giữ
+	// trong History sau khi lọc dữ liệu riêng, kể cả khi Jev không trả nhãn.
+	if prev != "" && (in.Previous.Personal && in.Previous.Text == prev ||
+		in.Prior != nil && !slices.ContainsFunc(in.History, func(m llm.Message) bool {
+			return m.Role == "user" && m.Content == prev
+		})) {
+		prev = ""
+	}
 	r := out.Class.routing
 	out.Policy = asksPolicy(r.label, in.Text, prev)
 	if out.Policy && prev != "" && !AsksRegulation(in.Text) {

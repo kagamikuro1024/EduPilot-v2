@@ -100,9 +100,10 @@ func submissionRule(text, k string) bool {
 var (
 	// «Thì» thành thi_ trên keyText, khác «thi» trong «bài thi». Chỉ xét hệ quả chấm/ghi nhận sau điều kiện học vụ.
 	reMarkEffect = regexp.MustCompile(`\bthi_? (?:\w+ ){0,3}(?:cong|tru|ghi(?: nhan)?|tinh|cham) (?:(?:may|bao nhieu|\d+) )?(?:diem|chuyen can|vang|diem danh)\b`)
-	reRuleTerms  = regexp.MustCompile(`\b(?:can (?:mang|nop|lam|chuan bi)|bat buoc|dieu kien|thu_? tuc|bao lau|` +
-		`(?:may|bao nhieu) (?:ngay|tuan)|tinh (?:\w+ ){0,3}tu (?:luc|khi|ngay)|thi lai (?:duoc )?(?:may|bao nhieu) lan|` +
+	reRuleTerms  = regexp.MustCompile(`\b(?:can (?:mang|nop|lam|chuan bi)|bat buoc|dieu kien|thu_? tuc|` +
+		`tinh (?:\w+ ){0,3}tu (?:luc|khi|ngay)|thi lai (?:duoc )?(?:may|bao nhieu) lan|` +
 		`(?:nghi|vang) (?:\w+ ){0,5}thi_? (?:bi|co|khong|duoc))\b`)
+	reRuleWindow  = regexp.MustCompile(`\b(?:bao lau|(?:may|bao nhieu) (?:ngay|tuan))\b`)
 	rePenaltyRate = regexp.MustCompile(`\btru (?:toi da )?(?:may|bao nhieu) diem\b`)
 	reOwnRecord   = regexp.MustCompile(`\b(?:cua (?:em|minh|toi|tui|mk)|(?:em|minh|toi) (?:da|hien|con) (?:nghi|vang|bi tru|duoc cong)|` +
 		`da (?:duoc )?(?:ghi|cham|cong|tru)|con (?:duoc )?phuc khao)\b`)
@@ -124,11 +125,12 @@ func generalRule(text, k string) bool {
 	if submissionRule(text, k) {
 		return true
 	}
-	terms := reRuleTerms.MatchString(k) || rePenaltyRate.MatchString(k) && (asksAttendance(k) || rePastDue.MatchString(k))
-	if !assessmentRule(k) && !(terms && reRegulation.MatchString(k)) {
-		return false
-	}
-	return !reOwnRecord.MatchString(k) && !reSoFar.MatchString(k) && !reAskMoreAbsence.MatchString(k) && !reAskMoreSpeak.MatchString(k)
+	// Số ngày có thể là số lần đã ghi nhận hoặc đếm ngược đến lịch thi.
+	terms := reRuleTerms.MatchString(k) ||
+		reRuleWindow.MatchString(k) && reAppealAsk.MatchString(k) && !reOrdinal.MatchString(k) ||
+		rePenaltyRate.MatchString(k) && (asksAttendance(k) || rePastDue.MatchString(k))
+	rule := assessmentRule(k) || terms && reRegulation.MatchString(k)
+	return rule && !reOwnRecord.MatchString(k) && !reSoFar.MatchString(k) && !reAskMoreAbsence.MatchString(k) && !reAskMoreSpeak.MatchString(k)
 }
 
 // AsksRegulation: câu hỏi quy chế / quy định của lớp (cách tính điểm, điều kiện thi, nghỉ học, bảo lưu…). Thuần, không I/O.
