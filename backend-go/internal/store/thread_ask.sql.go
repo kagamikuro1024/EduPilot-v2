@@ -161,7 +161,7 @@ func (q *Queries) AskInsertAnswer(ctx context.Context, arg AskInsertAnswerParams
 
 const askLoad = `-- name: AskLoad :one
 
-select p.id, p.course_id, p.thread_id, p.author_id, p.parent_id, p.body, p.body_escaped, p.ask_state, p.ask_at, p.ask_attempt_id, p.ai_started_at, p.ai_quota_day,
+select p.id, p.course_id, p.thread_id, p.author_id, p.parent_id, p.reply_to_id, p.body, p.body_escaped, p.ask_state, p.ask_at, p.ask_attempt_id, p.ai_started_at, p.ai_quota_day,
        p.deleted_at, p.hidden_at, p.created_at,
        t.title as thread_title, t.body as thread_body, t.body_escaped as thread_body_escaped, t.author_id as thread_author_id,
        t.hidden_at as thread_hidden_at, t.deleted_at as thread_deleted_at
@@ -176,6 +176,7 @@ type AskLoadRow struct {
 	ThreadID          uuid.UUID
 	AuthorID          *uuid.UUID
 	ParentID          *uuid.UUID
+	ReplyToID         *uuid.UUID
 	Body              string
 	BodyEscaped       *bool
 	AskState          *ThreadAiState
@@ -207,6 +208,7 @@ func (q *Queries) AskLoad(ctx context.Context, attemptID uuid.UUID) (AskLoadRow,
 		&i.ThreadID,
 		&i.AuthorID,
 		&i.ParentID,
+		&i.ReplyToID,
 		&i.Body,
 		&i.BodyEscaped,
 		&i.AskState,

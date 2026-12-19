@@ -4,7 +4,7 @@
 -- name: AskLoad :one
 -- hidden-ok: việc nền AI (nội bộ); handler tự kiểm ẩn / xoá của bài và của câu hỏi.
 -- body-ok: nội bộ; Go trung tính hoá bằng NeutralText trước khi dùng.
-select p.id, p.course_id, p.thread_id, p.author_id, p.parent_id, p.body, p.body_escaped, p.ask_state, p.ask_at, p.ask_attempt_id, p.ai_started_at, p.ai_quota_day,
+select p.id, p.course_id, p.thread_id, p.author_id, p.parent_id, p.reply_to_id, p.body, p.body_escaped, p.ask_state, p.ask_at, p.ask_attempt_id, p.ai_started_at, p.ai_quota_day,
        p.deleted_at, p.hidden_at, p.created_at,
        t.title as thread_title, t.body as thread_body, t.body_escaped as thread_body_escaped, t.author_id as thread_author_id,
        t.hidden_at as thread_hidden_at, t.deleted_at as thread_deleted_at

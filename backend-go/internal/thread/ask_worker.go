@@ -172,11 +172,15 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if question.Text != "" {
 		qs = []askLine{question}
 	}
-	discussion := buildDiscussion(qs, branch)
+	discussion, reply := buildDiscussion(qs, branch)
 
 	scope := s.startAskScope(ctx, p.CourseID, strings.TrimSpace(p.ThreadTitle+"\n"+asked), query)
 	if scope != nil {
 		defer scope.Stop()
+	}
+	// Chỉ truy xuất mượn tiền đề. Không đổi câu hỏi gửi cổng phạm vi hay lệnh sinh chữ.
+	if reply != "" && refersToReply(lesson) {
+		query = strings.TrimSpace(discussionFence.Replace(question.Text+"\n"+reply) + "\n" + lesson)
 	}
 	vec, err := s.askEmbed(llm.WithSingleDispatch(ctx), query)
 	if err != nil {
@@ -209,11 +213,14 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 		ask = title
 	}
 	// Kể cả câu nối tiếp chỉ hỏi «cho ví dụ đi», quy chế trong nhánh vẫn chi phối cả lời nhắc lẫn câu đăng.
-	regulation := asksRegulation(p.ThreadTitle, NeutralText(p.ThreadBody, p.ThreadBodyEscaped), asked)
-	for _, l := range branch {
-		regulation = regulation || asksRegulation(l.Text)
+	regulation := regulationQuestion(asked)
+	for i := len(branch) - 1; i >= 0 && regulation == ""; i-- {
+		regulation = regulationQuestion(branch[i].Text)
 	}
-	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages(discussion, hits, ask, answerHint(sr, got), regulation)})
+	if regulation == "" {
+		regulation = regulationQuestion(p.ThreadTitle + "\n" + NeutralText(p.ThreadBody, p.ThreadBodyEscaped))
+	}
+	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages(discussion, hits, ask, answerHint(sr, got), regulation != "")})
 	if err != nil {
 		return res, err
 	}
@@ -250,7 +257,11 @@ func (s *Service) askBranch(ctx context.Context, q *store.Queries, p store.AskLo
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]
 		if t := askPart(r.Body, r.BodyEscaped); t != "" {
-			out = append(out, askLine{Role: askRole(string(r.Kind), r.Role, r.AuthorID != nil && *r.AuthorID == p.ThreadAuthorID), Text: t})
+			out = append(out, askLine{
+				Role:   askRole(string(r.Kind), r.Role, r.AuthorID != nil && *r.AuthorID == p.ThreadAuthorID),
+				Text:   t,
+				direct: r.Kind == "HUMAN" && p.ReplyToID != nil && r.ID == *p.ReplyToID,
+			})
 		}
 	}
 	return out, nil

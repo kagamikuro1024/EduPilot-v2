@@ -10,10 +10,13 @@ import (
 // AskLine là một dòng của khối <thảo_luận>.
 type AskLine = askLine
 
-func BuildDiscussion(question, branch []AskLine) string { return buildDiscussion(question, branch) }
+func BuildDiscussion(question, branch []AskLine) string {
+	text, _ := buildDiscussion(question, branch)
+	return text
+}
 
 func AskMessages(discussion string, hits []rag.Hit, asked string, hint bool) []llm.Message {
-	return askMessages(discussion, hits, asked, hint, asksRegulation(asked, discussion))
+	return askMessages(discussion, hits, asked, hint, regulationQuestion(asked, discussion) != "")
 }
 
 func AskPart(text string, escaped *bool) string { return askPart(text, escaped) }

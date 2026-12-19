@@ -60,6 +60,33 @@ func followShape(text string) bool {
 	return LessonPart(text) != "" && !asksHomeworkSolution(text)
 }
 
+// Chỉ ghép cho truy xuất: vế giải thích có thể đứng trước hoặc sau một ý mới.
+// Không nới followShape vì luật đó còn dùng để chọn dữ liệu cá nhân.
+var reStudyReference = regexp.MustCompile(`(?:^| (?:va|roi|sau do) )(?:giai thich|so lai|so sanh|nhac lai|phan tich|dinh nghia) (?:[a-z0-9]+ ){1,5}ay\b`)
+
+var reNewSubject = regexp.MustCompile(`\b(?:doi sang|quay sang|chuyen sang|nham|khong phai|(?:anh|chi|ban|co|thay|em|nguoi|ong|ba) ay)\b`)
+
+func studyPremise(in Input) string {
+	p := in.Previous
+	if p.Discard || p.Personal || p.Text == "" || len(in.History) == 0 {
+		return ""
+	}
+	k := strings.Join(foldWords(in.Text), " ")
+	if !reStudyReference.MatchString(k) || reNewSubject.MatchString(k) || asksHomeworkSolution(in.Text) ||
+		personalPrevious(p) || asksHomeworkSolution(p.Text) {
+		return ""
+	}
+	for i := len(in.History) - 1; i >= 0; i-- {
+		if m := in.History[i]; m.Role == "user" {
+			if m.Content == p.Text {
+				return LessonPart(m.Content)
+			}
+			break
+		}
+	}
+	return ""
+}
+
 func foldWords(s string) []string {
 	return strings.FieldsFunc(auth.Fold(s), func(r rune) bool { return (r < 'a' || r > 'z') && (r < '0' || r > '9') })
 }

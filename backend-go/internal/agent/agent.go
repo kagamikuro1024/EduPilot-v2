@@ -131,6 +131,8 @@ type Outcome struct {
 	// Policy: câu hỏi quy chế / quy định của lớp (nhãn QUY_CHE hoặc luật AsksRegulation). Quy chế phải theo tài liệu lớp, nên câu trả lời
 	// kiến thức chung cho loại câu này KHÔNG được miễn chuyển giảng viên như câu kiến thức môn học (review #209).
 	Policy bool
+	// PolicyPrior giữ câu gốc cho bước kiểm căn cứ khi người học chỉ hỏi tiếp.
+	PolicyPrior string `json:"-"`
 }
 
 // Ranked: các đoạn theo thứ hạng truy xuất (Retrieved ở chế độ toàn bộ tài liệu, còn lại là Hits).
@@ -162,7 +164,11 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 			prev = followUpOf(in) // "" = câu tự đứng được
 		}
 	}
-	cl, err := a.An.analyze(ctx, tc, in, prev != "")
+	var premise string
+	if prev == "" {
+		premise = studyPremise(in)
+	}
+	cl, err := a.An.analyze(ctx, tc, in, prev != "" || premise != "")
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -223,6 +229,9 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	case IntentLibrary:
 		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(in.Text)})
 		return a.tool(ctx, tc, in, out, "search_library", args, "tài liệu")
+	}
+	if cl.Intent == IntentCourseQA && in.lesson == "" && prev == "" {
+		prev = premise
 	}
 	return a.courseQA(ctx, tc, in, out, prev)
 }
@@ -474,7 +483,10 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
 	r := out.Class.routing
 	out.Policy = asksPolicy(r.label, in.Text, prev)
-	if prev == "" && in.DocumentID == nil {
+	if out.Policy && prev != "" && !AsksRegulation(in.Text) {
+		out.PolicyPrior = prev
+	}
+	if prev == "" && in.DocumentID == nil && !out.Policy {
 		if text, ok, err := a.assignmentBriefReply(ctx, tc, in.Text); err != nil || ok {
 			out.Canned = text
 			return out, err
@@ -628,7 +640,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "13" // Trích cả dòng giới hạn phạm vi cùng quy tắc bên dưới.
+const answerRev = "16" // Tách đối chiếu nội dung khỏi tìm tệp và ghép tiền đề học.
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {
