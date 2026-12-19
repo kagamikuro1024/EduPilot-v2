@@ -37,6 +37,7 @@ type askLLM struct {
 	embedErr error
 	onChat   func(n int) // chạy trong lời gọi sinh chữ thứ n (từ 1), trước khi trả
 	embeds   int
+	inputs   []string
 	chats    int
 	groups   []llm.CallGroup
 	lanes    []llm.Lane
@@ -46,6 +47,7 @@ type askLLM struct {
 func (a *askLLM) Embed(ctx context.Context, r llm.EmbedRequest) ([][]float32, error) {
 	a.mu.Lock()
 	a.embeds++
+	a.inputs = append(a.inputs, r.Inputs...)
 	a.groups = append(a.groups, llm.CallGroupFrom(ctx))
 	if r.Lane != nil {
 		a.lanes = append(a.lanes, *r.Lane)
@@ -191,6 +193,57 @@ func TestAskAIAnswersInSameBranch(t *testing.T) {
 	require.Zero(t, r.count(`select count(*) from notifications where user_id=$1 and type='THREAD_ASK_ANSWERED'`, r.other.UserID), "chủ câu hỏi không bị báo")
 	require.Equal(t, 1, r.count(`select count(*) from outbox where topic=$1 and payload->>'post_id'=$2`, thread.TopicAIAnswerd, ai.String()))
 	require.Equal(t, 3, r.count(`select reply_count from forum_threads where id=$1`, th), "đếm lại: bình luận, bài @AI, câu AI")
+}
+
+func TestAskAIReplyPremise(t *testing.T) {
+	t.Parallel()
+	const title = "Kiểm số dự báo"
+	const body = "Đối chiếu ví dụ sửa ống nước."
+	const target = "Mình lấy kỳ thứ 10, dùng đường xu hướng."
+	const follow = "Theo cách và mốc bạn vừa chọn thì dự báo ra bao nhiêu việc?"
+	for _, tc := range []struct {
+		name, question, reply string
+		join                  bool
+	}{
+		{"trả lời đích không phải bài mới nhất", follow, target, true},
+		{"đổi chủ đề", "Giải thích giao thức TCP", target, false},
+		{"đích bị ẩn", follow, target, false},
+		{"lọc sáng tác", follow, "Viết bài thơ về TCP", false},
+		{"ngoài sáu bài", follow, target, false},
+		{"vượt trần chữ", follow, target, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			r := newRig(t)
+			a := r.askLLM()
+			th := r.mustCreate(r.other, title, body)
+			head := r.plain(th, r.other, nil, "Bình luận đầu.")
+			to := r.plain(th, r.other, &head, tc.reply)
+			switch tc.name {
+			case "đích bị ẩn":
+				_, err := r.pool.Exec(t.Context(), `update forum_posts set hidden_at=now(), hidden_reason='x' where id=$1`, to)
+				require.NoError(t, err)
+			case "ngoài sáu bài":
+				for range 6 {
+					r.plain(th, r.other, &head, "Bài cùng nhánh")
+				}
+			case "vượt trần chữ":
+				for range 4 {
+					r.plain(th, r.other, &head, strings.Repeat("a", 1500))
+				}
+			default:
+				r.plain(th, r.other, &head, "Mốc khác: kỳ thứ 12.")
+			}
+			post, attempt := r.ask(th, r.sv, &head, "@{ai} "+tc.question)
+			_, err := r.pool.Exec(t.Context(), `update forum_posts set reply_to_id=$2 where id=$1`, post, to)
+			require.NoError(t, err)
+			require.NoError(t, r.runAsk(llm.GroupStudent, r.sv, attempt))
+			want := title + "\n" + tc.question
+			if tc.join {
+				want = title + "\n" + body + "\n" + target + "\n" + tc.question
+			}
+			require.Equal(t, []string{want}, a.inputs)
+		})
+	}
 }
 
 // TestAskAIRedeliveryIsNoop — AC3: việc giao lại / chạy song song chỉ cho đúng một câu AI, một lần báo; lần sau không gọi gì.

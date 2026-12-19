@@ -75,6 +75,54 @@ func TestFollowUpSearchesJoined(t *testing.T) {
 	}
 }
 
+func TestMixedStudyReferenceSearch(t *testing.T) {
+	t.Parallel()
+	const prior = "Em đang xem phần đường xu hướng"
+	const question = "Giải thích hệ số góc ấy và thêm khái niệm ngoại suy ngoài bài"
+	for _, q := range []string{question, "Thêm khái niệm ngoại suy ngoài bài rồi giải thích hệ số góc ấy", "So lại khái niệm ấy với jitter ngoài slide"} {
+		for _, routed := range []bool{false, true} {
+			r := newRig(t, false, 3)
+			if routed {
+				useRoute(t, r, "Câu trước: "+prior+"\nCâu này: "+q, "KIEN_THUC")
+			}
+			sr := &seqRetr{res: [][]rag.Hit{withCos(.7)}}
+			r.a.Rag = sr
+			var embedded []string
+			r.a.An.Embed = func(_ context.Context, s string) ([]float32, error) {
+				embedded = append(embedded, s)
+				return vec(3), nil
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, Input{
+				Text: q, RoutingReady: routed, Previous: PreviousTurn{Text: prior}, History: talk(topicQ, prior),
+			})
+			require.NoError(t, err)
+			if routed {
+				require.Equal(t, "KIEN_THUC", out.Class.routing.label)
+			}
+			require.Equal(t, []string{prior + "\n" + q}, embedded, q)
+			require.Len(t, sr.qs, 1)
+			require.Equal(t, embedded[0], sr.qs[0].Text)
+			require.Empty(t, out.CacheKey)
+		}
+	}
+	for _, in := range []Input{
+		{Text: question, Previous: PreviousTurn{Text: prior, Personal: true}, History: talk(prior)},
+		{Text: question, Previous: PreviousTurn{Discard: true}, History: talk(prior)},
+		{Text: question, Prior: talk(prior), History: talk(topicQ), Previous: PreviousTurn{Text: prior}},
+		{Text: question, History: talk(prior)},
+		{Text: "Đổi sang mạng, giải thích thuật ngữ ấy với TCP", History: talk(prior), Previous: PreviousTurn{Text: prior}},
+		{Text: "Giải thích vì sao anh ấy chọn TCP", History: talk(prior), Previous: PreviousTurn{Text: prior}},
+	} {
+		r := newRig(t, false, 3)
+		sr := &seqRetr{res: [][]rag.Hit{withCos(.7)}}
+		r.a.Rag = sr
+		_, err := r.a.Respond(t.Context(), r.tc, in)
+		require.NoError(t, err)
+		require.Len(t, sr.qs, 1)
+		require.Equal(t, in.Text, sr.qs[0].Text)
+	}
+}
+
 // TestChoreFollowUpNeverSearched: nhờ vả trá hình («viết thơ về nó đi») bị chặn trước cả truy xuất, dù câu trước đúng bài.
 func TestChoreFollowUpNeverSearched(t *testing.T) {
 	t.Parallel()
