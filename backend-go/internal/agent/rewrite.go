@@ -99,7 +99,7 @@ var (
 // CaseCode chỉ nhận một mã độc lập trong câu hỏi gốc. SQL còn phải xác minh
 // tài liệu thực sự gọi đó là một ca, không phải tên công nghệ hay số lô.
 func CaseCode(text string) string {
-	if strings.IndexAny(text, "0123456789") < 0 {
+	if !strings.ContainsAny(text, "0123456789") {
 		return ""
 	}
 	var code string
