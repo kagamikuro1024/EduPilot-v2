@@ -244,6 +244,7 @@ const documentNoun = `(?:tep|file|tai lieu|bai giang|slides?|pdf)`
 var (
 	reSummaryTask = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop|(?:lap|lam|soan|viet|tao|can) (?:de cuong|dan bai|dan y|ghi chu|(?:bang|ban|phieu) on(?: tap)?)|chia thanh \w+ phan)\b`)
 	reFindSummary = regexp.MustCompile(`\b(?:tim|gui|tai|xin) (?:giup |cho )?(?:em |minh |toi )?(?:ban |file )?(?:tom tat|tom luoc|tong hop|de cuong|dan bai|dan y)\b`)
+	reFindFile    = regexp.MustCompile(`\b(?:tim|xin|lay|gui cho|gui giup) (?:giup |cho )?(?:em |minh |toi )?(?:ban )?(?:pdf|tep)\b`)
 	reListFiles   = regexp.MustCompile(`\b(?:liet ke_?|danh sach) (?:tat ca )?(?:cac |nhung )?(?:` + documentNoun + `|giao trinh)\b`)
 	reFileSource  = regexp.MustCompile(`\b(?:dua (?:rieng )?(?:vao |tren )?|(?:tu|cua|theo|trong) )` + documentNoun + ` (?:nay|dang mo|dinh kem)\b`)
 	reSummarySpan = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop) tu .+ (?:den|toi) \w`)
@@ -255,7 +256,7 @@ var (
 )
 
 func findsDocument(k string) bool {
-	return listsDocuments(k) || reFindDoc.MatchString(k) || reFindSummary.MatchString(k) || reListFiles.MatchString(k)
+	return listsDocuments(k) || reFindDoc.MatchString(k) || reFindFile.MatchString(k) || reFindSummary.MatchString(k) || reListFiles.MatchString(k)
 }
 
 type fileReading uint8

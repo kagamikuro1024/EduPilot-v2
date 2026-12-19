@@ -176,6 +176,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 	reading := in.reading != noReading
 	if reading && out.Intent == IntentLibrary {
 		out.Intent = IntentCourseQA // đọc tệp đang mở, không tìm tệp khác
+	} else if in.DocumentID != nil && out.Intent == IntentCourseQA && !rule && (reFindFile.MatchString(k) || reListFiles.MatchString(k)) {
+		out.Intent = IntentLibrary // «Tìm PDF tóm tắt chương 2» kể cả khi không có nhãn Jev.
 	}
 	out.Extra = extraPersonal(text, out.Intent)
 	launch() // không nhúng (mẫu cá nhân / câu ngắn / nối tiếp) vẫn có thể cần decision
