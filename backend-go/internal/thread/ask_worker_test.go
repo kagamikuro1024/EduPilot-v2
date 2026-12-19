@@ -234,8 +234,13 @@ func TestAskAIReplyPremise(t *testing.T) {
 			default:
 				r.plain(th, r.other, &head, "Mốc khác: kỳ thứ 12.")
 			}
-			post, attempt := r.ask(th, r.sv, &head, "@{ai} "+tc.question)
-			_, err := r.pool.Exec(t.Context(), `update forum_posts set reply_to_id=$2 where id=$1`, post, to)
+			// Hai mã nhánh bất biến sau INSERT; đích trả lời là bài con, không phải đầu nhánh.
+			attempt := uuid.New()
+			_, err := r.pool.Exec(t.Context(), `insert into forum_posts
+				(course_id, thread_id, author_id, kind, body, parent_id, reply_to_id, created_at,
+				 body_escaped, ask_state, ask_at, ask_attempt_id, ai_quota_day)
+				values ($1, $2, $3, 'HUMAN', $4, $5, $6, clock_timestamp(), true, 'PENDING', now(), $7, current_date)`,
+				r.course, th, r.sv.UserID, "@{ai} "+tc.question, head, to, attempt)
 			require.NoError(t, err)
 			require.NoError(t, r.runAsk(llm.GroupStudent, r.sv, attempt))
 			want := title + "\n" + tc.question
