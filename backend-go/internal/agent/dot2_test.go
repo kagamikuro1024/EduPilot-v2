@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"errors"
+	"maps"
 	"slices"
 	"sync"
 	"testing"
@@ -16,9 +17,10 @@ import (
 
 // textRetr trả kết quả theo câu tìm; an toàn khi gọi song song (câu viết lại tìm song song).
 type textRetr struct {
-	mu   sync.Mutex
-	by   map[string][]rag.Hit
-	seen []string
+	mu    sync.Mutex
+	by    map[string][]rag.Hit
+	seen  []string
+	codes map[string]string
 }
 
 // searched trả bản sao các câu đã tìm; goroutine tìm thêm bỏ lại còn ghi seen nên mọi chỗ đọc phải qua đây.
@@ -32,6 +34,9 @@ func (r *textRetr) SearchStudent(_ context.Context, q rag.Query) ([]rag.Hit, err
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.seen = append(r.seen, q.Text)
+	if r.codes != nil {
+		r.codes[q.Text] = q.CaseCode
+	}
 	if q.Vec == nil {
 		return nil, errors.New("thiếu vectơ")
 	}
@@ -74,6 +79,62 @@ func TestRewriteSearchesTwiceMoreAndFuses(t *testing.T) {
 	require.Equal(t, []uuid.UUID{both, vi, en}, ids(out.Hits), "đoạn có ở cả ba lần tìm lên đầu; hoà điểm thì câu gốc trước")
 	require.InDelta(t, .50, out.Hits[0].Cosine, 1e-9)
 	require.EqualValues(t, 1, r.g.calls.Load(), "vẫn một lần sinh chữ")
+}
+
+func TestCaseCodeOnlyForOneRecord(t *testing.T) {
+	for _, tc := range []struct{ text, want string }{
+		{"Tính tỉ lệ luồng đã phân loại của Trúc T13, dùng phép chia nào?", "t13"},
+		{"Trúc t34: làm phép trừ ra còn mấy luồng chưa phân loại?", "t34"},
+		{"Bên Beacon tính cả chuẩn bị thì B15 chiếm tổng mấy phút?", "b15"},
+		{"Áp tiêu chí thì ca S20 cần kiểm lần hai không?", "s20"},
+		{"Độ phủ rà soát của Beacon B27?", "b27"},
+		{"Số liệu của phiếu Lab007, LAB007 có đạt ngưỡng?", "lab007"},
+		{"Bao nhiêu mẫu trong ca X1?", "x1"},
+		{"So tỉ lệ ca T13 và T34", ""},
+		{"Tổng lô 13 có bao nhiêu luồng?", ""},
+		{"Dữ liệu T13_abc còn mấy dòng?", ""},
+		{"Có bao nhiêu dòng thuộc ca T13-1?", ""},
+		{"Giải thích TCP và chuẩn RFC3704", ""},
+		{"SHA256 có bao nhiêu bit?", ""},
+		{"IPv6 có bao nhiêu địa chỉ?", ""},
+		{"Tỉ lệ lỗi với TLS1.3 là gì?", ""},
+		{"So sánh T13 và HTTP2", ""},
+		{"Chương T13 nói về gì?", ""},
+	} {
+		require.Equal(t, tc.want, CaseCode(tc.text), tc.text)
+	}
+}
+
+func TestCaseCodeOriginalOnly(t *testing.T) {
+	const question = "Tính tỉ lệ của ca X25"
+	const previous = "Số liệu ca Z13"
+	const rewritten = "Tính tỉ lệ của ca Y17"
+	formula := hit(uuid.New(), .12)
+	record := rag.Hit{ChunkID: uuid.New(), Text: "Ca X25: 15 trên 30", CaseHit: true}
+	for _, rewrite := range []bool{false, true} {
+		r := newRig(t, false, 3)
+		q := rag.Query{Text: previous + "\n" + question, Vec: vec(3), K: 1}
+		rt := &textRetr{by: map[string][]rag.Hit{q.Text: {formula, record}, rewritten: {formula}}, codes: make(map[string]string)}
+		r.a.Rag = rt
+		if rewrite {
+			r.a.AuxEmbed = auxVec
+			r.a.Rewrite = func(context.Context, string, string) (QueryRewrite, error) {
+				return QueryRewrite{Vi: rewritten}, nil
+			}
+		}
+		got, err := r.a.retrieve(t.Context(), q, question, previous)
+		require.NoError(t, err)
+		require.Equal(t, []uuid.UUID{formula.ChunkID, record.ChunkID}, ids(got))
+		require.True(t, r.a.GateBelow(got))
+		want := map[string]string{q.Text: "x25"}
+		if rewrite {
+			want[rewritten] = ""
+		}
+		rt.mu.Lock()
+		actual := maps.Clone(rt.codes)
+		rt.mu.Unlock()
+		require.Equal(t, want, actual)
+	}
 }
 
 func TestRewriteFailureOrTimeoutKeepsOriginal(t *testing.T) {

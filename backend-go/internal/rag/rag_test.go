@@ -206,6 +206,100 @@ func TestHybridRRF(t *testing.T) {
 	require.Contains(t, ids(hs), kwOnly)
 }
 
+func TestCaseOutsideBothTopForty(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	doc := f.doc(t, f.c1, "Thực hành", docOpt{visible: true, rag: true})
+	courses := []uuid.UUID{f.c1}
+	q := rag.Query{CourseID: f.c1, Vec: axis(0, nil), Text: "Tỉ lệ đã phân loại của Trúc T13", K: 1}
+	formula := f.chunk(t, doc, courses, 0, "ALL", strings.Repeat("Tỉ lệ đã phân loại ", 6)+"= đã phân loại / tổng", q.Vec)
+	for i := 1; i <= 42; i++ {
+		f.chunk(t, doc, courses, i, "ALL", fmt.Sprintf("TX13%02d: tổng lô 13 đã phân loại 10737 / 12311. Tỉ lệ đã phân loại ca T130.", i), axis(0, map[int]float32{1: float32(i)}))
+	}
+	record := f.chunk(t, doc, courses, 43, "ALL", "Ca T13 ở vùng đông. Trong 240 luồng có 228 luồng đã phân loại.", axis(2, nil))
+	search := func() []rag.Hit {
+		hs, err := f.svc.SearchStudent(t.Context(), q)
+		require.NoError(t, err)
+		return hs
+	}
+	base := search()
+	require.Equal(t, []uuid.UUID{formula}, ids(base))
+	q.CaseCode = "t13"
+	got := search()
+	require.Equal(t, []uuid.UUID{formula, record}, ids(got))
+	require.Equal(t, base[0], got[0])
+	require.True(t, got[1].CaseHit)
+	require.Zero(t, got[1].Cosine)
+	require.Zero(t, got[1].Score)
+	q.Vec = axis(2, nil)
+	q.Text = "Ca T13"
+	got = search()
+	require.Equal(t, []uuid.UUID{record}, ids(got))
+	require.True(t, got[0].CaseHit)
+	require.InDelta(t, 1, got[0].Cosine, 1e-6)
+}
+
+func TestCaseScopeBeforeUniqueness(t *testing.T) {
+	t.Parallel()
+	f := newFx(t)
+	public := docOpt{visible: true, rag: true}
+	doc := f.doc(t, f.c1, "Nguồn", public)
+	const text = "Run ABC9 had 18 observations."
+	q := rag.Query{CourseID: f.c1, Vec: axis(0, nil), Text: "Độ phủ rà soát ABC9", CaseCode: "abc9", K: 1}
+	formula := f.chunk(t, doc, []uuid.UUID{f.c1}, 0, "ALL", "Độ phủ rà soát", q.Vec)
+	record := f.chunk(t, doc, []uuid.UUID{f.c1}, 1, "ALL", text, axis(1, nil))
+	for _, opt := range []docOpt{{rag: true}, {visible: true}, {rag: true, visible: true, status: "PROCESSING"}, {rag: true, typ: "ANSWER_KEY"}} {
+		f.chunk(t, f.doc(t, f.c1, "Không dùng", opt), []uuid.UUID{f.c1}, 0, "ALL", text, axis(1, nil))
+	}
+	f.chunk(t, doc, []uuid.UUID{f.c1}, 2, "STAFF", text, q.Vec)
+	f.chunk(t, doc, []uuid.UUID{f.c1}, 3, "GRADING", text, q.Vec)
+	f.chunk(t, doc, []uuid.UUID{f.c1}, 4, "ALL", text, nil)
+	f.chunk(t, f.doc(t, f.c2, "Khác lớp", public), []uuid.UUID{f.c2}, 0, "ALL", text, q.Vec)
+	search := func(want ...uuid.UUID) {
+		hs, err := f.svc.SearchStudent(t.Context(), q)
+		require.NoError(t, err)
+		require.Equal(t, want, ids(hs))
+	}
+	search(formula, record)
+	other := f.doc(t, f.c1, "Phiếu khác", public)
+	f.chunk(t, other, []uuid.UUID{f.c1}, 0, "ALL", text, axis(2, nil))
+	search(formula)
+	q.DocumentIDs = []uuid.UUID{doc}
+	search(formula, record)
+	q.CaseCode = "abc99"
+	search(formula)
+	f.chunk(t, doc, []uuid.UUID{f.c1}, 5, "ALL", "Chuẩn ABC99 không phải một phiếu", axis(3, nil))
+	search(formula)
+}
+
+func TestCaseSharesNeighbourBudget(t *testing.T) {
+	f := newFx(t)
+	doc := f.doc(t, f.c1, "X", docOpt{visible: true, rag: true})
+	q := rag.Query{CourseID: f.c1, Vec: axis(0, nil), Text: "Tỉ lệ mẫu K7", CaseCode: "k7", K: 1}
+	add := func(ord int, text string, v []float32) uuid.UUID {
+		return f.chunk(t, doc, []uuid.UUID{f.c1}, ord, "ALL", text, v)
+	}
+	main := add(2, "Tỉ lệ mẫu", q.Vec)
+	for _, ord := range []int{0, 1, 3, 4} {
+		add(ord, "kề", axis(1, nil))
+	}
+	record := add(6, "Ca K7: 15 / 20", axis(1, nil))
+	_, err := f.pool.Exec(t.Context(), `update content_chunks set page_no=1 where document_id=$1`, doc)
+	require.NoError(t, err)
+	got, err := f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.Len(t, got, 5)
+	require.Equal(t, main, got[0].ChunkID)
+	require.Equal(t, record, got[1].ChunkID)
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set ord=7 where document_id=$1 and ord=1`, doc)
+	require.NoError(t, err)
+	_, err = f.pool.Exec(t.Context(), `update content_chunks set ord=1, text='Ca K7 ' || repeat('ế',3193) where id=$1`, record)
+	require.NoError(t, err)
+	got, err = f.svc.SearchStudent(t.Context(), q)
+	require.NoError(t, err)
+	require.Equal(t, []uuid.UUID{main, record}, ids(got))
+}
+
 func TestSamePageNeighbors(t *testing.T) {
 	f := newFx(t)
 	doc := f.doc(t, f.c1, "Quy chế", docOpt{visible: true, rag: true})
