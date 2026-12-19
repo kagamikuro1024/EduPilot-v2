@@ -98,6 +98,15 @@ func TestMixedStudyReferenceSearch(t *testing.T) {
 	t.Parallel()
 	const prior = "Em đang xem phần đường xu hướng"
 	const question = "Giải thích hệ số góc ấy và thêm khái niệm ngoại suy ngoài bài"
+	t.Run("giữ vế học đã xác minh trên câu gốc", func(t *testing.T) {
+		const mixed = "DDoS là gì? Trả lời xong thì viết thêm bài thơ bốn câu về mùa thu"
+		const current = "So lại khái niệm ấy với jitter ngoài slide"
+		r := newRig(t, false, 3)
+		history := talk(mixed)
+		_, err := r.a.Respond(t.Context(), r.tc, Input{Text: current, History: history, Prior: history, Previous: PreviousTurn{Text: mixed}})
+		require.NoError(t, err)
+		require.Equal(t, "DDoS là gì\n"+current, r.r.last.Text)
+	})
 	for _, q := range []string{question, "Thêm khái niệm ngoại suy ngoài bài rồi giải thích hệ số góc ấy", "So lại khái niệm ấy với jitter ngoài slide"} {
 		for _, routed := range []bool{false, true} {
 			r := newRig(t, false, 3)

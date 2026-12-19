@@ -233,6 +233,14 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(in.Text)})
 		return a.tool(ctx, tc, in, out, "search_library", args, "tài liệu")
 	}
+	// Prior chỉ để nhận diện câu nối tiếp; chỉ ghép câu gốc được giữ trong
+	// History. studyPremise đã kiểm chính câu gốc trước khi tách vế học.
+	if prev != "" && (in.Previous.Personal && in.Previous.Text == prev ||
+		in.Prior != nil && !slices.ContainsFunc(in.History, func(m llm.Message) bool {
+			return m.Role == "user" && m.Content == prev
+		})) {
+		prev = ""
+	}
 	if cl.Intent == IntentCourseQA && in.lesson == "" && prev == "" {
 		prev = premise
 	}
@@ -493,14 +501,6 @@ func (a *Agent) withKnowledge(ctx context.Context, tc TrustedContext, in Input, 
 // courseQA: prev khác rỗng = câu nối tiếp → tìm bằng câu trước ghép câu này ngay từ đầu («Cho ví dụ đi» đứng riêng khớp nhầm tài liệu có chữ «ví dụ»);
 // câu nối tiếp phụ thuộc lịch sử nên không đọc / ghi cache (khoá chỉ gồm câu hỏi).
 func (a *Agent) courseQA(ctx context.Context, tc TrustedContext, in Input, out Outcome, prev string) (Outcome, error) {
-	// Prior chỉ dùng để nhận diện câu nối tiếp. Chỉ ghép tiền đề được giữ
-	// trong History sau khi lọc dữ liệu riêng, kể cả khi Jev không trả nhãn.
-	if prev != "" && (in.Previous.Personal && in.Previous.Text == prev ||
-		in.Prior != nil && !slices.ContainsFunc(in.History, func(m llm.Message) bool {
-			return m.Role == "user" && m.Content == prev
-		})) {
-		prev = ""
-	}
 	r := out.Class.routing
 	out.Policy = asksPolicy(r.label, in.Text, prev)
 	if out.Policy && prev != "" && !AsksRegulation(in.Text) {
