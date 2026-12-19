@@ -1,6 +1,8 @@
 # SRS FEAT-private-chat-pii Hai kênh hỏi–đáp, tường lửa PII, che danh tính trước LLM
 Phiên bản 1.8 · 2026-12-14 · Trạng thái: APPROVED (PM)
 
+Tham khảo: [Đề xuất về nguồn và kiến thức ngoài tài liệu](../../ai-review/DE-XUAT.md) chưa duyệt, không thay các yêu cầu dưới đây.
+
 **v1.8 (14/12/2026, P-11-181–182):** [AC D2a/A3](AC-D2a-A3.md) là phần bổ sung đã duyệt. Từ PR D2a, mục 4.4 dùng thứ tự định tuyến và quyền đọc dữ liệu trong D2a-01…08. Từ PR A3, câu thiếu tài liệu ở 4.6/4.8 dùng A3-M2; nhận diện câu mở đầu vẫn đánh dấu `no_context` như trước. Ở 4.9.5, lời từ chối của mô hình không được lưu làm bài trả lời hay gắn nguồn. Người đăng xem A3-M4 tại chi tiết khi không đủ căn cứ; không thêm bình luận hay báo «đã trả lời». Nếu cần trường API, chỉ thêm trường và cập nhật OpenAPI.
 
 **v1.7 (2026-10-11)** — `#8` (chữ), PM: biến môi trường của provider giả là `FAKE_LLM_LATENCY=300-300` (đúng như code và `FEAT-llm-gateway` 8.3), không phải `FAKE_LLM_TTFT_MS` (8). Không đổi hành vi, không đổi số AC (110). Trạng thái **APPROVED**.

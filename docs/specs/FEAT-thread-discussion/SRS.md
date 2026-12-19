@@ -3,6 +3,8 @@ Phiên bản 1.2 · 2026-12-14 · Trạng thái: **APPROVED (PM 14/12/2026). Đ�
 
 Yêu cầu: `US.md` (US-TH-01…07; US-TH-08, 09 đặc tả ở `SRS-DOT-0.md`). Câu hỏi và chỗ lệch với mã: `QUESTIONS.md`. Hiện trạng: `origin/main` @ `2b3287e9` và PR #34.
 
+Tham khảo: [Đề xuất về nguồn cho câu AI đầu và bình luận `@AI`](../../ai-review/DE-XUAT.md) chưa duyệt, không thay các yêu cầu dưới đây.
+
 ## 1. Mục đích và phạm vi
 
 Cho lớp trao đổi thật trong một câu hỏi: trả lời theo nhánh một cấp, giảng viên chọn câu hay nhất, tag người, tag `@AI`. Feature **mở rộng** `internal/thread` đang chạy, không viết lại.
