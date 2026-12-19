@@ -16,7 +16,7 @@ API = os.environ.get("EVAL_API", "")
 if API not in ("https://localhost:18443/api/v1", "https://edupilotvn.app/api/v1"):
     sys.exit("DỪNG: cần đặt EVAL_API đúng địa chỉ B hoặc web")
 ORIGIN = "/".join(API.split("/")[:3])
-SSH = os.environ.get("EVAL_SSH", "oracle-temp")
+SSH = os.environ.get("EVAL_SSH", "edupilot-vm")
 # Chọn cả API, DB và tài khoản cùng lúc; không bao giờ hỏi DB web cho một lượt B.
 THU = ORIGIN == "https://localhost:18443"
 PROJECT = "edupilot-thu-eval" if THU else "edupilot"
@@ -45,7 +45,7 @@ def ssh(cmd, stdin=None):
 def sql(q):
     """Mỗi dòng kết quả là một JSON."""
     psql = """sh -c 'exec psql -XqAt -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'"""
-    out = ssh(f"docker exec -i {PROJECT}-postgres-1 {psql}", "SET default_transaction_read_only=on;\n" + q)
+    out = ssh(f"sudo -n docker exec -i {PROJECT}-postgres-1 {psql}", "SET default_transaction_read_only=on;\n" + q)
     return [json.loads(l) for l in out.splitlines() if l.startswith("{")]
 
 
@@ -287,7 +287,7 @@ def anh():
     """Nhận ra lần thay container dù dùng lại ảnh và chỉ thay binary gắn ngoài."""
     for _ in range(5):
         try:
-            ids = ssh(f"docker inspect {PROJECT}-gateway-1 {PROJECT}-worker-1 {PROJECT}-postgres-1 " +
+            ids = ssh(f"sudo -n docker inspect {PROJECT}-gateway-1 {PROJECT}-worker-1 {PROJECT}-postgres-1 " +
                       """--format '{{index .Config.Labels "com.docker.compose.project"}} {{.Id}}'""").split()
             if len(ids) != 6 or ids[::2] != [PROJECT] * 3:
                 sys.exit("DỪNG: sai project Docker")

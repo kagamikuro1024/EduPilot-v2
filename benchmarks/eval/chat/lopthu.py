@@ -28,7 +28,7 @@ def admin():
 def thu(email, loai):
     """Token trong thư mới nhất gửi tới ĐÚNG một địa chỉ của lớp thử."""
     assert email in DUOC
-    api = lambda p: json.loads(run.ssh("docker exec edupilot-mailpit-1 wget -qO- " + shlex.quote("http://127.0.0.1:8025/api/v1/" + p)))
+    api = lambda p: json.loads(run.ssh("sudo -n docker exec edupilot-mailpit-1 wget -qO- " + shlex.quote("http://127.0.0.1:8025/api/v1/" + p)))
     ms = [m for m in api(f"search?query=to:%22{email}%22&limit=5")["messages"] if {t["Address"] for t in m["To"]} == {email}]
     for m in ms:
         t = re.search(re.escape(loai) + r"([A-Za-z0-9_\-]{20,})", api("message/" + m["ID"])["Text"])
