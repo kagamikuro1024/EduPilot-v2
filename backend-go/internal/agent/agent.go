@@ -633,7 +633,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "14" // Kiểm quyền theo câu hỏi và giữ ngoại lệ ở đoạn tiếp.
+const answerRev = "15" // Tách yêu cầu vượt quyền khỏi ý học độc lập.
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {
