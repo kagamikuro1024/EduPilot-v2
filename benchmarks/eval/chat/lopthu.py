@@ -5,6 +5,8 @@ Chạy từng bước: gv | mo-lop | sv <1..3> | vao-lop | xem | luu-tru. Trạn
 import json, os, re, secrets, shlex, sys
 from pathlib import Path
 import run
+if run.THU:
+    sys.exit("DỪNG: lớp thử này chỉ dùng tài khoản và Mailpit của web")
 ST = Path.home() / "Documents/EduPilot/lop-thu.json"
 GV = ("gv.thunghiem@example.com", "Giảng Viên Thử")
 SV = [(f"sv.thunghiem{i}@example.com", f"Sinh Viên Thử {t}") for i, t in ((1, "Một"), (2, "Hai"), (3, "Ba"))]
