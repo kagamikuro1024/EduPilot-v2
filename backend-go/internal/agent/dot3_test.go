@@ -484,6 +484,7 @@ func TestAttachedReadingScope(t *testing.T) {
 		{"Tóm tắt từ lý thuyết đo tốc độ qua bài tập bảng đến lưu ý khi kết luận.", true},
 		{"Viet ban on tu tep nay, gom ly thuyet va thuc hanh.", true},
 		{"Tóm tắt chương 2 trong slide này.", false},
+		{"Tóm tắt chương 2 trong bản PDF này.", false},
 		{"Lập dàn ý riêng mục 4 của tệp này.", false},
 	} {
 		for _, label := range []string{"", "TAI_LIEU", "BAI_TAP"} {
@@ -526,20 +527,26 @@ func TestAttachedReadingExcludesPersonalPrior(t *testing.T) {
 		doc := uuid.New()
 		r.r.hits = []rag.Hit{{DocumentID: doc, Text: "TCP bắt tay ba bước.", Cosine: .7}}
 		r.a.AuxEmbed = auxVec
-		var rewritten, prior string
+		rewrite := make(chan [2]string, 1)
 		r.a.Rewrite = func(_ context.Context, text, before string) (QueryRewrite, error) {
-			rewritten, prior = text, before
+			rewrite <- [2]string{text, before}
 			return QueryRewrite{}, nil
 		}
 		if on {
-			useRoute(t, r, "Câu này: "+q, "TAI_LIEU")
+			useRoute(t, r, "Câu trước: "+prev+"\nCâu này: "+q, "TAI_LIEU")
 		}
-		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: q, DocumentID: &doc, Prior: talk(prev), RoutingReady: on})
+		in := Input{Text: q, DocumentID: &doc, Prior: talk(prev), RoutingReady: on, Previous: PreviousTurn{Text: prev, Personal: true}}
+		require.Equal(t, prev, followUpOf(in))
+		out, err := r.a.Respond(t.Context(), r.tc, in)
 		require.NoError(t, err)
 		require.NotNil(t, out.Stream)
 		require.Equal(t, q, r.r.last.Text)
-		require.Equal(t, q, rewritten)
-		require.Empty(t, prior)
+		select {
+		case got := <-rewrite:
+			require.Equal(t, [2]string{q, ""}, got)
+		default:
+			t.Fatal("chưa nhận truy vấn viết lại")
+		}
 		for _, msg := range out.Request.Messages {
 			require.NotContains(t, msg.Content, prev)
 		}
@@ -565,7 +572,13 @@ func TestAttachedSummaryKeepsGuards(t *testing.T) {
 		require.Equal(t, tc.want, out.Plan, tc.text)
 		require.Zero(t, r.r.calls.Load(), tc.text)
 	}
-	for _, text := range []string{"Tìm slide để lập bảng ôn từ tệp này.", "Liệt kê các slide tóm tắt tài liệu này."} {
+	for _, text := range []string{
+		"Tìm slide để lập bảng ôn từ tệp này.",
+		"Liệt kê các slide tóm tắt tài liệu này.",
+		"Tìm PDF tóm tắt chương 2",
+		"Xin bản PDF tóm tắt chương 2",
+		"Tìm giúp em tệp tóm lược mục 3",
+	} {
 		for _, on := range []bool{false, true} {
 			r, _ := directRig(t)
 			if on {
