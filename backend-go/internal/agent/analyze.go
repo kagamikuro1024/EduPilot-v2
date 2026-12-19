@@ -98,7 +98,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		}
 	}()
 	k := keyText(text)
-	submission := intent == IntentCourseQA && submissionRule(text, k)
+	// «Lớp mình» chỉ bổ nghĩa cho câu đã là QA, không đổi câu hỏi lịch thi lại thành quy chế.
+	rule := intent == IntentCourseQA && (generalRule(text, k) || classPolicy(text, scoreText(text)))
 	guide := (intent == IntentCourseQA || intent == IntentGrade || intent == IntentAttendance) &&
 		(reResultGuide.MatchString(k) || reAttendanceGuide.MatchString(k))
 	// Không để THONG_TIN biến câu hỏi cách xin quyền hoặc vế học còn lại thành tra hồ sơ.
@@ -141,7 +142,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		return out, nil
 	}
 	// Hỏi hộ: ý định cá nhân + định danh KHÁC mình (roster ≠ mình, MSSV / email lạ — kể cả ngoài roster).
-	if out.HasPII && (submission || out.Intent.Personal() || hasPersonalKeyword(text)) {
+	if out.HasPII && (rule || out.Intent.Personal() || hasPersonalKeyword(text)) {
 		other, err := a.otherPerson(ctx, tc, text)
 		if err != nil {
 			return Classification{}, err
@@ -151,7 +152,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			return out, nil
 		}
 	}
-	if submission || out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(k) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
+	if rule || out.Intent.Personal() || hasPersonalKeyword(text) || rePersonalInfo.MatchString(k) { // tên một âm tiết («bạn Nam») không có trong từ điển roster
 		self, err := a.Self.Self(ctx, tc)
 		if err != nil {
 			return Classification{}, fmt.Errorf("agent: danh tính người hỏi: %w", err)
@@ -167,7 +168,7 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		return out, nil
 	}
 	// Câu hỏi cá nhân mà luật intent không nhận ra: dùng mẫu / độ tương đồng → hỏi điểm của mình.
-	if !submission && out.Intent == IntentCourseQA && res.Personal && res.Similarity > 0 {
+	if !rule && out.Intent == IntentCourseQA && res.Personal && res.Similarity > 0 {
 		if pi := PersonalIntent(text); pi != "" {
 			out.Intent = pi
 		}
@@ -187,10 +188,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			out.Extra = nil
 		case in.summary && (out.Intent.Personal() || got.intent != IntentCourseQA):
 			// Giữ tool cho vế riêng tư thật. Nếu chỉ hỏi tệp, giữ nhãn QA (kể cả QUY_CHE, KHAC), không rẽ sang tool.
-		case submission && (got.intent == IntentUpcoming || got.intent.Personal() || got.intent == IntentLibrary):
-			// Hỏi quyền dùng tài liệu không phải tìm tài liệu hay tra dữ liệu cá nhân.
-		case out.Intent == IntentCourseQA && got.intent.Personal() && classPolicy(text, scoreText(text)):
-			// Không để nhãn dữ liệu cá nhân ghi đè quy chế lớp. Hỏi hộ đã được chặn ở trên.
+		case rule && (got.intent.Personal() || got.intent == IntentLibrary):
+			// Giữ yêu cầu tra điều khoản, không đọc lịch, bài hay điểm cá nhân. Hỏi hộ thắng ở trên.
 		case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":
 			// Jev chọn một nhãn; luật đã tách hai ý thì giữ cả hai.
 		default:

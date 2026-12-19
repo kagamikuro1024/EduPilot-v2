@@ -182,7 +182,7 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 		}
 	}
 	in.summary = in.summary && cl.Intent == IntentCourseQA
-	if !in.summary && cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" {
+	if !in.summary && cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" && !generalRule(in.Text, keyText(in.Text)) {
 		if p, text := scoreFollowUp(prev, in.Text); p != "" { // «Còn cuối kỳ?», «Thế nếu được 9 thì sao?»
 			cl.Intent, in.Text = p, text
 		}
@@ -232,6 +232,14 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	case IntentLibrary:
 		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(in.Text)})
 		return a.tool(ctx, tc, in, out, "search_library", args, "tài liệu")
+	}
+	// Prior chỉ để nhận diện câu nối tiếp; chỉ ghép câu gốc được giữ trong
+	// History. studyPremise đã kiểm chính câu gốc trước khi tách vế học.
+	if prev != "" && (in.Previous.Personal && in.Previous.Text == prev ||
+		in.Prior != nil && !slices.ContainsFunc(in.History, func(m llm.Message) bool {
+			return m.Role == "user" && m.Content == prev
+		})) {
+		prev = ""
 	}
 	if cl.Intent == IntentCourseQA && in.lesson == "" && prev == "" {
 		prev = premise
@@ -659,7 +667,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "16" // Tách đối chiếu nội dung khỏi tìm tệp và ghép tiền đề học.
+const answerRev = "17" // Câu hỏi hệ quả chấm điểm phải có điều khoản làm căn cứ.
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {
