@@ -172,11 +172,15 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 	if question.Text != "" {
 		qs = []askLine{question}
 	}
-	discussion := buildDiscussion(qs, branch)
+	discussion, reply := buildDiscussion(qs, branch)
 
 	scope := s.startAskScope(ctx, p.CourseID, strings.TrimSpace(p.ThreadTitle+"\n"+asked), query)
 	if scope != nil {
 		defer scope.Stop()
+	}
+	// Chỉ truy xuất mượn tiền đề. Không đổi câu hỏi gửi cổng phạm vi hay lệnh sinh chữ.
+	if reply != "" && refersToReply(lesson) {
+		query = strings.TrimSpace(discussionFence.Replace(question.Text+"\n"+reply) + "\n" + lesson)
 	}
 	vec, err := s.askEmbed(llm.WithSingleDispatch(ctx), query)
 	if err != nil {
@@ -250,7 +254,11 @@ func (s *Service) askBranch(ctx context.Context, q *store.Queries, p store.AskLo
 	for i := len(rows) - 1; i >= 0; i-- {
 		r := rows[i]
 		if t := askPart(r.Body, r.BodyEscaped); t != "" {
-			out = append(out, askLine{Role: askRole(string(r.Kind), r.Role, r.AuthorID != nil && *r.AuthorID == p.ThreadAuthorID), Text: t})
+			out = append(out, askLine{
+				Role:   askRole(string(r.Kind), r.Role, r.AuthorID != nil && *r.AuthorID == p.ThreadAuthorID),
+				Text:   t,
+				direct: r.Kind == "HUMAN" && p.ReplyToID != nil && r.ID == *p.ReplyToID,
+			})
 		}
 	}
 	return out, nil

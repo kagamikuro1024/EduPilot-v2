@@ -33,6 +33,8 @@ var (
 	reContent        = regexp.MustCompile(`\b(chuong|bai giang|slide|tai lieu|giao trinh|giao thuc|thuat toan|quy che|mat ma|dinh nghia|giai thich|vi du|cong thuc|la gi|nhu the nao|tai sao|on tap|hoc gi|noi dung)\b`)
 	reDays           = regexp.MustCompile(`\b(\d+|mot|hai|ba|bon|nam|bay|tam|chin|muoi) (ngay|tuan) (toi|sap toi)\b`)
 	reLibrary        = regexp.MustCompile(`\b(tim tai lieu|tai lieu ve|tim slide|slide|giao trinh|tai lieu nao|co tai lieu|tim file|bai giang ve)\b`)
+	reFindDoc        = regexp.MustCompile(`\b(tim|xin|gui|lay|tai|co) (giup |cho )?(em |minh |toi )?(file|slide|slides|tai lieu|giao trinh|bai giang)\b`)
+	reCompareDoc     = regexp.MustCompile(`\b(so lai|so sanh|doi chieu|kiem tra lai)\b.*\b(voi|ngoai) (slide|slides|tai lieu|giao trinh|bai giang)\b`)
 	reGreet          = regexp.MustCompile(`\b(chao|xin chao|hello|hi|cam on|thanks|thank you|ok|oke|vang_?|da|tam_? biet|bye)\b`)
 	reNoise          = regexp.MustCompile(`^(a+|o+|u+|e+|h+|ha+|hi+|he+|h[mu]+|hmm+|uk|uh|um|alo|hey|test|abc|asdf|lol|kk+|hic|duoc|hieu)$`)
 	reQuestion       = regexp.MustCompile(`\b(gi|sao|nao|dau|ai|bao nhieu|the nao|nhu the nao|tai sao|co phai|la)\b`)
@@ -236,7 +238,8 @@ func DetectIntent(text string) Intent {
 		return IntentUpcoming
 	case asksHomeworkSolution(text):
 		return IntentOffTopic
-	case listsDocuments(k), reLibrary.MatchString(k) && !reInDoc.MatchString(k) && !reNotUnderstood.MatchString(k):
+	case listsDocuments(k), reLibrary.MatchString(k) && !reInDoc.MatchString(k) && !reNotUnderstood.MatchString(k) &&
+		(!reCompareDoc.MatchString(k) || reFindDoc.MatchString(k)):
 		return IntentLibrary
 	case asksAboutBot(k), smalltalk(text, k):
 		return IntentSmalltalk

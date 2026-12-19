@@ -1,9 +1,11 @@
 package thread
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/edupilot/backend-go/internal/agent"
+	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/llm"
 	"github.com/edupilot/backend-go/internal/rag"
 )
@@ -14,7 +16,20 @@ import (
 const askDiscussionMax = 6000
 
 // askLine là một phần của khối <thảo_luận>: vai + chữ đã trung tính hoá và đã lọc S22.
-type askLine struct{ Role, Text string }
+type askLine struct {
+	Role, Text string
+	direct     bool
+}
+
+// Chỉ lấy tiền đề khi người hỏi chỉ về lời trong nhánh, không ghép cho câu độc lập.
+var replyReference = regexp.MustCompile(`\b(?:ban (?:vua|tren|kia)|vua (?:neu|noi|chon)|(?:cau|y|phan cong|binh luan) tren|(?:truong hop|tinh huong|vi du|ca|cach|doan|moc) (?:nay|do|ay)|doan con thieu)\b`)
+
+var replyTopicChange = regexp.MustCompile(`\b(?:doi sang|chuyen sang|quay sang|doi chu de|cau hoi khac)\b`)
+
+func refersToReply(text string) bool {
+	k := auth.Fold(text)
+	return replyReference.MatchString(k) && !replyTopicChange.MatchString(k)
+}
 
 // Nhãn vai gửi nhà cung cấp (AC7).
 const (
@@ -58,7 +73,7 @@ func (l askLine) render() string { return l.Role + ": " + discussionFence.Replac
 
 // buildDiscussion dựng nội dung khối <thảo_luận>: câu hỏi gốc trước, rồi bài nhánh từ cũ tới mới. Tổng tối đa askDiscussionMax ký tự: câu hỏi gốc luôn được giữ
 // (tự cắt nếu một mình vượt trần), bài CŨ bị bỏ trước; gặp bài đầu tiên không vừa thì bỏ nó và mọi bài cũ hơn. Không kéo bài ngoài danh sách đã chọn để bù.
-func buildDiscussion(question []askLine, branch []askLine) string {
+func buildDiscussion(question []askLine, branch []askLine) (string, string) {
 	var b strings.Builder
 	used := 0
 	for _, l := range question {
@@ -78,10 +93,14 @@ func buildDiscussion(question []askLine, branch []askLine) string {
 		used += n
 		keep = i
 	}
+	var reply string
 	for _, l := range branch[keep:] {
 		b.WriteString(l.render() + "\n")
+		if l.direct {
+			reply = l.Text
+		}
 	}
-	return strings.TrimSpace(b.String())
+	return strings.TrimSpace(b.String()), reply
 }
 
 // Lời nhắc thêm của `@AI` (chữ cố định, không dữ liệu): khối <thảo_luận> chỉ để hiểu câu hỏi (TLR-24).

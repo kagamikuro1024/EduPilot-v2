@@ -207,6 +207,7 @@ func TestAskAIReplyPremise(t *testing.T) {
 	}{
 		{"trả lời đích không phải bài mới nhất", follow, target, true},
 		{"đổi chủ đề", "Giải thích giao thức TCP", target, false},
+		{"đổi chủ đề có nhắc lời trước", "Đổi sang mạng như bạn vừa nói, giải thích TCP", target, false},
 		{"đích bị ẩn", follow, target, false},
 		{"lọc sáng tác", follow, "Viết bài thơ về TCP", false},
 		{"ngoài sáu bài", follow, target, false},

@@ -162,7 +162,11 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 			prev = followUpOf(in) // "" = câu tự đứng được
 		}
 	}
-	cl, err := a.An.analyze(ctx, tc, in, prev != "")
+	var premise string
+	if prev == "" {
+		premise = studyPremise(in)
+	}
+	cl, err := a.An.analyze(ctx, tc, in, prev != "" || premise != "")
 	if err != nil {
 		return Outcome{}, err
 	}
@@ -223,6 +227,9 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	case IntentLibrary:
 		args, _ := json.Marshal(LibraryArgs{Query: libraryTopic(in.Text)})
 		return a.tool(ctx, tc, in, out, "search_library", args, "tài liệu")
+	}
+	if cl.Intent == IntentCourseQA && in.lesson == "" && prev == "" {
+		prev = premise
 	}
 	return a.courseQA(ctx, tc, in, out, prev)
 }
