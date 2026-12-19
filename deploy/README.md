@@ -1,6 +1,10 @@
 # Bộ tệp triển khai EduPilot
 
-Máy GCP dùng bí danh SSH `edupilot-vm`. Tên miền đích: [edupilotvn.app](https://edupilotvn.app). Web đích `39d2bd82` (`edupilot`) chưa nghiệm thu. Bản thử B `5ddd099c` (`edupilot-thu-eval`) chưa bàn giao. Chỉ dùng đường hầm SSH tới HTTPS 18443 và Mailpit HTTP 18025 trên loopback. Chỉ Caddy công khai HTTP/HTTPS trên 80/443. MinIO chỉ nghe loopback, Mailpit nội bộ không chuyển tiếp thư.
+Máy GCP dùng bí danh SSH `edupilot-vm`. Tên miền đích: [edupilotvn.app](https://edupilotvn.app). Chỉ truy cập bản thử B qua đường hầm SSH tới HTTPS 18443 và Mailpit HTTP 18025 trên loopback. Chỉ Caddy công khai HTTP/HTTPS trên 80/443. MinIO chỉ nghe loopback, Mailpit nội bộ không chuyển tiếp thư.
+
+**Mốc chuyển máy 19/12/2026:** khi đó web `39d2bd82` (`edupilot`) chưa nghiệm thu và bản thử B `5ddd099c` (`edupilot-thu-eval`) chưa bàn giao. Đây không phải trạng thái hiện tại.
+
+**Điều kiện demo:** luôn duy trì 7/7 tuyến mô hình sẵn sàng (`CHAT`, `CLASSIFY`, `UTILITY`, `GRADING`, `QUESTION_GEN`, `INSIGHT`, `EMBEDDING`). Cả 3/3 cổng (`THREADS_PRECHECK`, `INJECTION_FLAG`, `CHAT_ROUTING`) phải có hiệu lực trên mọi lớp, kể cả lớp mới. Kiểm tra cả công tắc hệ thống, công tắc từng lớp và nhà cung cấp `decision`. Giữ nguyên các ngưỡng hiện có.
 
 Dùng seed mới trên GCP. Không khôi phục bản 27/11. Giữ nguyên máy Oracle và mọi bản sao lưu cũ, không truy cập.
 
