@@ -28,6 +28,7 @@ type Query struct {
 	CourseID    uuid.UUID
 	Vec         []float32   // đã nhúng một lần ở tầng gọi (1536 chiều)
 	Text        string      // cho nhánh từ khoá
+	CaseCode    string      // mã ca của câu gốc, rỗng khi không cần tra phiếu
 	DocumentIDs []uuid.UUID // rỗng = cả lớp; có = chỉ các tài liệu này
 	K           int         // 0 = DefaultTopK
 }
@@ -44,6 +45,7 @@ type Hit struct {
 	Heading       *string
 	Text          string
 	Cosine, Score float64
+	CaseHit       bool // giữ làm đoạn bổ sung nếu sau gộp không còn trong K
 }
 
 // Service truy xuất đoạn tài liệu.
@@ -87,14 +89,14 @@ func (s *Service) search(ctx context.Context, q Query, studentOnly bool, audienc
 	}
 	rows, err := store.New(s.DB).RagSearch(ctx, store.RagSearchParams{
 		CourseID: q.CourseID, Vec: pgvector.NewVector(q.Vec), QueryText: q.Text, StudentOnly: studentOnly,
-		Audiences: audiences, DocumentIds: docs, K: int32(k), //nolint:gosec // k ≤ vài chục
+		Audiences: audiences, DocumentIds: docs, CaseCode: q.CaseCode, K: int32(k), //nolint:gosec // k ≤ vài chục
 	})
 	if err != nil {
 		return nil, fmt.Errorf("rag: truy xuất: %w", err)
 	}
 	hits := make([]Hit, len(rows))
 	for i, r := range rows {
-		hits[i] = Hit{ChunkID: r.ChunkID, DocumentID: r.DocumentID, Ord: r.Ord, Title: r.Title, Knowledge: r.Knowledge, Heading: r.Heading, Text: r.Text, Cosine: r.Cosine, Score: r.Score}
+		hits[i] = Hit{ChunkID: r.ChunkID, DocumentID: r.DocumentID, Ord: r.Ord, Title: r.Title, Knowledge: r.Knowledge, Heading: r.Heading, Text: r.Text, Cosine: r.Cosine, Score: r.Score, CaseHit: r.CaseHit}
 		if r.ThreadID != uuid.Nil {
 			t := r.ThreadID
 			hits[i].ThreadID = &t

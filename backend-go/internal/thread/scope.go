@@ -113,6 +113,7 @@ func (s *Service) retrieve(ctx context.Context, q rag.Query, text string) ([]rag
 	if s.Shared != nil {
 		return s.Shared.Retrieve(ctx, q, text)
 	}
+	q.CaseCode = agent.CaseCode(text)
 	return s.Rag.SearchStudent(ctx, q)
 }
 

@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/edupilot/backend-go/internal/auth"
 	"github.com/edupilot/backend-go/internal/llm"
@@ -88,6 +90,37 @@ func rewriteQueries(original string, rw QueryRewrite) []string {
 
 func foldKey(s string) string { return strings.Join(strings.Fields(auth.Fold(s)), " ") }
 
+var (
+	reCaseToken = regexp.MustCompile(`^[a-zA-Z]+[0-9]+$`)
+	reCaseLabel = regexp.MustCompile(`(?:^| )(ca|phiếu|phieu|lượt|luot|run|case) [a-z]+[0-9]+(?: |$)`)
+	reCaseData  = regexp.MustCompile(`\b(so lieu|ti le|ty le|do phu|nguong|phep (chia|tru|cong|nhan)|tong (may|bao nhieu)|con (may|bao nhieu))\b`)
+)
+
+// CaseCode chỉ nhận một mã độc lập trong câu hỏi gốc. SQL còn phải xác minh
+// tài liệu thực sự gọi đó là một ca, không phải tên công nghệ hay số lô.
+func CaseCode(text string) string {
+	if strings.IndexAny(text, "0123456789") < 0 {
+		return ""
+	}
+	var code string
+	for _, word := range strings.FieldsFunc(text, func(r rune) bool {
+		return unicode.IsSpace(r) || unicode.IsPunct(r) && r != '_' && r != '-' && r != '.'
+	}) {
+		word = strings.TrimSuffix(word, ".")
+		if !reCaseToken.MatchString(word) {
+			continue
+		}
+		if code != "" && !strings.EqualFold(code, word) {
+			return ""
+		}
+		code = word
+	}
+	if code != "" && (reCaseLabel.MatchString(lowerWords(text)) || reCaseData.MatchString(keyText(text))) {
+		return strings.ToLower(code)
+	}
+	return ""
+}
+
 // searchMore nhúng và tìm từng câu viết lại song song. TẤT CẢ HOẶC KHÔNG: câu nào lỗi thì bỏ cả các lần tìm thêm (trả nil) để kết quả đúng bằng lần tìm câu gốc,
 // không bị lệch theo việc bản tiếng Việt hay tiếng Anh vừa lỗi. Nhúng đi qua AuxEmbed (không chạy warm ngoài hạn của ctx).
 func (a *Agent) searchMore(ctx context.Context, base rag.Query, queries []string) [][]rag.Hit {
@@ -104,7 +137,7 @@ func (a *Agent) searchMore(ctx context.Context, base rag.Query, queries []string
 				return
 			}
 			q := base
-			q.Text, q.Vec = text, v
+			q.Text, q.Vec, q.CaseCode = text, v, ""
 			out[i], errs[i] = a.Rag.SearchStudent(ctx, q)
 		}()
 	}
@@ -186,6 +219,8 @@ func (a *Agent) logRetrieval(ctx context.Context, msg string, err error) {
 // thì bỏ HẾT kết quả phụ và giữ nguyên kết quả của câu gốc. Lần tìm gốc lỗi thì huỷ phần phụ ngay. ctx cha bị huỷ thì trả lỗi như lần tìm gốc.
 // Lời gọi LLM / nhúng của phần phụ dùng llm.WithCallKeep để không giành lượt CHAT cuối cùng của trần ngày.
 func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([]rag.Hit, error) {
+	// Chỉ lấy mã từ câu hiện tại, không lấy từ tiền đề trong q.Text.
+	q.CaseCode = CaseCode(text)
 	var done chan [][]rag.Hit
 	extra, cancel := ctx, context.CancelFunc(func() {})
 	if a.rewriteOn() {
