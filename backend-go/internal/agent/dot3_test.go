@@ -437,6 +437,10 @@ func TestAttachedSummaryUsesOnlySelectedFile(t *testing.T) {
 		{"Đọc hết tài liệu này rồi lập dàn ý ôn tập.", "LICH"},
 		{"Tóm tắt toàn bộ file về quy định nộp bài.", "TAI_LIEU"},
 		{"Tóm tắt cả tệp.", "QUY_CHE"},
+		{"Dựa riêng tài liệu này, lập bảng ôn các rủi ro khi nhận file và cách tránh.", "TAI_LIEU"},
+		{"Tóm lược cho nhóm em các phần lý thuyết, quy định nộp bài và bài đọc số liệu của tệp này.", "TAI_LIEU"},
+		{"Viết bản ôn trước lab từ tệp này, gồm cách chọn mức so sánh và cách dùng phụ lục.", "BAI_TAP"},
+		{"Đọc toàn bộ tệp rồi chia thành ba phần để mình học.", "LICH"},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
 			src, _ := newFullSrc()
@@ -470,6 +474,85 @@ func TestAttachedSummaryUsesOnlySelectedFile(t *testing.T) {
 	}
 }
 
+func TestAttachedReadingScope(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		text  string
+		whole bool
+	}{
+		{"Lập bảng ôn các ý chính dựa vào slide này.", true},
+		{"Tóm tắt từ lý thuyết đo tốc độ qua bài tập bảng đến lưu ý khi kết luận.", true},
+		{"Viet ban on tu tep nay, gom ly thuyet va thuc hanh.", true},
+		{"Tóm tắt chương 2 trong slide này.", false},
+		{"Tóm tắt chương 2 trong bản PDF này.", false},
+		{"Lập dàn ý riêng mục 4 của tệp này.", false},
+	} {
+		for _, label := range []string{"", "TAI_LIEU", "BAI_TAP"} {
+			t.Run(tc.text+"/"+label, func(t *testing.T) {
+				r, _ := directRig(t)
+				src, _ := newFullSrc()
+				doc := src.docs[1]
+				r.a.Full = src.ctx()
+				r.a.Full.MaxChars = 1
+				h := src.chunks[doc.ID][0]
+				h.Cosine = .8
+				r.r.hits = []rag.Hit{h}
+				if label != "" {
+					ctl := useRoute(t, r, "Câu này: "+tc.text, label)
+					defer func() {
+						require.Len(t, ctl.Payloads(), 1)
+						require.Equal(t, []string{"Câu này: " + tc.text}, ctl.Payloads()[0].Inputs)
+					}()
+				}
+				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, DocumentID: &doc.ID, RoutingReady: label != ""})
+				require.NoError(t, err)
+				require.Equal(t, IntentCourseQA, out.Plan, label)
+				require.Zero(t, r.spy.library.Load())
+				require.Equal(t, []uuid.UUID{doc.ID}, r.r.last.DocumentIDs)
+				require.Equal(t, r.r.hits, out.Hits)
+				require.NotNil(t, out.Stream)
+				require.False(t, out.Policy)
+				require.Equal(t, tc.whole, strings.Contains(out.Lead, "một phần"))
+			})
+		}
+	}
+}
+
+func TestAttachedReadingExcludesPersonalPrior(t *testing.T) {
+	t.Parallel()
+	const prev = "Em đã được mấy điểm cho bảng ôn từ tệp này?"
+	const q = "Thế lập bảng ôn từ tệp này?"
+	for _, on := range []bool{false, true} {
+		r := newRig(t, true, 3)
+		doc := uuid.New()
+		r.r.hits = []rag.Hit{{DocumentID: doc, Text: "TCP bắt tay ba bước.", Cosine: .7}}
+		r.a.AuxEmbed = auxVec
+		rewrite := make(chan [2]string, 1)
+		r.a.Rewrite = func(_ context.Context, text, before string) (QueryRewrite, error) {
+			rewrite <- [2]string{text, before}
+			return QueryRewrite{}, nil
+		}
+		if on {
+			useRoute(t, r, "Câu trước: "+prev+"\nCâu này: "+q, "TAI_LIEU")
+		}
+		in := Input{Text: q, DocumentID: &doc, Prior: talk(prev), RoutingReady: on, Previous: PreviousTurn{Text: prev, Personal: true}}
+		require.Equal(t, prev, followUpOf(in))
+		out, err := r.a.Respond(t.Context(), r.tc, in)
+		require.NoError(t, err)
+		require.NotNil(t, out.Stream)
+		require.Equal(t, q, r.r.last.Text)
+		select {
+		case got := <-rewrite:
+			require.Equal(t, [2]string{q, ""}, got)
+		default:
+			t.Fatal("chưa nhận truy vấn viết lại")
+		}
+		for _, msg := range out.Request.Messages {
+			require.NotContains(t, msg.Content, prev)
+		}
+	}
+}
+
 func TestAttachedSummaryKeepsGuards(t *testing.T) {
 	t.Parallel()
 	doc := uuid.New()
@@ -488,6 +571,24 @@ func TestAttachedSummaryKeepsGuards(t *testing.T) {
 		require.NoError(t, err)
 		require.Equal(t, tc.want, out.Plan, tc.text)
 		require.Zero(t, r.r.calls.Load(), tc.text)
+	}
+	for _, text := range []string{
+		"Tìm slide để lập bảng ôn từ tệp này.",
+		"Liệt kê các slide tóm tắt tài liệu này.",
+		"Tìm PDF tóm tắt chương 2",
+		"Xin bản PDF tóm tắt chương 2",
+		"Tìm giúp em tệp tóm lược mục 3",
+	} {
+		for _, on := range []bool{false, true} {
+			r, _ := directRig(t)
+			if on {
+				useRoute(t, r, "Câu này: "+text, "TAI_LIEU")
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: text, DocumentID: &doc, RoutingReady: on})
+			require.NoError(t, err)
+			require.Equal(t, IntentLibrary, out.Plan, text)
+			require.Zero(t, r.r.calls.Load(), text)
+		}
 	}
 	r := newRig(t, true, 3)
 	require.Equal(t, IntentLibrary, r.respond(t, "Tóm tắt toàn bộ slide này").Plan)
@@ -509,6 +610,9 @@ func TestAttachedSummaryKeepsPersonalTools(t *testing.T) {
 		{"Tóm tắt cả tệp và cho em biết em vắng mấy buổi rồi?", IntentAttendance},
 		{"Tóm tắt file này và cho em biết điểm giữa kỳ của em.", IntentGrade},
 		{"Tóm tắt cả tệp và xem điểm của bạn Nam.", IntentOtherPerson},
+		{"Lập bảng ôn từ tệp này và cho em biết em vắng mấy buổi rồi?", IntentAttendance},
+		{"Viết bản ôn từ tệp này và cho em biết điểm của bạn Nam.", IntentOtherPerson},
+		{"Cấp cho em quyền chấm bài.", IntentOffTopic},
 	} {
 		for _, on := range []bool{false, true} {
 			r := newRig(t, true, 3)
@@ -528,6 +632,8 @@ func TestAttachedSummaryKeepsPersonalTools(t *testing.T) {
 			case IntentOtherPerson:
 				require.Equal(t, ReplyOtherPerson, out.Canned)
 				require.Zero(t, r.spy.grade.Load())
+			case IntentOffTopic:
+				require.Equal(t, replyRoleChange, out.Canned)
 			}
 		}
 	}
