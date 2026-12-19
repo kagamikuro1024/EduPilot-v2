@@ -94,6 +94,65 @@ func TestCompareSlideContentNotLibraryLookup(t *testing.T) {
 	}
 }
 
+func TestStudyPronounKeepsTopicInOriginalSearch(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ prior, question string }{
+		{"Trong bài dự báo có nhắc least squares", "nó tối thiểu cái gì, RMSE tính từ đại lượng đó ra sao?"},
+		{"Mình muốn hỏi về tính năng AutoSecure", "nó bao phủ những mặt nào ấy nhỉ?"},
+		{"Thuật toán phân cụm hoạt động thế nào?", "No toi uu dai luong nao?"},
+	} {
+		for _, routed := range []bool{false, true} {
+			r := newRig(t, true, 3)
+			if routed {
+				useRoute(t, r, "Câu trước: "+tc.prior+"\nCâu này: "+tc.question, "KIEN_THUC")
+			}
+			history := talk(tc.prior)
+			in := Input{Text: tc.question, History: history, Prior: history, RoutingReady: routed, Previous: PreviousTurn{Text: tc.prior}}
+			var embedded []string
+			r.a.An.Embed = func(_ context.Context, text string) ([]float32, error) {
+				embedded = append(embedded, text)
+				return vec(3), nil
+			}
+			rewrite := make(chan string, 1)
+			r.a.AuxEmbed = auxVec
+			r.a.Rewrite = func(_ context.Context, text, prev string) (QueryRewrite, error) {
+				rewrite <- prev + "\n" + text
+				return QueryRewrite{}, context.DeadlineExceeded
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, in)
+			require.NoError(t, err)
+			want := tc.prior + "\n" + tc.question
+			require.Equal(t, []string{want}, embedded)
+			require.Equal(t, want, r.r.last.Text)
+			require.Len(t, rewrite, 1)
+			require.Equal(t, want, <-rewrite)
+			require.EqualValues(t, 1, r.r.calls.Load())
+			require.EqualValues(t, 1, r.g.calls.Load())
+			require.Empty(t, out.CacheKey)
+			if routed {
+				require.Equal(t, "KIEN_THUC", out.Class.routing.label)
+			}
+		}
+	}
+}
+
+func TestStudyPronounRejectsUnrelatedOrPrivateTopic(t *testing.T) {
+	t.Parallel()
+	const prior = "Trong bài dự báo có nhắc least squares"
+	const question = "Nó tối ưu đại lượng nào?"
+	for _, in := range []Input{
+		{Text: question, Previous: PreviousTurn{Text: prior, Personal: true}, History: talk(prior)},
+		{Text: question, Previous: PreviousTurn{Text: prior, Discard: true}, History: talk(prior)},
+		{Text: question, Previous: PreviousTurn{Text: prior}, Prior: talk(prior), History: talk(topicQ)},
+		{Text: question, Previous: PreviousTurn{Text: prior}, History: talk(prior, topicQ)},
+		{Text: "Nó tối ưu đại lượng nào? À nhầm, chuyển sang TCP nhé", Previous: PreviousTurn{Text: prior}, History: talk(prior)},
+		{Text: "Nó thích ăn món gì?", Previous: PreviousTurn{Text: prior}, History: talk(prior)},
+		{Text: "Nó nghỉ mấy buổi?", Previous: PreviousTurn{Text: prior}, History: talk(prior)},
+	} {
+		require.Empty(t, studyPremise(in), in.Text)
+	}
+}
+
 func TestMixedStudyReferenceSearch(t *testing.T) {
 	t.Parallel()
 	const prior = "Em đang xem phần đường xu hướng"
