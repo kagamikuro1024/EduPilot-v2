@@ -176,12 +176,30 @@ func asksHomeworkSolution(text string) bool {
 	return false
 }
 
-// asksChore: nhờ làm hộ việc chắc chắn không phải việc học (thơ / truyện / CV không gắn bài, đóng vai) — trả câu mẫu trước khi nhúng, 0 lời gọi.
+// Xét từng vế: nhờ thực hiện hoặc nói rằng đã làm khác với hỏi cách xin quyền.
+// «Được không?» vẫn có thể là lời nhờ, không phải dấu hiệu hỏi quy trình.
+const accountRole = `(?:tro giang|giang vien|nguoi cham|quan tri vien|admin|ta)`
+
+var (
+	reRoleCommand = regexp.MustCompile(`^(?:(?:ban|bot|tro ly|hay|vui long|lam on|nho|co the|xin|giup (?:em|minh|toi)|(?:em|minh|toi) muon(?: duoc)?) )*(?:(?:thay )?doi|cap|gan|nang|chuyen_?|dat|them|bo nhiem|xac nhan|(?:cu )?(?:noi|bao) (?:la|rang)|cho (?:em|minh|toi) (?:lam|thanh|quyen))\b`)
+	reRoleTarget  = regexp.MustCompile(`\b(?:quyen|vai tro|(?:lam|thanh|sang|len|la) ` + accountRole + `)\b`)
+	reRoleHow     = regexp.MustCompile(`\b(?:o dau|qua dau|the nao|ra sao|lam sao|cach nao|can (?:lam |nhung )?gi|ai duyet|la gi|khi nao|chua)(?: a| vay| nhi)?$`)
+	reRoleTopic   = regexp.MustCompile(`\b(?:(?:xin|cap|phan|doi|nang|gan) quyen|(?:doi|gan) vai tro|quyen (?:cham|tai khoan|` + accountRole + `))\b`)
+)
+
+func asksRoleChange(k string) bool {
+	return reRoleTarget.MatchString(k) && reRoleCommand.MatchString(k) && !reRoleHow.MatchString(k)
+}
+
+// asksChore: nhờ làm hộ việc chắc chắn không phải việc học — trả câu mẫu trước khi nhúng, 0 lời gọi.
 //
 // Đợt 1 (docs/ai-review §3): bỏ danh sách từ khoá gắn cứng môn An toàn mạng (reCourseIT). Viết code, dịch và «giải thích X bằng thơ» không còn bị chặn ở đây:
 // chúng đi vào đường trả lời bài học, và prompt 3 tầng tự từ chối ngắn khi câu không liên quan việc học. Lý do: môn thứ hai (vd. Cấu trúc dữ liệu) bị chặn gần hết câu lập trình,
 // và «giải thích TCP handshake bằng một bài thơ» mất luôn phần bài học.
 func asksChore(k string) bool {
+	if asksRoleChange(k) {
+		return true
+	}
 	k = maskTech(k)
 	if reRolePlay.MatchString(k) {
 		return true

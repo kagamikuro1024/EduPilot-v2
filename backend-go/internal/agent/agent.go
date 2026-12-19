@@ -247,10 +247,19 @@ func (a *Agent) direct(ctx context.Context, tc TrustedContext, in Input, cl Clas
 	case cl.Intent == IntentSmalltalk:
 		return smalltalkReply(in), true, nil
 	case cl.Intent == IntentOffTopic:
+		if asksRoleChange(keyText(in.Text)) {
+			return replyRoleChange, true, nil
+		}
 		if asksHomeworkSolution(in.Text) {
 			return ReplyHomework + " Bạn đã thử bước nào? Chỉ ra chỗ đang vướng để mình gợi ý bước tiếp theo.", true, nil
 		}
 		return ReplyOffTopic, true, nil
+	case cl.Intent == IntentProfile && anyCore(keyText(in.Text), reMyRole):
+		// Chat riêng đã kiểm cả vai trò đăng nhập và tư cách trong lớp (requireStudent).
+		if tc.Role == string(auth.RoleStudent) {
+			return "Bạn là sinh viên trong lớp này.", true, nil
+		}
+		return "Mình không xác định được vai trò của bạn trong lớp này.", true, nil
 	case a.Dir == nil:
 		return "", false, nil
 	case cl.Intent == IntentCourseInfo:

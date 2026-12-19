@@ -155,7 +155,7 @@ func LessonPart(text string) string {
 			// Không cắt liên từ trong đối tượng («TCP và UDP» hay «bài thơ về TCP và UDP»).
 			bareChore := reMakeIt.FindStringIndex(maskTech(left))
 			if asksChore(tail) || lessonVerb.MatchString(tail) ||
-				(bareChore != nil && bareChore[1] == len(left) && reConcept.MatchString(tail)) {
+				(reConcept.MatchString(tail) && (bareChore != nil && bareChore[1] == len(left) || asksRoleChange(left))) {
 				add(clause[begin:link[0]])
 				begin = link[1]
 			}

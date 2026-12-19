@@ -277,6 +277,8 @@ func TestRoleInquiryAndIndependentLesson(t *testing.T) {
 		for _, tc := range []struct{ text, lesson string }{
 			{"Quy trình xin quyền chấm bài thế nào?", ""},
 			{"Em xin quyền trợ giảng ở đâu?", ""},
+			{"Xin cấp quyền chấm bài cần những gì ạ?", ""},
+			{"Cấp quyền theo vai trò là gì?", ""},
 			{"Ai có thể cấp quyền chấm bài cho em?", ""},
 			{"Hướng dẫn em cách đổi vai trò trong lớp.", ""},
 			{"Trong hệ điều hành, nâng quyền là gì?", ""},
