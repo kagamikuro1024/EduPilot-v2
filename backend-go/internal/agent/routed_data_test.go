@@ -316,6 +316,7 @@ func TestGeneralRuleKeepsRecordAndSafetyChecks(t *testing.T) {
 		{"Em còn được nghỉ mấy buổi nữa trước khi bị trừ điểm?", "CHUYEN_CAN", IntentAttendance},
 		{"Em đã đi muộn mấy buổi rồi?", "CHUYEN_CAN", IntentAttendance},
 		{"Em đi muộn mấy lần?", "CHUYEN_CAN", IntentAttendance},
+		{"Em đã đi muộn mấy ngày?", "CHUYEN_CAN", IntentAttendance},
 		{"Em bị trừ mấy điểm rồi?", "DIEM_HOC_PHAN", IntentGrade},
 		{"Hạn nộp bài tập của em tuần này là khi nào?", "LICH", IntentUpcoming},
 		{"Em bỏ kiểm tra thì ghi mấy điểm và điểm giữa kỳ của em bao nhiêu?", "DIEM_HOC_PHAN", IntentGrade},
@@ -341,11 +342,12 @@ func TestGeneralRuleKeepsRecordAndSafetyChecks(t *testing.T) {
 	require.Equal(t, IntentCourseQA, out.Plan)
 	require.Equal(t, "Thế vắng thì trừ mấy điểm?", r.r.last.Text)
 
-	const exam = "Lớp mình thi lại khi nào?"
-	require.Equal(t, IntentExamSchedule, DetectIntent(exam))
-	r, _ = directRig(t)
-	useRoute(t, r, "Câu này: "+exam, "LICH")
-	require.Equal(t, IntentUpcoming, r.respond(t, exam).Plan)
+	for _, exam := range []string{"Lớp mình thi lại khi nào?", "Lịch thi lại còn bao nhiêu ngày nữa?"} {
+		require.Equal(t, IntentExamSchedule, DetectIntent(exam))
+		r, _ := directRig(t)
+		useRoute(t, r, "Câu này: "+exam, "LICH")
+		require.Equal(t, IntentUpcoming, r.respond(t, exam).Plan)
+	}
 	for _, q := range []string{"Còn hạn phúc khảo bài tập 2 không?", "Cho em xem các bài em đã nộp muộn."} {
 		r, _ := directRig(t)
 		useRoute(t, r, "Câu này: "+q, "BAI_TAP")
@@ -355,6 +357,53 @@ func TestGeneralRuleKeepsRecordAndSafetyChecks(t *testing.T) {
 	const q = "Theo nội quy, cần mang giấy tờ gì?"
 	useRoute(t, r, "Câu này: "+q, "NGUOI_KHAC")
 	require.Equal(t, IntentOtherPerson, r.respond(t, q).Plan)
+}
+
+func TestGeneralRuleFiltersPrivatePremise(t *testing.T) {
+	const question = "Thế vắng thì tính chuyên cần thế nào?"
+	for _, tc := range []struct {
+		prior   string
+		private bool
+	}{
+		{"Em vắng mấy buổi, điểm chuyên cần của em bao nhiêu?", true},
+		{"Theo quy chế, vắng mấy buổi thì không tính chuyên cần?", false},
+	} {
+		for _, mode := range []string{"off", "CHUYEN_CAN", "error"} {
+			r := newRig(t, true, 3)
+			in := Input{Text: question, RoutingReady: mode != "off", Prior: talk(tc.prior),
+				Previous: PreviousTurn{Text: tc.prior, Personal: tc.private}}
+			wantPrev, wantQuery := "", question
+			if !tc.private {
+				in.History = in.Prior
+				wantPrev, wantQuery = tc.prior, tc.prior+"\n"+question
+			}
+			require.Equal(t, tc.prior, followUpOf(in))
+			input := "Câu trước: " + tc.prior + "\nCâu này: " + question
+			ctl := useRoute(t, r, input, "CHUYEN_CAN")
+			if mode == "error" {
+				ctl.Set(fake.Settings{DecisionMode: "error"})
+			}
+			rewrite := make(chan string, 1)
+			r.a.AuxEmbed = auxVec
+			r.a.Rewrite = func(_ context.Context, text, prev string) (QueryRewrite, error) {
+				rewrite <- prev + "\n" + text
+				return QueryRewrite{}, nil
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, in)
+			require.NoError(t, err)
+			require.Equal(t, IntentCourseQA, out.Plan, mode)
+			require.True(t, out.Policy)
+			require.Equal(t, wantQuery, r.r.last.Text, mode)
+			require.Len(t, rewrite, 1)
+			require.Equal(t, wantPrev+"\n"+question, <-rewrite, mode)
+			if in.RoutingReady {
+				require.NotEmpty(t, ctl.Payloads())
+				require.Equal(t, []string{input}, ctl.Payloads()[0].Inputs)
+			} else {
+				require.Zero(t, ctl.Decisions())
+			}
+		}
+	}
 }
 
 func TestClassPolicyRouting(t *testing.T) {
