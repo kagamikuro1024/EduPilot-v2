@@ -447,7 +447,12 @@ func TestAttachedSummaryUsesOnlySelectedFile(t *testing.T) {
 			h.Cosine = .8
 			r.r.hits = []rag.Hit{h}
 			if tc.label != "" {
-				useRoute(t, r, tc.question, tc.label)
+				input := "Câu này: " + tc.question
+				ctl := useRoute(t, r, input, tc.label)
+				defer func() {
+					require.Len(t, ctl.Payloads(), 1)
+					require.Equal(t, []string{input}, ctl.Payloads()[0].Inputs)
+				}()
 			}
 			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.question, DocumentID: &doc.ID, RoutingReady: tc.label != ""})
 			require.NoError(t, err)
@@ -494,6 +499,40 @@ func TestAttachedSummaryKeepsGuards(t *testing.T) {
 	require.Nil(t, out.Stream)
 }
 
+func TestAttachedSummaryKeepsPersonalTools(t *testing.T) {
+	t.Parallel()
+	doc := uuid.New()
+	for _, tc := range []struct {
+		text string
+		want Intent
+	}{
+		{"Tóm tắt cả tệp và cho em biết em vắng mấy buổi rồi?", IntentAttendance},
+		{"Tóm tắt file này và cho em biết điểm giữa kỳ của em.", IntentGrade},
+		{"Tóm tắt cả tệp và xem điểm của bạn Nam.", IntentOtherPerson},
+	} {
+		for _, on := range []bool{false, true} {
+			r := newRig(t, true, 3)
+			if on {
+				useRoute(t, r, "Câu này: "+tc.text, "KIEN_THUC")
+			}
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, DocumentID: &doc, RoutingReady: on})
+			require.NoError(t, err)
+			require.Equal(t, tc.want, out.Plan, tc.text)
+			require.Zero(t, r.r.calls.Load())
+			require.Zero(t, r.g.calls.Load())
+			switch tc.want {
+			case IntentGrade:
+				require.EqualValues(t, 1, r.spy.grade.Load())
+			case IntentAttendance:
+				require.EqualValues(t, 1, r.spy.attendance.Load())
+			case IntentOtherPerson:
+				require.Equal(t, ReplyOtherPerson, out.Canned)
+				require.Zero(t, r.spy.grade.Load())
+			}
+		}
+	}
+}
+
 func TestAttachedSummaryOnlyRetrievedPassages(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -503,6 +542,10 @@ func TestAttachedSummaryOnlyRetrievedPassages(t *testing.T) {
 		{"Tóm tắt toàn bộ file từ đầu đến cuối.", true},
 		{"Lập đề cương ôn tập xuyên suốt tệp.", true},
 		{"Tom luoc tai lieu nay", true},
+		{"Làm đề cương tài liệu giám sát này theo các phần đầu, giữa và cuối.", true},
+		{"Tóm tắt những ý chính của tệp này từ đầu đến cuối.", true},
+		{"Tóm tắt từ đầu tới cuối chương 2 trong tệp này.", false},
+		{"Lập đề cương chương 3 trong tài liệu theo phần đầu, giữa và cuối.", false},
 		{"Tóm tắt chương 2 trong tài liệu này.", false},
 		{"Gói TCP gồm những gì?", false},
 	} {

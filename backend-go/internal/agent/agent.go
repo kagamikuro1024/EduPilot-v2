@@ -169,6 +169,7 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	if prev == "" {
 		premise = studyPremise(in)
 	}
+	in.summary = in.DocumentID != nil && wholeDocumentSummary(in.Text) && !asksHomeworkSolution(in.Text)
 	cl, err := a.An.analyze(ctx, tc, in, prev != "" || premise != "")
 	if err != nil {
 		return Outcome{}, err
@@ -180,15 +181,7 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 			in.Text = in.lesson
 		}
 	}
-	// Chỉ phân xử giữa tra dữ liệu và đọc tệp sau các chốt riêng tư, khủng hoảng và làm hộ.
-	if in.DocumentID != nil && (cl.Intent == IntentCourseQA || weakRoute(cl.Intent) || cl.Intent == IntentAssignment || cl.Intent == IntentProfile || cl.Intent == IntentExamScore) &&
-		wholeDocumentSummary(in.Text) && !asksHomeworkSolution(in.Text) {
-		in.summary = true
-		cl.Intent, cl.Extra = IntentCourseQA, nil
-		if cl.routing.intent != IntentCourseQA {
-			cl.routing = routing{} // giữ QUY_CHE và quyết định ngoài phạm vi
-		}
-	}
+	in.summary = in.summary && cl.Intent == IntentCourseQA
 	if !in.summary && cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" {
 		if p, text := scoreFollowUp(prev, in.Text); p != "" { // «Còn cuối kỳ?», «Thế nếu được 9 thì sao?»
 			cl.Intent, in.Text = p, text

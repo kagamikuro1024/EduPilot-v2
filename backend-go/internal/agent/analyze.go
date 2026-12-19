@@ -168,6 +168,9 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 			out.Intent = pi
 		}
 	}
+	if in.summary && out.Intent == IntentLibrary {
+		out.Intent = IntentCourseQA // đọc tệp đang mở, không tìm tệp khác
+	}
 	out.Extra = extraPersonal(text, out.Intent)
 	launch() // không nhúng (mẫu cá nhân / câu ngắn / nối tiếp) vẫn có thể cần decision
 	if routed != nil {
@@ -178,6 +181,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		case got.intent == IntentOtherPerson:
 			out.Intent, out.OtherPerson, usedJev, appliedLabel = got.intent, true, true, got.label
 			out.Extra = nil
+		case in.summary && (out.Intent.Personal() || got.intent != IntentCourseQA):
+			// Giữ tool cho vế riêng tư thật. Nếu chỉ hỏi tệp, giữ nhãn QA (kể cả QUY_CHE, KHAC), không rẽ sang tool.
 		case submission && (got.intent == IntentUpcoming || got.intent.Personal() || got.intent == IntentLibrary):
 			// Hỏi quyền dùng tài liệu không phải tìm tài liệu hay tra dữ liệu cá nhân.
 		case out.Intent == IntentCourseQA && got.intent.Personal() && classPolicy(text, scoreText(text)):
