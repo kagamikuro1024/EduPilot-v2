@@ -75,6 +75,25 @@ func TestFollowUpSearchesJoined(t *testing.T) {
 	}
 }
 
+func TestCompareSlideContentNotLibraryLookup(t *testing.T) {
+	t.Parallel()
+	for _, q := range []string{
+		"Rà bài thuyết trình bán ô\nSlide nhóm mình ghi quý 3 bán ô chạy nhất. Bạn nào so lại giúp với bài giảng QMB được không?",
+		"Đối chiếu con số này với slide chương hai giúp em",
+		"So lại khái niệm ấy với jitter ngoài slide",
+	} {
+		require.Equal(t, IntentCourseQA, DetectIntent(q), q)
+	}
+	for _, q := range []string{
+		"Tìm slide về jitter",
+		"Lớp có những slide nào?",
+		"Tìm slide để đối chiếu với bài giảng",
+		"Cho em xin slide với",
+	} {
+		require.Equal(t, IntentLibrary, DetectIntent(q), q)
+	}
+}
+
 func TestMixedStudyReferenceSearch(t *testing.T) {
 	t.Parallel()
 	const prior = "Em đang xem phần đường xu hướng"
