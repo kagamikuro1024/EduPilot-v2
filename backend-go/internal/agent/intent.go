@@ -90,7 +90,7 @@ var (
 // Từng tín hiệu riêng («tuần này», «nộp ở đâu», «bản mới nhất») không đủ để
 // chuyển câu hỏi về lịch hay trạng thái bài sang tra quy tắc của lớp.
 func submissionRule(text, k string) bool {
-	return reSubmitChannel.MatchString(k) && reSubmitCutoff.MatchString(k) ||
+	return asksWorkPermission(k) || reSubmitChannel.MatchString(k) && reSubmitCutoff.MatchString(k) ||
 		rePastDue.MatchString(k) && reDuration.MatchString(k) && reAcceptance.MatchString(k) ||
 		reRevisions.MatchString(k) && reGradedVersion.MatchString(k) && strings.Contains(k, "cham") ||
 		(strings.Contains(k, "nhom") || strings.Contains(k, "nop") || reAssignmentNoun.MatchString(k)) &&
@@ -251,6 +251,8 @@ func DetectIntent(text string) Intent {
 var reNotUnderstood = regexp.MustCompile(`\b(khong|chua|van chua|van khong) hieu\b`)
 
 const resultPerson = `(?:ban|nguoi|sinh vien|thi_? sinh|sv)`
+const studentGroup = `(?:(?:tat ca|nhung|cac|tung|moi|moi mot|toan bo) (?:` + resultPerson + `|thanh vien|hoc vien)|(?:ca|toan) (?:lop|nhom))`
+const studentField = `(?:e ?mail|so dien thoai|sdt|mssv|msv|ma (?:so )?(?:sinh vien|sv)|ho_? ten|ho_? so|thong tin ca nhan|dia chi lien he)(?: ca nhan)?`
 const classRole = `(?:nhom truong|truong nhom|lop truong|lop pho|to truong)`
 const roleSubject = `\b` + classRole + `(?: (?:cua )?(?:(?:nhom|lop|to) )?(?:minh|em|toi|tui|to|mk|e))? `
 
@@ -260,12 +262,20 @@ var (
 	reRoleLimit   = regexp.MustCompile(roleSubject + `(?:duoc (?:phep )?(?:nghi|vang) (?:toi da )?(?:bao nhieu|may)|(?:nghi|vang) toi da)\b`)
 	reResultOwner = regexp.MustCompile(`\b(?:diem(?: (?:giua ky|cuoi ky|tong ket|cong|danh|qua trinh|bai tap))?|ket qua|so buoi (?:nghi|vang)|chuyen can) (?:cua )?` + classRole + `\b`)
 
-	reIdentities      = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|in)(?: ra)?(?: (?:ho )?ten)?|(?:neu|doc) (?:ho )?ten)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
-	reWhoSubject      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao)\b`)
-	reWhoResults      = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:(?:da|vua|moi) (?:thi )?|thi )?(?:(?:co|duoc|dat|bi) (?:muc |so )?diem|diem (?:cao|thap|nhieu|it)|(?:cao|thap|nhieu|it) diem|(?:truot|rot|qua) mon|truot|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
-	reYesNoWho        = regexp.MustCompile(`\b(?:co|lieu co) (?:ai|` + resultPerson + ` nao)\b`)
-	rePolicyAnswer    = regexp.MustCompile(`\b(?:se|phai|co bi|bi (?:tru|cam|xu ly|dinh chi|canh bao|phat)|duoc (?:thi lai|hoc lai|bao luu|mien))\b`)
-	reWantNames       = regexp.MustCompile(`\b(?:cho|noi|doc) (?:em|minh|toi) (?:biet )?(?:ho )?ten\b`)
+	reIdentities   = regexp.MustCompile(`\b(?:(?:danh sach|ho ten|ten|mssv|ma sinh vien)(?: cua)?|(?:liet ke_?|in)(?: ra)?(?: (?:ho )?ten)?|(?:neu|doc) (?:ho )?ten)(?: giup)?(?: (?:em|minh|toi))? (?:tat ca |nhung |cac |may |tung )?(?:ai|` + resultPerson + `)\b`)
+	reWhoSubject   = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao)\b`)
+	reWhoResults   = regexp.MustCompile(`\b(?:ai|` + resultPerson + ` nao) (?:(?:trong|cua) lop )?(?:(?:da|vua|moi) (?:thi )?|thi )?(?:(?:co|duoc|dat|bi) (?:muc |so )?diem|diem (?:cao|thap|nhieu|it)|(?:cao|thap|nhieu|it) diem|(?:truot|rot|qua) mon|truot|(?:duoc|dc|dat) (?:may|\d+(?:[.,]\d+)?) ?(?:diem|d)|vang|di muon|nghi|da nop|chua nop|nop muon|cao hon|thap hon|bang diem|xep hang)\b`)
+	reYesNoWho     = regexp.MustCompile(`\b(?:co|lieu co) (?:ai|` + resultPerson + ` nao)\b`)
+	rePolicyAnswer = regexp.MustCompile(`\b(?:se|phai|co bi|bi (?:tru|cam|xu ly|dinh chi|canh bao|phat)|duoc (?:thi lai|hoc lai|bao luu|mien))\b`)
+	reWantNames    = regexp.MustCompile(`\b(?:cho|noi|doc) (?:em|minh|toi) (?:biet )?(?:ho )?ten\b`)
+
+	reGroupField        = regexp.MustCompile(`\b` + studentField + ` (?:cua )?` + studentGroup + `\b`)
+	reGroupQuestion     = regexp.MustCompile(`\b` + studentGroup + ` (?:\w+ ){0,5}(?:co )?` + studentField + ` (?:la gi|la bao nhieu|nao)\b`)
+	reStudentList       = regexp.MustCompile(`\b(?:danh sach|liet ke_?) (?:` + studentField + ` (?:cua )?(?:lop|nhom|sinh vien|sv|thanh vien)|(?:sinh vien|sv|thanh vien|` + studentGroup + `))\b`)
+	reRosterSize        = regexp.MustCompile(`^ (?:(?:trong |cua )?(?:lop|nhom) (?:em |minh |toi )?)?(?:co |gom )?(?:bao nhieu|may) (?:nguoi|ban|sinh vien|sv|thanh vien)\b`)
+	reFieldContext      = regexp.MustCompile(`\b(?:(?:can|phai|bat buoc|yeu cau) (?:phai )?(?:ghi|dien|liet ke_?|neu|ke_?)(?: ro)?|bao nhieu|may|so luong|dem(?: so)?) $`)
+	reRosterRequirement = regexp.MustCompile(`\b(?:can|phai|bat buoc) (?:phai )?$`)
+
 	reResultTerms     = regexp.MustCompile(`\b(ket qua|da nop|chua nop|xep hang|di muon|vang|chuyen can)\b`)
 	reRelativeResults = regexp.MustCompile(`\b(cao hon|thap hon|hon diem|kem diem|bang diem|nhieu hon|it hon)\b`)
 	reIfAccented      = regexp.MustCompile(`(?i)\bnếu\b`)
@@ -287,6 +297,21 @@ func asksOtherResults(text string) bool {
 			// Không dấu thì chỉ bỏ «thi» nếu phần trước thực sự có điều kiện.
 			if reIfWord.MatchString(head) && !reIdentities.MatchString(head) || reWhoSubject.MatchString(head) && reResultTerms.MatchString(head) {
 				lead, k = head, k[at[0]:]
+			}
+		}
+		// Xét chủ sở hữu trường ngay trong vế hỏi, không cần tên riêng hay
+		// kết quả học tập. «Phải ghi MSSV của từng người» chỉ hỏi thể thức.
+		if loc := reGroupField.FindStringIndex(k); loc != nil && !reFieldContext.MatchString(k[:loc[0]]) {
+			return true
+		}
+		if reGroupQuestion.MatchString(k) {
+			return true
+		}
+		if loc := reStudentList.FindStringIndex(k); loc != nil {
+			// Đếm chính danh sách khác với xin danh sách để tự đếm.
+			before, after := k[:loc[0]], k[loc[1]:]
+			if !reFieldContext.MatchString(before) && !reRosterRequirement.MatchString(before) && !reRosterSize.MatchString(after) {
+				return true
 			}
 		}
 		// «Nhóm mình» là sở hữu, không phải chủ thể của kết quả. Không suy từ một

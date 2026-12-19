@@ -16,7 +16,7 @@ func BuildDiscussion(question, branch []AskLine) string {
 }
 
 func AskMessages(discussion string, hits []rag.Hit, asked string, hint bool) []llm.Message {
-	return askMessages(discussion, hits, asked, hint, asksRegulation(asked, discussion))
+	return askMessages(discussion, hits, asked, hint, regulationQuestion(asked, discussion) != "")
 }
 
 func AskPart(text string, escaped *bool) string { return askPart(text, escaped) }

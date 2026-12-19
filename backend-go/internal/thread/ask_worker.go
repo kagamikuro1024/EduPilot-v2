@@ -213,11 +213,14 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 		ask = title
 	}
 	// Kể cả câu nối tiếp chỉ hỏi «cho ví dụ đi», quy chế trong nhánh vẫn chi phối cả lời nhắc lẫn câu đăng.
-	regulation := asksRegulation(p.ThreadTitle, NeutralText(p.ThreadBody, p.ThreadBodyEscaped), asked)
-	for _, l := range branch {
-		regulation = regulation || asksRegulation(l.Text)
+	regulation := regulationQuestion(asked)
+	for i := len(branch) - 1; i >= 0 && regulation == ""; i-- {
+		regulation = regulationQuestion(branch[i].Text)
 	}
-	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages(discussion, hits, ask, answerHint(sr, got), regulation)})
+	if regulation == "" {
+		regulation = regulationQuestion(p.ThreadTitle + "\n" + NeutralText(p.ThreadBody, p.ThreadBodyEscaped))
+	}
+	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages(discussion, hits, ask, answerHint(sr, got), regulation != "")})
 	if err != nil {
 		return res, err
 	}

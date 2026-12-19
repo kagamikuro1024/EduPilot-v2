@@ -66,25 +66,101 @@ func TestMixedReplyKeepsDocsMarksOnly(t *testing.T) {
 	require.False(t, ok)
 }
 
+func TestPolicyPermissionEvidence(t *testing.T) {
+	for _, tc := range []struct{ q, rule string }{
+		{"Em có được miễn điểm danh không?", "Chuyên cần chiếm 10%."},
+		{"Em có được miễn điểm danh không?", "Sinh viên được miễn thi cuối kỳ."},
+		{"Em được miễn thi lại không?", "Sinh viên được thi lại."},
+		{"Em có được miễn điểm danh không?", "Sinh viên được nộp đơn xin miễn điểm danh."},
+		{"Em có được thi lại không?", "Được phúc khảo."},
+		{"Khi thi em được dùng máy tính không?", "Thí sinh được dùng bút chì."},
+		{"Khi thi em được dùng máy tính không?", "Khi làm bài tập, sinh viên được dùng máy tính."},
+		{"Em được miễn thi không?", "Nếu được miễn thi, sinh viên phải báo giáo vụ."},
+		{"Bài tập làm cá nhân hay theo nhóm?", "Phải ghi thông tin cá nhân."},
+		{"Bài tập làm cá nhân hay theo nhóm?", "Bài tập phải nộp trước thứ Sáu."},
+		{"Bài tập có được tự chọn công cụ không?", "Sinh viên phải ghi rõ công cụ đã sử dụng."},
+		{"Em được miễn thi không?", "Tài liệu không nêu có được miễn thi không."},
+		{"Em được miễn thi không?", "Sinh viên có được miễn thi không?"},
+		{"Em được miễn thi không?", "Sinh viên có được miễn thi?\nChờ thông báo."},
+		{"Em được miễn thi không?", "Sinh viên được miễn thi lại."},
+		{"Em được miễn thi không?", "Sinh viên được miễn thi lại một lần."},
+		{"Em được miễn thi lại không?", "Sinh viên được miễn thi lại lần hai."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại lần thứ hai."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại một lần môn khác."},
+		{"Khi thi em được dùng máy tính không?", "Thí sinh được dùng máy tính bảng."},
+		{"Khi thi em được dùng máy tính không?", "Được dùng máy tính bảng nếu có xác nhận."},
+	} {
+		hits := []rag.Hit{{Text: tc.rule}}
+		for _, selection := range []string{"[1]:1", tc.rule + " [1]."} {
+			_, ok := PolicyExcerpt(tc.q, selection, hits)
+			require.False(t, ok, "%s / %s", tc.q, selection)
+		}
+	}
+	for _, tc := range []struct{ q, rule string }{
+		{"Em có được miễn điểm danh không?", "Sinh viên có giấy xác nhận được miễn điểm danh."},
+		{"Khi thi em được dùng máy tính không?", "Không được sử dụng máy tính khi thi."},
+		{"Bài tập làm cá nhân hay theo nhóm?", "Bài tập bắt buộc làm theo nhóm."},
+		{"Bài tập có được tự chọn công cụ không?", "Sinh viên được tự chọn công cụ."},
+		{"Làm bài thi có được dùng tài liệu không?", "Thí sinh được phép sử dụng tài liệu."},
+		{"Em được miễn thi không?", "Sinh viên có được miễn thi không? Sinh viên được miễn thi nếu đủ điều kiện."},
+		{"Em được miễn thi không?", "Được miễn thi khi có chứng chỉ."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại một lần."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại tối đa 2 lần nếu đã dự thi."},
+		{"Em có được thi lại không?", "Sinh viên được thi lại hai lần, trừ trường hợp bị đình chỉ."},
+		{"Khi thi em được dùng máy tính không?", "Thí sinh được dùng máy tính, trừ khi có thông báo khác."},
+	} {
+		got, ok := PolicyExcerpt(tc.q, "[1]:1", []rag.Hit{{Text: tc.rule}})
+		require.True(t, ok, tc.q)
+		require.Equal(t, "«"+tc.rule+"» [1]", got)
+	}
+}
+
+func TestPolicyExceptionAcrossHits(t *testing.T) {
+	doc, heading := uuid.New(), "Thi lại"
+	const q = "Em có được thi lại không?"
+	for _, limit := range []string{"Trừ trường hợp bị đình chỉ.", "Không áp dụng với sinh viên bị đình chỉ."} {
+		hits := []rag.Hit{
+			{DocumentID: doc, Ord: 5, Heading: &heading, Text: "- " + limit + "\n- Được phúc khảo."},
+			{DocumentID: doc, Ord: 4, Heading: &heading, Text: "Được thi lại."},
+		}
+		for _, codes := range []string{"[2]:1", "[1]:1 [2]:1", "[2]:1 [1]:1"} {
+			got, ok := PolicyExcerpt(q, codes, hits)
+			require.True(t, ok, codes)
+			require.Equal(t, "«Được thi lại.» [2]\n\n«"+limit+"» [1]", got)
+		}
+		_, ok := PolicyExcerpt(q, "Được thi lại [2].", hits)
+		require.False(t, ok)
+		_, ok = PolicyExcerpt("Quy chế thi lại?", "Được thi lại [2].", hits)
+		require.False(t, ok)
+		hits[0].Heading, hits[1].Heading = nil, nil
+		_, ok = PolicyExcerpt(q, "[2]:1", hits)
+		require.False(t, ok, "có ngoại lệ liền kề nhưng chưa xác minh được cùng mục")
+		hits[0].DocumentID = uuid.New()
+		got, ok := PolicyExcerpt(q, "[2]:1", hits)
+		require.True(t, ok)
+		require.Equal(t, "«Được thi lại.» [2]", got)
+	}
+}
+
 func TestPolicySectionAcrossPages(t *testing.T) {
 	t.Parallel()
 	t.Run("ngoại lệ phụ thuộc không được tách hoặc đứng một mình", func(t *testing.T) {
 		hits := []rag.Hit{{Text: "- Được thi lại.\n- Trừ trường hợp bị đình chỉ.\n- Được phúc khảo."}}
-		got, ok := PolicyExcerpt("[1]:1", hits)
+		got, ok := PolicyExcerpt("Quy chế thế nào?", "[1]:1", hits)
 		require.True(t, ok)
 		require.Equal(t, "«Được thi lại.\n- Trừ trường hợp bị đình chỉ.» [1]", got)
-		got, ok = PolicyExcerpt("[1]:2", hits)
+		got, ok = PolicyExcerpt("Quy chế thế nào?", "[1]:2", hits)
 		require.True(t, ok)
 		require.Equal(t, "«Được phúc khảo.» [1]", got)
-		_, ok = PolicyExcerpt("[1]:1", []rag.Hit{{Text: "- Trừ trường hợp bị đình chỉ."}})
+		_, ok = PolicyExcerpt("Quy chế thế nào?", "[1]:1", []rag.Hit{{Text: "- Trừ trường hợp bị đình chỉ."}})
 		require.False(t, ok)
 		for _, prep := range []string{"với", "cho", "đối với"} {
 			exception := "Không áp dụng " + prep + " sinh viên bị đình chỉ."
 			fact := "Được thi lại.\n- " + exception
-			got, ok = PolicyExcerpt("[1]:1", []rag.Hit{{Text: "- " + fact}})
+			got, ok = PolicyExcerpt("Quy chế thế nào?", "[1]:1", []rag.Hit{{Text: "- " + fact}})
 			require.True(t, ok)
 			require.Equal(t, "«"+fact+"» [1]", got)
-			got, ok = PolicyExcerpt("[1]:1", []rag.Hit{{Text: "- " + exception + "\n- Có thể nhắc nhở."}})
+			got, ok = PolicyExcerpt("Quy chế thế nào?", "[1]:1", []rag.Hit{{Text: "- " + exception + "\n- Có thể nhắc nhở."}})
 			require.True(t, ok)
 			require.Equal(t, "«"+exception+"» [1]", got)
 		}
@@ -98,10 +174,10 @@ func TestPolicySectionAcrossPages(t *testing.T) {
 		} {
 			hits := []rag.Hit{{Text: page}}
 			require.Contains(t, PolicyContext(hits), "[1]:1 "+page)
-			got, ok := PolicyExcerpt("[1]:1", hits)
+			got, ok := PolicyExcerpt("Quy chế thế nào?", "[1]:1", hits)
 			require.True(t, ok)
 			require.Equal(t, "«"+page+"» [1]", got)
-			_, ok = PolicyExcerpt("[1]:2", hits)
+			_, ok = PolicyExcerpt("Quy chế thế nào?", "[1]:2", hits)
 			require.False(t, ok)
 		}
 		for _, fragment := range []string{
@@ -109,17 +185,17 @@ func TestPolicySectionAcrossPages(t *testing.T) {
 			scope + "\nHồ sơ gồm:", "Riêng người nghỉ phép, được miễn.\nHồ sơ phải có chữ ký.",
 			"Riêng trường hợp này.\nSinh viên được thi lại.", scope + "\nphần còn lại.",
 		} {
-			_, ok := PolicyExcerpt("[1]:1", []rag.Hit{{Text: fragment}})
+			_, ok := PolicyExcerpt("Quy chế thế nào?", "[1]:1", []rag.Hit{{Text: fragment}})
 			require.False(t, ok, fragment)
 		}
 	})
 	t.Run("phải có nguyên mệnh đề chứ không chỉ cùng con số", func(t *testing.T) {
 		hits := []rag.Hit{{Text: "Chuyên cần 10%. Điểm bài tập 90%."}}
 		for _, wrong := range []string{"Chuyên cần 90% [1].", "Bài thi 10% [1].", "Chuyên cần 10% [1]. Thi lại miễn phí."} {
-			_, ok := PolicyExcerpt(wrong, hits)
+			_, ok := PolicyExcerpt("Chuyên cần chiếm bao nhiêu?", wrong, hits)
 			require.False(t, ok, wrong)
 		}
-		got, ok := PolicyExcerpt("Chuyên cần 10% [1].", hits)
+		got, ok := PolicyExcerpt("Chuyên cần chiếm bao nhiêu?", "Chuyên cần 10% [1].", hits)
 		require.True(t, ok)
 		require.Equal(t, "Chuyên cần 10% [1].", got)
 	})
@@ -137,12 +213,12 @@ func TestPolicySectionAcrossPages(t *testing.T) {
 	require.Contains(t, out.Request.Messages[len(out.Request.Messages)-1].Content, "[2]:1")
 	want := "«" + open + "» [2]\n\n«" + end + "» [1]"
 	for _, selection := range []string{"[2]:1", "[1]:1", "[2]:1 [1]:1"} {
-		got, ok := PolicyExcerpt(selection, out.Hits)
+		got, ok := PolicyExcerpt("Quy chế cảnh báo học vụ?", selection, out.Hits)
 		require.True(t, ok)
 		require.Equal(t, want, got)
 	}
 	for _, msg := range []string{"Dưới 1.20 là bị cảnh báo [2].", "[2]:1 [7]:1", "[1]:1 vì vậy ai cũng bị cảnh báo."} {
-		_, ok := PolicyExcerpt(msg, out.Hits)
+		_, ok := PolicyExcerpt("Quy chế cảnh báo học vụ?", msg, out.Hits)
 		require.False(t, ok, msg)
 	}
 	for _, change := range []func(*rag.Hit){
@@ -152,10 +228,10 @@ func TestPolicySectionAcrossPages(t *testing.T) {
 	} {
 		other := next
 		change(&other)
-		_, ok := PolicyExcerpt("[1]:1", []rag.Hit{first, other})
+		_, ok := PolicyExcerpt("Quy chế thế nào?", "[1]:1", []rag.Hit{first, other})
 		require.False(t, ok)
 	}
-	_, ok := PolicyExcerpt("[1]:1", []rag.Hit{next})
+	_, ok := PolicyExcerpt("Quy chế thế nào?", "[1]:1", []rag.Hit{next})
 	require.False(t, ok)
 }
 

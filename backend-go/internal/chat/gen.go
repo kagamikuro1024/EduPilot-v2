@@ -181,7 +181,11 @@ func (s *Service) generate(ctx context.Context, a Actor, r *run) {
 		// Quy chế chỉ theo tài liệu có dẫn [n] đúng đoạn; kiến thức chung, phần đoán thêm hay câu không dẫn nguồn → chưa tìm thấy, để giảng viên trả lời (review #209 C2).
 		d, src, ok := agent.PolicyAnswer(modelText, out.Source, len(hits))
 		if ok {
-			d, ok = agent.PolicyExcerpt(d, hits)
+			question := in.Text
+			if out.PolicyPrior != "" {
+				question = out.PolicyPrior
+			}
+			d, ok = agent.PolicyExcerpt(question, d, hits)
 		}
 		if !ok {
 			res.refusal = agent.ReplyNoContext
