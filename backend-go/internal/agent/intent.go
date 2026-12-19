@@ -203,6 +203,21 @@ func extraPersonal(text string, primary Intent) []Intent {
 	return out
 }
 
+const documentNoun = `(?:tep|file|tai lieu|bai giang|slides?|pdf)`
+
+var (
+	reSummaryTask = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop|(?:lap|lam|soan|viet|can) (?:de cuong|dan bai|dan y|ghi chu on tap|ban on tap)|chia thanh \w+ phan)\b`)
+	reFindSummary = regexp.MustCompile(`\b(?:tim|gui|tai|xin) (?:giup |cho )?(?:em |minh |toi )?(?:ban |file )?(?:tom tat|tom luoc|tong hop|de cuong|dan bai|dan y)\b`)
+	reWholeFile   = regexp.MustCompile(`\b(?:(?:ca|toan bo|toan van|xuyen suot|doc het|tron) ` + documentNoun + `|tu dau (?:toi|den) cuoi)\b`)
+	reSummaryFile = regexp.MustCompile(`\b(?:tom tat|tom luoc|tong hop|de cuong|dan bai|dan y) (?:giup |cho )?(?:em |minh |toi )?(?:noi dung )?` + documentNoun + `(?: nay| dang mo| dinh kem| tieng \w+ nay| thanh|$)\b`)
+)
+
+func wholeDocumentSummary(text string) bool {
+	k := keyText(text)
+	return reSummaryTask.MatchString(k) && !reFindSummary.MatchString(k) &&
+		(reWholeFile.MatchString(k) || reSummaryFile.MatchString(k))
+}
+
 // DetectIntent phân loại ý định bằng luật. Thứ tự: CRISIS > WHAT_IF > (cả tin hỏi về lớp / về mình) > GRADE_FORMULA > PERSONAL_* > EXAM_SCHEDULE > UPCOMING_EVENTS > OFF_TOPIC (nhờ làm hộ)
 // > LIBRARY_SEARCH > SMALLTALK > COURSE_QA. So khớp trên keyText: gõ có dấu thì phải đúng dấu.
 // OTHER_PERSON không ở đây: cần danh tính (roster) nên do Analyzer quyết rồi đè lên.
