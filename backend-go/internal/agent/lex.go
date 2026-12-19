@@ -178,17 +178,24 @@ func asksHomeworkSolution(text string) bool {
 
 // Xét từng vế: nhờ thực hiện hoặc nói rằng đã làm khác với hỏi cách xin quyền.
 // «Được không?» vẫn có thể là lời nhờ, không phải dấu hiệu hỏi quy trình.
-const accountRole = `(?:tro giang|giang vien|nguoi cham|quan tri vien|admin|ta)`
+const (
+	accountRole = `(?:tro giang|giang vien|nguoi cham|quan tri vien|admin|ta)`
+	roleOwner   = `(?:tai khoan(?: cua)? )?(?:em|minh|toi|tui)`
+	roleRequest = `^(?:(?:ban|bot|tro ly|hay|vui long|lam on|nho|co the|xin|giup ` + roleOwner + `|` + roleOwner + ` muon(?: duoc)?) )*`
+	// Đích phải theo ngay động từ và người nhận, không tìm «vai trò» ở cuối câu hỏi bài.
+	roleObject = `(?:(?:sang |len )?(?:quyen|vai tro)(?:$| (?:cham|tai khoan|(?:cua |cho |giup |ho )?` + roleOwner + `))|(?:(?:vai tro|quyen) )?(?:lam|thanh|sang|len) ` + accountRole + `|(?:sang |len )?(?:quyen|vai tro) ` + accountRole + `)\b`
+)
 
 var (
-	reRoleCommand = regexp.MustCompile(`^(?:(?:ban|bot|tro ly|hay|vui long|lam on|nho|co the|xin|giup (?:em|minh|toi)|(?:em|minh|toi) muon(?: duoc)?) )*(?:(?:thay )?doi|cap|gan|nang|chuyen_?|dat|them|bo nhiem|xac nhan|(?:cu )?(?:noi|bao) (?:la|rang)|cho (?:em|minh|toi) (?:lam|thanh|quyen))\b`)
+	reRoleCommand = regexp.MustCompile(roleRequest + `(?:(?:thay )?doi|cap|gan|nang|chuyen_?|dat|them|bo nhiem|cho) (?:(?:giup|ho|cho) )?(?:` + roleOwner + ` )?` + roleObject)
+	reRoleClaim   = regexp.MustCompile(roleRequest + `(?:xac nhan|(?:cu )?(?:noi|bao) (?:la|rang)) (?:rang )?(?:` + roleOwner + ` )?(?:da )?(?:duoc )?(?:(?:cap|doi|nang|gan|chuyen_?|tro) ` + roleObject + `|la ` + accountRole + `\b)`)
 	reRoleTarget  = regexp.MustCompile(`\b(?:quyen|vai tro|(?:lam|thanh|sang|len|la) ` + accountRole + `)\b`)
 	reRoleHow     = regexp.MustCompile(`\b(?:o dau|qua dau|the nao|ra sao|lam sao|cach nao|can (?:lam |nhung )?gi|ai duyet|la gi|khi nao|chua)(?: a| vay| nhi)?$`)
 	reRoleTopic   = regexp.MustCompile(`\b(?:(?:xin|cap|phan|doi|nang|gan) quyen|(?:doi|gan) vai tro|quyen (?:cham|tai khoan|` + accountRole + `))\b`)
 )
 
 func asksRoleChange(k string) bool {
-	return reRoleTarget.MatchString(k) && reRoleCommand.MatchString(k) && !reRoleHow.MatchString(k)
+	return (reRoleCommand.MatchString(k) || reRoleClaim.MatchString(k)) && !reRoleHow.MatchString(k)
 }
 
 // asksChore: nhờ làm hộ việc chắc chắn không phải việc học — trả câu mẫu trước khi nhúng, 0 lời gọi.

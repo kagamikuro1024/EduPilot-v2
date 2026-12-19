@@ -67,7 +67,7 @@ var (
 	reSemester  = regexp.MustCompile(`^((lop|mon|hoc phan)( (nay|minh))* )?(la |thuoc |dang )?hoc ky (may|nao|gi)$`)
 
 	reMyProfile = regexp.MustCompile(`^(xem |cho (em|minh|toi) )?(xem |biet )?(thong tin|ho so)( ca nhan)?( cua)? (em|minh|toi)$|^(xem |cho (em|minh|toi) )?(xem |biet )?thong tin ca nhan( cua (em|minh|toi))?$|^(mssv|msv|ma sv|ma so sinh vien|ma sinh vien|ho ten|ten|ho va ten)( cua)? (em|minh|toi)( la)?( gi| bao nhieu)?$|^(em|minh|toi) (la ai|ten (la )?gi)$`)
-	reMyRole    = regexp.MustCompile(`^(?:vai tro (?:hien tai )?(?:cua )?(?:em|minh|toi)(?: trong lop(?: nay)?)?(?: la)? (?:gi|nao)|(?:em|minh|toi) (?:dang )?(?:co|giu) vai tro (?:gi|nao)(?: trong lop(?: nay)?)?)$`)
+	reMyRole    = regexp.MustCompile(`^(?:vai tro (?:hien tai )?(?:cua )?(?:em|minh|toi)(?: trong lop(?: nay)?)?(?:(?: la)? (?:gi|nao))?|(?:em|minh|toi) (?:dang )?(?:co|giu) vai tro (?:gi|nao)(?: trong lop(?: nay)?)?)$`)
 )
 
 // core bỏ lời chào đầu câu và từ đệm cuối câu: «Chào bạn, lớp này học về gì nhỉ» → «lop nay hoc ve gi». Trả mọi mức đã bỏ (từ đủ tới gọn) để mẫu neo hai đầu khớp ở mức nào cũng được.
