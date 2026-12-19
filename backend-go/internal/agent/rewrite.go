@@ -218,9 +218,13 @@ func (a *Agent) logRetrieval(ctx context.Context, msg string, err error) {
 // Phần phụ (viết lại, nhúng, tìm thêm) là tuỳ chọn và có MỘT hạn chung RewriteTimeout tính từ lúc bắt đầu truy xuất; hết hạn (kể cả khi phụ thuộc không nhìn ctx) hoặc bất kỳ bước nào lỗi
 // thì bỏ HẾT kết quả phụ và giữ nguyên kết quả của câu gốc. Lần tìm gốc lỗi thì huỷ phần phụ ngay. ctx cha bị huỷ thì trả lỗi như lần tìm gốc.
 // Lời gọi LLM / nhúng của phần phụ dùng llm.WithCallKeep để không giành lượt CHAT cuối cùng của trần ngày.
-func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([]rag.Hit, error) {
-	// Chỉ lấy mã từ câu hiện tại, không lấy từ tiền đề trong q.Text.
-	q.CaseCode = CaseCode(text)
+func (a *Agent) retrieve(ctx context.Context, q rag.Query, lesson, prev string) ([]rag.Hit, error) {
+	// @AI viết lại cả truy vấn ghép, nhưng chỉ lấy mã từ bình luận hiện tại.
+	q.CaseCode = CaseCode(lesson)
+	text := q.Text
+	if prev != "" {
+		text = lesson // chat gửi tiền đề riêng cho bộ viết lại
+	}
 	var done chan [][]rag.Hit
 	extra, cancel := ctx, context.CancelFunc(func() {})
 	if a.rewriteOn() {
@@ -259,11 +263,7 @@ func (a *Agent) retrieve(ctx context.Context, q rag.Query, text, prev string) ([
 			hits = rag.FuseRRF(k, maxNeighbours, append([][]rag.Hit{hits}, more...)...)
 		}
 	}
-	query := text
-	if prev != "" {
-		query = q.Text
-	}
-	return a.rerank(ctx, query, hits), nil
+	return a.rerank(ctx, q.Text, hits), nil
 }
 
 // rewriteOn: có đủ bộ viết lại và hàm nhúng phụ để tìm thêm.
@@ -273,8 +273,8 @@ func (a *Agent) rewriteOn() bool { return a.Rewrite != nil && a.AuxEmbed != nil 
 const maxNeighbours = 4
 
 // Retrieve (đợt 3): truy xuất của chat riêng cho kênh khác dùng chung (Threads, THREAD_AI_SHARED_PIPELINE). Không có câu trước.
-func (a *Agent) Retrieve(ctx context.Context, q rag.Query, text string) ([]rag.Hit, error) {
-	return a.retrieve(ctx, q, text, "")
+func (a *Agent) Retrieve(ctx context.Context, q rag.Query, lesson string) ([]rag.Hit, error) {
+	return a.retrieve(ctx, q, lesson, "")
 }
 
 // GateBelow: lưới an toàn RAG_GATE_FLOOR của chat riêng.

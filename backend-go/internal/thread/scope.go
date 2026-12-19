@@ -109,11 +109,11 @@ type SharedPipeline interface {
 }
 
 // retrieve: truy xuất của chat khi bật đường chung, còn lại như cũ.
-func (s *Service) retrieve(ctx context.Context, q rag.Query, text string) ([]rag.Hit, error) {
+func (s *Service) retrieve(ctx context.Context, q rag.Query, lesson string) ([]rag.Hit, error) {
 	if s.Shared != nil {
-		return s.Shared.Retrieve(ctx, q, text)
+		return s.Shared.Retrieve(ctx, q, lesson)
 	}
-	q.CaseCode = agent.CaseCode(text)
+	q.CaseCode = agent.CaseCode(lesson)
 	return s.Rag.SearchStudent(ctx, q)
 }
 

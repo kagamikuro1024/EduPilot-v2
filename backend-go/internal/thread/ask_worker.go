@@ -187,7 +187,7 @@ func (s *Service) askRun(ctx context.Context, p store.AskLoadRow) (askResult, er
 		return res, fmt.Errorf("nhúng: %w", err)
 	}
 	// Đường chung (THREAD_AI_SHARED_PIPELINE) như câu AI đầu: truy xuất + lưới an toàn của chat, câu kiến thức chung đăng kèm câu mở đầu (review #211).
-	hits, err := s.retrieve(ctx, rag.Query{CourseID: p.CourseID, Vec: vec, Text: query}, query)
+	hits, err := s.retrieve(ctx, rag.Query{CourseID: p.CourseID, Vec: vec, Text: query}, lesson)
 	if err != nil {
 		return res, fmt.Errorf("truy xuất: %w", err)
 	}
