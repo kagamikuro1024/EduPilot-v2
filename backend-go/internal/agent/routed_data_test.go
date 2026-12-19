@@ -549,6 +549,88 @@ func (f librarySearchFunc) Search(ctx context.Context, tc TrustedContext, text s
 	return f(ctx, tc, text)
 }
 
+func TestDocumentQuestionsKeepContentInsteadOfLibrary(t *testing.T) {
+	t.Parallel()
+	for _, q := range []string{
+		"5 trường nhận dạng flow trên slide?",
+		"Sao slide đếm request và reply thành hai luồng?",
+		"Slide lấy đâu làm mốc để gọi là chiều vào?",
+		"Slide phòng virus với Trojan gợi ý công cụ chính nào và bổ sung lớp nào trên máy?",
+		"Theo slide mở đầu, bảo mật mạng rốt cuộc để làm gì?",
+		"Malware trong slide được định nghĩa theo sự đồng ý của ai?",
+		"Nhắc lại cái nó ràng buộc rồi giải thích thêm certificate pinning ngoài slide đi",
+		"So lại khái niệm ấy với jitter ngoài slide",
+	} {
+		for _, routed := range []bool{false, true} {
+			r, _ := directRig(t)
+			ctl := useRoute(t, r, "Câu này: "+q, "TAI_LIEU")
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: q, RoutingReady: routed})
+			require.NoError(t, err)
+			require.Equal(t, IntentCourseQA, out.Plan, q)
+			require.Zero(t, r.spy.library.Load(), q)
+			require.Equal(t, q, r.r.last.Text)
+			require.EqualValues(t, 1, r.g.calls.Load())
+			if routed {
+				require.EqualValues(t, 1, ctl.Decisions())
+			}
+		}
+	}
+	const q = "Vì sao slide dùng hai biến giả?"
+	r, _ := directRig(t)
+	useRoute(t, r, "Câu này: "+q, "TAI_LIEU").Set(fake.Settings{DecisionMode: "timeout"})
+	require.Equal(t, IntentCourseQA, r.respond(t, q).Plan)
+	r, _ = directRig(t)
+	useRoute(t, r, "Câu này: "+q, "NGUOI_KHAC")
+	require.Equal(t, ReplyOtherPerson, r.respond(t, q).Canned)
+	require.Zero(t, r.r.calls.Load())
+}
+
+func TestDocumentRequestsStillUseLibrary(t *testing.T) {
+	for _, q := range []string{
+		"Tìm slide về jitter", "Lớp có những slide nào?", "Có slide chương 3 không?",
+		"Tìm slide để đối chiếu với bài giảng", "Tài liệu nào giải thích TCP là gì?",
+		"Cho em xin slide với", "Tìm PDF báo cáo nhóm giới hạn 20 trang",
+		"Xin bản PDF báo cáo nhóm giới hạn dung lượng 12 MB",
+		"Slide nào nói về các kiểu tấn công?", "Tìm slide nói về địa chỉ IP",
+		"Liệt kê các slide nói về TCP", "Còn tài liệu về RSA?",
+	} {
+		r, _ := directRig(t)
+		useRoute(t, r, "Câu này: "+q, "TAI_LIEU")
+		require.Equal(t, IntentLibrary, r.respond(t, q).Plan, q)
+		require.Zero(t, r.r.calls.Load(), q)
+	}
+}
+
+func TestReportLimitsDoNotSelectLibraryOrForceAnExcerpt(t *testing.T) {
+	t.Parallel()
+	const size = "Tệp báo cáo nhóm phải là PDF, dung lượng không quá 12 MB."
+	for _, q := range []string{
+		"Bản PDF nhóm mật mã có giới hạn mấy trang vậy lớp mình?",
+		"Báo cáo nhóm tối đa bao nhiêu trang và dung lượng bao nhiêu MB?",
+		"Dung lượng tối đa bao nhiêu MB và báo cáo nhóm giới hạn mấy trang?",
+		"Báo cáo nhóm giới hạn dung lượng bao nhiêu MB?",
+	} {
+		for _, evidence := range []string{size, "Báo cáo nhóm không quá 15 trang."} {
+			r, _ := directRig(t)
+			r.r.hits = []rag.Hit{{Text: evidence, Cosine: .8}}
+			useRoute(t, r, "Câu này: "+q, "TAI_LIEU")
+			out := r.respond(t, q)
+			require.Equal(t, IntentCourseQA, out.Plan, q)
+			require.Zero(t, r.spy.library.Load(), q)
+			require.False(t, out.Policy, q)
+			require.NotEmpty(t, out.Request.Messages)
+			user := out.Request.Messages[len(out.Request.Messages)-1].Content
+			require.Contains(t, user, evidence)
+			require.Contains(t, user, "Câu hỏi: "+q)
+		}
+		r, _ := directRig(t)
+		r.r.hits = nil
+		useRoute(t, r, "Câu này: "+q, "TAI_LIEU")
+		require.Equal(t, ReplyNoContext, r.respond(t, q).Canned, q)
+		require.Zero(t, r.g.calls.Load())
+	}
+}
+
 func TestD2aDocumentsFollowUpReusesOnlyMissingTopic(t *testing.T) {
 	const prior = "Tìm slide về TCP giúp em"
 	for _, c := range []struct{ question, want string }{
