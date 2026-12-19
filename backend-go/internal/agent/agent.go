@@ -184,7 +184,11 @@ func (a *Agent) Respond(ctx context.Context, tc TrustedContext, in Input) (Outco
 	in.summary = in.summary && cl.Intent == IntentCourseQA
 	if !in.summary && cl.routing.intent == "" && cl.Intent == IntentCourseQA && prev != "" {
 		if p, text := scoreFollowUp(prev, in.Text); p != "" { // «Còn cuối kỳ?», «Thế nếu được 9 thì sao?»
-			cl.Intent, in.Text = p, text
+			if generalRule(in.Text, keyText(in.Text)) {
+				prev = "" // không ghép câu hỏi dữ liệu riêng vào truy vấn điều khoản
+			} else {
+				cl.Intent, in.Text = p, text
+			}
 		}
 	}
 	out := Outcome{Class: cl, Plan: cl.Intent, Sim: a.Sim}
@@ -659,7 +663,7 @@ type RedisKV interface {
 var errNoCache = errors.New("agent: không cache")
 
 // answerRev: đổi khi cách dựng câu trả lời đổi, để câu đã cache theo cách cũ không được dùng lại (không cần xoá Redis).
-const answerRev = "16" // Tách đối chiếu nội dung khỏi tìm tệp và ghép tiền đề học.
+const answerRev = "17" // Câu hỏi hệ quả chấm điểm phải có điều khoản làm căn cứ.
 
 // Key dựng khoá cache; phiên có document_id có khoá riêng.
 func (c *AnswerCache) Key(ctx context.Context, course uuid.UUID, in Input) string {

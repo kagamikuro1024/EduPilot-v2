@@ -97,10 +97,44 @@ func submissionRule(text, k string) bool {
 			(rePresentation.MatchString(k) || strings.Contains(k, " ke") && reListRequirement.MatchString(lowerWords(text)))
 }
 
+var (
+	// «Thì» thành thi_ trên keyText, khác «thi» trong «bài thi». Chỉ xét hệ quả chấm/ghi nhận sau điều kiện học vụ.
+	reMarkEffect = regexp.MustCompile(`\bthi_? (?:\w+ ){0,3}(?:cong|tru|ghi(?: nhan)?|tinh|cham) (?:(?:may|bao nhieu|\d+) )?(?:diem|chuyen can|vang|diem danh)\b`)
+	reRuleTerms  = regexp.MustCompile(`\b(?:can (?:mang|nop|lam|chuan bi)|bat buoc|dieu kien|thu_? tuc|bao lau|` +
+		`(?:may|bao nhieu) (?:ngay|tuan)|tinh (?:\w+ ){0,3}tu (?:luc|khi|ngay)|thi lai (?:duoc )?(?:may|bao nhieu) lan|` +
+		`(?:nghi|vang) (?:\w+ ){0,5}thi_? (?:bi|co|khong|duoc))\b`)
+	rePenaltyRate = regexp.MustCompile(`\btru (?:toi da )?(?:may|bao nhieu) diem\b`)
+	reOwnRecord   = regexp.MustCompile(`\b(?:cua (?:em|minh|toi|tui|mk)|(?:em|minh|toi) (?:da|hien|con) (?:nghi|vang|bi tru|duoc cong)|` +
+		`da (?:duoc )?(?:ghi|cham|cong|tru)|con (?:duoc )?phuc khao)\b`)
+)
+
+func assessmentRule(k string) bool {
+	i := reMarkEffect.FindStringIndex(k)
+	if i == nil {
+		return false
+	}
+	before := k[:i[0]]
+	return reAcademicWork.MatchString(before) || reScheduleExam.MatchString(before) ||
+		asksAttendance(before) || rePastDue.MatchString(before) || strings.Contains(before, "hoc bu ")
+}
+
+// AsksRegulation còn dùng để giới hạn câu trả lời theo nguồn. Để ưu tiên hơn tool
+// cần thêm đích hỏi rõ: «nghỉ mấy buổi rồi» cũng khớp từ vựng quy chế.
+func generalRule(text, k string) bool {
+	if submissionRule(text, k) {
+		return true
+	}
+	terms := reRuleTerms.MatchString(k) || rePenaltyRate.MatchString(k) && (asksAttendance(k) || rePastDue.MatchString(k))
+	if !assessmentRule(k) && !(terms && reRegulation.MatchString(k)) {
+		return false
+	}
+	return !reOwnRecord.MatchString(k) && !reSoFar.MatchString(k) && !reAskMoreAbsence.MatchString(k) && !reAskMoreSpeak.MatchString(k)
+}
+
 // AsksRegulation: câu hỏi quy chế / quy định của lớp (cách tính điểm, điều kiện thi, nghỉ học, bảo lưu…). Thuần, không I/O.
 func AsksRegulation(text string) bool {
 	k := keyText(text)
-	return reRegulation.MatchString(k) || submissionRule(text, k)
+	return reRegulation.MatchString(k) || submissionRule(text, k) || assessmentRule(k)
 }
 
 // asksPolicy: câu hỏi quy chế theo nhãn bộ định tuyến, theo luật trên câu này, hoặc là câu nối tiếp của một câu quy chế
@@ -240,7 +274,7 @@ func DetectIntent(text string) Intent {
 		return IntentCourseInfo
 	case asksFormula(k):
 		return IntentGradeFormula
-	case submissionRule(text, k):
+	case generalRule(text, k):
 		if asksHomeworkSolution(text) {
 			return IntentOffTopic
 		}
