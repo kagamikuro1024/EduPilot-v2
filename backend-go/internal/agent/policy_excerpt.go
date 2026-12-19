@@ -15,7 +15,7 @@ import (
 
 // PolicyInstructions thay cách trình bày khi hỏi quy chế, không cho model quyết định phạm vi áp dụng.
 const PolicyInstructions = `
-Riêng lượt quy chế này: thay vì tự diễn giải, chỉ chọn các mã [n]:k in trước điều khoản trả lời trực tiếp. Chọn cả điều kiện chi phối, ngoại lệ và phần tiếp theo nếu có. Phân biệt các hình thức xử lý khác nhau. Không suy ra kết luận cá nhân. Viết các mã cách nhau bằng khoảng trắng, không thêm chữ, rồi xuống dòng ghi <nguon>tai_lieu</nguon>. Nếu thiếu căn cứ hoặc danh sách bị cắt, chỉ trả "` + ReplyNoContext + `".`
+Riêng lượt quy chế này: thay vì tự diễn giải, chỉ chọn các mã [n]:k in trước điều khoản trả lời trực tiếp. Chọn cả điều kiện chi phối, ngoại lệ và phần tiếp theo nếu có. Phân biệt các hình thức xử lý khác nhau. Không suy ra kết luận cá nhân. Không nói đến một việc không có nghĩa là cho phép, cấm hay miễn. Quyền xin xét không phải quyền được hưởng. Chỉ chọn điều khoản nêu rõ đúng hành vi, đối tượng và phạm vi được hỏi. Viết các mã cách nhau bằng khoảng trắng, không thêm chữ, rồi xuống dòng ghi <nguon>tai_lieu</nguon>. Nếu thiếu căn cứ hoặc danh sách bị cắt, chỉ trả "` + ReplyNoContext + `".`
 
 // PolicyContext dùng cùng cách đánh số cho câu hỏi quy chế công khai và chat riêng.
 func PolicyContext(hits []rag.Hit) string { return contextFrom(hits, 1, true) }
@@ -97,11 +97,14 @@ func plainPolicyFact(text string, hits []rag.Hit) bool {
 		return false
 	}
 	nums := markerNums(groups[0])
-	if len(nums) != 1 || nums[0] > len(hits) {
+	if len(nums) != 1 || nums[0] < 1 || nums[0] > len(hits) {
 		return false
 	}
 	h := hits[nums[0]-1]
 	if policyCondition.MatchString(h.Text) || h.Heading != nil && policyCondition.MatchString(*h.Heading) {
+		return false
+	}
+	if next, _ := nextException(hits, nums[0]); next != 0 {
 		return false
 	}
 	fact := func(s string) string {
@@ -124,9 +127,17 @@ func plainPolicyFact(text string, hits []rag.Hit) bool {
 
 // PolicyExcerpt chỉ phát nguyên đơn vị từ chính tập hits đã gửi. Với câu đơn không có
 // điều kiện (chẳng hạn một tỷ trọng), vẫn nhận cách dẫn [n] thông thường.
-func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
+func PolicyExcerpt(question, text string, hits []rag.Hit) (string, bool) {
+	q := keyText(question)
+	target := ""
+	if asksPermission(q) {
+		target = permissionTarget(q)
+		if target == "" {
+			return "", false
+		}
+	}
 	if !strings.Contains(text, "]:") {
-		if !plainPolicyFact(text, hits) {
+		if target != "" || !plainPolicyFact(text, hits) {
 			return "", false
 		}
 		return text, true
@@ -148,6 +159,20 @@ func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
 			return "", false
 		}
 		unit := units[k-1]
+		// Có thể chọn cả hai mã theo bất kỳ thứ tự nào. Luôn bắt đầu từ
+		// mệnh đề chính rồi phát ngoại lệ một lần, theo thứ tự tài liệu.
+		for k == 1 && dependentException(unit) {
+			prev := policyAdjacent(hits, n, -1)
+			if prev == 0 {
+				break
+			}
+			units = policyUnits(hits[prev-1].Text)
+			if len(units) == 0 {
+				return "", false
+			}
+			n, k = prev, len(units)
+			unit = units[k-1]
+		}
 		// Nếu chọn phần tiếp thì phải tìm được cả lời dẫn, không dùng riêng ngưỡng trong danh sách.
 		if policyItem.MatchString(unit) {
 			prev := policyAdjacent(hits, n, -1)
@@ -169,6 +194,9 @@ func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
 			continue
 		}
 		seen[key] = true
+		if target != "" && !supportsPermission(q, target, unit) {
+			return "", false
+		}
 		if policyOpen.MatchString(unit) {
 			if k != len(units) {
 				return "", false
@@ -181,8 +209,19 @@ func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
 			if len(rest) == 0 || !policyItem.MatchString(rest[0]) || policyOpen.MatchString(rest[0]) || !writePolicyUnit(&b, unit, n) || !writePolicyUnit(&b, rest[0], next) {
 				return "", false
 			}
+			n, k, units = next, 1, rest
 		} else if !writePolicyUnit(&b, unit, n) {
 			return "", false
+		}
+		for k == len(units) {
+			next, rest := nextException(hits, n)
+			if next == 0 {
+				break
+			}
+			if rest == nil || policyOpen.MatchString(rest[0]) || !writePolicyUnit(&b, rest[0], next) {
+				return "", false
+			}
+			n, k, units = next, 1, rest
 		}
 	}
 	// Bài công khai tối đa 8.000 ký tự, không cắt giữa điều kiện để đăng cho vừa.
@@ -190,6 +229,36 @@ func PolicyExcerpt(text string, hits []rag.Hit) (string, bool) {
 		return "", false
 	}
 	return b.String(), true
+}
+
+func dependentException(unit string) bool {
+	return policyExclusion.MatchString(unit) || policyDependent.MatchString(unit) && !scopedRules(unit)
+}
+
+// Dấu chấm ở cuối đoạn trước không đóng phạm vi của «Trừ trường hợp…».
+// Có ngoại lệ nhưng không rõ đầu mục: trả vị trí và nil để từ chối, không tự nối.
+func nextException(hits []rag.Hit, n int) (int, []string) {
+	h := hits[n-1]
+	if h.DocumentID == uuid.Nil {
+		return 0, nil
+	}
+	for i, other := range hits {
+		if other.DocumentID != h.DocumentID || other.Ord != h.Ord+1 {
+			continue
+		}
+		if h.Heading != nil && other.Heading != nil && *h.Heading != *other.Heading {
+			break
+		}
+		units := policyUnits(other.Text)
+		if len(units) == 0 || !dependentException(units[0]) {
+			break
+		}
+		if h.Heading == nil || other.Heading == nil || strings.TrimSpace(*h.Heading) == "" {
+			return i + 1, nil
+		}
+		return i + 1, units
+	}
+	return 0, nil
 }
 
 // Không nạp thêm tài liệu. Thứ tự RRF không phải thứ tự đọc; hai đoạn phải cùng tài liệu và mục.

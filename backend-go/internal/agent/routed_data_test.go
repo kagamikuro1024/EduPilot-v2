@@ -17,6 +17,40 @@ import (
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
+func TestAcademicPermissionBeforePersonalRoute(t *testing.T) {
+	for _, q := range []string{
+		"Em có được miễn điểm danh không?",
+		"Nếu có giấy bác sĩ thì em được miễn thi lại không?",
+		"Trong phòng thi có được dùng máy tính không?",
+		"Em được tự chọn ngôn ngữ lập trình cho bài thực hành không?",
+		"Bài tập này làm cá nhân hay theo nhóm?",
+		"Lam lab co bat buoc dung thu vien do khong?",
+		"Em dùng tài liệu khi làm bài kiểm tra được không?",
+		"Em có thể tự chọn chủ đề cho bài làm không?",
+		"Bài làm có bắt buộc viết bằng tiếng Anh không?",
+	} {
+		require.True(t, AsksRegulation(q), q)
+		for _, label := range []string{"", "BAI_TAP"} {
+			r, _ := directRig(t)
+			useRoute(t, r, "Câu này: "+q, label)
+			out, err := r.a.Respond(t.Context(), r.tc, Input{Text: q, RoutingReady: label != ""})
+			require.NoError(t, err)
+			require.Equal(t, IntentCourseQA, out.Plan, q)
+			require.True(t, out.Policy, q)
+		}
+	}
+	for _, q := range []string{
+		"Giải thích quyền truy cập trong hệ điều hành.",
+		"Bài tập: TCP có bắt buộc dùng bắt tay ba bước không?",
+		"Vì sao giao thức này được phép truyền lại gói tin?",
+		"Trong bài thực hành, UDP có thể dùng để làm gì?",
+		"Bài tập của em đã được chấm chưa?",
+		"Vì sao máy khách có thể tự chọn cổng trong giao thức này?",
+	} {
+		require.False(t, submissionRule(q, keyText(q)), q)
+	}
+}
+
 func TestSubmissionRulesBeforeScheduleAndAssignment(t *testing.T) {
 	require.False(t, AsksRegulation("Nhóm em có cần kể chuyện không?"))
 	for _, tc := range []struct{ text, rule string }{
@@ -59,7 +93,7 @@ func TestSubmissionRulesBeforeScheduleAndAssignment(t *testing.T) {
 					}
 					require.Len(t, out.Hits, 1)
 					require.Contains(t, out.Request.Messages[len(out.Request.Messages)-1].Content, "[1]:1 "+tc.rule)
-					got, ok := PolicyExcerpt("[1]:1", out.Hits)
+					got, ok := PolicyExcerpt(tc.text, "[1]:1", out.Hits)
 					require.True(t, ok)
 					require.Equal(t, "«"+tc.rule+"» [1]", got)
 				}

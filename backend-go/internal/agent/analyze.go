@@ -178,8 +178,8 @@ func (a *Analyzer) analyze(ctx context.Context, tc TrustedContext, in Input, fol
 		case got.intent == IntentOtherPerson:
 			out.Intent, out.OtherPerson, usedJev, appliedLabel = got.intent, true, true, got.label
 			out.Extra = nil
-		case submission && (got.intent == IntentUpcoming || got.intent.Personal()):
-			// Lịch và dữ liệu cá nhân không trả lời được quy tắc nộp. NGƯỜI_KHÁC vẫn ưu tiên trên.
+		case submission && (got.intent == IntentUpcoming || got.intent.Personal() || got.intent == IntentLibrary):
+			// Hỏi quyền dùng tài liệu không phải tìm tài liệu hay tra dữ liệu cá nhân.
 		case out.Intent == IntentCourseQA && got.intent.Personal() && classPolicy(text, scoreText(text)):
 			// Không để nhãn dữ liệu cá nhân ghi đè quy chế lớp. Hỏi hộ đã được chặn ở trên.
 		case len(out.Extra) > 0 || out.Intent.Personal() && knowledgePart(text) != "":

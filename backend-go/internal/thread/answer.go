@@ -146,8 +146,8 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 		return s.settleAnswer(ctx, jobID, t.ID)
 	}
 	lane := llm.LaneNearRealtime // không chạm làn INTERACTIVE của chat riêng
-	regulation := asksRegulation(t.Title, text)
-	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages("", hits, lesson, answerHint(sr, got), regulation)})
+	regulation := regulationQuestion(text)
+	resp, err := s.LLM.Chat(llm.WithSingleDispatch(ctx), llm.Request{Task: llm.TaskChat, Lane: &lane, Messages: askMessages("", hits, lesson, answerHint(sr, got), regulation != "")})
 	if err != nil || resp.Degraded {
 		if err == nil {
 			err = errors.New("mọi nhà cung cấp lỗi")
@@ -239,24 +239,24 @@ func (s *Service) Answer(ctx context.Context, jobID, owner, threadID uuid.UUID) 
 // Đợt 1 (docs/ai-review §5.1): prompt chung kết thúc bằng thẻ <nguon>…</nguon>. Kênh công khai giữ cách cũ là chỉ đăng câu có nguồn tài liệu:
 // tu_choi = ngoài phạm vi (như [OUTSIDE]), chung = có liên quan môn nhưng tài liệu không có (như [NO_EVIDENCE]) → để giảng viên trả lời.
 func generatedReply(text string, hits []rag.Hit) (string, []agent.Citation, string) {
-	body, cites, reason, _ := generatedReplyWith(text, hits, false, false)
+	body, cites, reason, _ := generatedReplyWith(text, hits, false, "")
 	return body, cites, reason
 }
 
-// asksRegulation: một trong các chữ người dùng (tiêu đề, thân, bài @AI, bài trong nhánh) hỏi quy chế / quy định của lớp. Quy chế chỉ theo tài liệu lớp.
-func asksRegulation(parts ...string) bool {
+// Giữ câu hỏi để đối chiếu với điều khoản, kể cả khi @AI chỉ hỏi tiếp.
+func regulationQuestion(parts ...string) string {
 	for _, p := range parts {
 		if agent.AsksRegulation(p) {
-			return true
+			return p
 		}
 	}
-	return false
+	return ""
 }
 
 // generatedReplyWith: allowGeneral (đợt 3, THREAD_AI_SHARED_PIPELINE) đăng cả câu kiến thức chung như chat riêng — mở đầu bằng GeneralKnowledgeLead,
 // không dẫn nguồn — thay vì bỏ cho giảng viên. general=true khi câu đăng là kiến thức chung.
 // regulation (câu hỏi quy chế ở bất kỳ phần nào của ngữ cảnh): đóng hẳn, không kiến thức chung, không pha trộn; chỉ câu theo tài liệu có [n] hợp lệ được đăng.
-func generatedReplyWith(text string, hits []rag.Hit, allowGeneral, regulation bool) (string, []agent.Citation, string, bool) {
+func generatedReplyWith(text string, hits []rag.Hit, allowGeneral bool, regulation string) (string, []agent.Citation, string, bool) {
 	text, src := agent.CutSourceTag(text)
 	if strings.TrimSpace(text) == "" {
 		return "", nil, SkipLLMUnavailable, false
@@ -265,12 +265,12 @@ func generatedReplyWith(text string, hits []rag.Hit, allowGeneral, regulation bo
 	case agent.SourceRefused:
 		return "", nil, SkipOutOfScope, false
 	case agent.SourceGeneral: // gồm cả câu thiếu thẻ mà mở đầu bằng GeneralKnowledgeLead (CutSourceTag nhận nhãn này)
-		if !allowGeneral || regulation {
+		if !allowGeneral || regulation != "" {
 			return "", nil, SkipNoContext, false
 		}
 		return generalReply(text)
 	case agent.SourceMixed:
-		if regulation {
+		if regulation != "" {
 			return "", nil, SkipNoContext, false
 		}
 		return mixedReply(text, hits, allowGeneral)
@@ -286,7 +286,7 @@ func mixedReply(text string, hits []rag.Hit, allowGeneral bool) (string, []agent
 	if !ok || !strings.Contains(text, agent.MixedLead) || strings.Contains(extra, agent.MixedLead) || agent.HasRefusalSignal(extra) {
 		return "", nil, SkipNoContext, false
 	}
-	body, cites, reason := docReply(docs, hits, false)
+	body, cites, reason := docReply(docs, hits, "")
 	if reason != "" || !allowGeneral || extra == "" {
 		return body, cites, reason, false
 	}
@@ -312,7 +312,7 @@ func generalReply(text string) (string, []agent.Citation, string, bool) {
 }
 
 // docReply: câu dựa trên tài liệu (có thẻ tai_lieu hoặc model không ghi thẻ). Thẻ không thay được nguồn: chỉ đăng khi có dẫn [n] trỏ đúng đoạn.
-func docReply(text string, hits []rag.Hit, regulation bool) (string, []agent.Citation, string) {
+func docReply(text string, hits []rag.Hit, regulation string) (string, []agent.Citation, string) {
 	var filtered strings.Builder
 	var filter agent.ReplyFilter
 	filter.Push(text, func(s string) { filtered.WriteString(s) })
@@ -326,8 +326,8 @@ func docReply(text string, hits []rag.Hit, regulation bool) (string, []agent.Cit
 		return "", nil, SkipNoContext
 	}
 	text = strings.TrimSpace(filtered.String())
-	if regulation {
-		checked, ok := agent.PolicyExcerpt(text, hits)
+	if regulation != "" {
+		checked, ok := agent.PolicyExcerpt(regulation, text, hits)
 		if !ok {
 			return "", nil, SkipNoContext
 		}

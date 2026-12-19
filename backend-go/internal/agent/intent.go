@@ -88,7 +88,7 @@ var (
 // Từng tín hiệu riêng («tuần này», «nộp ở đâu», «bản mới nhất») không đủ để
 // chuyển câu hỏi về lịch hay trạng thái bài sang tra quy tắc của lớp.
 func submissionRule(text, k string) bool {
-	return reSubmitChannel.MatchString(k) && reSubmitCutoff.MatchString(k) ||
+	return asksPermission(k) || reSubmitChannel.MatchString(k) && reSubmitCutoff.MatchString(k) ||
 		rePastDue.MatchString(k) && reDuration.MatchString(k) && reAcceptance.MatchString(k) ||
 		reRevisions.MatchString(k) && reGradedVersion.MatchString(k) && strings.Contains(k, "cham") ||
 		(strings.Contains(k, "nhom") || strings.Contains(k, "nop") || reAssignmentNoun.MatchString(k)) &&

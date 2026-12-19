@@ -14,6 +14,25 @@ import (
 	"github.com/edupilot/backend-go/internal/rag"
 )
 
+func TestPermissionNeedsEvidenceBeforeStreaming(t *testing.T) {
+	for _, rule := range []string{"Chuyên cần chiếm 10%.", "Sinh viên được miễn điểm danh nếu có xác nhận."} {
+		r := newRig(t)
+		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
+			return agent.Outcome{Plan: agent.IntentCourseQA, Policy: true, Hits: []rag.Hit{hit("Quy chế", rule)},
+				Stream: r.ag.stream(ctx, nil, time.Millisecond, llm.Response{}, "[1]", ":1\n<nguon>tai_lieu</nguon>")}, nil
+		}
+		c, mid, err := r.send(r.student, r.sess, "Em có được miễn điểm danh không?")
+		require.NoError(t, err)
+		want := agent.ReplyNoContext
+		if rule != "Chuyên cần chiếm 10%." {
+			want = "«" + rule + "» [1]"
+		}
+		require.Equal(t, want, c.text())
+		_, saved, _, _ := r.row(mid)
+		require.Equal(t, want, saved)
+	}
+}
+
 func TestPolicyExceptionNeverReversed(t *testing.T) {
 	t.Parallel()
 	const exception = "Không áp dụng với người học trong hai kỳ đầu thuộc chương trình yêu cầu chứng chỉ nhưng chưa đạt trước đợt 03 hoặc người nghỉ tạm thời và bảo lưu."
