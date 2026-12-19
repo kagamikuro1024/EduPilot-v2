@@ -1,10 +1,12 @@
 # Bộ tệp triển khai EduPilot
 
-Máy GCP dùng bí danh SSH `edupilot-vm`. Tên miền dự kiến: [edupilotvn.app](https://edupilotvn.app). Web đích `39d2bd82` (Compose `edupilot`) chưa bật, chưa nghiệm thu. Chỉ Caddy công khai HTTP/HTTPS trên 80/443. MinIO chỉ nghe loopback, Mailpit nội bộ không chuyển tiếp thư. Chờ PM xác nhận bản thử và cổng trước khi kết nối.
+Máy GCP dùng bí danh SSH `edupilot-vm`. Tên miền đích: [edupilotvn.app](https://edupilotvn.app). Web đích `39d2bd82` (`edupilot`) chưa nghiệm thu. Bản thử B `5ddd099c` (`edupilot-thu-eval`) chưa bàn giao. Chỉ dùng đường hầm SSH tới HTTPS 18443 và Mailpit HTTP 18025 trên loopback. Chỉ Caddy công khai HTTP/HTTPS trên 80/443. MinIO chỉ nghe loopback, Mailpit nội bộ không chuyển tiếp thư.
+
+Dùng seed mới trên GCP. Không khôi phục bản 27/11. Giữ nguyên máy Oracle và mọi bản sao lưu cũ, không truy cập.
 
 Chỉ dev áp bản mới khi PM cho phép từng lần, theo `BAN-GIAO-DEV.md` nội bộ. Không sửa mã trực tiếp trên máy chủ. Mac của đội không chạy Docker.
 
-Sau khi PM xác nhận bản thử, các test Go chỉ cần Postgres và Redis có thể chạy trong project cách ly `edupilot-thu` theo `MAY-THU.md` nội bộ, không đụng stack web. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux. Xem [bối cảnh của đội](../docs/team/CONTEXT.md).
+Khi PM cho phép chạy test Go, các test Go chỉ cần Postgres và Redis có thể chạy trong project cách ly `edupilot-thu` theo `MAY-THU.md` nội bộ, không đụng stack web. CI vẫn là cổng merge; ảnh mốc chỉ lấy từ CI Linux. Xem [bối cảnh của đội](../docs/team/CONTEXT.md).
 
 | Tệp | Việc |
 | --- | --- |
