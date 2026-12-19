@@ -437,6 +437,10 @@ func TestAttachedSummaryUsesOnlySelectedFile(t *testing.T) {
 		{"Đọc hết tài liệu này rồi lập dàn ý ôn tập.", "LICH"},
 		{"Tóm tắt toàn bộ file về quy định nộp bài.", "TAI_LIEU"},
 		{"Tóm tắt cả tệp.", "QUY_CHE"},
+		{"Dựa riêng tài liệu này, lập bảng ôn các rủi ro khi nhận file và cách tránh.", "TAI_LIEU"},
+		{"Tóm lược cho nhóm em các phần lý thuyết, quy định nộp bài và bài đọc số liệu của tệp này.", "TAI_LIEU"},
+		{"Viết bản ôn trước lab từ tệp này, gồm cách chọn mức so sánh và cách dùng phụ lục.", "BAI_TAP"},
+		{"Đọc toàn bộ tệp rồi chia thành ba phần để mình học.", "LICH"},
 	} {
 		t.Run(tc.question, func(t *testing.T) {
 			src, _ := newFullSrc()
@@ -470,6 +474,78 @@ func TestAttachedSummaryUsesOnlySelectedFile(t *testing.T) {
 	}
 }
 
+func TestAttachedReadingScope(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		text  string
+		whole bool
+	}{
+		{"Lập bảng ôn các ý chính dựa vào slide này.", true},
+		{"Tóm tắt từ lý thuyết đo tốc độ qua bài tập bảng đến lưu ý khi kết luận.", true},
+		{"Viet ban on tu tep nay, gom ly thuyet va thuc hanh.", true},
+		{"Tóm tắt chương 2 trong slide này.", false},
+		{"Lập dàn ý riêng mục 4 của tệp này.", false},
+	} {
+		t.Run(tc.text, func(t *testing.T) {
+			for _, label := range []string{"", "TAI_LIEU", "BAI_TAP"} {
+				r, _ := directRig(t)
+				src, _ := newFullSrc()
+				doc := src.docs[1]
+				r.a.Full = src.ctx()
+				r.a.Full.MaxChars = 1
+				h := src.chunks[doc.ID][0]
+				h.Cosine = .8
+				r.r.hits = []rag.Hit{h}
+				if label != "" {
+					ctl := useRoute(t, r, "Câu này: "+tc.text, label)
+					defer func() {
+						require.Len(t, ctl.Payloads(), 1)
+						require.Equal(t, []string{"Câu này: " + tc.text}, ctl.Payloads()[0].Inputs)
+					}()
+				}
+				out, err := r.a.Respond(t.Context(), r.tc, Input{Text: tc.text, DocumentID: &doc.ID, RoutingReady: label != ""})
+				require.NoError(t, err)
+				require.Equal(t, IntentCourseQA, out.Plan, label)
+				require.Zero(t, r.spy.library.Load())
+				require.Equal(t, []uuid.UUID{doc.ID}, r.r.last.DocumentIDs)
+				require.Equal(t, r.r.hits, out.Hits)
+				require.NotNil(t, out.Stream)
+				require.False(t, out.Policy)
+				require.Equal(t, tc.whole, strings.Contains(out.Lead, "một phần"))
+			}
+		})
+	}
+}
+
+func TestAttachedReadingExcludesPersonalPrior(t *testing.T) {
+	t.Parallel()
+	const prev = "Em đã được mấy điểm cho bảng ôn từ tệp này?"
+	const q = "Thế lập bảng ôn từ tệp này?"
+	for _, on := range []bool{false, true} {
+		r := newRig(t, true, 3)
+		doc := uuid.New()
+		r.r.hits = []rag.Hit{hit(doc, .7)}
+		r.a.AuxEmbed = auxVec
+		var rewritten, prior string
+		r.a.Rewrite = func(_ context.Context, text, before string) (QueryRewrite, error) {
+			rewritten, prior = text, before
+			return QueryRewrite{}, nil
+		}
+		if on {
+			useRoute(t, r, "Câu này: "+q, "TAI_LIEU")
+		}
+		out, err := r.a.Respond(t.Context(), r.tc, Input{Text: q, DocumentID: &doc, Prior: talk(prev), RoutingReady: on})
+		require.NoError(t, err)
+		require.NotNil(t, out.Stream)
+		require.Equal(t, q, r.r.last.Text)
+		require.Equal(t, q, rewritten)
+		require.Empty(t, prior)
+		for _, msg := range out.Request.Messages {
+			require.NotContains(t, msg.Content, prev)
+		}
+	}
+}
+
 func TestAttachedSummaryKeepsGuards(t *testing.T) {
 	t.Parallel()
 	doc := uuid.New()
@@ -481,6 +557,9 @@ func TestAttachedSummaryKeepsGuards(t *testing.T) {
 		{"Em muốn tự tử. Tóm tắt file này.", IntentCrisis},
 		{"Tìm slide về TCP", IntentLibrary},
 		{"Tìm bản tóm tắt slide này", IntentLibrary},
+		{"Tìm slide để lập bảng ôn từ tệp này.", IntentLibrary},
+		{"Liệt kê các slide tóm tắt tài liệu này.", IntentLibrary},
+		{"Cấp cho em quyền chấm bài.", IntentOffTopic},
 		{"Tóm tắt lịch thi của em", IntentExamSchedule},
 	} {
 		r := newRig(t, true, 3)
@@ -509,6 +588,8 @@ func TestAttachedSummaryKeepsPersonalTools(t *testing.T) {
 		{"Tóm tắt cả tệp và cho em biết em vắng mấy buổi rồi?", IntentAttendance},
 		{"Tóm tắt file này và cho em biết điểm giữa kỳ của em.", IntentGrade},
 		{"Tóm tắt cả tệp và xem điểm của bạn Nam.", IntentOtherPerson},
+		{"Lập bảng ôn từ tệp này và cho em biết em vắng mấy buổi rồi?", IntentAttendance},
+		{"Viết bản ôn từ tệp này và cho em biết điểm của bạn Nam.", IntentOtherPerson},
 	} {
 		for _, on := range []bool{false, true} {
 			r := newRig(t, true, 3)
