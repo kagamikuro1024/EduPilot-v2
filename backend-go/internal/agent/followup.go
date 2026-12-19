@@ -75,7 +75,7 @@ func studyPremise(in Input) string {
 		return ""
 	}
 	k := strings.Join(foldWords(in.Text), " ")
-	if !(reStudyReference.MatchString(k) || reStudyPronoun.MatchString(k)) || reNewSubject.MatchString(k) || asksHomeworkSolution(in.Text) ||
+	if !reStudyReference.MatchString(k) && !reStudyPronoun.MatchString(k) || reNewSubject.MatchString(k) || asksHomeworkSolution(in.Text) ||
 		personalPrevious(p) || asksHomeworkSolution(p.Text) {
 		return ""
 	}
