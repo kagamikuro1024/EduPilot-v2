@@ -80,6 +80,11 @@ func TestPolicyPermissionEvidence(t *testing.T) {
 		{"Bài tập làm cá nhân hay theo nhóm?", "Bài tập phải nộp trước thứ Sáu."},
 		{"Bài tập có được tự chọn công cụ không?", "Sinh viên phải ghi rõ công cụ đã sử dụng."},
 		{"Em được miễn thi không?", "Tài liệu không nêu có được miễn thi không."},
+		{"Em được miễn thi không?", "Sinh viên có được miễn thi không?"},
+		{"Em được miễn thi không?", "Sinh viên có được miễn thi?\nChờ thông báo."},
+		{"Em được miễn thi không?", "Sinh viên được miễn thi lại."},
+		{"Khi thi em được dùng máy tính không?", "Thí sinh được dùng máy tính bảng."},
+		{"Khi thi em được dùng máy tính không?", "Được dùng máy tính bảng nếu có xác nhận."},
 	} {
 		hits := []rag.Hit{{Text: tc.rule}}
 		for _, selection := range []string{"[1]:1", tc.rule + " [1]."} {
@@ -93,6 +98,9 @@ func TestPolicyPermissionEvidence(t *testing.T) {
 		{"Bài tập làm cá nhân hay theo nhóm?", "Bài tập bắt buộc làm theo nhóm."},
 		{"Bài tập có được tự chọn công cụ không?", "Sinh viên được tự chọn công cụ."},
 		{"Làm bài thi có được dùng tài liệu không?", "Thí sinh được phép sử dụng tài liệu."},
+		{"Em được miễn thi không?", "Sinh viên có được miễn thi không? Sinh viên được miễn thi nếu đủ điều kiện."},
+		{"Em được miễn thi không?", "Được miễn thi khi có chứng chỉ."},
+		{"Khi thi em được dùng máy tính không?", "Thí sinh được dùng máy tính, trừ khi có thông báo khác."},
 	} {
 		got, ok := PolicyExcerpt(tc.q, "[1]:1", []rag.Hit{{Text: tc.rule}})
 		require.True(t, ok, tc.q)

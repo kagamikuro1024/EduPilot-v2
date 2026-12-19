@@ -15,7 +15,8 @@ import (
 )
 
 func TestPermissionNeedsEvidenceBeforeStreaming(t *testing.T) {
-	for _, rule := range []string{"Chuyên cần chiếm 10%.", "Sinh viên được miễn điểm danh nếu có xác nhận."} {
+	const valid = "Sinh viên được miễn điểm danh nếu có xác nhận."
+	for _, rule := range []string{"Chuyên cần chiếm 10%.", "Sinh viên được miễn điểm danh?", "Sinh viên được miễn điểm danh buổi cuối.", valid} {
 		r := newRig(t)
 		r.ag.fn = func(ctx context.Context, _ agent.TrustedContext, _ agent.Input) (agent.Outcome, error) {
 			return agent.Outcome{Plan: agent.IntentCourseQA, Policy: true, Hits: []rag.Hit{hit("Quy chế", rule)},
@@ -24,7 +25,7 @@ func TestPermissionNeedsEvidenceBeforeStreaming(t *testing.T) {
 		c, mid, err := r.send(r.student, r.sess, "Em có được miễn điểm danh không?")
 		require.NoError(t, err)
 		want := agent.ReplyNoContext
-		if rule != "Chuyên cần chiếm 10%." {
+		if rule == valid {
 			want = "«" + rule + "» [1]"
 		}
 		require.Equal(t, want, c.text())

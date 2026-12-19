@@ -130,7 +130,7 @@ func plainPolicyFact(text string, hits []rag.Hit) bool {
 func PolicyExcerpt(question, text string, hits []rag.Hit) (string, bool) {
 	q := keyText(question)
 	target := ""
-	if asksPermission(q) {
+	if asksWorkPermission(q) || reRetake.MatchString(q) {
 		target = permissionTarget(q)
 		if target == "" {
 			return "", false

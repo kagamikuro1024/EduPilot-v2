@@ -71,9 +71,9 @@ func TestPermissionRequiresDirectClause(t *testing.T) {
 	q := regulationQuestion("Em được miễn thi lại không?")
 	require.NotEmpty(t, q)
 	const rule = "Sinh viên không được miễn thi lại."
-	hits := []rag.Hit{{Text: "Được thi lại."}, {Text: rule}}
+	hits := []rag.Hit{{Text: "Được thi lại."}, {Text: rule}, {Text: "Sinh viên được miễn thi lại?"}, {Text: "Sinh viên được miễn thi lại lần hai."}}
 	for _, shared := range []bool{false, true} {
-		for _, text := range []string{"[1]:1", "Được thi lại [1].", "Không thấy cấm nên được miễn [1].", "[1]:1 [2]:1"} {
+		for _, text := range []string{"[1]:1", "Được thi lại [1].", "Không thấy cấm nên được miễn [1].", "[1]:1 [2]:1", "[3]:1", "[4]:1"} {
 			body, cites, reason, _ := generatedReplyWith(text+"\n<nguon>tai_lieu</nguon>", hits, shared, q)
 			require.Equal(t, SkipNoContext, reason, text)
 			require.Empty(t, body)

@@ -30,8 +30,10 @@ var (
 	reAbsentRule     = regexp.MustCompile(`\b(?:(?:khong|chua) (?:thay|neu|noi|ghi|co (?:quy dinh|thong tin)|de cap|ro|quy dinh)|(?:neu|khi|truong hop) (?:da )?duoc)\b`)
 )
 
-func asksPermission(k string) bool {
-	if reExemption.MatchString(k) || reRetake.MatchString(k) {
+// «Thi lại» đã đi đường quy chế. Chỉ xét quyền thi lại khi kiểm căn cứ,
+// không biến câu hỏi điều khoản có nhắc tên thành yêu cầu tra bài của người khác.
+func asksWorkPermission(k string) bool {
+	if reExemption.MatchString(k) {
 		return true
 	}
 	if !reAcademicWork.MatchString(k) {
@@ -68,21 +70,34 @@ func permissionTarget(k string) string {
 
 const workMode = "hình thức làm bài"
 
+var (
+	// Khác phép đo trùng từ: giữ dấu hỏi sát từng câu để không lấy câu hỏi
+	// trong FAQ làm căn cứ, đồng thời vẫn xét được câu trả lời kế tiếp.
+	rePermissionSentence  = regexp.MustCompile(`[^.!?？;\n]+[.!?？;]*`)
+	rePermissionCondition = regexp.MustCompile(`^ (?:neu|khi|chi khi|mien la|tru|ngoai tru|voi dieu kien|trong truong hop|doi voi) \w`)
+)
+
 func supportsPermission(question, target, unit string) bool {
-	for _, sentence := range reSentence.Split(unit, -1) {
+	for _, sentence := range rePermissionSentence.FindAllString(unit, -1) {
+		if strings.ContainsAny(sentence, "?？") {
+			continue
+		}
 		k := keyText(sentence)
-		if reAbsentRule.MatchString(k) || strings.Contains(sentence, "?") ||
+		if reAbsentRule.MatchString(k) ||
 			reExamWork.MatchString(question) && reClassWork.MatchString(k) && !reExamWork.MatchString(k) ||
 			reClassWork.MatchString(question) && reExamWork.MatchString(k) && !reClassWork.MatchString(k) {
 			continue
 		}
 		for _, loc := range reRuleVerb.FindAllStringIndex(k, -1) {
 			action := strings.TrimPrefix(k[loc[1]:], "su ")
+			want := target
 			if target == workMode {
-				if m := reWorkMode.FindStringIndex(action); m != nil && m[0] == 0 {
-					return true
-				}
-			} else if action == target || strings.HasPrefix(action, target+" ") {
+				want = reWorkMode.FindString(action)
+			}
+			// Sau đối tượng chỉ nhận điều kiện hoặc ngoại lệ, không nhận
+			// phần kéo dài danh từ («máy tính bảng» khác «máy tính»).
+			rest, ok := strings.CutPrefix(action, want)
+			if want != "" && ok && (rest == "" || rePermissionCondition.MatchString(rest)) {
 				return true
 			}
 		}
